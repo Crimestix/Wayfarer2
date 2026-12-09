@@ -14,7 +14,7 @@ interface Props {
   renameFirst?: string | null;
 }
 
-/** Reiter einer Seite: „Hauptseite“ und weitere. Erst sichtbar, wenn es mehr als die Hauptseite gibt. */
+/** Reiter einer Seite unter dem Titel, wie in LegendKeeper: „Übersicht“, weitere und „+“ für einen neuen. */
 export function PageTabs({ page, current, onSelect, renameFirst = null }: Props) {
   const ws = useWorkspace();
   const [renaming, setRenaming] = useState<string | null>(renameFirst);
@@ -23,8 +23,6 @@ export function PageTabs({ page, current, onSelect, renameFirst = null }: Props)
   }, [renameFirst]);
   const [menu, setMenu] = useState<{ at: Point; tabId: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
-
-  if (page.tabs.length === 0) return null;
 
   const select = (tabId: string | null) => {
     flushEditors();
@@ -111,13 +109,13 @@ export function PageTabs({ page, current, onSelect, renameFirst = null }: Props)
   );
 }
 
-/** „+“: neuer Reiter. Erscheint in der Reiterleiste und – solange es keine gibt – oben auf der Seite. */
-export function AddTabButton({ page, onAdded, label }: { page: Page; onAdded: (tabId: string) => void; label?: string }) {
+/** „+“ am Ende der Reiterleiste: neuer Reiter, gleich zum Benennen offen. */
+function AddTabButton({ page, onAdded }: { page: Page; onAdded: (tabId: string) => void }) {
   const ws = useWorkspace();
   return (
     <button
       type="button"
-      className={label ? 'ghost-btn' : 'page-tab-add'}
+      className="page-tab-add"
       title="Neuer Reiter"
       onClick={() => {
         flushEditors();
@@ -126,7 +124,7 @@ export function AddTabButton({ page, onAdded, label }: { page: Page; onAdded: (t
         onAdded(id);
       }}
     >
-      <Plus size={14} />{label && ` ${label}`}
+      <Plus size={15} />
     </button>
   );
 }

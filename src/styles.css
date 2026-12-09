@@ -1366,7 +1366,9 @@ kbd {
 .page-tab-add {
   display: inline-flex;
   align-items: center;
-  padding: 6px 8px 8px;
+  margin-left: -14px;
+  padding: 6px 6px 11px;
+  border-bottom: 2px solid transparent;
   color: var(--text-3);
 }
 

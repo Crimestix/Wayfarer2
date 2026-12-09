@@ -10,7 +10,7 @@ import { readLocal, useApp, useWorkspace, writeLocal, type Point } from './conte
 import { IconPicker } from './IconPicker';
 import { PageIcon } from './icons';
 import { Menu, type MenuEntry } from './Menu';
-import { AddTabButton, PageTabs } from './PageTabs';
+import { PageTabs } from './PageTabs';
 import { Sidebar } from './Sidebar';
 
 export function PageView({ page }: { page: Page }) {
@@ -19,7 +19,6 @@ export function PageView({ page }: { page: Page }) {
   const [iconAt, setIconAt] = useState<Point | null>(null);
   const [kindAt, setKindAt] = useState<Point | null>(null);
   const [tabState, setTab] = useState<string | null>(null);
-  const [newTab, setNewTab] = useState<string | null>(null);
   const tab = validTab(page, tabState);
   const kind = kindOf(page, (id) => ws.get(id));
   const openKindMenu = (e: React.MouseEvent) => {
@@ -58,7 +57,6 @@ export function PageView({ page }: { page: Page }) {
                 <Shapes size={14} /> Seitenart
               </button>
             )}
-            {page.tabs.length === 0 && <AddTabButton page={page} label="Reiter" onAdded={(id) => { setTab(id); setNewTab(id); }} />}
             {!page.banner && (
               <button type="button" className="ghost-btn" onClick={() => void addBanner()}>
                 <ImagePlus size={14} /> Banner
@@ -83,7 +81,7 @@ export function PageView({ page }: { page: Page }) {
           </button>
           <TitleInput page={page} />
         </div>
-        <PageTabs page={page} current={tab} onSelect={setTab} renameFirst={newTab} />
+        <PageTabs page={page} current={tab} onSelect={setTab} />
       </header>
       <div className="page-layout">
         <article className="page-main">
