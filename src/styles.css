@@ -311,15 +311,20 @@ kbd {
 .shell {
   display: grid;
   grid-template-columns: var(--left-w, 268px) minmax(0, 1fr);
-  grid-template-rows: 40px minmax(0, 1fr);
+  grid-template-rows: 52px minmax(0, 1fr);
   height: 100%;
 }
 
-/* Kopfleiste – vorerst nur ein ruhiger Platzhalter. */
+/* Kopfleiste: Name der Kampagne, rechts Platz für Späteres. */
 .topbar {
   grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 0 18px;
   background: var(--bg-left);
   border-bottom: 1px solid var(--line);
+  min-width: 0;
 }
 
 .left {
@@ -331,17 +336,11 @@ kbd {
   min-height: 0;
 }
 
-.left-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 14px 10px 8px 16px;
-}
-
 .campaign-name {
   flex: 1;
+  min-width: 0;
   font-family: 'EB Garamond', Georgia, serif;
-  font-size: 19px;
+  font-size: 21px;
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -352,7 +351,7 @@ kbd {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 2px 10px 10px;
+  margin: 12px 10px 10px;
   padding: 6px 10px;
   border-radius: 6px;
   color: var(--text-3);

@@ -196,7 +196,7 @@ function ShellBody(props: {
   const trashCount = trashEntries(ws.all()).length;
 
   useEffect(() => {
-    document.title = page ? `${displayTitle(page)} – ${ws.store.name}` : `Wayfarer – ${ws.store.name}`;
+    document.title = page ? `${displayTitle(page)} – ${ws.store.name}` : `Wayfarer 2 – ${ws.store.name}`;
   }, [page, ws.store.name]);
 
   const addRoot = (section: 'world' | 'templates') => (e: React.MouseEvent) => {
@@ -207,15 +207,14 @@ function ShellBody(props: {
 
   return (
     <div className="shell" style={{ '--left-w': `${leftWidth}px` } as React.CSSProperties}>
-      <header className="topbar" />
+      <header className="topbar">
+        <span className="campaign-name" title={ws.store.location}>{ws.store.name}</span>
+        <button type="button" className="icon-btn" title="Kampagne schließen" onClick={props.onLeave}>
+          <LogOut size={15} />
+        </button>
+      </header>
       <nav className="left">
         <ResizeHandle width={leftWidth} onChange={setLeftWidth} />
-        <div className="left-head">
-          <span className="campaign-name" title={ws.store.location}>{ws.store.name}</span>
-          <button type="button" className="icon-btn" title="Kampagne schließen" onClick={props.onLeave}>
-            <LogOut size={15} />
-          </button>
-        </div>
         <button type="button" className="search-trigger" onClick={() => app.openSearch()}>
           <Search size={14} /> <span>Suchen</span> <kbd>Strg K</kbd>
         </button>
