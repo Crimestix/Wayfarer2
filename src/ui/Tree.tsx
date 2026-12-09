@@ -1,5 +1,5 @@
 import {
-  ChevronRight, ChevronsDownUp, ChevronsUpDown, Copy, Ellipsis, EyeOff, Eye, FolderInput, LayoutTemplate, Pencil, Pin, PinOff, Plus, Shapes, Trash,
+  ChevronRight, ChevronsDownUp, ChevronsUpDown, Copy, Ellipsis, EyeOff, Eye, FolderInput, LayoutTemplate, Pencil, Pin, PinOff, Plus, Shapes, Tags, Trash,
 } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { toggleQuickLink } from '../domain/home';
@@ -7,6 +7,7 @@ import { displayTitle, makeId } from '../domain/pages';
 import { applyMove, duplicate, planMove, subtree, visibleRows } from '../domain/tree';
 import type { DropPosition, Page, Section } from '../domain/types';
 import { useApp, useWorkspace, type Point } from './context';
+import { CategoryAssign } from './Home';
 import { IconPicker } from './IconPicker';
 import { PageIcon } from './icons';
 import { Menu, type MenuEntry } from './Menu';
@@ -34,6 +35,7 @@ export function Tree({ section, expanded, setExpanded }: Props) {
   const [menu, setMenu] = useState<{ at: Point; page: Page } | null>(null);
   const [iconFor, setIconFor] = useState<{ at: Point; page: Page } | null>(null);
   const [moving, setMoving] = useState<Page | null>(null);
+  const [assigning, setAssigning] = useState<string | null>(null);
   const [drop, setDrop] = useState<DropTarget | null>(null);
   const dragId = useRef<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -86,6 +88,7 @@ export function Tree({ section, expanded, setExpanded }: Props) {
             ws.layout.quickLinks.includes(page.id)
               ? { label: 'Aus den Schnelllinks nehmen', icon: <PinOff size={15} />, onSelect: () => ws.setLayout({ ...ws.layout, quickLinks: toggleQuickLink(ws.layout.quickLinks, page.id) }) }
               : { label: 'Als Schnelllink anheften', icon: <Pin size={15} />, onSelect: () => ws.setLayout({ ...ws.layout, quickLinks: toggleQuickLink(ws.layout.quickLinks, page.id) }) },
+            { label: 'Kategorien …', icon: <Tags size={15} />, onSelect: () => setAssigning(page.id) },
           ]
         : []),
       page.hidden
@@ -308,6 +311,7 @@ export function Tree({ section, expanded, setExpanded }: Props) {
           onClose={() => setIconFor(null)}
         />
       )}
+      {assigning && <CategoryAssign pageId={assigning} onClose={() => setAssigning(null)} />}
       {moving && (
         <MoveDialog
           page={moving}

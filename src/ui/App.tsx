@@ -61,7 +61,7 @@ export function App() {
         const store = await open();
         const pages = await store.loadPages();
         const world = reviveWorld(await loadSetting(store, 'world'));
-        const layout = reviveLayout(await loadSetting(store, 'layout'));
+        const layout = reviveLayout(await loadSetting(store, 'layout'), pages);
         setWs(new Workspace(store, pages, undefined, world, layout));
         remember(store);
         if (!isTauri()) writeLocal(PREVIEW_KEY, true);

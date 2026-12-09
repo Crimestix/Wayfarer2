@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   EMPTY_LAYOUT,
-  autoCategories,
+  addToCategory,
+  categoriesOf,
   categoryIcon,
   categoryName,
   categoryPages,
   moveItem,
   newCategory,
+  removeFromCategory,
   reviveLayout,
   shownQuickLinks,
   toggleQuickLink,
@@ -35,25 +37,27 @@ const get = (id: string) => tree.get(id);
 const ids = (ps: { id: string }[]) => ps.map((p) => p.id);
 
 describe('Startseite', () => {
-  it('schlägt je Seitenart mit Seiten eine Kategorie vor', () => {
-    const cats = autoCategories(pages, tree);
-    expect(cats.map((c) => c.kinds)).toEqual([['Wesen'], ['Ort']]);
-    expect(cats.map((c) => categoryName(c, get))).toEqual(['Wesen', 'Ort']);
-    expect(categoryIcon(cats[0]!, get)).toBe('user');
+  it('zeigt die zugeordneten Seiten nach Titel, ohne Papierkorb und Vorlagen', () => {
+    const cat = { ...newCategory('a'), pageIds: ['Bert', 'Anna', 'Weg', 'Wesen', 'fehlt'] };
+    expect(ids(categoryPages(cat, get))).toEqual(['Anna', 'Bert']);
   });
 
-  it('sammelt Seiten nach Seitenart, überall oder nur unter einer Seite', () => {
-    const people = { ...newCategory('a'), name: 'Personen', kinds: ['Wesen'] };
-    expect(ids(categoryPages(people, pages, tree))).toEqual(['Anna', 'Bert']);
-    expect(ids(categoryPages({ ...people, placeId: 'Orte' }, pages, tree))).toEqual(['Bert']);
+  it('nimmt Name und Symbol der Vorlage, wenn nichts eingetragen ist', () => {
+    const cat = { ...newCategory('a'), templateId: 'Wesen' };
+    expect(categoryName(cat, get)).toBe('Wesen');
+    expect(categoryIcon(cat, get)).toBe('user');
+    expect(categoryName({ ...cat, name: ' Personen ' }, get)).toBe('Personen');
+    expect(categoryName(newCategory('b'), get)).toBe('Ohne Namen');
   });
 
-  it('nimmt ohne Seitenart alles unter der Seite', () => {
-    const cat = { ...newCategory('b'), placeId: 'Orte' };
-    expect(ids(categoryPages(cat, pages, tree))).toEqual(['Bert', 'Gasse', 'Stadt']);
-    expect(categoryName(cat, get)).toBe('Orte');
-    expect(categoryPages(newCategory('c'), pages, tree)).toEqual([]);
-    expect(categoryPages({ ...cat, placeId: 'Weg' }, pages, tree)).toEqual([]);
+  it('ordnet Seiten zu und wieder ab', () => {
+    let cats = [newCategory('a'), newCategory('b')];
+    cats = addToCategory(cats, 'a', ['Anna', 'Bert']);
+    cats = addToCategory(cats, 'a', ['Anna']);
+    expect(cats[0]!.pageIds).toEqual(['Anna', 'Bert']);
+    expect(categoriesOf(cats, 'Anna').map((c) => c.id)).toEqual(['a']);
+    cats = removeFromCategory(cats, 'a', ['Anna']);
+    expect(cats[0]!.pageIds).toEqual(['Bert']);
   });
 
   it('verwaltet Schnelllinks', () => {
@@ -64,12 +68,18 @@ describe('Startseite', () => {
     expect(moveItem(['a'], 0, 1)).toEqual(['a']);
   });
 
-  it('liest gespeicherte Einstellungen fehlertolerant, auch die frühere Fassung', () => {
+  it('liest gespeicherte Einstellungen fehlertolerant', () => {
     expect(reviveLayout(null)).toEqual(EMPTY_LAYOUT);
-    const l = reviveLayout({ quickLinks: ['a', 'a', 3], home: { title: 'T', categories: [{ id: 'x', kinds: ['k', 'k', 2], icon: 5 }, 'kaputt'] } });
+    const l = reviveLayout({ quickLinks: ['a', 'a', 3], home: { title: 'T', categories: [{ id: 'x', pageIds: ['p', 'p', 2], icon: 5 }, 'kaputt'] } });
     expect(l.quickLinks).toEqual(['a']);
-    expect(l.home).toEqual({ title: 'T', subtitle: '', categories: [{ id: 'x', name: '', icon: '', kinds: ['k'], placeId: null }] });
-    const old = reviveLayout({ home: { tiles: [{ pageId: 'p', label: 'Städte', icon: null, templateId: null }] } });
-    expect(old.home.categories).toEqual([{ id: 'k0', name: 'Städte', icon: '', kinds: [], placeId: 'p' }]);
+    expect(l.home).toEqual({ title: 'T', subtitle: '', categories: [{ id: 'x', name: '', icon: '', templateId: null, placeId: null, pageIds: ['p'] }] });
+  });
+
+  it('übernimmt frühere Fassungen als feste Seitenlisten', () => {
+    const byKind = reviveLayout({ home: { categories: [{ id: 'x', kinds: ['Wesen'], placeId: null }] } }, pages);
+    expect(byKind.home.categories[0]).toMatchObject({ templateId: 'Wesen', pageIds: ['Bert', 'Anna'] });
+    const tiles = reviveLayout({ home: { tiles: [{ pageId: 'Orte', label: 'Städte', icon: null, templateId: null }] } }, pages);
+    expect(tiles.home.categories[0]).toMatchObject({ name: 'Städte', placeId: 'Orte', templateId: null });
+    expect([...tiles.home.categories[0]!.pageIds].sort()).toEqual(['Bert', 'Gasse', 'Stadt']);
   });
 });
