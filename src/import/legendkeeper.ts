@@ -46,7 +46,7 @@ export interface LkExport {
 export interface ImportReport {
   pages: number;
   images: number;
-  /** Karten, Zeitleisten, Tafeln – gibt es in Wayfarer noch nicht. */
+  /** Karten, Zeitleisten, Tafeln – gibt es in Weltwerk noch nicht. */
   skippedTabs: { page: string; tab: string; kind: string }[];
 }
 
@@ -319,7 +319,7 @@ function convertExtension(attrs: Json, ctx: Ctx): DocNode[] {
       return [];
     }
     default:
-      // Unterseiten-Übersichten u. Ä. zeigt Wayfarer schon im Baum.
+      // Unterseiten-Übersichten u. Ä. zeigt Weltwerk schon im Baum.
       return [];
   }
 }

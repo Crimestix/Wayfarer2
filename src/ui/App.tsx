@@ -1,3 +1,4 @@
+import { reviveWorld, type World } from '../domain/calendar';
 import { useCallback, useEffect, useState } from 'react';
 import { flushEditors } from '../editor/flush';
 import { prepareLkImport, runLkImport } from '../import/runImport';
@@ -17,6 +18,16 @@ function joinPath(parent: string, name: string): string {
   const sep = parent.includes('\\') ? '\\' : '/';
   const safe = name.replace(/[<>:"/\\|?*]/g, '').trim();
   return parent.endsWith(sep) ? `${parent}${safe}` : `${parent}${sep}${safe}`;
+}
+
+/** Kalender und „heute“ lesen; eine beschädigte Angabe verhindert nie das Öffnen. */
+async function loadWorld(store: CampaignStore): Promise<World> {
+  try {
+    const raw = await store.loadSetting('world');
+    return reviveWorld(raw ? JSON.parse(raw) : null);
+  } catch {
+    return reviveWorld(null);
+  }
 }
 
 export function App() {
@@ -48,7 +59,8 @@ export function App() {
       try {
         const store = await open();
         const pages = await store.loadPages();
-        setWs(new Workspace(store, pages));
+        const world = await loadWorld(store);
+        setWs(new Workspace(store, pages, undefined, world));
         remember(store);
         if (!isTauri()) writeLocal(PREVIEW_KEY, true);
       } catch (e) {

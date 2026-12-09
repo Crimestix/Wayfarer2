@@ -105,6 +105,24 @@ impl Campaign {
         tx.commit().map_err(|e| e.to_string())
     }
 
+    /// Weitere Daten der Kampagne (z. B. Kalender) als Text unter einem Schlüssel.
+    pub fn load_setting(&self, key: &str) -> Result<Option<String>, String> {
+        self.conn
+            .query_row("SELECT value FROM meta WHERE key = ?1", params![format!("set:{key}")], |r| r.get(0))
+            .optional()
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn save_setting(&mut self, key: &str, value: &str) -> Result<(), String> {
+        self.conn
+            .execute(
+                "INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?2)",
+                params![format!("set:{key}"), value],
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
     pub fn save_image(&self, file: &str, bytes: &[u8]) -> Result<(), String> {
         let path = self.image_path(file).ok_or("Ungültiger Bildname.")?;
         fs::write(path, bytes).map_err(|e| format!("Bild lässt sich nicht speichern: {e}"))
@@ -137,6 +155,20 @@ mod tests {
         assert_eq!(c.load_pages().unwrap(), vec!["{\"id\":\"a\",\"x\":1}".to_string()]);
         c.delete_pages(&["a".into()]).unwrap();
         assert!(c.load_pages().unwrap().is_empty());
+    }
+
+    #[test]
+    fn settings_roundtrip() {
+        let dir = std::env::temp_dir().join(format!("wf2-set-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let mut c = Campaign::create(&dir, "Probe").unwrap();
+        assert_eq!(c.load_setting("world").unwrap(), None);
+        c.save_setting("world", "{\"a\":1}").unwrap();
+        c.save_setting("world", "{\"a\":2}").unwrap();
+        assert_eq!(c.load_setting("world").unwrap().as_deref(), Some("{\"a\":2}"));
+        assert_eq!(c.info().name, "Probe");
+        drop(c);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

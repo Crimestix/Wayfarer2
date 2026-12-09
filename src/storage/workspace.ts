@@ -1,4 +1,5 @@
 import { buildTree, type TreeIndex } from '../domain/tree';
+import type { World } from '../domain/calendar';
 import type { Page } from '../domain/types';
 import type { CampaignStore } from './store';
 
@@ -11,6 +12,7 @@ export type SaveState = 'saved' | 'pending' | 'saving' | 'error';
 export class Workspace {
   private pages = new Map<string, Page>();
   private dirty = new Set<string>();
+  private worldDirty = false;
   private removed = new Set<string>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private chain: Promise<void> = Promise.resolve();
@@ -25,6 +27,8 @@ export class Workspace {
     readonly store: CampaignStore,
     pages: Page[],
     private delayMs = 400,
+    /** Kalender und „heute“ der Welt. */
+    public world: World = { calendar: null, now: 0 },
   ) {
     for (const p of pages) this.pages.set(p.id, p);
   }
@@ -89,8 +93,16 @@ export class Workspace {
     this.emit();
   }
 
+  /** Kalender oder „heute“ ändern; wird sofort geschrieben. */
+  setWorld(world: World): void {
+    this.world = world;
+    this.worldDirty = true;
+    this.schedule(true);
+    this.emit();
+  }
+
   hasUnsaved(): boolean {
-    return this.dirty.size > 0 || this.removed.size > 0 || this.saveState === 'saving';
+    return this.dirty.size > 0 || this.removed.size > 0 || this.worldDirty || this.saveState === 'saving';
   }
 
   private setState(s: SaveState, error: string | null = null) {
@@ -121,21 +133,25 @@ export class Workspace {
   }
 
   private async writeNow(): Promise<void> {
-    if (this.dirty.size === 0 && this.removed.size === 0) {
+    if (this.dirty.size === 0 && this.removed.size === 0 && !this.worldDirty) {
       if (this.saveState !== 'saved' && this.saveState !== 'error') this.setState('saved');
       return;
     }
     const ids = [...this.dirty];
     const gone = [...this.removed];
     const pages = ids.map((id) => this.pages.get(id)).filter((p): p is Page => p !== undefined);
+    const world = this.worldDirty ? this.world : null;
     this.dirty.clear();
     this.removed.clear();
+    this.worldDirty = false;
     this.setState('saving');
     try {
       if (pages.length > 0) await this.store.putPages(pages);
       if (gone.length > 0) await this.store.deletePages(gone);
-      this.setState(this.dirty.size > 0 || this.removed.size > 0 ? 'pending' : 'saved');
+      if (world) await this.store.saveSetting('world', JSON.stringify(world));
+      this.setState(this.dirty.size > 0 || this.removed.size > 0 || this.worldDirty ? 'pending' : 'saved');
     } catch (e) {
+      if (world) this.worldDirty = true;
       // Nichts geht verloren: alles bleibt vorgemerkt und wird erneut versucht.
       for (const id of ids) if (this.pages.has(id)) this.dirty.add(id);
       for (const id of gone) if (!this.pages.has(id)) this.removed.add(id);

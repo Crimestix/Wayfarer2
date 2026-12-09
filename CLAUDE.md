@@ -1,8 +1,9 @@
-# Wayfarer 2
+# Weltwerk (früher „Wayfarer 2“)
 
 Werkzeug eines Spielleiters für seine Pen-&-Paper-Kampagne (D&D 2024, Welt „Elaris“). Installierte
 Desktop-App für Windows (Vorbereiten) und macOS (Leiten am MacBook Air 13", etwa 1440×900).
-Ein Nutzer: der Spielleiter. Alle sichtbaren Texte deutsch, Antworten an ihn immer deutsch – er
+Ein Nutzer: der Spielleiter. Name des Programms seit 9. 12. 2026: **Weltwerk** (Repository und
+interne Kennung `wayfarer2` bleiben, damit Daten und Einstellungen erhalten bleiben). Alle sichtbaren Texte deutsch, Antworten an ihn immer deutsch – er
 programmiert nicht.
 
 ## Warum ein Neubau
@@ -41,7 +42,7 @@ der Spielleiter es ausdrücklich will – Stück für Stück.
 
 ## Grundsätze (gelten weiter)
 
-- **Geschichte und Welt schreibt der Spielleiter** – nie eine KI, nie Wayfarer. Keine
+- **Geschichte und Welt schreibt der Spielleiter** – nie eine KI, nie Weltwerk. Keine
   mitgelieferten Beispielinhalte, keine mitgelieferten Vorlagen.
 - **Nie einschränken, nur Hinweise.** Nichts filtert weg, nichts ist Pflicht.
 - **Geschichte zuerst:** Neues entsteht an Ort und Stelle beim Schreiben.

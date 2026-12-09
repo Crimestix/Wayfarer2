@@ -53,6 +53,14 @@ export class TauriStore implements CampaignStore {
     await invoke('pages_delete', { ids });
   }
 
+  async loadSetting(key: string): Promise<string | null> {
+    return invoke<string | null>('setting_load', { key });
+  }
+
+  async saveSetting(key: string, value: string): Promise<void> {
+    await invoke('setting_save', { key, value });
+  }
+
   async saveImage(data: Uint8Array, ext: string): Promise<string> {
     const file = imageFileName(ext);
     await invoke('image_save', data, { headers: { 'x-file': file } });

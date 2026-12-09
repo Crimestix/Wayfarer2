@@ -54,6 +54,16 @@ fn pages_delete(state: State<AppState>, ids: Vec<String>) -> Result<(), String> 
 }
 
 #[tauri::command]
+fn setting_load(state: State<AppState>, key: String) -> Result<Option<String>, String> {
+    with_campaign(&state, |c| c.load_setting(&key))
+}
+
+#[tauri::command]
+fn setting_save(state: State<AppState>, key: String, value: String) -> Result<(), String> {
+    with_campaign(&state, |c| c.save_setting(&key, &value))
+}
+
+#[tauri::command]
 fn image_save(state: State<AppState>, request: Request<'_>) -> Result<(), String> {
     let file = request
         .headers()
@@ -174,11 +184,13 @@ pub fn run() {
             pages_load,
             pages_put,
             pages_delete,
+            setting_load,
+            setting_save,
             image_save,
             image_download
         ])
         .run(tauri::generate_context!())
-        .expect("Wayfarer konnte nicht starten");
+        .expect("Weltwerk konnte nicht starten");
 }
 
 fn percent_decode(s: &str) -> String {

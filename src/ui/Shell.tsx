@@ -11,6 +11,7 @@ import type { Workspace } from '../storage/workspace';
 import { AppContext, readLocal, useApp, useWorkspace, writeLocal, type AppApi, type NewPageRequest, type Point } from './context';
 import { PageIcon } from './icons';
 import { Menu, type MenuEntry } from './Menu';
+import { CalendarView } from './CalendarView';
 import { EmptyView, PageView } from './PageView';
 import { SearchDialog } from './SearchDialog';
 import { TrashDialog } from './TrashDialog';
@@ -20,6 +21,9 @@ export type Theme = 'dark' | 'light';
 
 /** Vorbereiten (Kopfleiste = Menü) oder Leiten (Kopfleiste = Zeit usw.). */
 export type Mode = 'prep' | 'play';
+
+/** Ansichten beim Vorbereiten. */
+export type PrepView = 'world' | 'calendar';
 
 interface Props {
   ws: Workspace;
@@ -31,13 +35,14 @@ interface Props {
 /** Arbeitsfläche einer geöffneten Kampagne: Baum links, Seite in der Mitte, Seitenleiste rechts. */
 export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
   const key = `wf2:ui:${ws.store.location}`;
-  const saved = readLocal<{ current: string | null; expanded: string[]; recent: string[]; templatesOpen: boolean; mode?: Mode }>(key, {
+  const saved = readLocal<{ current: string | null; expanded: string[]; recent: string[]; templatesOpen: boolean; mode?: Mode; view?: PrepView }>(key, {
     current: null,
     expanded: [],
     recent: [],
     templatesOpen: true,
   });
   const [mode, setMode] = useState<Mode>(saved.mode === 'play' ? 'play' : 'prep');
+  const [view, setView] = useState<PrepView>(saved.view === 'calendar' ? 'calendar' : 'world');
   const [currentId, setCurrentId] = useState<string | null>(saved.current);
   const [expanded, setExpandedState] = useState<Set<string>>(() => new Set(saved.expanded));
   const [recent, setRecent] = useState<string[]>(saved.recent);
@@ -48,8 +53,8 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
   const focusTitleFor = useRef<string | null>(null);
 
   useEffect(() => {
-    writeLocal(key, { current: currentId, expanded: [...expanded], recent, templatesOpen, mode });
-  }, [key, currentId, expanded, recent, templatesOpen, mode]);
+    writeLocal(key, { current: currentId, expanded: [...expanded], recent, templatesOpen, mode, view });
+  }, [key, currentId, expanded, recent, templatesOpen, mode, view]);
 
   const setExpanded = useCallback((fn: (prev: Set<string>) => Set<string>) => setExpandedState((prev) => fn(new Set(prev))), []);
 
@@ -61,6 +66,7 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
       flushEditors();
       void ws.flush();
       setCurrentId(id);
+      setView('world');
       if (id) {
         setRecent((r) => pushRecent(r, id));
         expand(ancestors(ws.tree(), id).map((p) => p.id));
@@ -168,6 +174,11 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
         setTemplatesOpen={setTemplatesOpen}
         onTrash={() => setTrashOpen(true)}
         mode={mode}
+        view={view}
+        onView={(v) => {
+          flushEditors();
+          setView(v);
+        }}
         onToggleMode={() => {
           flushEditors();
           setMode((m) => (m === 'prep' ? 'play' : 'prep'));
@@ -190,6 +201,8 @@ function ShellBody(props: {
   setTemplatesOpen: (v: boolean) => void;
   onTrash: () => void;
   mode: Mode;
+  view: PrepView;
+  onView: (v: PrepView) => void;
   onToggleMode: () => void;
 }) {
   const ws = useWorkspace();
@@ -207,7 +220,7 @@ function ShellBody(props: {
   const trashCount = trashEntries(ws.all()).length;
 
   useEffect(() => {
-    document.title = page ? `${displayTitle(page)} – ${ws.store.name}` : `Wayfarer 2 – ${ws.store.name}`;
+    document.title = page ? `${displayTitle(page)} – ${ws.store.name}` : `Weltwerk – ${ws.store.name}`;
   }, [page, ws.store.name]);
 
   const addRoot = (section: 'world' | 'templates') => (e: React.MouseEvent) => {
@@ -226,7 +239,11 @@ ${ws.store.location}`} onClick={props.onLeave}>
         </button>
         {props.mode === 'prep' ? (
           <nav className="topnav" aria-label="Ansichten">
-            <button type="button" className="topnav-item active">Welt</button>
+            {VIEWS.map(([id, label]) => (
+              <button key={id} type="button" className={`topnav-item${props.view === id ? ' active' : ''}`} aria-current={props.view === id ? 'page' : undefined} onClick={() => props.onView(id)}>
+                {label}
+              </button>
+            ))}
           </nav>
         ) : (
           <div className="topplay" />
@@ -269,12 +286,19 @@ ${ws.store.location}`} onClick={props.onLeave}>
           </button>
         </div>
       </nav>
-      <main className="center">{page ? <PageView key={page.id} page={page} /> : <EmptyView />}</main>
+      <main className="center">
+        {props.mode === 'prep' && props.view === 'calendar' ? <CalendarView /> : page ? <PageView key={page.id} page={page} /> : <EmptyView />}
+      </main>
     </div>
   );
 }
 
 const LEFT_WIDTH_KEY = 'wf2:left-width';
+
+const VIEWS: [PrepView, string][] = [
+  ['world', 'Welt'],
+  ['calendar', 'Kalender'],
+];
 
 /** Griff am rechten Rand der linken Leiste: ziehen ändert die Breite, Doppelklick stellt sie zurück. */
 function ResizeHandle({ width, onChange }: { width: number; onChange: (w: number) => void }) {

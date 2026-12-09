@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Wayfarer 2",
+  "productName": "Weltwerk",
   "version": "0.1.0",
   "identifier": "de.crimestix.wayfarer2",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Wayfarer 2",
+        "title": "Weltwerk",
         "width": 1440,
         "height": 900,
         "minWidth": 1000,

@@ -25,6 +25,13 @@ class FakeStore implements CampaignStore {
   async deletePages(ids: string[]) {
     for (const id of ids) this.saved.delete(id);
   }
+  settings = new Map<string, string>();
+  async loadSetting(key: string) {
+    return this.settings.get(key) ?? null;
+  }
+  async saveSetting(key: string, value: string) {
+    this.settings.set(key, value);
+  }
   async saveImage() {
     return 'x.png';
   }
@@ -73,6 +80,16 @@ describe('Workspace', () => {
     ws.remove(['a']);
     await ws.flush();
     expect([...store.saved.keys()]).toEqual(['b']);
+  });
+
+  it('schreibt Kalender und „heute“ sofort', async () => {
+    const store = new FakeStore();
+    const ws = new Workspace(store, [], 10_000);
+    ws.setWorld({ calendar: null, now: 42 });
+    expect(ws.hasUnsaved()).toBe(true);
+    await ws.flush();
+    expect(JSON.parse(store.settings.get('world') ?? '{}')).toEqual({ calendar: null, now: 42 });
+    expect(ws.hasUnsaved()).toBe(false);
   });
 
   it('meldet Änderungen an Zuhörer', () => {

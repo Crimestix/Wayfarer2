@@ -39,7 +39,7 @@ export function StartScreen(props: Props) {
   return (
     <div className="start">
       <div className="start-card">
-        <h1 className="start-title">Wayfarer</h1>
+        <h1 className="start-title">Weltwerk</h1>
         <p className="muted start-sub">Deine Welt, deine Geschichte.</p>
 
         {tauri ? (
@@ -148,7 +148,7 @@ function ImportView({ state, onOpen }: { state: ImportState; onOpen: (dir: strin
         {o.skippedTabs.length > 0 && (
           <div className="import-skipped">
             <div className="start-label">Noch nicht übernommen</div>
-            <p className="muted small">Karten, Zeitleisten und Tafeln gibt es in Wayfarer noch nicht. Diese Reiter sind in LegendKeeper geblieben:</p>
+            <p className="muted small">Karten, Zeitleisten und Tafeln gibt es in Weltwerk noch nicht. Diese Reiter sind in LegendKeeper geblieben:</p>
             <ul className="muted small">
               {o.skippedTabs.map((t, i) => (
                 <li key={i}>{t.page} · {t.tab || TAB_KINDS[t.kind]} ({TAB_KINDS[t.kind] ?? t.kind})</li>

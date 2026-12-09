@@ -74,6 +74,15 @@ export class BrowserStore implements CampaignStore {
     if (db) await run(db, 'pages', 'readwrite', (s) => void ids.forEach((id) => s.delete(id)));
   }
 
+  // Die Vorschau hält solche Daten im Browser-Speicher.
+  async loadSetting(key: string): Promise<string | null> {
+    return localStorage.getItem(`wf2:preview:${key}`);
+  }
+
+  async saveSetting(key: string, value: string): Promise<void> {
+    localStorage.setItem(`wf2:preview:${key}`, value);
+  }
+
   async saveImage(data: Uint8Array, ext: string): Promise<string> {
     const file = imageFileName(ext);
     const type = ext === 'svg' ? 'image/svg+xml' : `image/${ext === 'jpg' ? 'jpeg' : ext}`;

@@ -1,4 +1,4 @@
-/* Wayfarer 2 – ruhige Gestaltung: Flächen statt Kästen, feine Linien, kleine Radien.
+/* Weltwerk – ruhige Gestaltung: Flächen statt Kästen, feine Linien, kleine Radien.
    Gold nur für Gewähltes und Verweise, Rot nur für Gefahr. */
 
 :root,
@@ -2125,4 +2125,387 @@ body.resizing {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+/* ---------- Kalender ---------- */
+
+.grow {
+  flex: 1;
+}
+
+.center:has(> .cal),
+.center:has(> .cal-empty) {
+  overflow: hidden;
+}
+
+.cal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  height: 100%;
+  min-height: 0;
+}
+
+.cal-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  min-height: 0;
+  padding: 20px 24px 24px 28px;
+}
+
+.cal-head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.cal-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.cal-title {
+  margin: 0;
+  font-family: 'EB Garamond', Georgia, serif;
+  font-size: 28px;
+  font-weight: 500;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.cal-title-year {
+  color: var(--text-2);
+}
+
+.cal-title-era {
+  font-family: 'Inter Variable', Inter, system-ui, sans-serif;
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+.cal-grid {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  outline: none;
+}
+
+.cal-grid:focus-visible {
+  border-color: var(--line-strong);
+}
+
+.cal-row {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 7), minmax(0, 1fr));
+}
+
+.cal-weeks {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: repeat(var(--rows, 5), minmax(0, 1fr));
+}
+
+.cal-weekday {
+  padding: 8px 10px;
+  font-size: 12px;
+  color: var(--text-3);
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cal-day {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 0;
+  padding: 7px 9px;
+  text-align: left;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+}
+
+.cal-row > .cal-day:last-child {
+  border-right: 0;
+}
+
+.cal-weeks > .cal-row:last-child > .cal-day {
+  border-bottom: 0;
+}
+
+.cal-day:hover:not(.blank) {
+  background: var(--hover);
+}
+
+.cal-day.out {
+  color: var(--text-3);
+}
+
+.cal-day.selected {
+  background: var(--gold-soft);
+  box-shadow: inset 0 0 0 1px var(--gold-line);
+}
+
+.cal-day-num {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 11px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cal-day.today .cal-day-num {
+  background: var(--text);
+  color: var(--bg);
+  font-weight: 600;
+}
+
+.cal-today-tag {
+  font-size: 11.5px;
+  line-height: 22px;
+  color: var(--text-2);
+}
+
+.cal-moons {
+  position: absolute;
+  right: 8px;
+  bottom: 7px;
+  display: flex;
+  gap: 4px;
+}
+
+.cal-moon,
+.cal-moon-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1px solid var(--moon);
+}
+
+.cal-moon.full,
+.cal-moon-dot {
+  background: var(--moon);
+}
+
+.cal-day-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 26px 22px;
+  border-left: 1px solid var(--line);
+  overflow-y: auto;
+}
+
+.cal-panel-weekday {
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.cal-panel-date {
+  font-family: 'EB Garamond', Georgia, serif;
+  font-size: 26px;
+  line-height: 1.15;
+}
+
+.cal-panel-year {
+  color: var(--text-2);
+}
+
+.cal-panel-era {
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.cal-panel-rel {
+  margin: 14px 0 10px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.cal-panel-rel.is-today {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.cal-panel-moons {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.cal-panel-moon {
+  display: grid;
+  grid-template-columns: 9px auto 1fr;
+  align-items: center;
+  gap: 9px;
+}
+
+.cal-panel-moon .muted {
+  text-align: right;
+}
+
+.cal-empty {
+  height: 100%;
+  max-width: 460px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  color: var(--text-2);
+}
+
+.cal-empty h2 {
+  margin: 4px 0 0;
+  font-family: 'EB Garamond', Georgia, serif;
+  font-size: 26px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.cal-empty-actions {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+/* Kalender bearbeiten */
+
+.cal-edit {
+  overflow-y: auto;
+  padding: 4px 18px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.cal-edit section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.cal-edit h3 {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.cal-edit p {
+  margin: 0;
+}
+
+.cal-edit-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.cal-edit-field.inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.cal-edit-field.inline select {
+  width: auto;
+}
+
+.cal-edit-list {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cal-edit-row {
+  display: grid;
+  align-items: center;
+  gap: 8px;
+}
+
+.cal-edit-row.head {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.cal-edit-row.months {
+  grid-template-columns: minmax(0, 1fr) 80px 100px 92px;
+}
+
+.cal-edit-row.weekdays {
+  grid-template-columns: minmax(0, 320px) 92px;
+}
+
+.cal-edit-row.eras {
+  grid-template-columns: 160px 120px 92px;
+}
+
+.cal-edit-row.moons {
+  grid-template-columns: 30px minmax(0, 1fr) 120px 170px 92px;
+}
+
+.cal-row-tools {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.cal-edit-today {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cal-edit-today input[type='number'] {
+  width: 84px;
+}
+
+.cal-edit-today select {
+  width: auto;
+}
+
+.cal-color {
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+
+.cal-edit-actions {
+  align-items: center;
 }
