@@ -1842,17 +1842,15 @@ ul[data-type='taskList'] input[type='checkbox'] {
 }
 
 .meter-controls {
-  display: flex;
+  display: none;
   align-items: center;
   gap: 4px;
   font-size: 12px;
-  opacity: 0;
-  transition: opacity 0.12s;
 }
 
 .side-block:hover .meter-controls,
 .meter-controls:focus-within {
-  opacity: 1;
+  display: flex;
 }
 
 .meter-controls button {
