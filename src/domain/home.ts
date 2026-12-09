@@ -2,25 +2,32 @@
  * Startseite und Schnelllinks: was der Spielleiter auf der Übersicht und unter der Suche sehen will.
  * Gespeichert in der Projektdatei; hier nur Daten und Rechnung.
  */
+import { displayTitle } from './pages';
 import { subtree, type TreeIndex } from './tree';
 import type { Page } from './types';
 
-/** Eine Kachel der Startseite zeigt einen Bereich (eine Seite mit ihren Unterseiten). */
-export interface HomeTile {
-  pageId: string;
-  /** Eigene Beschriftung; leer = Titel der Seite. */
-  label: string;
-  /** Eigenes Symbol; null = Symbol der Seite. */
-  icon: string | null;
-  /** „+ anlegen“ nimmt diese Vorlage; null = fragen wie sonst auch. */
-  templateId: string | null;
+/**
+ * Eine Kategorie der Startseite, z. B. „Personen“. Dazu gehören alle Seiten der gewählten
+ * Seitenarten – auf Wunsch nur die unter einer bestimmten Seite. Ohne Seitenart zählt alles,
+ * was unter dieser Seite liegt.
+ */
+export interface HomeCategory {
+  id: string;
+  /** Leer = Name der Seitenart oder der Seite. */
+  name: string;
+  /** Leer = Symbol der Seitenart oder der Seite. */
+  icon: string;
+  /** IDs der Vorlagen (Seitenarten); die erste dient für „+ anlegen“. */
+  kinds: string[];
+  /** Nur Seiten darunter zählen; neue Seiten landen hier. null = überall, neue Seiten ganz oben. */
+  placeId: string | null;
 }
 
 export interface HomeConfig {
   title: string;
   subtitle: string;
-  /** null = noch nicht eingestellt: alle obersten Seiten erscheinen als Kacheln. */
-  tiles: HomeTile[] | null;
+  /** null = noch nicht eingestellt: je Seitenart mit Seiten eine Kategorie. */
+  categories: HomeCategory[] | null;
 }
 
 export interface Layout {
@@ -28,28 +35,68 @@ export interface Layout {
   home: HomeConfig;
 }
 
-export const EMPTY_LAYOUT: Layout = { quickLinks: [], home: { title: '', subtitle: '', tiles: null } };
+export const EMPTY_LAYOUT: Layout = { quickLinks: [], home: { title: '', subtitle: '', categories: null } };
 
-export interface ShownTile extends HomeTile {
-  page: Page;
-  /** Anzahl aller Unterseiten (auch tiefer liegender). */
-  count: number;
+type Lookup = (id: string) => Page | undefined;
+
+const alive = (p: Page | undefined): p is Page => p !== undefined && p.deletedAt === null;
+
+export function newCategory(id: string): HomeCategory {
+  return { id, name: '', icon: '', kinds: [], placeId: null };
 }
 
-export function tileFor(page: Page): HomeTile {
-  return { pageId: page.id, label: '', icon: null, templateId: null };
+/** Seitenarten, die noch eine Vorlage haben. */
+export function categoryKinds(cat: HomeCategory, get: Lookup): Page[] {
+  return cat.kinds.map(get).filter((p): p is Page => alive(p) && p.isTemplate);
 }
 
-/** Kacheln wie eingestellt; Seiten im Papierkorb oder gelöschte fallen weg, bis sie zurück sind. */
-export function shownTiles(home: HomeConfig, tree: TreeIndex): ShownTile[] {
-  const tiles = home.tiles ?? tree.children(null, 'world').map(tileFor);
-  const out: ShownTile[] = [];
-  for (const t of tiles) {
-    const page = tree.get(t.pageId);
-    if (!page || page.deletedAt !== null) continue;
-    out.push({ ...t, page, count: subtree(tree, page.id).length - 1 });
-  }
+export function categoryPlace(cat: HomeCategory, get: Lookup): Page | undefined {
+  const p = cat.placeId === null ? undefined : get(cat.placeId);
+  return alive(p) && !p.isTemplate ? p : undefined;
+}
+
+export function categoryName(cat: HomeCategory, get: Lookup): string {
+  if (cat.name.trim()) return cat.name.trim();
+  const kind = categoryKinds(cat, get)[0];
+  if (kind) return displayTitle(kind);
+  const place = categoryPlace(cat, get);
+  return place ? displayTitle(place) : 'Neue Kategorie';
+}
+
+export function categoryIcon(cat: HomeCategory, get: Lookup): string {
+  return cat.icon || categoryKinds(cat, get)[0]?.icon || categoryPlace(cat, get)?.icon || 'folder';
+}
+
+const byTitle = (a: Page, b: Page) => displayTitle(a).localeCompare(displayTitle(b), 'de');
+
+/** Alle Seiten einer Kategorie, nach Titel. Ohne Seitenart und ohne Ort ist sie leer. */
+export function categoryPages(cat: HomeCategory, all: Iterable<Page>, tree: TreeIndex): Page[] {
+  const kinds = new Set(cat.kinds);
+  const placeId = cat.placeId;
+  const place = placeId === null ? undefined : tree.get(placeId);
+  if (placeId !== null && !alive(place)) return [];
+  if (kinds.size === 0 && !place) return [];
+  const pool = place ? subtree(tree, place.id).slice(1) : [...all].filter((p) => alive(p) && !p.isTemplate);
+  return pool.filter((p) => kinds.size === 0 || (p.kindId !== null && kinds.has(p.kindId))).sort(byTitle);
+}
+
+/** Vorschlag, solange nichts eingestellt ist: je Seitenart, aus der es Seiten gibt, eine Kategorie. */
+export function autoCategories(all: Iterable<Page>, tree: TreeIndex): HomeCategory[] {
+  const used = new Set<string>();
+  for (const p of all) if (alive(p) && !p.isTemplate && p.kindId) used.add(p.kindId);
+  const out: HomeCategory[] = [];
+  const walk = (parentId: string | null) => {
+    for (const t of tree.children(parentId, 'templates')) {
+      if (used.has(t.id)) out.push({ ...newCategory(`auto:${t.id}`), kinds: [t.id] });
+      walk(t.id);
+    }
+  };
+  walk(null);
   return out;
+}
+
+export function shownCategories(home: HomeConfig, all: Iterable<Page>, tree: TreeIndex): HomeCategory[] {
+  return home.categories ?? autoCategories(all, tree);
 }
 
 /** Schnelllinks, die gerade eine Seite haben. */
@@ -70,24 +117,31 @@ export function moveItem<T>(list: T[], index: number, by: number): T[] {
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const str = (v: unknown) => (typeof v === 'string' ? v : '');
+
+function reviveCategory(raw: Record<string, unknown>, index: number): HomeCategory {
+  return {
+    id: str(raw.id) || `k${index}`,
+    name: str(raw.name),
+    icon: str(raw.icon),
+    kinds: Array.isArray(raw.kinds) ? [...new Set(raw.kinds.filter((x): x is string => typeof x === 'string'))] : [],
+    placeId: typeof raw.placeId === 'string' ? raw.placeId : null,
+  };
+}
 
 export function reviveLayout(raw: unknown): Layout {
   if (!isRecord(raw)) return EMPTY_LAYOUT;
   const home = isRecord(raw.home) ? raw.home : {};
-  const tiles = Array.isArray(home.tiles)
-    ? home.tiles.filter(isRecord).filter((t) => typeof t.pageId === 'string').map((t) => ({
-        pageId: t.pageId as string,
-        label: typeof t.label === 'string' ? t.label : '',
-        icon: typeof t.icon === 'string' ? t.icon : null,
-        templateId: typeof t.templateId === 'string' ? t.templateId : null,
-      }))
-    : null;
+  let categories: HomeCategory[] | null = null;
+  if (Array.isArray(home.categories)) categories = home.categories.filter(isRecord).map(reviveCategory);
+  // Frühere Fassung: Kacheln je Seite – werden zu Kategorien „alles unter dieser Seite“.
+  else if (Array.isArray(home.tiles))
+    categories = home.tiles
+      .filter(isRecord)
+      .filter((t) => typeof t.pageId === 'string')
+      .map((t, i) => ({ ...newCategory(`k${i}`), name: str(t.label), icon: str(t.icon), placeId: t.pageId as string }));
   return {
     quickLinks: Array.isArray(raw.quickLinks) ? [...new Set(raw.quickLinks.filter((x): x is string => typeof x === 'string'))] : [],
-    home: {
-      title: typeof home.title === 'string' ? home.title : '',
-      subtitle: typeof home.subtitle === 'string' ? home.subtitle : '',
-      tiles,
-    },
+    home: { title: str(home.title), subtitle: str(home.subtitle), categories },
   };
 }

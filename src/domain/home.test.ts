@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_LAYOUT, moveItem, reviveLayout, shownQuickLinks, shownTiles, toggleQuickLink } from './home';
+import {
+  EMPTY_LAYOUT,
+  autoCategories,
+  categoryIcon,
+  categoryName,
+  categoryPages,
+  moveItem,
+  newCategory,
+  reviveLayout,
+  shownQuickLinks,
+  toggleQuickLink,
+} from './home';
 import { newPage } from './pages';
 import { buildTree } from './tree';
 
@@ -9,49 +20,56 @@ const page = (id: string, parentId: string | null, order: number, extra: Partial
 });
 
 const pages = [
+  page('Wesen', null, 1, { isTemplate: true, icon: 'user' }),
+  page('Ort', null, 2, { isTemplate: true, icon: 'castle' }),
+  page('Leer', null, 3, { isTemplate: true }),
   page('Orte', null, 1),
-  page('Stadt', 'Orte', 1),
+  page('Stadt', 'Orte', 1, { kindId: 'Ort' }),
   page('Gasse', 'Stadt', 1),
-  page('Leute', null, 2),
-  page('Weg', 'Leute', 1, { deletedAt: 5 }),
-  page('Vorlage', null, 3, { isTemplate: true }),
+  page('Bert', 'Stadt', 2, { kindId: 'Wesen' }),
+  page('Anna', null, 2, { kindId: 'Wesen' }),
+  page('Weg', 'Orte', 3, { kindId: 'Wesen', deletedAt: 5 }),
 ];
 const tree = buildTree(pages);
+const get = (id: string) => tree.get(id);
+const ids = (ps: { id: string }[]) => ps.map((p) => p.id);
 
 describe('Startseite', () => {
-  it('zeigt ohne Einstellung alle obersten Seiten mit Zahl der Unterseiten', () => {
-    const tiles = shownTiles(EMPTY_LAYOUT.home, tree);
-    expect(tiles.map((t) => [t.pageId, t.count])).toEqual([
-      ['Orte', 2],
-      ['Leute', 0],
-    ]);
+  it('schlägt je Seitenart mit Seiten eine Kategorie vor', () => {
+    const cats = autoCategories(pages, tree);
+    expect(cats.map((c) => c.kinds)).toEqual([['Wesen'], ['Ort']]);
+    expect(cats.map((c) => categoryName(c, get))).toEqual(['Wesen', 'Ort']);
+    expect(categoryIcon(cats[0]!, get)).toBe('user');
   });
 
-  it('folgt der eigenen Auswahl und übergeht Seiten im Papierkorb', () => {
-    const home = {
-      title: '',
-      subtitle: '',
-      tiles: [
-        { pageId: 'Stadt', label: 'Städte', icon: 'castle', templateId: null },
-        { pageId: 'Weg', label: '', icon: null, templateId: null },
-        { pageId: 'fehlt', label: '', icon: null, templateId: null },
-      ],
-    };
-    expect(shownTiles(home, tree).map((t) => [t.label, t.count])).toEqual([['Städte', 1]]);
+  it('sammelt Seiten nach Seitenart, überall oder nur unter einer Seite', () => {
+    const people = { ...newCategory('a'), name: 'Personen', kinds: ['Wesen'] };
+    expect(ids(categoryPages(people, pages, tree))).toEqual(['Anna', 'Bert']);
+    expect(ids(categoryPages({ ...people, placeId: 'Orte' }, pages, tree))).toEqual(['Bert']);
+  });
+
+  it('nimmt ohne Seitenart alles unter der Seite', () => {
+    const cat = { ...newCategory('b'), placeId: 'Orte' };
+    expect(ids(categoryPages(cat, pages, tree))).toEqual(['Bert', 'Gasse', 'Stadt']);
+    expect(categoryName(cat, get)).toBe('Orte');
+    expect(categoryPages(newCategory('c'), pages, tree)).toEqual([]);
+    expect(categoryPages({ ...cat, placeId: 'Weg' }, pages, tree)).toEqual([]);
   });
 
   it('verwaltet Schnelllinks', () => {
     expect(toggleQuickLink(['a'], 'b')).toEqual(['a', 'b']);
     expect(toggleQuickLink(['a', 'b'], 'a')).toEqual(['b']);
-    expect(shownQuickLinks(['Gasse', 'Weg', 'fehlt'], tree).map((p) => p.id)).toEqual(['Gasse']);
+    expect(ids(shownQuickLinks(['Gasse', 'Weg', 'fehlt'], tree))).toEqual(['Gasse']);
     expect(moveItem(['a', 'b', 'c'], 2, -1)).toEqual(['a', 'c', 'b']);
     expect(moveItem(['a'], 0, 1)).toEqual(['a']);
   });
 
-  it('liest gespeicherte Einstellungen fehlertolerant', () => {
+  it('liest gespeicherte Einstellungen fehlertolerant, auch die frühere Fassung', () => {
     expect(reviveLayout(null)).toEqual(EMPTY_LAYOUT);
-    const l = reviveLayout({ quickLinks: ['a', 'a', 3], home: { title: 'T', tiles: [{ pageId: 'x', icon: 5 }, { label: 'ohne' }] } });
+    const l = reviveLayout({ quickLinks: ['a', 'a', 3], home: { title: 'T', categories: [{ id: 'x', kinds: ['k', 'k', 2], icon: 5 }, 'kaputt'] } });
     expect(l.quickLinks).toEqual(['a']);
-    expect(l.home).toEqual({ title: 'T', subtitle: '', tiles: [{ pageId: 'x', label: '', icon: null, templateId: null }] });
+    expect(l.home).toEqual({ title: 'T', subtitle: '', categories: [{ id: 'x', name: '', icon: '', kinds: ['k'], placeId: null }] });
+    const old = reviveLayout({ home: { tiles: [{ pageId: 'p', label: 'Städte', icon: null, templateId: null }] } });
+    expect(old.home.categories).toEqual([{ id: 'k0', name: 'Städte', icon: '', kinds: [], placeId: 'p' }]);
   });
 });
