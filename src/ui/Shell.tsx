@@ -1,6 +1,7 @@
 import { ChevronRight, LogOut, Moon, Plus, Search, Sun, Trash } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushEditors } from '../editor/flush';
+import { clampLeftWidth, LEFT_WIDTH } from '../domain/layout';
 import { displayTitle, makeId, newPage, pageFromTemplate } from '../domain/pages';
 import { pushRecent } from '../domain/search';
 import { ancestors, orderAfterLast, subtree, trash, trashEntries } from '../domain/tree';
@@ -182,6 +183,14 @@ function ShellBody(props: {
 }) {
   const ws = useWorkspace();
   const app = useApp();
+  const [leftWidth, setLeftWidth] = useState(() => clampLeftWidth(readLocal(LEFT_WIDTH_KEY, LEFT_WIDTH.default), window.innerWidth));
+  useEffect(() => writeLocal(LEFT_WIDTH_KEY, leftWidth), [leftWidth]);
+  // Wird das Fenster schmaler, rückt die Leiste nach, damit die Seite Platz behält.
+  useEffect(() => {
+    const onResize = () => setLeftWidth((w) => clampLeftWidth(w, window.innerWidth));
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   const current = ws.get(app.currentId);
   const page = current && current.deletedAt === null ? current : undefined;
   const trashCount = trashEntries(ws.all()).length;
@@ -197,8 +206,10 @@ function ShellBody(props: {
   };
 
   return (
-    <div className="shell">
+    <div className="shell" style={{ '--left-w': `${leftWidth}px` } as React.CSSProperties}>
+      <header className="topbar" />
       <nav className="left">
+        <ResizeHandle width={leftWidth} onChange={setLeftWidth} />
         <div className="left-head">
           <span className="campaign-name" title={ws.store.location}>{ws.store.name}</span>
           <button type="button" className="icon-btn" title="Kampagne schließen" onClick={props.onLeave}>
@@ -234,6 +245,39 @@ function ShellBody(props: {
       </nav>
       <main className="center">{page ? <PageView key={page.id} page={page} /> : <EmptyView />}</main>
     </div>
+  );
+}
+
+const LEFT_WIDTH_KEY = 'wf2:left-width';
+
+/** Griff am rechten Rand der linken Leiste: ziehen ändert die Breite, Doppelklick stellt sie zurück. */
+function ResizeHandle({ width, onChange }: { width: number; onChange: (w: number) => void }) {
+  const start = useRef<{ x: number; width: number } | null>(null);
+  return (
+    <div
+      className="left-resize"
+      role="separator"
+      aria-orientation="vertical"
+      title="Ziehen, um die Breite zu ändern – Doppelklick stellt sie zurück"
+      onPointerDown={(e) => {
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        start.current = { x: e.clientX, width };
+        document.body.classList.add('resizing');
+      }}
+      onPointerMove={(e) => {
+        if (start.current) onChange(clampLeftWidth(start.current.width + e.clientX - start.current.x, window.innerWidth));
+      }}
+      onPointerUp={() => {
+        start.current = null;
+        document.body.classList.remove('resizing');
+      }}
+      onLostPointerCapture={() => {
+        start.current = null;
+        document.body.classList.remove('resizing');
+      }}
+      onDoubleClick={() => onChange(clampLeftWidth(LEFT_WIDTH.default, window.innerWidth))}
+    />
   );
 }
 

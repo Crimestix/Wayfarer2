@@ -310,11 +310,20 @@ kbd {
 
 .shell {
   display: grid;
-  grid-template-columns: 268px minmax(0, 1fr);
+  grid-template-columns: var(--left-w, 268px) minmax(0, 1fr);
+  grid-template-rows: 40px minmax(0, 1fr);
   height: 100%;
 }
 
+/* Kopfleiste – vorerst nur ein ruhiger Platzhalter. */
+.topbar {
+  grid-column: 1 / -1;
+  background: var(--bg-left);
+  border-bottom: 1px solid var(--line);
+}
+
 .left {
+  position: relative;
   background: var(--bg-left);
   border-right: 1px solid var(--line);
   display: flex;
@@ -1941,4 +1950,36 @@ ul[data-type='taskList'] input[type='checkbox'] {
 
 .import-skipped p {
   margin: 0;
+}
+
+/* Breite der linken Leiste ziehen */
+.left-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -4px;
+  width: 8px;
+  cursor: col-resize;
+  z-index: 5;
+}
+
+.left-resize::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+  background: transparent;
+  transition: background 0.15s ease;
+}
+
+.left-resize:hover::after,
+body.resizing .left-resize::after {
+  background: var(--line-strong);
+}
+
+body.resizing {
+  cursor: col-resize;
+  user-select: none;
 }

@@ -109,3 +109,16 @@ describe('Vorlagen', () => {
     expect(page.content).not.toBe(tpl.content);
   });
 });
+
+describe('Linke Leiste', () => {
+  it('bleibt in ihren Grenzen', async () => {
+    const { clampLeftWidth, LEFT_WIDTH } = await import('./layout');
+    expect(clampLeftWidth(320)).toBe(320);
+    expect(clampLeftWidth(50)).toBe(LEFT_WIDTH.min);
+    expect(clampLeftWidth(5000)).toBe(LEFT_WIDTH.max);
+    expect(clampLeftWidth(Number.NaN)).toBe(LEFT_WIDTH.default);
+    // Schmales Fenster: die Seite behält Platz.
+    expect(clampLeftWidth(500, 900)).toBe(420);
+    expect(clampLeftWidth(500, 600)).toBe(LEFT_WIDTH.min);
+  });
+});
