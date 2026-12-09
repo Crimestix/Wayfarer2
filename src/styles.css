@@ -315,13 +315,13 @@ kbd {
   height: 100%;
 }
 
-/* Kopfleiste: Name der Kampagne, rechts Platz für Späteres. */
+/* Kopfleiste: Projekt, Menü (Vorbereiten) bzw. Zeit (Leiten), Umschalter. */
 .topbar {
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 12px 0 18px;
+  gap: 18px;
+  padding: 0 12px 0 10px;
   background: var(--bg-left);
   border-bottom: 1px solid var(--line);
   min-width: 0;
@@ -334,6 +334,68 @@ kbd {
   display: flex;
   flex-direction: column;
   min-height: 0;
+}
+
+.project-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  max-width: 320px;
+  padding: 5px 10px 5px 8px;
+  border-radius: 6px;
+  color: var(--text-3);
+}
+
+.project-btn:hover {
+  background: var(--hover);
+  color: var(--text-2);
+}
+
+.project-btn .campaign-name {
+  color: var(--text);
+}
+
+.topnav,
+.topplay {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.topnav-item {
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+
+.topnav-item:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.topnav-item.active {
+  color: var(--gold);
+  background: var(--gold-soft);
+}
+
+.mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  border-radius: 6px;
+  font-weight: 500;
+  color: var(--text);
+  background: var(--active);
+  border: 1px solid var(--line-strong);
+}
+
+.mode-btn:hover {
+  background: var(--hover);
 }
 
 .campaign-name {

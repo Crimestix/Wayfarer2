@@ -1,4 +1,4 @@
-import { ChevronRight, LogOut, Moon, Plus, Search, Sun, Trash } from 'lucide-react';
+import { BookOpen, ChevronRight, LayoutGrid, Moon, Plus, Search, Sun, Swords, Trash } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushEditors } from '../editor/flush';
 import { clampLeftWidth, LEFT_WIDTH } from '../domain/layout';
@@ -18,6 +18,9 @@ import { Tree } from './Tree';
 
 export type Theme = 'dark' | 'light';
 
+/** Vorbereiten (Kopfleiste = Menü) oder Leiten (Kopfleiste = Zeit usw.). */
+export type Mode = 'prep' | 'play';
+
 interface Props {
   ws: Workspace;
   theme: Theme;
@@ -28,12 +31,13 @@ interface Props {
 /** Arbeitsfläche einer geöffneten Kampagne: Baum links, Seite in der Mitte, Seitenleiste rechts. */
 export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
   const key = `wf2:ui:${ws.store.location}`;
-  const saved = readLocal<{ current: string | null; expanded: string[]; recent: string[]; templatesOpen: boolean }>(key, {
+  const saved = readLocal<{ current: string | null; expanded: string[]; recent: string[]; templatesOpen: boolean; mode?: Mode }>(key, {
     current: null,
     expanded: [],
     recent: [],
     templatesOpen: true,
   });
+  const [mode, setMode] = useState<Mode>(saved.mode === 'play' ? 'play' : 'prep');
   const [currentId, setCurrentId] = useState<string | null>(saved.current);
   const [expanded, setExpandedState] = useState<Set<string>>(() => new Set(saved.expanded));
   const [recent, setRecent] = useState<string[]>(saved.recent);
@@ -44,8 +48,8 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
   const focusTitleFor = useRef<string | null>(null);
 
   useEffect(() => {
-    writeLocal(key, { current: currentId, expanded: [...expanded], recent, templatesOpen });
-  }, [key, currentId, expanded, recent, templatesOpen]);
+    writeLocal(key, { current: currentId, expanded: [...expanded], recent, templatesOpen, mode });
+  }, [key, currentId, expanded, recent, templatesOpen, mode]);
 
   const setExpanded = useCallback((fn: (prev: Set<string>) => Set<string>) => setExpandedState((prev) => fn(new Set(prev))), []);
 
@@ -163,6 +167,11 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
         templatesOpen={templatesOpen}
         setTemplatesOpen={setTemplatesOpen}
         onTrash={() => setTrashOpen(true)}
+        mode={mode}
+        onToggleMode={() => {
+          flushEditors();
+          setMode((m) => (m === 'prep' ? 'play' : 'prep'));
+        }}
       />
       {searchOpen && <SearchDialog recent={recent} onClose={() => setSearchOpen(false)} />}
       {trashOpen && <TrashDialog onClose={() => setTrashOpen(false)} />}
@@ -180,6 +189,8 @@ function ShellBody(props: {
   templatesOpen: boolean;
   setTemplatesOpen: (v: boolean) => void;
   onTrash: () => void;
+  mode: Mode;
+  onToggleMode: () => void;
 }) {
   const ws = useWorkspace();
   const app = useApp();
@@ -207,10 +218,26 @@ function ShellBody(props: {
 
   return (
     <div className="shell" style={{ '--left-w': `${leftWidth}px` } as React.CSSProperties}>
-      <header className="topbar">
-        <span className="campaign-name" title={ws.store.location}>{ws.store.name}</span>
-        <button type="button" className="icon-btn" title="Kampagne schließen" onClick={props.onLeave}>
-          <LogOut size={15} />
+      <header className={`topbar mode-${props.mode}`}>
+        <button type="button" className="project-btn" title={`Zur Projektübersicht
+${ws.store.location}`} onClick={props.onLeave}>
+          <LayoutGrid size={15} />
+          <span className="campaign-name">{ws.store.name}</span>
+        </button>
+        {props.mode === 'prep' ? (
+          <nav className="topnav" aria-label="Ansichten">
+            <button type="button" className="topnav-item active">Welt</button>
+          </nav>
+        ) : (
+          <div className="topplay" />
+        )}
+        <button
+          type="button"
+          className="mode-btn"
+          title={props.mode === 'prep' ? 'Zum Leiten am Spieltisch wechseln' : 'Zurück zum Vorbereiten'}
+          onClick={props.onToggleMode}
+        >
+          {props.mode === 'prep' ? <><Swords size={15} /> Leiten</> : <><BookOpen size={15} /> Vorbereiten</>}
         </button>
       </header>
       <nav className="left">

@@ -29,7 +29,7 @@ export async function pickFolder(title: string): Promise<string | null> {
   return typeof res === 'string' ? res : null;
 }
 
-/** Erster Bildschirm: Kampagne öffnen oder neu anlegen. */
+/** Projektübersicht: Projekt öffnen, neu anlegen oder aus LegendKeeper übernehmen. */
 export function StartScreen(props: Props) {
   const { recent, error, busy, onOpenDir, onCreate, onPreview, onForget, importState } = props;
   const [name, setName] = useState('');
@@ -46,7 +46,7 @@ export function StartScreen(props: Props) {
           <>
             {recent.length > 0 && (
               <div className="start-recent">
-                <div className="start-label">Zuletzt geöffnet</div>
+                <div className="start-label">Deine Projekte</div>
                 {recent.map((r) => (
                   <div key={r.dir} className="start-recent-row">
                     <button type="button" className="start-recent-open" disabled={busy} onClick={() => onOpenDir(r.dir)}>
@@ -62,22 +62,22 @@ export function StartScreen(props: Props) {
               type="button"
               className="btn wide"
               disabled={busy}
-              onClick={() => void pickFolder('Kampagnenordner wählen').then((d) => d && onOpenDir(d))}
+              onClick={() => void pickFolder('Projektordner wählen').then((d) => d && onOpenDir(d))}
             >
-              <FolderOpen size={16} /> Kampagne öffnen …
+              <FolderOpen size={16} /> Anderes Projekt öffnen …
             </button>
             <div className="start-new">
-              <div className="start-label">Neue Kampagne</div>
-              <input className="input" placeholder="Name der Kampagne" value={name} onChange={(e) => setName(e.target.value)} />
+              <div className="start-label">Neues Projekt</div>
+              <input className="input" placeholder="Name des Projekts" value={name} onChange={(e) => setName(e.target.value)} />
               <button
                 type="button"
                 className="btn wide primary"
                 disabled={busy || name.trim() === ''}
-                onClick={() => void pickFolder('Wo soll der Kampagnenordner liegen?').then((d) => d && onCreate(d, name.trim()))}
+                onClick={() => void pickFolder('Wo soll der Projektordner liegen?').then((d) => d && onCreate(d, name.trim()))}
               >
                 <FolderPlus size={16} /> Ort wählen und anlegen …
               </button>
-              <p className="muted small">Es entsteht ein Ordner mit diesem Namen. Darin liegen die Kampagnendatei und ein Ordner für Bilder.</p>
+              <p className="muted small">Es entsteht ein Ordner mit diesem Namen. Darin liegen die Projektdatei und ein Ordner für Bilder.</p>
             </div>
             <div className="start-new">
               <div className="start-label">Aus LegendKeeper übernehmen</div>
@@ -96,14 +96,14 @@ export function StartScreen(props: Props) {
                 <FileInput size={16} /> Sicherung (.lk) wählen …
               </button>
               <p className="muted small">
-                Aus der Sicherung entsteht eine neue Kampagne mit allen Seiten, Bildern und Seitenleisten. LegendKeeper selbst bleibt unverändert.
+                Aus der Sicherung entsteht ein neues Projekt mit allen Seiten, Bildern und Seitenleisten. LegendKeeper selbst bleibt unverändert.
               </p>
             </div>
           </>
         ) : (
           <>
             <p className="muted small">
-              Das ist die Browser-Vorschau. Geschriebenes bleibt nur in diesem Browser. Die richtige Kampagne liegt in der installierten App.
+              Das ist die Browser-Vorschau. Geschriebenes bleibt nur in diesem Browser. Das richtige Projekt liegt in der installierten App.
             </p>
             <button type="button" className="btn wide primary" disabled={busy} onClick={onPreview}>
               <MonitorSmartphone size={16} /> Vorschau öffnen
@@ -138,7 +138,7 @@ function ImportView({ state, onOpen }: { state: ImportState; onOpen: (dir: strin
       <div className="start-card">
         <h1 className="start-title">Übernommen</h1>
         <p className="start-sub">
-          {o.pages} Seiten und {o.images} Bilder sind jetzt in deiner Kampagne.
+          {o.pages} Seiten und {o.images} Bilder sind jetzt in deinem Projekt.
         </p>
         {o.failedImages > 0 && (
           <p className="muted small">
@@ -157,7 +157,7 @@ function ImportView({ state, onOpen }: { state: ImportState; onOpen: (dir: strin
           </div>
         )}
         <button type="button" className="btn wide primary" onClick={() => onOpen(state.dir)}>
-          <FolderOpen size={16} /> Kampagne öffnen
+          <FolderOpen size={16} /> Projekt öffnen
         </button>
       </div>
     </div>
