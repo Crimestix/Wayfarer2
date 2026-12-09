@@ -1,0 +1,9 @@
+node_modules/
+dist/
+src-tauri/target/
+*.log
+.env*
+*.sqlite
+*.db
+*.wayfarer
+.claude/settings.local.json
