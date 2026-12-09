@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  advanceTo,
+  formatClock,
+  nextTimeOfDay,
+  undoAdvance,
   MINUTES_PER_DAY,
   dayIndexOfDate,
   eraOffsetFor,
@@ -102,7 +106,7 @@ describe('Kalender', () => {
   });
 
   it('liest gespeicherte Welt fehlertolerant', () => {
-    expect(reviveWorld(null)).toEqual({ calendar: null, now: 0 });
+    expect(reviveWorld(null)).toEqual({ calendar: null, now: 0, previousNow: null, placeId: null });
     const w = reviveWorld({ calendar: { months: [{ name: 'M', days: -3 }], weekdays: [] }, now: 'x' });
     expect(w.calendar?.months[0]).toEqual({ name: 'M', days: 1, leapDays: 0 });
     expect(w.calendar?.weekdays).toEqual(['Tag']);
@@ -117,5 +121,28 @@ describe('Kalender', () => {
     expect(backup.calendar?.months[1]).toEqual({ name: 'Zweiter', days: 8, leapDays: 0 });
     expect(readWayfarer1({ calendar }).now).toBeNull();
     expect(readWayfarer1({ now: 7 })).toEqual({ calendar: null, now: 7 });
+  });
+});
+
+describe('Zeit vergehen lassen', () => {
+  const w = reviveWorld({ now: 600 });
+  it('merkt sich den letzten Stand und nimmt genau einen Sprung zurück', () => {
+    const a = advanceTo(w, 660);
+    expect(a.now).toBe(660);
+    expect(a.previousNow).toBe(600);
+    const b = undoAdvance(a);
+    expect(b.now).toBe(600);
+    expect(b.previousNow).toBeNull();
+    expect(undoAdvance(b)).toBe(b);
+  });
+  it('rechnet „bis zum Morgen“ in den nächsten Tag, wenn der Morgen vorbei ist', () => {
+    expect(nextTimeOfDay(600, 18)).toBe(1080);
+    expect(nextTimeOfDay(600, 6)).toBe(1440 + 360);
+  });
+  it('zeigt die Uhrzeit zweistellig', () => {
+    expect(formatClock(1440 * 3 + 65)).toBe('01:05');
+  });
+  it('liest den Ort der Gruppe', () => {
+    expect(reviveWorld({ now: 1, placeId: 'ort' }).placeId).toBe('ort');
   });
 });

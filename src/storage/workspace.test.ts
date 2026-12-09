@@ -85,10 +85,10 @@ describe('Workspace', () => {
   it('schreibt Kalender und „heute“ sofort', async () => {
     const store = new FakeStore();
     const ws = new Workspace(store, [], 10_000);
-    ws.setWorld({ calendar: null, now: 42 });
+    ws.setWorld({ calendar: null, now: 42, previousNow: null, placeId: null });
     expect(ws.hasUnsaved()).toBe(true);
     await ws.flush();
-    expect(JSON.parse(store.settings.get('world') ?? '{}')).toEqual({ calendar: null, now: 42 });
+    expect(JSON.parse(store.settings.get('world') ?? '{}')).toEqual({ calendar: null, now: 42, previousNow: null, placeId: null });
     expect(ws.hasUnsaved()).toBe(false);
     ws.setLayout({ quickLinks: ['x'], home: { title: 'T', subtitle: '', categories: [] } });
     await ws.flush();

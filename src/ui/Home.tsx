@@ -1,6 +1,6 @@
 /** Startseite (Übersicht der Welt) und Schnelllinks unter der Suche. */
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronLeft, Home, Pencil, PinOff, Plus, Settings2, Trash2, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   addToCategory,
   categoryIcon,
@@ -23,56 +23,137 @@ import { IconPicker } from './IconPicker';
 import { PageIcon } from './icons';
 import { Dialog, Menu, type MenuEntry } from './Menu';
 
-/** „Startseite“ und angeheftete Seiten, direkt unter der Suche. */
-export function QuickLinks({ homeActive }: { homeActive: boolean }) {
+/**
+ * Schnelllinks als Kachelreihe unter der Suche (wie LegendKeeper): Startseite und angeheftete Seiten.
+ * Ein Klick öffnet die Seite und der Baum zeigt nur noch ihre Unterseiten; ein zweiter Klick zeigt
+ * wieder alles. Seiten aus dem Baum lassen sich hineinziehen.
+ */
+export function QuickTiles({ homeActive, focusId, onFocus }: { homeActive: boolean; focusId: string | null; onFocus: (id: string | null) => void }) {
   const ws = useWorkspace();
   const app = useApp();
-  const [menu, setMenu] = useState<{ at: Point; index: number } | null>(null);
+  const [menu, setMenu] = useState<{ at: Point; id: string } | null>(null);
+  const [dropping, setDropping] = useState(false);
+  const [overTile, setOverTile] = useState<string | null>(null);
   const links = shownQuickLinks(ws.layout.quickLinks, ws.tree());
-  const ids = ws.layout.quickLinks;
   const setIds = (next: string[]) => ws.setLayout({ ...ws.layout, quickLinks: next });
+  const shown = links.map((p) => p.id);
 
-  const entries = (index: number): MenuEntry[] => {
-    const page = links[index];
-    if (!page) return [];
-    const at = ids.indexOf(page.id);
+  /** Seite `id` vor `beforeId` einsortieren (oder ans Ende). */
+  const place = (id: string, beforeId: string | null) => {
+    const rest = ws.layout.quickLinks.filter((x) => x !== id);
+    const at = beforeId ? rest.indexOf(beforeId) : -1;
+    setIds(at < 0 ? [...rest, id] : [...rest.slice(0, at), id, ...rest.slice(at)]);
+  };
+
+  const dragged = (e: React.DragEvent): boolean => e.dataTransfer.types.includes(PAGE_DRAG_TYPE) || e.dataTransfer.types.includes(TILE_DRAG_TYPE);
+  const droppedId = (e: React.DragEvent): string => e.dataTransfer.getData(TILE_DRAG_TYPE) || e.dataTransfer.getData(PAGE_DRAG_TYPE);
+
+  useEffect(() => {
+    if (!dropping) return;
+    const end = () => {
+      setDropping(false);
+      setOverTile(null);
+    };
+    window.addEventListener('dragend', end);
+    window.addEventListener('drop', end);
+    return () => {
+      window.removeEventListener('dragend', end);
+      window.removeEventListener('drop', end);
+    };
+  }, [dropping]);
+
+  const entries = (id: string): MenuEntry[] => {
+    const i = shown.indexOf(id);
     return [
-      { label: 'Nach oben', icon: <ArrowUp size={15} />, disabled: index === 0, onSelect: () => setIds(moveItem(ids, at, ids.indexOf(links[index - 1]?.id ?? '') - at)) },
-      { label: 'Nach unten', icon: <ArrowDown size={15} />, disabled: index === links.length - 1, onSelect: () => setIds(moveItem(ids, at, ids.indexOf(links[index + 1]?.id ?? '') - at)) },
+      { label: 'Nach links', icon: <ArrowLeft size={15} />, disabled: i <= 0, onSelect: () => place(id, shown[i - 1] ?? null) },
+      { label: 'Nach rechts', icon: <ArrowRight size={15} />, disabled: i >= shown.length - 1, onSelect: () => place(id, shown[i + 2] ?? null) },
       'separator',
-      { label: 'Aus den Schnelllinks nehmen', icon: <PinOff size={15} />, onSelect: () => setIds(toggleQuickLink(ids, page.id)) },
+      { label: 'Aus den Schnelllinks nehmen', icon: <PinOff size={15} />, onSelect: () => {
+        setIds(toggleQuickLink(ws.layout.quickLinks, id));
+        if (focusId === id) onFocus(null);
+      } },
     ];
   };
 
   return (
-    <div className="quick-links">
-      <button type="button" className={`quick-link${homeActive ? ' current' : ''}`} onClick={() => app.openPage(null)}>
-        <Home size={15} className="quick-icon" />
-        <span>Startseite</span>
+    <div
+      className={`quick-tiles${dropping ? ' dropping' : ''}`}
+      onDragOver={(e) => {
+        if (!dragged(e)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = e.dataTransfer.types.includes(TILE_DRAG_TYPE) ? 'move' : 'copy';
+        if (!dropping) setDropping(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+          setDropping(false);
+          setOverTile(null);
+        }
+      }}
+      onDrop={(e) => {
+        if (!dragged(e)) return;
+        e.preventDefault();
+        const id = droppedId(e);
+        if (id && ws.get(id)) place(id, overTile !== id ? overTile : null);
+        setDropping(false);
+        setOverTile(null);
+      }}
+    >
+      <button
+        type="button"
+        className={`quick-tile${homeActive && !focusId ? ' current' : ''}`}
+        title="Startseite"
+        onClick={() => {
+          onFocus(null);
+          app.openPage(null);
+        }}
+      >
+        <Home size={19} />
       </button>
-      {links.map((p, i) => (
+      {links.map((p) => (
         <button
           key={p.id}
           type="button"
-          className={`quick-link${app.currentId === p.id && !homeActive ? ' current' : ''}`}
-          title={displayTitle(p)}
+          draggable
+          className={`quick-tile${focusId === p.id ? ' current' : ''}${overTile === p.id ? ' drop-before' : ''}`}
+          title={focusId === p.id ? `${displayTitle(p)} – nochmal klicken für den ganzen Baum` : displayTitle(p)}
           onClick={() => {
-            app.expand(ancestors(ws.tree(), p.id).map((a) => a.id));
+            if (focusId === p.id) {
+              onFocus(null);
+              app.expand(ancestors(ws.tree(), p.id).map((a) => a.id));
+              return;
+            }
+            onFocus(p.id);
             app.openPage(p.id);
+          }}
+          onDragStart={(e) => {
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData(TILE_DRAG_TYPE, p.id);
+          }}
+          onDragOver={(e) => {
+            if (dragged(e) && overTile !== p.id) setOverTile(p.id);
           }}
           onContextMenu={(e) => {
             e.preventDefault();
-            setMenu({ at: { x: e.clientX, y: e.clientY }, index: i });
+            setMenu({ at: { x: e.clientX, y: e.clientY }, id: p.id });
           }}
         >
-          <PageIcon name={p.icon} size={15} className="quick-icon" />
-          <span>{displayTitle(p)}</span>
+          <PageIcon name={p.icon} size={19} />
         </button>
       ))}
-      {menu && <Menu at={menu.at} entries={entries(menu.index)} onClose={() => setMenu(null)} />}
+      {dropping && (
+        <div className="quick-tile quick-tile-add" onDragOver={() => overTile && setOverTile(null)} title="Als Schnelllink anheften">
+          <Plus size={19} />
+        </div>
+      )}
+      {menu && <Menu at={menu.at} entries={entries(menu.id)} onClose={() => setMenu(null)} />}
     </div>
   );
 }
+
+/** Datentyp beim Ziehen einer Seite aus dem Baum (z. B. in die Schnelllinks). */
+export const PAGE_DRAG_TYPE = 'application/x-weltwerk-page';
+const TILE_DRAG_TYPE = 'application/x-weltwerk-tile';
 
 /** Weg zur Seite, von oben nach unten, ohne die Seite selbst. */
 function usePath() {
@@ -260,7 +341,7 @@ function CategoryList({ category, onBack, onEdit }: { category: HomeCategory; on
                 app.openPage(p.id);
               }}
             >
-              <PageIcon name={p.icon} size={15} className="quick-icon" />
+              <PageIcon name={p.icon} size={15} />
               <span className="cat-row-title">{displayTitle(p)}</span>
               <span className="cat-row-path">{pathOf(p)}</span>
             </button>
@@ -282,7 +363,7 @@ function CategoryList({ category, onBack, onEdit }: { category: HomeCategory; on
 }
 
 /** Seite suchen und auswählen. */
-function PageSearch({ placeholder, exclude = [], onPick }: { placeholder: string; exclude?: string[]; onPick: (p: Page) => void }) {
+export function PageSearch({ placeholder, exclude = [], onPick, autoFocus = false }: { placeholder: string; exclude?: string[]; onPick: (p: Page) => void; autoFocus?: boolean }) {
   const ws = useWorkspace();
   const pathOf = usePath();
   const [query, setQuery] = useState('');
@@ -298,7 +379,7 @@ function PageSearch({ placeholder, exclude = [], onPick }: { placeholder: string
   }, [all, query, exclude]);
   return (
     <div className="home-add">
-      <input className="input small" placeholder={placeholder} value={query} onChange={(e) => setQuery(e.target.value)} />
+      <input className="input small" placeholder={placeholder} value={query} autoFocus={autoFocus} onChange={(e) => setQuery(e.target.value)} />
       {found.length > 0 && (
         <div className="home-add-results">
           {found.map((p) => (

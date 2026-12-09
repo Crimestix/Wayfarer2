@@ -7,7 +7,7 @@ import { displayTitle, makeId } from '../domain/pages';
 import { applyMove, duplicate, planMove, subtree, visibleRows } from '../domain/tree';
 import type { DropPosition, Page, Section } from '../domain/types';
 import { useApp, useWorkspace, type Point } from './context';
-import { CategoryAssign } from './Home';
+import { CategoryAssign, PAGE_DRAG_TYPE } from './Home';
 import { IconPicker } from './IconPicker';
 import { PageIcon } from './icons';
 import { Menu, type MenuEntry } from './Menu';
@@ -17,6 +17,8 @@ interface Props {
   section: Section;
   expanded: ReadonlySet<string>;
   setExpanded: (fn: (prev: Set<string>) => Set<string>) => void;
+  /** Nur die Unterseiten dieser Seite zeigen (Schnelllink). */
+  rootId?: string | null;
 }
 
 interface DropTarget {
@@ -25,11 +27,11 @@ interface DropTarget {
 }
 
 /** Ein Bereich des Seitenbaums (Welt oder Vorlagen). */
-export function Tree({ section, expanded, setExpanded }: Props) {
+export function Tree({ section, expanded, setExpanded, rootId = null }: Props) {
   const app = useApp();
   const ws = useWorkspace();
   const tree = ws.tree();
-  const rows = useMemo(() => visibleRows(tree, section, expanded), [tree, section, expanded]);
+  const rows = useMemo(() => visibleRows(tree, section, expanded, rootId), [tree, section, expanded, rootId]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ at: Point; page: Page } | null>(null);
@@ -197,10 +199,10 @@ export function Tree({ section, expanded, setExpanded }: Props) {
       onDrop={(e) => {
         if (e.target !== e.currentTarget) return;
         e.preventDefault();
-        onDrop({ id: null, position: 'after' });
+        onDrop(rootId ? { id: rootId, position: 'inside' } : { id: null, position: 'after' });
       }}
     >
-      {rows.length === 0 && <div className="tree-empty">{section === 'world' ? 'Noch keine Seiten.' : 'Noch keine Vorlagen.'}</div>}
+      {rows.length === 0 && <div className="tree-empty">{rootId ? 'Noch keine Unterseiten.' : section === 'world' ? 'Noch keine Seiten.' : 'Noch keine Vorlagen.'}</div>}
       {rows.map(({ page, depth, hasChildren, expanded: isOpen }) => {
         const isDrop = drop?.id === page.id ? drop.position : null;
         return (
@@ -221,8 +223,9 @@ export function Tree({ section, expanded, setExpanded }: Props) {
             draggable={renaming !== page.id}
             onDragStart={(e) => {
               dragId.current = page.id;
-              e.dataTransfer.effectAllowed = 'move';
+              e.dataTransfer.effectAllowed = 'copyMove';
               e.dataTransfer.setData('text/plain', displayTitle(page));
+              e.dataTransfer.setData(PAGE_DRAG_TYPE, page.id);
             }}
             onDragEnd={() => {
               dragId.current = null;

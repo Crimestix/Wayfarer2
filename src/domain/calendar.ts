@@ -52,7 +52,13 @@ export interface World {
   calendar: CalendarDef | null;
   /** Jetzt in der Welt (Weltzeit in Minuten). */
   now: number;
+  /** Zeit vor dem letzten Zeitsprung – zum Zurücknehmen. */
+  previousNow: number | null;
+  /** Aufenthaltsort der Gruppe (eine Seite). */
+  placeId: string | null;
 }
+
+export const EMPTY_WORLD: World = { calendar: null, now: 0, previousNow: null, placeId: null };
 
 export interface DateParts {
   year: number;
@@ -316,8 +322,38 @@ export function reviveCalendar(raw: unknown): CalendarDef | null {
 }
 
 export function reviveWorld(raw: unknown): World {
-  if (!isRecord(raw)) return { calendar: null, now: 0 };
-  return { calendar: reviveCalendar(raw.calendar), now: int(raw.now, 0, 0) };
+  if (!isRecord(raw)) return EMPTY_WORLD;
+  return {
+    calendar: reviveCalendar(raw.calendar),
+    now: int(raw.now, 0, 0),
+    previousNow: typeof raw.previousNow === 'number' && Number.isFinite(raw.previousNow) ? Math.max(0, Math.round(raw.previousNow)) : null,
+    placeId: typeof raw.placeId === 'string' && raw.placeId !== '' ? raw.placeId : null,
+  };
+}
+
+// ── Zeit vergehen lassen ───────────────────────────────────────────────────
+
+/** Zeit auf `to` stellen; der alte Stand bleibt zum Zurücknehmen. */
+export function advanceTo(world: World, to: number): World {
+  const now = Math.max(0, Math.round(to));
+  return now === world.now ? world : { ...world, now, previousNow: world.now };
+}
+
+/** Den letzten Zeitsprung zurücknehmen (nur einen). */
+export function undoAdvance(world: World): World {
+  return world.previousNow === null ? world : { ...world, now: world.previousNow, previousNow: null };
+}
+
+/** Nächster Zeitpunkt mit dieser Uhrzeit – heute, wenn sie noch kommt, sonst morgen. */
+export function nextTimeOfDay(time: number, hour: number, minute = 0): number {
+  const target = Math.floor(time / MINUTES_PER_DAY) * MINUTES_PER_DAY + hour * 60 + minute;
+  return target > time ? target : target + MINUTES_PER_DAY;
+}
+
+/** „13:05“ */
+export function formatClock(time: number): string {
+  const m = mod(time, MINUTES_PER_DAY);
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 }
 
 /**

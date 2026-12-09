@@ -1,5 +1,5 @@
 import { buildTree, type TreeIndex } from '../domain/tree';
-import type { World } from '../domain/calendar';
+import { EMPTY_WORLD, type World } from '../domain/calendar';
 import { EMPTY_LAYOUT, type Layout } from '../domain/home';
 import type { Page } from '../domain/types';
 import type { CampaignStore } from './store';
@@ -30,7 +30,7 @@ export class Workspace {
     pages: Page[],
     private delayMs = 400,
     /** Kalender und „heute“ der Welt. */
-    public world: World = { calendar: null, now: 0 },
+    public world: World = EMPTY_WORLD,
     /** Startseite und Schnelllinks. */
     public layout: Layout = EMPTY_LAYOUT,
   ) {

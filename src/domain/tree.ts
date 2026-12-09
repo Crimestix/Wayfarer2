@@ -166,7 +166,7 @@ export interface VisibleRow {
 }
 
 /** Die sichtbaren Zeilen eines Bereichs in Anzeigereihenfolge (für Anzeige und Tastatur). */
-export function visibleRows(tree: TreeIndex, section: Section, expanded: ReadonlySet<string>): VisibleRow[] {
+export function visibleRows(tree: TreeIndex, section: Section, expanded: ReadonlySet<string>, rootId: string | null = null): VisibleRow[] {
   const out: VisibleRow[] = [];
   const walk = (parentId: string | null, depth: number) => {
     for (const page of tree.children(parentId, section)) {
@@ -176,7 +176,7 @@ export function visibleRows(tree: TreeIndex, section: Section, expanded: Readonl
       if (isOpen && kids.length > 0) walk(page.id, depth + 1);
     }
   };
-  walk(null, 0);
+  walk(rootId, 0);
   return out;
 }
 

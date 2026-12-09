@@ -1,4 +1,4 @@
-import { BookOpen, ChevronRight, Ellipsis, FileInput, LayoutGrid, Moon, Plus, Search, Sun, Swords, Trash } from 'lucide-react';
+import { BookOpen, ChevronRight, Ellipsis, FileInput, LayoutGrid, Moon, Plus, Search, Sun, Swords, Trash, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushEditors } from '../editor/flush';
 import { clampLeftWidth, LEFT_WIDTH } from '../domain/layout';
@@ -12,9 +12,10 @@ import { AppContext, readLocal, useApp, useWorkspace, writeLocal, type AppApi, t
 import { PageIcon } from './icons';
 import { Menu, type MenuEntry } from './Menu';
 import { CalendarView } from './CalendarView';
-import { HomeView, QuickLinks } from './Home';
+import { HomeView, QuickTiles } from './Home';
 import { LkTabRepair } from './LkTabRepair';
 import { PageView } from './PageView';
+import { PlayBar } from './PlayBar';
 import { SearchDialog } from './SearchDialog';
 import { TrashDialog } from './TrashDialog';
 import { Tree } from './Tree';
@@ -221,20 +222,25 @@ function ShellBody(props: {
   const page = current && current.deletedAt === null ? current : undefined;
   const trashCount = trashEntries(ws.all()).length;
   const [moreAt, setMoreAt] = useState<Point | null>(null);
+  // Schnelllink: Baum zeigt nur die Unterseiten dieser Seite.
+  const [focusId, setFocusId] = useState<string | null>(() => readLocal<string | null>(FOCUS_KEY, null));
+  useEffect(() => writeLocal(FOCUS_KEY, focusId), [focusId]);
+  const focusPage = focusId ? ws.get(focusId) : undefined;
+  const focus = focusPage && focusPage.deletedAt === null && !focusPage.isTemplate ? focusPage : undefined;
   const [repairing, setRepairing] = useState(false);
 
   useEffect(() => {
     document.title = page ? `${displayTitle(page)} – ${ws.store.name}` : `Weltwerk – ${ws.store.name}`;
   }, [page, ws.store.name]);
 
-  const addRoot = (section: 'world' | 'templates') => (e: React.MouseEvent) => {
+  const addRoot = (section: 'world' | 'templates', parentId: string | null = null) => (e: React.MouseEvent) => {
     const r = e.currentTarget.getBoundingClientRect();
     if (section === 'templates') props.setTemplatesOpen(true);
-    app.requestNewPage({ parentId: null, section, at: { x: r.left, y: r.bottom + 4 } });
+    app.requestNewPage({ parentId, section, at: { x: r.left, y: r.bottom + 4 } });
   };
 
   return (
-    <div className="shell" style={{ '--left-w': `${leftWidth}px` } as React.CSSProperties}>
+    <div className={`shell${props.mode === 'play' ? ' playing' : ''}`} style={{ '--left-w': `${leftWidth}px` } as React.CSSProperties}>
       <header className={`topbar mode-${props.mode}`}>
         <button type="button" className="project-btn" title={`Zur Projektübersicht
 ${ws.store.location}`} onClick={props.onLeave}>
@@ -250,7 +256,7 @@ ${ws.store.location}`} onClick={props.onLeave}>
             ))}
           </nav>
         ) : (
-          <div className="topplay" />
+          <PlayBar />
         )}
         <button
           type="button"
@@ -266,13 +272,23 @@ ${ws.store.location}`} onClick={props.onLeave}>
         <button type="button" className="search-trigger" onClick={() => app.openSearch()}>
           <Search size={14} /> <span>Suchen</span> <kbd>Strg K</kbd>
         </button>
-        <QuickLinks homeActive={props.view === 'world' && !page} />
+        <QuickTiles homeActive={props.view === 'world' && !page} focusId={focus ? focus.id : null} onFocus={setFocusId} />
         <div className="left-scroll">
-          <div className="section-head">
-            <span>Seiten</span>
-            <button type="button" className="icon-btn" title="Neue Seite" onClick={addRoot('world')}><Plus size={15} /></button>
-          </div>
-          <Tree section="world" expanded={props.expanded} setExpanded={props.setExpanded} />
+          {focus ? (
+            <div className="section-head focus-head">
+              <button type="button" className="focus-title" title={`${displayTitle(focus)} öffnen`} onClick={() => app.openPage(focus.id)}>
+                <PageIcon name={focus.icon} size={14} /> <span>{displayTitle(focus)}</span>
+              </button>
+              <button type="button" className="icon-btn" title="Neue Unterseite" onClick={addRoot('world', focus.id)}><Plus size={15} /></button>
+              <button type="button" className="icon-btn" title="Ganzen Baum zeigen" onClick={() => setFocusId(null)}><X size={15} /></button>
+            </div>
+          ) : (
+            <div className="section-head">
+              <span>Seiten</span>
+              <button type="button" className="icon-btn" title="Neue Seite" onClick={addRoot('world')}><Plus size={15} /></button>
+            </div>
+          )}
+          <Tree section="world" expanded={props.expanded} setExpanded={props.setExpanded} rootId={focus ? focus.id : null} />
           <div className="section-head">
             <button type="button" className="section-toggle" onClick={() => props.setTemplatesOpen(!props.templatesOpen)}>
               <ChevronRight size={13} className={props.templatesOpen ? 'open' : ''} /> Vorlagen
@@ -318,6 +334,7 @@ ${ws.store.location}`} onClick={props.onLeave}>
 }
 
 const LEFT_WIDTH_KEY = 'wf2:left-width';
+const FOCUS_KEY = 'wf2:tree-focus';
 
 const VIEWS: [PrepView, string][] = [
   ['world', 'Welt'],

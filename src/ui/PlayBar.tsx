@@ -1,0 +1,206 @@
+/** Kopfleiste beim Leiten (wie in Wayfarer 1): Datum, Uhrzeit, Monde, Zeit vergehen lassen, Ort der Gruppe. */
+import { ArrowLeftRight, ChevronDown, Hourglass, MapPin, Undo2 } from 'lucide-react';
+import { useState } from 'react';
+import {
+  advanceTo,
+  formatClock,
+  formatDate,
+  formatYear,
+  fromTime,
+  MINUTES_PER_DAY,
+  nextTimeOfDay,
+  undoAdvance,
+} from '../domain/calendar';
+import { displayTitle } from '../domain/pages';
+import { ancestors } from '../domain/tree';
+import { useApp, useWorkspace, type Point } from './context';
+import { PageSearch } from './Home';
+import { Dialog, Menu, type MenuEntry } from './Menu';
+import { MoonGlyph } from './MoonGlyph';
+
+export function PlayBar() {
+  const ws = useWorkspace();
+  const app = useApp();
+  const world = ws.world;
+  const cal = world.calendar;
+  const now = world.now;
+  const [timeMenu, setTimeMenu] = useState<Point | null>(null);
+  const [durationOpen, setDurationOpen] = useState(false);
+  const [placeOpen, setPlaceOpen] = useState(false);
+
+  const go = (to: number) => ws.setWorld(advanceTo(ws.world, to));
+  const pass = (minutes: number) => go(ws.world.now + minutes);
+
+  const placePage = world.placeId ? ws.get(world.placeId) : undefined;
+  const place = placePage && placePage.deletedAt === null ? placePage : undefined;
+  const parent = place ? ancestors(ws.tree(), place.id)[0] : undefined;
+
+  const timeEntries: MenuEntry[] = [
+    { label: 'Kurze Rast · 1 Stunde', onSelect: () => pass(60) },
+    { label: 'Lange Rast · 8 Stunden', onSelect: () => pass(8 * 60) },
+    'separator',
+    { label: 'Bis zum Morgen · 06:00', onSelect: () => go(nextTimeOfDay(ws.world.now, 6)) },
+    { label: 'Bis zum Mittag · 12:00', onSelect: () => go(nextTimeOfDay(ws.world.now, 12)) },
+    { label: 'Bis zum Abend · 18:00', onSelect: () => go(nextTimeOfDay(ws.world.now, 18)) },
+    { label: 'Einen ganzen Tag', onSelect: () => pass(MINUTES_PER_DAY) },
+    'separator',
+    { label: 'Andere Dauer …', onSelect: () => setDurationOpen(true) },
+  ];
+
+  const date = cal ? fromTime(cal, now) : null;
+  const secondEra = cal?.eras[1];
+
+  return (
+    <div className="playbar">
+      <div className="play-cell">
+        {cal && date ? (
+          <>
+            <div>
+              <div className="play-date">{formatDate(cal, date)}</div>
+              <div className="play-sub">
+                {cal.weekdays[date.weekday] ?? ''}
+                {secondEra && ` · ${formatYear(cal, date.year, secondEra)}`}
+              </div>
+            </div>
+            <div className="play-clock">{formatClock(now)}</div>
+            {cal.moons.length > 0 && (
+              <div className="play-moons">
+                {cal.moons.map((m) => (
+                  <MoonGlyph key={m.id} moon={m} time={now} />
+                ))}
+              </div>
+            )}
+          </>
+        ) : (
+          <div>
+            <div className="play-clock">{formatClock(now)}</div>
+            <div className="play-sub">Noch kein Kalender – beim Vorbereiten unter „Kalender“ anlegen</div>
+          </div>
+        )}
+      </div>
+
+      <div className="play-cell">
+        <div className="btn-group">
+          <button type="button" className="btn" title="10 Minuten vergehen lassen" onClick={() => pass(10)}>
+            +10 Min.
+          </button>
+          <button type="button" className="btn" title="1 Stunde vergehen lassen" onClick={() => pass(60)}>
+            +1 Std.
+          </button>
+          <button
+            type="button"
+            className="btn"
+            title="Rast, bis zum Morgen, andere Dauer …"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setTimeMenu({ x: r.left, y: r.bottom + 4 });
+            }}
+          >
+            <Hourglass size={14} /> Zeit <ChevronDown size={14} />
+          </button>
+          <button
+            type="button"
+            className="btn"
+            title="Letzten Zeitsprung zurücknehmen"
+            disabled={world.previousNow === null}
+            onClick={() => ws.setWorld(undoAdvance(ws.world))}
+          >
+            <Undo2 size={15} />
+          </button>
+        </div>
+      </div>
+
+      <div className="play-cell play-cell-grow">
+        <button
+          type="button"
+          className="play-place"
+          title={place ? `${displayTitle(place)} öffnen` : 'Ort der Gruppe festlegen'}
+          onClick={() => (place ? app.openPage(place.id) : setPlaceOpen(true))}
+        >
+          <MapPin size={19} />
+          <span className="play-place-text">
+            <span className="play-place-name">{place ? displayTitle(place) : 'Aufenthaltsort offen'}</span>
+            <span className="play-sub">{place ? (parent ? displayTitle(parent) : 'Aufenthaltsort der Gruppe') : 'Ort der Gruppe festlegen'}</span>
+          </span>
+        </button>
+        {place && (
+          <button type="button" className="icon-btn" title="Ort der Gruppe wechseln" onClick={() => setPlaceOpen(true)}>
+            <ArrowLeftRight size={15} />
+          </button>
+        )}
+      </div>
+
+      {timeMenu && <Menu at={timeMenu} entries={timeEntries} onClose={() => setTimeMenu(null)} />}
+      {durationOpen && <DurationDialog onPass={pass} onClose={() => setDurationOpen(false)} />}
+      {placeOpen && (
+        <Dialog title="Aufenthaltsort der Gruppe" onClose={() => setPlaceOpen(false)} width={460}>
+          <PageSearch
+            autoFocus
+            placeholder="Seite suchen …"
+            exclude={place ? [place.id] : []}
+            onPick={(p) => {
+              ws.setWorld({ ...ws.world, placeId: p.id });
+              setPlaceOpen(false);
+            }}
+          />
+          <div className="dialog-actions">
+            {place && (
+              <button type="button" className="btn" onClick={() => { ws.setWorld({ ...ws.world, placeId: null }); setPlaceOpen(false); }}>
+                Ort entfernen
+              </button>
+            )}
+            <button type="button" className="btn primary" onClick={() => setPlaceOpen(false)}>
+              Schließen
+            </button>
+          </div>
+        </Dialog>
+      )}
+    </div>
+  );
+}
+
+const UNITS: [string, number][] = [
+  ['Minuten', 1],
+  ['Stunden', 60],
+  ['Tage', MINUTES_PER_DAY],
+];
+
+function DurationDialog({ onPass, onClose }: { onPass: (minutes: number) => void; onClose: () => void }) {
+  const [amount, setAmount] = useState('1');
+  const [unit, setUnit] = useState(60);
+  const n = Number(amount.replace(',', '.'));
+  const valid = Number.isFinite(n) && n > 0;
+  const submit = () => {
+    if (!valid) return;
+    onPass(Math.round(n * unit));
+    onClose();
+  };
+  return (
+    <Dialog title="Zeit vergehen lassen" onClose={onClose} width={380}>
+      <form
+        className="duration-row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <input className="input" inputMode="decimal" value={amount} autoFocus onChange={(e) => setAmount(e.target.value)} />
+        <select className="input" value={unit} onChange={(e) => setUnit(Number(e.target.value))}>
+          {UNITS.map(([label, m]) => (
+            <option key={m} value={m}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </form>
+      <div className="dialog-actions">
+        <button type="button" className="btn" onClick={onClose}>
+          Abbrechen
+        </button>
+        <button type="button" className="btn primary" disabled={!valid} onClick={submit}>
+          Vergehen lassen
+        </button>
+      </div>
+    </Dialog>
+  );
+}

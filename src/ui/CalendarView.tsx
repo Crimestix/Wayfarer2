@@ -35,7 +35,7 @@ function CalendarEmpty() {
       <h2>Noch kein Kalender</h2>
       <p className="muted">Lege den Kalender deiner Welt an: Monate, Wochentage, Schaltjahre, Zeitrechnungen und Monde.</p>
       <div className="cal-empty-actions">
-        <button type="button" className="btn primary" onClick={() => ws.setWorld({ calendar: newCalendar(), now: 0 })}>
+        <button type="button" className="btn primary" onClick={() => ws.setWorld({ ...ws.world, calendar: newCalendar(), now: 0, previousNow: null })}>
           Kalender anlegen
         </button>
         <button type="button" className="btn" onClick={() => fileRef.current?.click()}>
@@ -57,7 +57,7 @@ function CalendarEmpty() {
           e.target.value = '';
           void readWayfarer1Files(files).then((r) => {
             if (!r.calendar) setError('In dieser Datei steckt kein Kalender aus Wayfarer 1.');
-            else ws.setWorld({ calendar: r.calendar, now: r.now ?? 0 });
+            else ws.setWorld({ ...ws.world, calendar: r.calendar, now: r.now ?? 0, previousNow: null });
           });
         }}
       />

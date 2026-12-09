@@ -97,6 +97,8 @@ export function CalendarEditor({ onClose }: { onClose: () => void }) {
   const save = () => {
     if (problem) return;
     ws.setWorld({
+      ...ws.world,
+      previousNow: null,
       calendar: {
         ...cal,
         name: cal.name.trim() || 'Kalender',

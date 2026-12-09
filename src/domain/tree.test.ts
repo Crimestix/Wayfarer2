@@ -47,6 +47,14 @@ describe('Baum', () => {
     expect(buildTree(pages).children(null, 'world').map((p) => p.id)).toContain('waise');
   });
 
+  it('zeigt auf Wunsch nur die Unterseiten einer Seite (Schnelllink)', () => {
+    const t = buildTree(world());
+    expect(visibleRows(t, 'world', new Set(['stadt']), 'reich').map((r) => [r.page.id, r.depth])).toEqual([
+      ['stadt', 0],
+      ['gasse', 1],
+    ]);
+  });
+
   it('sichtbare Zeilen folgen dem Aufklappen', () => {
     const t = buildTree(world());
     expect(visibleRows(t, 'world', new Set()).map((r) => r.page.id)).toEqual(['reich', 'wald']);
