@@ -2,6 +2,7 @@ import { Extension, type Editor as TiptapEditor } from '@tiptap/core';
 import { Details, DetailsContent, DetailsSummary } from '@tiptap/extension-details';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { TableKit } from '@tiptap/extension-table';
+import { BackgroundColor, Color, TextStyle } from '@tiptap/extension-text-style';
 import { Placeholder } from '@tiptap/extensions';
 import { PluginKey } from '@tiptap/pm/state';
 import { EditorContent, useEditor } from '@tiptap/react';
@@ -9,7 +10,7 @@ import { BubbleMenu } from '@tiptap/react/menus';
 import StarterKit from '@tiptap/starter-kit';
 import Suggestion from '@tiptap/suggestion';
 import {
-  ArrowDownToLine, ArrowRightToLine, Bold, Code, Columns3, Italic, Plus, Rows3, Strikethrough, Trash, Underline,
+  ArrowDownToLine, ArrowRightToLine, Columns3, Plus, Rows3, Trash,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import { displayTitle, setTabDoc, tabDoc } from '../domain/pages';
@@ -18,8 +19,11 @@ import type { DocNode, Page } from '../domain/types';
 import { useApp, type AppApi } from '../ui/context';
 import { PageIcon } from '../ui/icons';
 import { filterSlash, slashItems, type SlashItem } from './commands';
+import { DragSelect } from './dragSelect';
 import { registerFlusher } from './flush';
+import { TextAlignment } from './format';
 import { Callout, createImage, PageLink, Secret, Shortcuts } from './nodes';
+import { SelectionToolbar } from './SelectionToolbar';
 import { SuggestPopup, SuggestStore } from './suggest';
 
 type LinkItem = { kind: 'page'; page: Page } | { kind: 'create'; title: string };
@@ -128,6 +132,11 @@ export function PageEditor({ page, tabId }: { page: Page; tabId: string | null }
       Callout,
       PageLink,
       createImage((file) => appRef.current.imageUrl(file)),
+      TextStyle,
+      Color,
+      BackgroundColor,
+      TextAlignment,
+      DragSelect,
       Shortcuts,
       SlashMenu,
       LinkMenu,
@@ -199,20 +208,7 @@ export function PageEditor({ page, tabId }: { page: Page; tabId: string | null }
   return (
     <div className="editor">
       <EditorContent editor={editor} />
-      {editor && (
-        <BubbleMenu
-          editor={editor}
-          pluginKey="textMenu"
-          shouldShow={({ editor: ed, from, to }) => from !== to && !ed.isActive('pageLink') && !ed.isActive('image') && !ed.isActive('table')}
-          className="bubble"
-        >
-          <BubbleButton title="Fett (Strg+B)" active={editor.isActive('bold')} onClick={() => editor.chain().focus().toggleBold().run()}><Bold size={15} /></BubbleButton>
-          <BubbleButton title="Kursiv (Strg+I)" active={editor.isActive('italic')} onClick={() => editor.chain().focus().toggleItalic().run()}><Italic size={15} /></BubbleButton>
-          <BubbleButton title="Unterstrichen (Strg+U)" active={editor.isActive('underline')} onClick={() => editor.chain().focus().toggleUnderline().run()}><Underline size={15} /></BubbleButton>
-          <BubbleButton title="Durchgestrichen" active={editor.isActive('strike')} onClick={() => editor.chain().focus().toggleStrike().run()}><Strikethrough size={15} /></BubbleButton>
-          <BubbleButton title="Code" active={editor.isActive('code')} onClick={() => editor.chain().focus().toggleCode().run()}><Code size={15} /></BubbleButton>
-        </BubbleMenu>
-      )}
+      {editor && <SelectionToolbar editor={editor} app={app} selfId={page.id} />}
       {editor && (
         <BubbleMenu
           editor={editor}

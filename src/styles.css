@@ -1051,6 +1051,170 @@ kbd {
   background: var(--line);
 }
 
+/* Auswahlleiste beim Markieren */
+.sel-bar {
+  position: relative;
+}
+
+.sel-group {
+  position: relative;
+  display: inline-flex;
+}
+
+.bubble-btn.wide {
+  gap: 4px;
+  padding: 0 6px 0 8px;
+}
+
+.sel-type {
+  min-width: 82px;
+  text-align: left;
+  font-size: 13px;
+}
+
+.sel-color-icon {
+  display: inline-flex;
+  padding: 1px;
+  border-radius: 3px;
+}
+
+.sel-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: -3px;
+  z-index: 5;
+  padding: 4px;
+  border-radius: 7px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.sel-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+}
+
+.sel-row {
+  display: flex;
+  gap: 1px;
+}
+
+.sel-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  font-size: 13px;
+  color: var(--text-2);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.sel-item > span:first-child {
+  flex: 1;
+}
+
+.sel-item:hover,
+.sel-item.on {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.sel-list .sel-item.on svg:last-child {
+  color: var(--gold);
+}
+
+.sel-item-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 300px;
+}
+
+.sel-link {
+  width: 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sel-link .input {
+  width: 100%;
+}
+
+.sel-note {
+  margin: 2px 6px 4px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.sel-colors {
+  padding: 8px;
+  width: 278px;
+}
+
+.sel-colors-head {
+  margin: 0 2px 4px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.sel-colors-head + .sel-swatches + .sel-colors-head {
+  margin-top: 8px;
+}
+
+.sel-swatches {
+  display: grid;
+  grid-template-columns: repeat(11, 22px);
+  gap: 2px;
+}
+
+.sel-swatch {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.sel-swatch:hover {
+  background: var(--hover);
+}
+
+.sel-swatch.on {
+  border-color: var(--gold);
+}
+
+.sel-swatch-a {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.sel-swatch-bg,
+.sel-swatch-none {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+}
+
+.sel-swatch-none {
+  border: 1px solid var(--line);
+}
+
+.sel-custom input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
 /* ---------- Seite ---------- */
 
 .center {
