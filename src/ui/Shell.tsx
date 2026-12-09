@@ -240,7 +240,7 @@ function ShellBody(props: {
   };
 
   return (
-    <div className={`shell${props.mode === 'play' ? ' playing' : ''}`} style={{ '--left-w': `${leftWidth}px` } as React.CSSProperties}>
+    <div className="shell" style={{ '--left-w': `${leftWidth}px` } as React.CSSProperties}>
       <header className={`topbar mode-${props.mode}`}>
         <button type="button" className="project-btn" title={`Zur Projektübersicht
 ${ws.store.location}`} onClick={props.onLeave}>

@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Gauge, Image as ImageIcon, ListPlus, Minus, Plus, Trash, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Diamond, Gauge, Image as ImageIcon, ListPlus, Minus, Plus, Trash, X } from 'lucide-react';
 import { useState } from 'react';
 import { pickImageFile } from '../editor/commands';
 import { clampMeter, METER_STYLES } from '../domain/meter';
@@ -7,6 +7,8 @@ import type { FieldRow, MeterStyle, Page, SidebarBlock } from '../domain/types';
 import { useApp, type Point } from './context';
 import { Menu } from './Menu';
 import { MeterView } from './Meter';
+import { ScaleView } from './ScaleView';
+import { newScale } from '../domain/scale';
 
 /** Seitenleiste rechts: Blöcke mit Bild, Feldern und Metern. */
 export function Sidebar({ page }: { page: Page }) {
@@ -38,6 +40,7 @@ export function Sidebar({ page }: { page: Page }) {
           {b.kind === 'image' && <ImageBlock block={b} onChange={(nb) => change(b.id, () => nb)} />}
           {b.kind === 'fields' && <FieldsBlock block={b} onChange={(nb) => change(b.id, () => nb)} />}
           {b.kind === 'meter' && <MeterBlock block={b} onChange={(nb) => change(b.id, () => nb)} />}
+          {b.kind === 'scale' && <ScaleView data={b} onChange={(d) => change(b.id, () => ({ ...d, id: b.id, kind: 'scale' }))} />}
         </section>
       ))}
       <button
@@ -58,6 +61,7 @@ export function Sidebar({ page }: { page: Page }) {
             { label: 'Bild', icon: <ImageIcon size={15} />, onSelect: () => add({ id: makeId(), kind: 'image', file: null, caption: '' }) },
             { label: 'Felder', icon: <ListPlus size={15} />, onSelect: () => add({ id: makeId(), kind: 'fields', rows: [{ id: makeId(), name: '', value: '' }] }) },
             { label: 'Meter', icon: <Gauge size={15} />, onSelect: () => add({ id: makeId(), kind: 'meter', style: 'bar', label: '', value: 5, max: 10 }) },
+            { label: 'Skala', icon: <Diamond size={15} />, onSelect: () => add({ id: makeId(), kind: 'scale', ...newScale() }) },
           ]}
         />
       )}

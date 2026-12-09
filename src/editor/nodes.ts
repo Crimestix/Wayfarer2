@@ -3,6 +3,8 @@ import Image from '@tiptap/extension-image';
 import { ReactNodeViewRenderer } from '@tiptap/react';
 import { CalloutView } from './CalloutView';
 import { PageLinkView } from './PageLinkView';
+import { newScale, reviveScale } from '../domain/scale';
+import { ScaleNodeView } from './ScaleNodeView';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -52,6 +54,34 @@ export const Callout = Node.create({
   },
   addCommands() {
     return { toggleCallout: () => ({ commands }) => commands.toggleWrap(this.name) };
+  },
+});
+
+/** Skala im Text („/Skala“): benannte Stufen als Rauten, eine gewählt. */
+export const Scale = Node.create({
+  name: 'scale',
+  group: 'block',
+  atom: true,
+  draggable: true,
+  addAttributes() {
+    return {
+      scale: {
+        default: newScale(),
+        parseHTML: (el) => {
+          try {
+            return reviveScale(JSON.parse(el.getAttribute('data-scale') ?? '{}'));
+          } catch {
+            return newScale();
+          }
+        },
+        renderHTML: (attrs) => ({ 'data-scale': JSON.stringify(attrs['scale']) }),
+      },
+    };
+  },
+  parseHTML: () => [{ tag: 'div[data-type="scale"]' }],
+  renderHTML: ({ HTMLAttributes }) => ['div', mergeAttributes(HTMLAttributes, { 'data-type': 'scale' })],
+  addNodeView() {
+    return ReactNodeViewRenderer(ScaleNodeView);
   },
 });
 

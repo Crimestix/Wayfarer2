@@ -22,7 +22,7 @@ import { filterSlash, slashItems, type SlashItem } from './commands';
 import { DragSelect } from './dragSelect';
 import { registerFlusher } from './flush';
 import { TextAlignment } from './format';
-import { Callout, createImage, PageLink, Secret, Shortcuts } from './nodes';
+import { Callout, createImage, PageLink, Scale, Secret, Shortcuts } from './nodes';
 import { SelectionToolbar } from './SelectionToolbar';
 import { SuggestPopup, SuggestStore } from './suggest';
 
@@ -130,6 +130,7 @@ export function PageEditor({ page, tabId }: { page: Page; tabId: string | null }
       DetailsContent,
       Secret,
       Callout,
+      Scale,
       PageLink,
       createImage((file) => appRef.current.imageUrl(file)),
       TextStyle,

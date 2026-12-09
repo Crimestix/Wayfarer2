@@ -313,7 +313,7 @@ kbd {
 .shell {
   display: grid;
   grid-template-columns: var(--left-w, 268px) minmax(0, 1fr);
-  grid-template-rows: 52px minmax(0, 1fr);
+  grid-template-rows: 68px minmax(0, 1fr);
   height: 100%;
 }
 
@@ -329,11 +329,7 @@ kbd {
   min-width: 0;
 }
 
-/* Leiten: höhere Kopfleiste mit Datum, Uhrzeit und Ort der Gruppe (wie Wayfarer 1). */
-.shell.playing {
-  grid-template-rows: 68px minmax(0, 1fr);
-}
-
+/* Leiten: Kopfleiste mit Datum, Uhrzeit und Ort der Gruppe (wie Wayfarer 1). */
 .playbar {
   flex: 1;
   display: flex;
@@ -3332,4 +3328,189 @@ body.resizing {
   padding: 4px 2px;
   font-size: 13px;
   cursor: pointer;
+}
+
+/* ---------- Skala (Rauten, eine Stufe gewählt) ---------- */
+
+.scale {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  user-select: none;
+}
+
+.scale-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'title tools'
+    'current current'
+    'steps steps';
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.scale-title {
+  grid-area: title;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+.scale-title:focus {
+  outline: none;
+  color: var(--text-2);
+}
+
+.scale-current {
+  grid-area: current;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.scale-current-name {
+  font-family: 'EB Garamond', Georgia, serif;
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.scale-none {
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+.scale-diamonds {
+  grid-area: steps;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1px;
+}
+
+.scale-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 19px;
+  height: 22px;
+  border-radius: 4px;
+}
+
+.scale-step:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.scale-step:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.scale-settings-btn {
+  grid-area: tools;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  color: var(--text-3);
+  opacity: 0;
+}
+
+.scale:hover .scale-settings-btn,
+.scale-settings-btn.on {
+  opacity: 1;
+}
+
+.scale-settings-btn:hover,
+.scale-settings-btn.on {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.scale-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.scale-settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+.scale-settings-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.scale-count {
+  width: 56px;
+}
+
+.scale-settings input[type='color'] {
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: none;
+}
+
+.scale-names {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 4px 8px;
+}
+
+.scale-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.scale-name .input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Im Text: eine Zeile wie in Wayfarer 1. */
+.scale-node {
+  margin: 0.8em 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.scale-node.ProseMirror-selectednode {
+  border-color: var(--gold);
+}
+
+.scale.wide .scale-main {
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-areas: 'title current steps tools';
+  gap: 16px;
+}
+
+.scale.wide .scale-title {
+  width: auto;
+  field-sizing: content;
+  min-width: 9ch;
+  max-width: 28ch;
 }

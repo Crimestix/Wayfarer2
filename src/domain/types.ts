@@ -1,3 +1,4 @@
+import type { ScaleData } from './scale';
 /** Ein Knoten im Text einer Seite (Aufbau wie bei TipTap/ProseMirror). */
 export interface DocNode {
   type: string;
@@ -25,7 +26,8 @@ export interface FieldRow {
 export type SidebarBlock =
   | { id: string; kind: 'image'; file: string | null; caption: string }
   | { id: string; kind: 'fields'; rows: FieldRow[] }
-  | { id: string; kind: 'meter'; style: MeterStyle; label: string; value: number; max: number };
+  | { id: string; kind: 'meter'; style: MeterStyle; label: string; value: number; max: number }
+  | ({ id: string; kind: 'scale' } & ScaleData);
 
 /** Weiterer Reiter einer Seite (der erste Reiter „Hauptseite“ ist `Page.content`). */
 export interface PageTab {
