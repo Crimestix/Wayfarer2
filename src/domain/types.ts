@@ -23,11 +23,13 @@ export interface FieldRow {
   value: string;
 }
 
-export type SidebarBlock =
+/** `sourceId`: der Block der Vorlage, aus dem dieser Block entstand (zum Angleichen). */
+export type SidebarBlock = { sourceId?: string } & (
   | { id: string; kind: 'image'; file: string | null; caption: string }
   | { id: string; kind: 'fields'; rows: FieldRow[] }
   | { id: string; kind: 'meter'; style: MeterStyle; label: string; value: number; max: number }
-  | ({ id: string; kind: 'scale' } & ScaleData);
+  | ({ id: string; kind: 'scale' } & ScaleData)
+);
 
 /** Weiterer Reiter einer Seite (der erste Reiter „Hauptseite“ ist `Page.content`). */
 export interface PageTab {

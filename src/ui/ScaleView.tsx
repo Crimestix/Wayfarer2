@@ -1,24 +1,19 @@
 /** Skala: Rauten von links nach rechts, eine gewählt – z. B. „Haltung zur Gruppe“. */
-import { Settings2 } from 'lucide-react';
+import { Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { resizeScale, SCALE_MAX_STEPS, SCALE_MIN_STEPS, stepColor, stepLabel, type ScaleData } from '../domain/scale';
 
 export function ScaleView({ data, onChange, wide = false, editable = true }: { data: ScaleData; onChange: (d: ScaleData) => void; wide?: boolean; editable?: boolean }) {
-  const [settings, setSettings] = useState(false);
+  // Eine frisch eingefügte Skala öffnet gleich zum Einrichten.
+  const [editing, setEditing] = useState(() => editable && data.title === '' && data.steps.every((s) => s.trim() === ''));
   const n = data.steps.length;
   const color = (i: number) => stepColor(data.from, data.to, i, n);
   const chosen = data.value;
 
   return (
-    <div className={`scale${wide ? ' wide' : ''}`} contentEditable={false}>
+    <div className={`scale${wide ? ' wide' : ''}${editing ? ' editing' : ''}`} contentEditable={false}>
       <div className="scale-main">
-        <input
-          className="scale-title"
-          placeholder="Titel der Skala"
-          value={data.title}
-          readOnly={!editable}
-          onChange={(e) => onChange({ ...data, title: e.target.value })}
-        />
+        <span className={`scale-title${data.title.trim() ? '' : ' empty'}`}>{data.title.trim() || 'Skala ohne Titel'}</span>
         <span className="scale-current" style={chosen !== null ? { color: color(chosen) } : undefined}>
           {chosen !== null ? (
             <>
@@ -42,47 +37,65 @@ export function ScaleView({ data, onChange, wide = false, editable = true }: { d
             </button>
           ))}
         </span>
-        {editable && (
-          <button type="button" className={`scale-settings-btn${settings ? ' on' : ''}`} title="Stufen und Farben einstellen" onClick={() => setSettings(!settings)}>
-            <Settings2 size={14} />
+        {editable && !editing && (
+          <button type="button" className="scale-edit-btn" title="Titel, Stufen und Farben bearbeiten" onClick={() => setEditing(true)}>
+            <Pencil size={13} /> Bearbeiten
           </button>
         )}
       </div>
-      {settings && editable && (
-        <div className="scale-settings">
-          <div className="scale-settings-row">
-            <label>
-              Rauten
+      {editing && editable && (
+        <div className="scale-editor">
+          <label className="scale-field">
+            <span>Titel</span>
+            <input
+              className="input"
+              placeholder="z. B. Haltung zur Gruppe"
+              value={data.title}
+              autoFocus
+              onChange={(e) => onChange({ ...data, title: e.target.value })}
+            />
+          </label>
+          <div className="scale-editor-row">
+            <label className="scale-field">
+              <span>Rauten</span>
               <input
                 type="number"
-                className="input small scale-count"
+                className="input scale-count"
                 min={SCALE_MIN_STEPS}
                 max={SCALE_MAX_STEPS}
                 value={n}
                 onChange={(e) => onChange(resizeScale(data, Number(e.target.value)))}
               />
             </label>
-            <label>
-              Von
-              <input type="color" value={data.from} onChange={(e) => onChange({ ...data, from: e.target.value })} />
+            <label className="scale-field">
+              <span>Farbe links</span>
+              <input type="color" className="scale-color" value={data.from} onChange={(e) => onChange({ ...data, from: e.target.value })} />
             </label>
-            <label>
-              Bis
-              <input type="color" value={data.to} onChange={(e) => onChange({ ...data, to: e.target.value })} />
+            <label className="scale-field">
+              <span>Farbe rechts</span>
+              <input type="color" className="scale-color" value={data.to} onChange={(e) => onChange({ ...data, to: e.target.value })} />
             </label>
           </div>
-          <div className="scale-names">
-            {data.steps.map((name, i) => (
-              <label key={i} className="scale-name">
-                <Diamond color={color(i)} filled={i === chosen} size={10} />
-                <input
-                  className="input small"
-                  placeholder={`Stufe ${i + 1}`}
-                  value={name}
-                  onChange={(e) => onChange({ ...data, steps: data.steps.map((s, j) => (j === i ? e.target.value : s)) })}
-                />
-              </label>
-            ))}
+          <div className="scale-field">
+            <span>Stufen (von links nach rechts)</span>
+            <div className="scale-names">
+              {data.steps.map((name, i) => (
+                <label key={i} className="scale-name">
+                  <Diamond color={color(i)} filled size={11} />
+                  <input
+                    className="input"
+                    placeholder={`Stufe ${i + 1}`}
+                    value={name}
+                    onChange={(e) => onChange({ ...data, steps: data.steps.map((s, j) => (j === i ? e.target.value : s)) })}
+                  />
+                </label>
+              ))}
+            </div>
+          </div>
+          <div className="scale-editor-actions">
+            <button type="button" className="btn primary" onClick={() => setEditing(false)}>
+              Fertig
+            </button>
           </div>
         </div>
       )}

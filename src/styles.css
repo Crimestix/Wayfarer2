@@ -3335,7 +3335,7 @@ body.resizing {
 .scale {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   user-select: none;
 }
 
@@ -3353,16 +3353,18 @@ body.resizing {
 .scale-title {
   grid-area: title;
   min-width: 0;
-  padding: 0;
-  border: 0;
-  background: none;
   font-size: 12.5px;
-  color: var(--text-3);
+  font-weight: 500;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.scale-title:focus {
-  outline: none;
-  color: var(--text-2);
+.scale-title.empty {
+  color: var(--text-3);
+  font-style: italic;
+  font-weight: 400;
 }
 
 .scale-current {
@@ -3414,80 +3416,103 @@ body.resizing {
   cursor: default;
 }
 
-.scale-settings-btn {
+.scale-edit-btn {
   grid-area: tools;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
+  gap: 5px;
+  padding: 3px 8px;
   border-radius: 5px;
+  font-size: 12px;
   color: var(--text-3);
   opacity: 0;
+  transition: opacity 0.12s;
 }
 
-.scale:hover .scale-settings-btn,
-.scale-settings-btn.on {
+.scale:hover .scale-edit-btn,
+.scale-edit-btn:focus-visible {
   opacity: 1;
 }
 
-.scale-settings-btn:hover,
-.scale-settings-btn.on {
+.scale-edit-btn:hover {
   background: var(--hover);
   color: var(--text);
 }
 
-.scale-settings {
+/* Bearbeiten: eigene, klar abgesetzte Fläche mit beschrifteten Feldern. */
+.scale-editor {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
+  gap: 12px;
+  padding: 12px;
+  border-radius: 6px;
+  background: var(--hover);
+  border: 1px solid var(--line-strong);
+  user-select: text;
 }
 
-.scale-settings-row {
+.scale-field {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  font-size: 12.5px;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.scale-field > span {
+  font-size: 12px;
   color: var(--text-3);
 }
 
-.scale-settings-row label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.scale-editor .input {
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+}
+
+.scale-editor .input:focus {
+  border-color: var(--gold);
+  outline: none;
+}
+
+.scale-editor-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
 }
 
 .scale-count {
-  width: 56px;
+  width: 70px;
 }
 
-.scale-settings input[type='color'] {
-  width: 26px;
-  height: 22px;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: none;
+.scale-color {
+  width: 44px;
+  height: 30px;
+  padding: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  background: var(--bg);
+  cursor: pointer;
 }
 
 .scale-names {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 4px 8px;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 6px 10px;
 }
 
 .scale-name {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
 }
 
 .scale-name .input {
   flex: 1;
   min-width: 0;
+}
+
+.scale-editor-actions {
+  display: flex;
+  justify-content: flex-end;
 }
 
 /* Im Text: eine Zeile wie in Wayfarer 1. */
@@ -3509,8 +3534,5 @@ body.resizing {
 }
 
 .scale.wide .scale-title {
-  width: auto;
-  field-sizing: content;
-  min-width: 9ch;
-  max-width: 28ch;
+  max-width: 26ch;
 }

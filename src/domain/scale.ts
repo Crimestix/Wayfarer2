@@ -1,9 +1,13 @@
+import { makeId } from './pages';
+
 /**
  * Skala: benannte Stufen als Rauten, eine davon gewählt (z. B. „Haltung zur Gruppe“).
  * Farben laufen von `from` (erste Stufe) nach `to` (letzte Stufe).
  */
 
 export interface ScaleData {
+  /** Bleibt beim Kopieren aus einer Vorlage gleich – so findet das Angleichen die Skala wieder. */
+  key: string;
   title: string;
   /** Namen der Stufen, von links nach rechts; leer = „Stufe n“. */
   steps: string[];
@@ -18,8 +22,8 @@ export const SCALE_MAX_STEPS = 21;
 export const SCALE_FROM = '#c0564b';
 export const SCALE_TO = '#7fa863';
 
-export function newScale(): ScaleData {
-  return { title: '', steps: Array.from({ length: 5 }, () => ''), value: null, from: SCALE_FROM, to: SCALE_TO };
+export function newScale(key: string = makeId()): ScaleData {
+  return { key, title: '', steps: Array.from({ length: 5 }, () => ''), value: null, from: SCALE_FROM, to: SCALE_TO };
 }
 
 export const stepLabel = (steps: string[], i: number): string => steps[i]?.trim() || `Stufe ${i + 1}`;
@@ -52,6 +56,7 @@ export function reviveScale(raw: unknown): ScaleData {
   const r = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
   const steps = Array.isArray(r['steps']) ? r['steps'].map((x) => (typeof x === 'string' ? x : '')) : newScale().steps;
   const base: ScaleData = {
+    key: typeof r['key'] === 'string' ? r['key'] : '',
     title: typeof r['title'] === 'string' ? r['title'] : '',
     steps,
     value: typeof r['value'] === 'number' && Number.isInteger(r['value']) && r['value'] >= 0 ? r['value'] : null,

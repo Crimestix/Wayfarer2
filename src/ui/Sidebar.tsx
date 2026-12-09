@@ -40,7 +40,7 @@ export function Sidebar({ page }: { page: Page }) {
           {b.kind === 'image' && <ImageBlock block={b} onChange={(nb) => change(b.id, () => nb)} />}
           {b.kind === 'fields' && <FieldsBlock block={b} onChange={(nb) => change(b.id, () => nb)} />}
           {b.kind === 'meter' && <MeterBlock block={b} onChange={(nb) => change(b.id, () => nb)} />}
-          {b.kind === 'scale' && <ScaleView data={b} onChange={(d) => change(b.id, () => ({ ...d, id: b.id, kind: 'scale' }))} />}
+          {b.kind === 'scale' && <ScaleView data={b} onChange={(d) => change(b.id, () => ({ ...b, ...d }))} />}
         </section>
       ))}
       <button

@@ -12,6 +12,7 @@ import { PageIcon } from './icons';
 import { Menu, type MenuEntry } from './Menu';
 import { PageTabs } from './PageTabs';
 import { Sidebar } from './Sidebar';
+import { TemplateSyncButton } from './TemplateSync';
 
 export function PageView({ page }: { page: Page }) {
   const app = useApp();
@@ -46,6 +47,7 @@ export function PageView({ page }: { page: Page }) {
         <div className="page-top">
           <Crumbs path={path} />
           {page.isTemplate && <span className="badge">Vorlage</span>}
+          {page.isTemplate && <TemplateSyncButton template={page} />}
           {kind && (
             <button type="button" className="kind-chip" title="Seitenart ändern" onClick={openKindMenu}>
               <PageIcon name={kind.icon} size={13} /> {displayTitle(kind)}

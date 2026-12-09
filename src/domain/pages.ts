@@ -46,9 +46,9 @@ export function cloneJson<T>(value: T): T {
 export function cloneBlocks(blocks: SidebarBlock[], makeId: IdMaker): SidebarBlock[] {
   return blocks.map((b) => {
     if (b.kind === 'fields') {
-      return { ...b, id: makeId(), rows: b.rows.map((r) => ({ ...r, id: makeId() })) };
+      return { ...b, id: makeId(), sourceId: b.id, rows: b.rows.map((r) => ({ ...r, id: makeId() })) };
     }
-    return { ...b, id: makeId() };
+    return { ...b, id: makeId(), sourceId: b.id };
   });
 }
 
