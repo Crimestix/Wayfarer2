@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { flushEditors } from '../editor/flush';
+import { prepareLkImport, runLkImport } from '../import/runImport';
 import { BrowserStore } from '../storage/browserStore';
 import type { CampaignStore, RecentCampaign } from '../storage/store';
 import { isTauri, TauriStore } from '../storage/tauriStore';
 import { Workspace } from '../storage/workspace';
 import { readLocal, writeLocal } from './context';
 import { Shell, type Theme } from './Shell';
-import { StartScreen } from './StartScreen';
+import { pickFolder, StartScreen, type ImportState } from './StartScreen';
 
 const RECENT_KEY = 'wf2:recent';
 const THEME_KEY = 'wf2:theme';
@@ -24,6 +25,7 @@ export function App() {
   const [recent, setRecent] = useState<RecentCampaign[]>(() => readLocal<RecentCampaign[]>(RECENT_KEY, []));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(true);
+  const [importState, setImportState] = useState<ImportState | null>(null);
 
   useEffect(() => {
     document.documentElement.dataset['theme'] = theme;
@@ -57,6 +59,30 @@ export function App() {
     },
     [remember],
   );
+
+  /** LegendKeeper-Sicherung → neue Kampagne. Erst prüfen, dann Ordner wählen, dann anlegen. */
+  const importLk = useCallback(async (file: File) => {
+    setError(null);
+    let store: CampaignStore | null = null;
+    try {
+      const prepared = await prepareLkImport(new Uint8Array(await file.arrayBuffer()));
+      const name = file.name.replace(/\.lk$/i, '').trim() || 'LegendKeeper';
+      const parent = await pickFolder(`Wo soll die Kampagne „${name}“ liegen?`);
+      if (!parent) return;
+      setBusy(true);
+      setImportState({ phase: 'working', done: 0, total: 0 });
+      store = await TauriStore.create(joinPath(parent, name), name);
+      const outcome = await runLkImport(store, prepared, (done, total) => setImportState({ phase: 'working', done, total }));
+      await store.close();
+      setImportState({ phase: 'done', outcome, dir: store.location });
+    } catch (e) {
+      setImportState(null);
+      if (store) await store.close().catch(() => undefined);
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }, []);
 
   // Beim Start die zuletzt benutzte Kampagne wieder öffnen.
   useEffect(() => {
@@ -117,6 +143,12 @@ export function App() {
       onOpenDir={(dir) => void start(() => TauriStore.open(dir))}
       onCreate={(parent, name) => void start(() => TauriStore.create(joinPath(parent, name), name))}
       onPreview={() => void start(() => BrowserStore.open())}
+      importState={importState}
+      onImportFile={(file) => void importLk(file)}
+      onImportOpen={(dir) => {
+        setImportState(null);
+        void start(() => TauriStore.open(dir));
+      }}
       onForget={(dir) =>
         setRecent((list) => {
           const next = list.filter((r) => r.dir !== dir);

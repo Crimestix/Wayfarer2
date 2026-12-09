@@ -12,6 +12,8 @@ export interface CampaignStore {
   saveImage(data: Uint8Array, ext: string): Promise<string>;
   /** Adresse, unter der ein gespeichertes Bild angezeigt werden kann. */
   imageUrl(file: string): string;
+  /** Lädt ein Bild aus dem Netz in die Kampagne (nur in der App). Gibt den Dateinamen zurück. */
+  downloadImage?(url: string): Promise<string>;
   close(): Promise<void>;
 }
 

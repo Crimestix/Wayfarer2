@@ -1,0 +1,548 @@
+import { newPage } from '../domain/pages';
+import { EMPTY_DOC, type DocNode, type FieldRow, type MeterStyle, type Page, type SidebarBlock } from '../domain/types';
+
+/*
+ * Übernahme einer LegendKeeper-Sicherung (.lk = gzip-gepacktes JSON, „version 1“).
+ * Reine Funktionen: Entpacken und Bilder-Herunterladen erledigt der Aufrufer.
+ *
+ * Bilder liegen bei LegendKeeper im Netz. Beim Umwandeln steht zunächst die Adresse
+ * im Feld „file“ (Banner, Seitenleiste, Text); `applyImageFiles` ersetzt sie danach
+ * durch die heruntergeladenen Dateinamen.
+ */
+
+interface LkDocument {
+  name: string;
+  type: string;
+  isHidden: boolean;
+  isFirst: boolean;
+  pos: string;
+  content: unknown;
+}
+
+interface LkProperty {
+  type: string;
+  title: string;
+  pos: string;
+  data: unknown;
+}
+
+export interface LkResource {
+  id: string;
+  name: string;
+  parentId: string | null;
+  pos: string;
+  iconGlyph: string;
+  isHidden: boolean;
+  tags: string[];
+  banner: { url: string; yPosition: number } | null;
+  properties: LkProperty[];
+  documents: LkDocument[];
+}
+
+export interface LkExport {
+  resources: LkResource[];
+}
+
+export interface ImportReport {
+  pages: number;
+  images: number;
+  /** Karten, Zeitleisten, Tafeln – gibt es in Wayfarer noch nicht. */
+  skippedTabs: { page: string; tab: string; kind: string }[];
+}
+
+export interface ImportResult {
+  pages: Page[];
+  report: ImportReport;
+}
+
+type Json = Record<string, unknown>;
+
+const isObj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
+const str = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback);
+const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const LK_ASSET = /^https:\/\/[a-z0-9.-]*legendkeeper\.com\//i;
+
+/** Prüft das gelesene JSON und nimmt nur, was gebraucht wird. Wirft bei fremden Dateien. */
+export function parseLkExport(raw: unknown): LkExport {
+  if (!isObj(raw) || !Array.isArray(raw['resources'])) {
+    throw new Error('Das ist keine LegendKeeper-Sicherung (.lk).');
+  }
+  const resources: LkResource[] = [];
+  for (const r of raw['resources']) {
+    if (!isObj(r) || typeof r['id'] !== 'string') continue;
+    const banner = isObj(r['banner']) && r['banner']['enabled'] !== false && typeof r['banner']['url'] === 'string' && r['banner']['url'] !== ''
+      ? { url: r['banner']['url'], yPosition: Number(r['banner']['yPosition']) || 50 }
+      : null;
+    resources.push({
+      id: r['id'],
+      name: str(r['name']),
+      parentId: typeof r['parentId'] === 'string' ? r['parentId'] : null,
+      pos: str(r['pos']),
+      iconGlyph: str(r['iconGlyph']),
+      isHidden: r['isHidden'] === true,
+      tags: arr(r['tags']).filter((t): t is string => typeof t === 'string'),
+      banner,
+      properties: arr(r['properties']).filter(isObj).map((p) => ({
+        type: str(p['type']),
+        title: str(p['title']),
+        pos: str(p['pos']),
+        data: p['data'],
+      })),
+      documents: arr(r['documents']).filter(isObj).map((d) => ({
+        name: str(d['name']),
+        type: str(d['type']),
+        isHidden: d['isHidden'] === true,
+        isFirst: d['isFirst'] === true,
+        pos: str(d['pos']),
+        content: d['content'],
+      })),
+    });
+  }
+  return { resources };
+}
+
+/** LegendKeeper sortiert mit Zeichenketten-Positionen; verglichen wird Zeichen für Zeichen. */
+const byPos = (a: { pos: string }, b: { pos: string }) => (a.pos < b.pos ? -1 : a.pos > b.pos ? 1 : 0);
+
+const ICONS: Record<string, string> = {
+  user: 'user', 'user-large': 'user', 'people-group': 'users', users: 'users', family: 'users', 'people-arrows': 'users',
+  'map-pin': 'map-pin', 'location-pin': 'map-pin', map: 'map', house: 'house', 'house-building': 'house',
+  city: 'building', 'place-of-worship': 'church', dungeon: 'castle', calendar: 'calendar', 'calendar-lines': 'calendar',
+  sparkles: 'sparkles', gem: 'gem', file: 'file', 'file-lines': 'file-text', scroll: 'scroll', book: 'book',
+  'book-sparkles': 'book', 'earth-africa': 'globe', 'earth-asia': 'globe', 'earth-americas': 'globe',
+  'earth-europe': 'globe', 'earth-oceania': 'globe', 'planet-moon': 'orbit', 'planet-ringed': 'orbit', galaxy: 'orbit',
+  comet: 'star', infinity: 'orbit', 'hands-holding-heart': 'heart', 'star-and-crescent': 'moon', 'dice-d20': 'dice',
+  exclamation: 'warning', dragon: 'flame', 'skull-cow': 'skull', skull: 'skull', 'island-tropical': 'waves',
+  'hat-wizard': 'wand', hourglass: 'hourglass', pickaxe: 'pickaxe', mountains: 'mountain', mountain: 'mountain',
+  sun: 'sun', moon: 'moon', sailboat: 'sailboat', ship: 'ship', trees: 'trees', tree: 'tree-pine', seedling: 'sprout',
+  alien: 'ghost', ghost: 'ghost', crown: 'crown', shield: 'shield', sword: 'sword', castle: 'castle', store: 'store',
+  flag: 'flag', key: 'key', compass: 'compass', church: 'church', landmark: 'landmark', star: 'star',
+};
+
+export function lkIcon(glyph: string): string {
+  const name = glyph.replace(/^fa[srlb]? fa-/, '').trim();
+  return ICONS[name] ?? 'file';
+}
+
+// ---------------------------------------------------------------- Text
+
+const MARKS: Record<string, string> = { strong: 'bold', em: 'italic', underline: 'underline', strike: 'strike', code: 'code' };
+const CALLOUT_KINDS: Record<string, string> = { info: 'info', note: 'note', success: 'idea', tip: 'idea', warning: 'danger', error: 'danger' };
+
+interface Ctx {
+  ids: Set<string>;
+  /** Infokästen im Text wandern in die Seitenleiste. */
+  blocks: SidebarBlock[];
+  makeId: () => string;
+}
+
+function convertMarks(raw: unknown): DocNode['marks'] {
+  const out: NonNullable<DocNode['marks']> = [];
+  for (const m of arr(raw)) {
+    if (!isObj(m)) continue;
+    const type = str(m['type']);
+    if (MARKS[type]) out.push({ type: MARKS[type] });
+    else if (type === 'link' && isObj(m['attrs']) && typeof m['attrs']['href'] === 'string') {
+      out.push({ type: 'link', attrs: { href: m['attrs']['href'] } });
+    }
+  }
+  return out.length ? out : undefined;
+}
+
+function paragraph(content?: DocNode[]): DocNode {
+  return content && content.length ? { type: 'paragraph', content } : { type: 'paragraph' };
+}
+
+const INLINE = new Set(['text', 'hardBreak', 'pageLink']);
+
+/** Lose Inline-Knoten in Absätze packen, damit jeder Block gültig ist. */
+function asBlocks(nodes: DocNode[]): DocNode[] {
+  const out: DocNode[] = [];
+  let run: DocNode[] = [];
+  const flush = () => {
+    if (run.length) out.push(paragraph(run));
+    run = [];
+  };
+  for (const n of nodes) {
+    if (INLINE.has(n.type)) run.push(n);
+    else {
+      flush();
+      out.push(n);
+    }
+  }
+  flush();
+  return out;
+}
+
+function blocksOf(raw: unknown, ctx: Ctx): DocNode[] {
+  return asBlocks(arr(raw).flatMap((c) => convertNode(c, ctx)));
+}
+
+function inlineOf(raw: unknown, ctx: Ctx): DocNode[] {
+  const out: DocNode[] = [];
+  for (const n of arr(raw).flatMap((c) => convertNode(c, ctx))) {
+    if (INLINE.has(n.type)) out.push(n);
+    else out.push(...inlineFromBlock(n));
+  }
+  return out;
+}
+
+/** Aus einem Block nur den Text holen (z. B. Bild in einer Überschrift → weg). */
+function inlineFromBlock(n: DocNode): DocNode[] {
+  if (INLINE.has(n.type)) return [n];
+  return (n.content ?? []).flatMap(inlineFromBlock);
+}
+
+function image(url: string): DocNode {
+  return { type: 'image', attrs: { file: url, src: null, alt: null, title: null } };
+}
+
+function convertNode(raw: unknown, ctx: Ctx): DocNode[] {
+  if (!isObj(raw)) return [];
+  const type = str(raw['type']);
+  const attrs = isObj(raw['attrs']) ? raw['attrs'] : {};
+  const content = raw['content'];
+  switch (type) {
+    case 'text': {
+      const text = str(raw['text']);
+      if (text === '') return [];
+      const marks = convertMarks(raw['marks']);
+      return [marks ? { type: 'text', text, marks } : { type: 'text', text }];
+    }
+    case 'hardBreak':
+      return [{ type: 'hardBreak' }];
+    case 'paragraph':
+      return [paragraph(inlineOf(content, ctx))];
+    case 'heading': {
+      const level = Math.min(3, Math.max(1, Number(attrs['level']) || 2));
+      const inner = inlineOf(content, ctx);
+      return [inner.length ? { type: 'heading', attrs: { level }, content: inner } : { type: 'heading', attrs: { level } }];
+    }
+    case 'bulletList':
+    case 'orderedList': {
+      const items = arr(content).flatMap((c) => convertNode(c, ctx)).filter((n) => n.type === 'listItem');
+      if (!items.length) return [];
+      const node: DocNode = { type: type, content: items };
+      if (type === 'orderedList') node.attrs = { start: Number(attrs['start']) || 1 };
+      return [node];
+    }
+    case 'listItem': {
+      const inner = blocksOf(content, ctx);
+      if (!inner.length || inner[0]?.type !== 'paragraph') inner.unshift(paragraph());
+      return [{ type: 'listItem', content: inner }];
+    }
+    case 'blockquote': {
+      const inner = blocksOf(content, ctx);
+      return [{ type: 'blockquote', content: inner.length ? inner : [paragraph()] }];
+    }
+    case 'rule':
+    case 'horizontalRule':
+      return [{ type: 'horizontalRule' }];
+    case 'codeBlock': {
+      const text = arr(content).map((c) => (isObj(c) ? str(c['text']) : '')).join('');
+      return [text ? { type: 'codeBlock', content: [{ type: 'text', text }] } : { type: 'codeBlock' }];
+    }
+    case 'table': {
+      const rows = arr(content).flatMap((c) => convertNode(c, ctx)).filter((n) => n.type === 'tableRow');
+      return rows.length ? [{ type: 'table', content: rows }] : [];
+    }
+    case 'tableRow': {
+      const cells = arr(content).flatMap((c) => convertNode(c, ctx)).filter((n) => n.type === 'tableCell' || n.type === 'tableHeader');
+      return cells.length ? [{ type: 'tableRow', content: cells }] : [];
+    }
+    case 'tableCell':
+    case 'tableHeader': {
+      const inner = blocksOf(content, ctx);
+      const colwidth = Array.isArray(attrs['colwidth']) && attrs['colwidth'].every((w) => typeof w === 'number') ? attrs['colwidth'] : null;
+      return [{
+        type,
+        attrs: { colspan: Number(attrs['colspan']) || 1, rowspan: Number(attrs['rowspan']) || 1, colwidth },
+        content: inner.length ? inner : [paragraph()],
+      }];
+    }
+    case 'mention': {
+      const id = str(attrs['id']);
+      const label = str(attrs['text']) || str(attrs['alias']);
+      return [{ type: 'pageLink', attrs: { id: ctx.ids.has(id) ? id : null, label } }];
+    }
+    case 'panel': {
+      const inner = blocksOf(content, ctx);
+      return [{ type: 'callout', attrs: { kind: CALLOUT_KINDS[str(attrs['panelType'])] ?? 'info' }, content: inner.length ? inner : [paragraph()] }];
+    }
+    case 'mediaSingle':
+      return arr(content).flatMap((c) => convertNode(c, ctx));
+    case 'media': {
+      const url = str(attrs['url']);
+      return url ? [image(url)] : [];
+    }
+    case 'bodiedExtension': {
+      const inner = blocksOf(content, ctx);
+      if (str(attrs['extensionKey']) === 'block-secret') {
+        return [{ type: 'secret', content: inner.length ? inner : [paragraph()] }];
+      }
+      return inner;
+    }
+    case 'extension':
+      return convertExtension(attrs, ctx);
+    case 'infoboxPm':
+      for (const row of arr(content)) {
+        if (isObj(row) && isObj(row['attrs'])) addProperty(ctx.blocks, row['attrs']['value'], ctx);
+      }
+      return [];
+    default:
+      // Unbekannt: Inhalt behalten, Hülle weglassen.
+      return arr(content).flatMap((c) => convertNode(c, ctx));
+  }
+}
+
+function convertExtension(attrs: Json, ctx: Ctx): DocNode[] {
+  const params = isObj(attrs['parameters']) ? attrs['parameters'] : {};
+  switch (str(attrs['extensionKey'])) {
+    case 'block-image': {
+      const url = str(params['url']);
+      return url ? [image(url)] : [];
+    }
+    case 'block-meter': {
+      const style: MeterStyle = str(params['mode']) === 'bar' ? 'bar' : 'pips';
+      for (const item of arr(params['items'])) {
+        if (!isObj(item)) continue;
+        const max = Math.max(1, Number(item['max']) || 1);
+        ctx.blocks.push({
+          id: ctx.makeId(),
+          kind: 'meter',
+          style,
+          label: str(item['name']) || str(params['extensionTitle']),
+          value: Math.min(max, Math.max(0, Number(item['current']) || 0)),
+          max,
+        });
+      }
+      return [];
+    }
+    default:
+      // Unterseiten-Übersichten u. Ä. zeigt Wayfarer schon im Baum.
+      return [];
+  }
+}
+
+// ---------------------------------------------------------------- Seitenleiste
+
+/** Reiner Text aus einem kleinen LegendKeeper-Dokument (Feldwerte). */
+export function lkPlainText(raw: unknown): string {
+  const lines: string[] = [];
+  const walk = (n: unknown, line: string[]): void => {
+    if (!isObj(n)) return;
+    const t = str(n['type']);
+    if (t === 'text') line.push(str(n['text']));
+    else if (t === 'mention') line.push(str(isObj(n['attrs']) ? n['attrs']['text'] : ''));
+    else if (t === 'hardBreak') line.push('\n');
+    else if (t === 'paragraph' || t === 'heading' || t === 'listItem') {
+      const own: string[] = [];
+      for (const c of arr(n['content'])) walk(c, own);
+      const s = own.join('').trim();
+      if (s) lines.push(s);
+      return;
+    }
+    for (const c of arr(n['content'])) walk(c, line);
+  };
+  const rest: string[] = [];
+  walk(raw, rest);
+  if (rest.join('').trim()) lines.push(rest.join('').trim());
+  return lines.join('\n');
+}
+
+/** Feldname: LegendKeepers großgeschriebene Vorgaben („TEXT“) wirken zu laut. */
+function fieldName(title: string): string {
+  return title !== '' && title === title.toUpperCase() && /[A-ZÄÖÜ]/.test(title)
+    ? title.charAt(0) + title.slice(1).toLowerCase()
+    : title;
+}
+
+function pushRows(blocks: SidebarBlock[], rows: FieldRow[], makeId: () => string): void {
+  if (!rows.length) return;
+  const last = blocks[blocks.length - 1];
+  if (last && last.kind === 'fields') last.rows.push(...rows);
+  else blocks.push({ id: makeId(), kind: 'fields', rows });
+}
+
+function addProperty(blocks: SidebarBlock[], raw: unknown, ctx: Ctx & { names?: Map<string, string>; tags?: string[] }): void {
+  if (!isObj(raw)) return;
+  const type = str(raw['type']);
+  const title = str(raw['title']);
+  const data = isObj(raw['data']) ? raw['data'] : {};
+  const row = (name: string, value: string): FieldRow => ({ id: ctx.makeId(), name: fieldName(name), value });
+  switch (type) {
+    case 'IMAGE': {
+      const url = str(data['url']);
+      if (url) blocks.push({ id: ctx.makeId(), kind: 'image', file: url, caption: '' });
+      return;
+    }
+    case 'TEXT_FIELD': {
+      const value = lkPlainText(data['fragment']);
+      if (value) pushRows(blocks, [row(title, value)], ctx.makeId);
+      return;
+    }
+    case 'KEY_VALUE':
+      pushRows(blocks, arr(data['rows']).filter(isObj).map((r) => row(str(r['key']), lkPlainText(r['value'])))
+        .filter((r) => r.name !== '' || r.value !== ''), ctx.makeId);
+      return;
+    case 'RESOURCE_LINK': {
+      const names = arr(data['items']).filter(isObj).map((i) => ctx.names?.get(str(i['resourceId'])) ?? '').filter(Boolean);
+      if (names.length) pushRows(blocks, [row(title, names.join(', '))], ctx.makeId);
+      return;
+    }
+    case 'TAGS':
+      if (ctx.tags?.length) pushRows(blocks, [row('Schlagwörter', ctx.tags.join(', '))], ctx.makeId);
+      return;
+    case 'SPOTIFY_SINGLE': {
+      const url = str(data['url']);
+      if (url) pushRows(blocks, [row(title, url)], ctx.makeId);
+      return;
+    }
+    default:
+      return;
+  }
+}
+
+// ---------------------------------------------------------------- Seiten
+
+/** Abstand der Reihenfolge-Zahlen, damit später dazwischen einsortiert werden kann. */
+const ORDER_STEP = 1024;
+const TEMPLATE_ROOT = 'templates';
+
+export function convertLkExport(exp: LkExport, opts: { now: number; makeId: () => string }): ImportResult {
+  const ids = new Set(exp.resources.map((r) => r.id));
+  const names = new Map(exp.resources.map((r) => [r.id, r.name]));
+  const skippedTabs: ImportReport['skippedTabs'] = [];
+
+  // Reihenfolge je Elternseite nach LegendKeepers Position.
+  const parentOf = (r: LkResource) => (r.parentId && ids.has(r.parentId) && r.parentId !== r.id ? r.parentId : null);
+  const siblings = new Map<string | null, LkResource[]>();
+  for (const r of exp.resources) {
+    const key = parentOf(r);
+    siblings.set(key, [...(siblings.get(key) ?? []), r]);
+  }
+  const order = new Map<string, number>();
+  for (const list of siblings.values()) list.sort(byPos).forEach((r, i) => order.set(r.id, (i + 1) * ORDER_STEP));
+
+  // LegendKeeper hängt Vorlagen an einen unsichtbaren Ordner „templates“.
+  const byId = new Map(exp.resources.map((r) => [r.id, r]));
+  const isTemplate = (r: LkResource): boolean => {
+    const seen = new Set<string>();
+    for (let cur: LkResource | undefined = r; cur && !seen.has(cur.id); cur = cur.parentId ? byId.get(cur.parentId) : undefined) {
+      seen.add(cur.id);
+      if (cur.parentId === TEMPLATE_ROOT) return true;
+    }
+    return false;
+  };
+
+  const pages = exp.resources.map((r): Page => {
+    const ctx = { ids, names, tags: r.tags, blocks: [] as SidebarBlock[], makeId: opts.makeId };
+    const docs = [...r.documents].sort((a, b) => (a.isFirst === b.isFirst ? byPos(a, b) : a.isFirst ? -1 : 1));
+    const body: DocNode[] = [];
+    let first = true;
+    for (const d of docs) {
+      if (d.type !== 'page') {
+        if (d.type === 'map' || d.type === 'time' || d.type === 'board') skippedTabs.push({ page: r.name, tab: d.name, kind: d.type });
+        continue;
+      }
+      const inner = isObj(d.content) ? blocksOf(d.content['content'], ctx) : [];
+      if (first) {
+        body.push(...(d.isHidden ? [{ type: 'secret', content: inner.length ? inner : [paragraph()] }] : inner));
+        first = false;
+        continue;
+      }
+      // Weitere Reiter einer Seite: als Abschnitt mit Überschrift anhängen.
+      const section: DocNode[] = [{ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: d.name || 'Abschnitt' }] }, ...inner];
+      body.push(...(d.isHidden ? [{ type: 'secret', content: section }] : section));
+    }
+
+    const blocks = ctx.blocks;
+    for (const p of [...r.properties].sort(byPos)) addProperty(blocks, p, ctx);
+
+    const page = newPage({
+      id: r.id,
+      parentId: parentOf(r),
+      order: order.get(r.id) ?? ORDER_STEP,
+      now: opts.now,
+      title: r.name,
+      icon: lkIcon(r.iconGlyph),
+      isTemplate: isTemplate(r),
+    });
+    return {
+      ...page,
+      hidden: r.isHidden,
+      content: body.length ? { type: 'doc', content: body } : EMPTY_DOC,
+      banner: r.banner ? { file: r.banner.url, offsetY: Math.min(100, Math.max(0, r.banner.yPosition)) } : null,
+      blocks,
+    };
+  });
+
+  return {
+    pages,
+    report: { pages: pages.length, images: collectImageUrls(pages).length, skippedTabs },
+  };
+}
+
+// ---------------------------------------------------------------- Bilder
+
+const isUrl = (v: unknown): v is string => typeof v === 'string' && /^https?:\/\//i.test(v);
+
+function walkImages(n: DocNode, f: (n: DocNode) => DocNode): DocNode {
+  const self = n.type === 'image' ? f(n) : n;
+  return self.content ? { ...self, content: self.content.map((c) => walkImages(c, f)) } : self;
+}
+
+/** Alle noch nicht heruntergeladenen Bildadressen (ohne Doppelte). */
+export function collectImageUrls(pages: Page[]): string[] {
+  const urls = new Set<string>();
+  for (const p of pages) {
+    if (p.banner && isUrl(p.banner.file)) urls.add(p.banner.file);
+    for (const b of p.blocks) if (b.kind === 'image' && isUrl(b.file)) urls.add(b.file);
+    walkImages(p.content, (n) => {
+      if (isUrl(n.attrs?.['file'])) urls.add(n.attrs['file']);
+      return n;
+    });
+  }
+  return [...urls];
+}
+
+/** Ob eine Adresse zu LegendKeepers Bildablage gehört (nur diese wird heruntergeladen). */
+export const isLkAsset = (url: string): boolean => LK_ASSET.test(url);
+
+/**
+ * Setzt heruntergeladene Dateinamen ein. Was nicht geladen werden konnte:
+ * Bilder im Text zeigen weiter die Netzadresse, Banner und Seitenleisten-Bilder bleiben leer.
+ */
+export function applyImageFiles(pages: Page[], files: ReadonlyMap<string, string>): Page[] {
+  return pages.map((p) => {
+    const banner = p.banner && isUrl(p.banner.file)
+      ? (files.has(p.banner.file) ? { ...p.banner, file: files.get(p.banner.file) ?? '' } : null)
+      : p.banner;
+    const blocks = p.blocks.map((b): SidebarBlock =>
+      b.kind === 'image' && isUrl(b.file) ? { ...b, file: files.get(b.file) ?? null } : b);
+    const content = walkImages(p.content, (n) => {
+      const url = n.attrs?.['file'];
+      if (!isUrl(url)) return n;
+      const file = files.get(url);
+      return { ...n, attrs: { ...n.attrs, file: file ?? null, src: file ? null : url } };
+    });
+    return { ...p, banner, blocks, content };
+  });
+}
+
+/** Entpackt eine .lk-Datei (gzip) zu JSON. Ungepacktes JSON geht auch. */
+export async function readLkFile(data: Uint8Array<ArrayBuffer>): Promise<unknown> {
+  const gz = data[0] === 0x1f && data[1] === 0x8b;
+  let text: string;
+  if (gz) {
+    const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'));
+    text = await new Response(stream).text();
+  } else {
+    text = new TextDecoder().decode(data);
+  }
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    throw new Error('Die Datei lässt sich nicht lesen. Ist es eine LegendKeeper-Sicherung (.lk)?');
+  }
+}

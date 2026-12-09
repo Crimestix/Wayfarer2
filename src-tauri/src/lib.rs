@@ -67,6 +67,69 @@ fn image_save(state: State<AppState>, request: Request<'_>) -> Result<(), String
     with_campaign(&state, |c| c.save_image(&file, bytes))
 }
 
+/// Lädt ein Bild aus dem Netz (LegendKeeper-Übernahme) in den Bilderordner.
+/// `stem` ist der Dateiname ohne Endung; die Endung kommt aus der Bildart.
+#[tauri::command]
+async fn image_download(app: tauri::AppHandle, url: String, stem: String) -> Result<String, String> {
+    if !url.starts_with("https://") {
+        return Err("Nur https-Adressen.".into());
+    }
+    let bytes_and_ext = tauri::async_runtime::spawn_blocking(move || -> Result<(Vec<u8>, &'static str), String> {
+        // TLS des Betriebssystems (Windows/macOS) – kein eigener Krypto-Baukasten nötig.
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .tls_config(
+                ureq::tls::TlsConfig::builder()
+                    .provider(ureq::tls::TlsProvider::NativeTls)
+                    .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+                    .build(),
+            )
+            .timeout_global(Some(std::time::Duration::from_secs(60)))
+            .build()
+            .into();
+        let mut res = agent.get(&url).call().map_err(|e| format!("Bild nicht erreichbar: {e}"))?;
+        let mime = res
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let ext = ext_for(&mime, &url);
+        let bytes = res
+            .body_mut()
+            .with_config()
+            .limit(64 * 1024 * 1024)
+            .read_to_vec()
+            .map_err(|e| format!("Bild nicht lesbar: {e}"))?;
+        Ok((bytes, ext))
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    let (bytes, ext) = bytes_and_ext;
+    let file = format!("{stem}.{ext}");
+    let state = app.state::<AppState>();
+    with_campaign(&state, |c| c.save_image(&file, &bytes))?;
+    Ok(file)
+}
+
+fn ext_for(mime: &str, url: &str) -> &'static str {
+    match mime.split(';').next().unwrap_or("").trim() {
+        "image/png" => "png",
+        "image/jpeg" => "jpg",
+        "image/gif" => "gif",
+        "image/webp" => "webp",
+        "image/avif" => "avif",
+        "image/svg+xml" => "svg",
+        _ => {
+            let lower = url.to_ascii_lowercase();
+            ["png", "jpg", "jpeg", "gif", "webp", "avif"]
+                .into_iter()
+                .find(|e| lower.ends_with(&format!(".{e}")))
+                .map(|e| if e == "jpeg" { "jpg" } else { e })
+                .unwrap_or("png")
+        }
+    }
+}
+
 fn mime_for(file: &str) -> &'static str {
     let lower = file.to_ascii_lowercase();
     match lower.rsplit('.').next().unwrap_or("") {
@@ -111,7 +174,8 @@ pub fn run() {
             pages_load,
             pages_put,
             pages_delete,
-            image_save
+            image_save,
+            image_download
         ])
         .run(tauri::generate_context!())
         .expect("Wayfarer konnte nicht starten");

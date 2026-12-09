@@ -59,6 +59,10 @@ export class TauriStore implements CampaignStore {
     return file;
   }
 
+  async downloadImage(url: string): Promise<string> {
+    return invoke<string>('image_download', { url, stem: crypto.randomUUID() });
+  }
+
   imageUrl(file: string): string {
     return convertFileSrc(file, 'wfimg');
   }
