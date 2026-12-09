@@ -60,8 +60,9 @@ der Spielleiter es ausdrücklich will – Stück für Stück.
 
 ## Gestaltung: ruhig
 
-Flächen statt Kästen, feine Linien, kleine Radien. Eine Schrift (Inter), eine Zierschrift nur für
-Seitentitel. Keine Versalien mit Sperrung. Gold nur für Gewähltes und Verweise, Rot nur für Gefahr.
+Flächen statt Kästen, feine Linien, kleine Radien. Eine Schrift (Inter); Seiten sehen aus wie in
+LegendKeeper (Titel fett in Inter, kurzer Pfad, Reiter mit Symbol – Wunsch 9. 12.), die Zierschrift
+nur noch für Startseite und Kalender. Keine Versalien mit Sperrung. Gold nur für Gewähltes und Verweise, Rot nur für Gefahr.
 Dunkel als Vorgabe, hell als zweite Fassung. Keine Bilder als Schmuck in Arbeitsflächen. Für
 Desktop gebaut (1280×800 bis 1920×1080).
 

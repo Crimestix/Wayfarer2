@@ -33,7 +33,7 @@ export const PAGE_ICONS: Record<string, LucideIcon> = {
 
 export const ICON_NAMES = Object.keys(PAGE_ICONS);
 
-export function PageIcon({ name, size = 16, className }: { name: string; size?: number; className?: string }) {
+export function PageIcon({ name, size = 16, className, strokeWidth = 1.75 }: { name: string; size?: number; className?: string; strokeWidth?: number }) {
   const Icon = PAGE_ICONS[name] ?? File;
-  return <Icon size={size} strokeWidth={1.75} className={className} aria-hidden />;
+  return <Icon size={size} strokeWidth={strokeWidth} className={className} aria-hidden />;
 }

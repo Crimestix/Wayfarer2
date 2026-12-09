@@ -74,7 +74,7 @@ export function cloneTabs(tabs: PageTab[], makeIdFn: IdMaker): PageTab[] {
 
 // ---------------------------------------------------------------- Reiter
 
-export const MAIN_TAB_NAME = 'Hauptseite';
+export const MAIN_TAB_NAME = 'Übersicht';
 
 /** Alle Texte einer Seite: Hauptseite und weitere Reiter. */
 export function pageDocs(page: Pick<Page, 'content' | 'tabs'>): DocNode[] {

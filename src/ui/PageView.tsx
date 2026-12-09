@@ -1,4 +1,4 @@
-import { ImagePlus, MoveVertical, Replace, Shapes, X } from 'lucide-react';
+import { ImagePlus, MoveVertical, PanelRight, Replace, Shapes, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { pickImageFile } from '../editor/commands';
 import { PageEditor } from '../editor/Editor';
@@ -6,7 +6,7 @@ import { mentionedIn } from '../domain/links';
 import { displayTitle, kindOf, validTab } from '../domain/pages';
 import { ancestors } from '../domain/tree';
 import type { Page } from '../domain/types';
-import { useApp, useWorkspace, type Point } from './context';
+import { readLocal, useApp, useWorkspace, writeLocal, type Point } from './context';
 import { IconPicker } from './IconPicker';
 import { PageIcon } from './icons';
 import { Menu, type MenuEntry } from './Menu';
@@ -27,6 +27,11 @@ export function PageView({ page }: { page: Page }) {
     setKindAt({ x: r.left, y: r.bottom + 4 });
   };
   const path = ancestors(ws.tree(), page.id).reverse();
+  const [sideOpen, setSideOpen] = useState(() => readLocal<boolean>('wf2:side-open', true));
+  const toggleSide = () => {
+    writeLocal('wf2:side-open', !sideOpen);
+    setSideOpen(!sideOpen);
+  };
 
   const addBanner = async () => {
     const f = await pickImageFile();
@@ -38,63 +43,175 @@ export function PageView({ page }: { page: Page }) {
   return (
     <div className="page-scroll">
       {page.banner && <BannerView page={page} onReplace={addBanner} />}
-      <div className={`page-layout${page.banner ? ' has-banner' : ''}`}>
-        <article className="page-main">
-          <div className="page-top">
-            <nav className="crumbs">
-              {page.isTemplate && <span className="badge">Vorlage</span>}
-              {kind && (
-                <button type="button" className="kind-chip" title="Seitenart ändern" onClick={openKindMenu}>
-                  <PageIcon name={kind.icon} size={13} /> {displayTitle(kind)}
-                </button>
-              )}
-              {path.map((p) => (
-                <span key={p.id} className="crumb">
-                  <button type="button" onClick={() => app.openPage(p.id)}>{displayTitle(p)}</button>
-                  <span className="crumb-sep">›</span>
-                </span>
-              ))}
-            </nav>
-            <div className="page-adders">
-              {!page.isTemplate && !kind && (
-                <button type="button" className="ghost-btn" onClick={openKindMenu}>
-                  <Shapes size={14} /> Seitenart
-                </button>
-              )}
-              {page.tabs.length === 0 && <AddTabButton page={page} label="Reiter" onAdded={(id) => { setTab(id); setNewTab(id); }} />}
-              {!page.banner && (
-                <button type="button" className="ghost-btn" onClick={() => void addBanner()}>
-                  <ImagePlus size={14} /> Banner
-                </button>
-              )}
-            </div>
-          </div>
-          <div className="title-row">
-            <button
-              type="button"
-              className="title-icon"
-              title="Symbol ändern"
-              onClick={(e) => {
-                const r = e.currentTarget.getBoundingClientRect();
-                setIconAt({ x: r.left, y: r.bottom + 6 });
-              }}
-            >
-              <PageIcon name={page.icon} size={26} />
+      <header className={`page-head${page.banner ? ' has-banner' : ''}`}>
+        <div className="page-top">
+          <Crumbs path={path} />
+          {page.isTemplate && <span className="badge">Vorlage</span>}
+          {kind && (
+            <button type="button" className="kind-chip" title="Seitenart ändern" onClick={openKindMenu}>
+              <PageIcon name={kind.icon} size={13} /> {displayTitle(kind)}
             </button>
-            <TitleInput page={page} />
+          )}
+          <div className="page-adders">
+            {!page.isTemplate && !kind && (
+              <button type="button" className="ghost-btn" onClick={openKindMenu}>
+                <Shapes size={14} /> Seitenart
+              </button>
+            )}
+            {page.tabs.length === 0 && <AddTabButton page={page} label="Reiter" onAdded={(id) => { setTab(id); setNewTab(id); }} />}
+            {!page.banner && (
+              <button type="button" className="ghost-btn" onClick={() => void addBanner()}>
+                <ImagePlus size={14} /> Banner
+              </button>
+            )}
           </div>
-          <PageTabs page={page} current={tab} onSelect={setTab} renameFirst={newTab} />
+          <button type="button" className={`icon-btn side-toggle${sideOpen ? ' on' : ''}`} title={sideOpen ? 'Seitenleiste ausblenden' : 'Seitenleiste zeigen'} onClick={toggleSide}>
+            <PanelRight size={16} />
+          </button>
+        </div>
+        <div className="title-row">
+          <button
+            type="button"
+            className="title-icon"
+            title="Symbol ändern"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setIconAt({ x: r.left, y: r.bottom + 6 });
+            }}
+          >
+            <PageIcon name={page.icon} size={30} strokeWidth={2.25} />
+          </button>
+          <TitleInput page={page} />
+        </div>
+        <PageTabs page={page} current={tab} onSelect={setTab} renameFirst={newTab} />
+      </header>
+      <div className="page-layout">
+        <article className="page-main">
           <PageEditor key={`${page.id}:${tab ?? 'main'}`} page={page} tabId={tab} />
           <MentionedIn page={page} />
         </article>
-        <aside className="page-side">
-          <Sidebar page={page} />
-        </aside>
+        {sideOpen && (
+          <aside className="page-side">
+            <Sidebar page={page} />
+          </aside>
+        )}
       </div>
+      <Outline key={`${page.id}:${tab ?? 'main'}`} />
       {kindAt && <Menu at={kindAt} entries={kindEntries(page, ws.all(), (kindId) => ws.update(page.id, (p) => ({ ...p, kindId }), { immediate: true }))} onClose={() => setKindAt(null)} />}
       {iconAt && (
         <IconPicker at={iconAt} current={page.icon} onPick={(icon) => ws.update(page.id, (p) => ({ ...p, icon }), { immediate: true })} onClose={() => setIconAt(null)} />
       )}
+    </div>
+  );
+}
+
+/** Pfad wie in LegendKeeper: erste Ebene / … / Elternseite; „…“ zeigt die Ebenen dazwischen. */
+function Crumbs({ path }: { path: Page[] }) {
+  const app = useApp();
+  const [menuAt, setMenuAt] = useState<Point | null>(null);
+  if (path.length === 0) return <nav className="crumbs" />;
+  const first = path[0] as Page;
+  const last = path[path.length - 1] as Page;
+  const middle = path.slice(1, -1);
+  const link = (p: Page) => (
+    <button type="button" className="crumb" onClick={() => app.openPage(p.id)}>
+      {displayTitle(p)}
+    </button>
+  );
+  return (
+    <nav className="crumbs">
+      {link(first)}
+      {middle.length > 0 && (
+        <>
+          <span className="crumb-sep">/</span>
+          <button
+            type="button"
+            className="crumb"
+            title={middle.map(displayTitle).join(' / ')}
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setMenuAt({ x: r.left, y: r.bottom + 4 });
+            }}
+          >
+            ···
+          </button>
+        </>
+      )}
+      {path.length > 1 && (
+        <>
+          <span className="crumb-sep">/</span>
+          {link(last)}
+        </>
+      )}
+      {menuAt && (
+        <Menu
+          at={menuAt}
+          onClose={() => setMenuAt(null)}
+          entries={middle.map((p) => ({ label: displayTitle(p), icon: <PageIcon name={p.icon} size={14} />, onSelect: () => app.openPage(p.id) }))}
+        />
+      )}
+    </nav>
+  );
+}
+
+/** Gliederung am rechten Rand: ein Strich je Überschrift, beim Darüberfahren die Liste. */
+function Outline() {
+  const [heads, setHeads] = useState<{ el: HTMLElement; text: string; level: number }[]>([]);
+  const [current, setCurrent] = useState(0);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const scroller = ref.current?.closest('.page-scroll');
+    const prose = scroller?.querySelector('.page-main .prose');
+    if (!scroller || !prose) return;
+    const read = () =>
+      setHeads(
+        [...prose.querySelectorAll<HTMLElement>(':scope > h1, :scope > h2, :scope > h3')]
+          .filter((el) => (el.textContent ?? '').trim() !== '')
+          .map((el) => ({ el, text: (el.textContent ?? '').trim(), level: Number(el.tagName.slice(1)) })),
+      );
+    const onScroll = () => {
+      const top = scroller.getBoundingClientRect().top + 80;
+      const list = [...prose.querySelectorAll<HTMLElement>(':scope > h1, :scope > h2, :scope > h3')].filter((el) => (el.textContent ?? '').trim() !== '');
+      let i = 0;
+      list.forEach((el, j) => {
+        if (el.getBoundingClientRect().top <= top) i = j;
+      });
+      setCurrent(i);
+    };
+    read();
+    onScroll();
+    const mo = new MutationObserver(() => {
+      read();
+      onScroll();
+    });
+    mo.observe(prose, { childList: true, subtree: true, characterData: true });
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      mo.disconnect();
+      scroller.removeEventListener('scroll', onScroll);
+    };
+  }, []);
+
+  return (
+    <div ref={ref} className="outline" hidden={heads.length < 2}>
+      <div className="outline-marks">
+        {heads.map((h, i) => (
+          <span key={i} className={`outline-mark l${h.level}${i === current ? ' on' : ''}`} />
+        ))}
+      </div>
+      <div className="outline-list">
+        {heads.map((h, i) => (
+          <button
+            key={i}
+            type="button"
+            className={`outline-item l${h.level}${i === current ? ' on' : ''}`}
+            onClick={() => h.el.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+          >
+            {h.text}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -128,7 +245,7 @@ function TitleInput({ page }: { page: Page }) {
       onKeyDown={(e) => {
         if (e.key === 'Enter' || (e.key === 'ArrowDown' && e.currentTarget.selectionStart === e.currentTarget.value.length)) {
           e.preventDefault();
-          const pm = e.currentTarget.closest('.page-main')?.querySelector<HTMLElement>('.ProseMirror');
+          const pm = e.currentTarget.closest('.page-scroll')?.querySelector<HTMLElement>('.page-main .ProseMirror');
           pm?.focus();
         }
       }}

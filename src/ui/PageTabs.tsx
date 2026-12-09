@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Pencil, Plus, Trash } from 'lucide-react';
+import { ArrowLeft, ArrowRight, FileText, Pencil, Plus, Trash } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { flushEditors } from '../editor/flush';
 import { addTab, isEmptyDoc, MAIN_TAB_NAME, makeId, moveTab, nextTabName, removeTab, renameTab } from '../domain/pages';
@@ -51,7 +51,7 @@ export function PageTabs({ page, current, onSelect, renameFirst = null }: Props)
   return (
     <div className="page-tabs" role="tablist">
       <button type="button" role="tab" aria-selected={current === null} className={`page-tab${current === null ? ' active' : ''}`} onClick={() => select(null)}>
-        {MAIN_TAB_NAME}
+        <FileText size={15} /> {MAIN_TAB_NAME}
       </button>
       {page.tabs.map((t) =>
         renaming === t.id ? (
@@ -78,7 +78,7 @@ export function PageTabs({ page, current, onSelect, renameFirst = null }: Props)
             }}
             title="Doppelklick zum Umbenennen, Rechtsklick für mehr"
           >
-            {t.name || 'Ohne Namen'}
+            <FileText size={15} /> {t.name || 'Ohne Namen'}
           </button>
         ),
       )}
