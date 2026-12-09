@@ -1,4 +1,4 @@
-import { cloneBlocks, cloneJson, type IdMaker } from './pages';
+import { cloneBlocks, cloneTabs, cloneJson, type IdMaker } from './pages';
 import type { DropPosition, Page, Section } from './types';
 
 /** Kinder je Eltern-ID (null = oberste Ebene), getrennt nach Bereich, ohne Papierkorb, sortiert. */
@@ -252,6 +252,8 @@ export function duplicate(
     title: i === 0 && opts.titleSuffix ? `${p.title}${opts.titleSuffix}` : p.title,
     isTemplate: toTemplate ? true : p.isTemplate,
     content: cloneJson(p.content),
+    tabs: cloneTabs(p.tabs, makeId),
+    kindId: toTemplate ? null : p.kindId,
     blocks: cloneBlocks(p.blocks, makeId),
     banner: p.banner ? { ...p.banner } : null,
     createdAt: now,

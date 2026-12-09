@@ -1,5 +1,5 @@
 import { newPage } from '../domain/pages';
-import { EMPTY_DOC, type DocNode, type FieldRow, type MeterStyle, type Page, type SidebarBlock } from '../domain/types';
+import { EMPTY_DOC, type DocNode, type FieldRow, type MeterStyle, type Page, type PageTab, type SidebarBlock } from '../domain/types';
 
 /*
  * Übernahme einer LegendKeeper-Sicherung (.lk = gzip-gepacktes JSON, „version 1“).
@@ -439,6 +439,7 @@ export function convertLkExport(exp: LkExport, opts: { now: number; makeId: () =
     const ctx = { ids, names, tags: r.tags, blocks: [] as SidebarBlock[], makeId: opts.makeId };
     const docs = [...r.documents].sort((a, b) => (a.isFirst === b.isFirst ? byPos(a, b) : a.isFirst ? -1 : 1));
     const body: DocNode[] = [];
+    const tabs: PageTab[] = [];
     let first = true;
     for (const d of docs) {
       if (d.type !== 'page') {
@@ -451,9 +452,9 @@ export function convertLkExport(exp: LkExport, opts: { now: number; makeId: () =
         first = false;
         continue;
       }
-      // Weitere Reiter einer Seite: als Abschnitt mit Überschrift anhängen.
-      const section: DocNode[] = [{ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: d.name || 'Abschnitt' }] }, ...inner];
-      body.push(...(d.isHidden ? [{ type: 'secret', content: section }] : section));
+      // Weitere Reiter einer Seite werden eigene Reiter; verborgene als Geheimnis.
+      const tabBody: DocNode[] = d.isHidden ? [{ type: 'secret', content: inner.length ? inner : [paragraph()] }] : inner;
+      tabs.push({ id: opts.makeId(), name: d.name || 'Reiter', content: tabBody.length ? { type: 'doc', content: tabBody } : EMPTY_DOC });
     }
 
     const blocks = ctx.blocks;
@@ -472,6 +473,7 @@ export function convertLkExport(exp: LkExport, opts: { now: number; makeId: () =
       ...page,
       hidden: r.isHidden,
       content: body.length ? { type: 'doc', content: body } : EMPTY_DOC,
+      tabs,
       banner: r.banner ? { file: r.banner.url, offsetY: Math.min(100, Math.max(0, r.banner.yPosition)) } : null,
       blocks,
     };
@@ -498,10 +500,12 @@ export function collectImageUrls(pages: Page[]): string[] {
   for (const p of pages) {
     if (p.banner && isUrl(p.banner.file)) urls.add(p.banner.file);
     for (const b of p.blocks) if (b.kind === 'image' && isUrl(b.file)) urls.add(b.file);
-    walkImages(p.content, (n) => {
-      if (isUrl(n.attrs?.['file'])) urls.add(n.attrs['file']);
-      return n;
-    });
+    for (const doc of [p.content, ...p.tabs.map((t) => t.content)]) {
+      walkImages(doc, (n) => {
+        if (isUrl(n.attrs?.['file'])) urls.add(n.attrs['file']);
+        return n;
+      });
+    }
   }
   return [...urls];
 }
@@ -520,13 +524,15 @@ export function applyImageFiles(pages: Page[], files: ReadonlyMap<string, string
       : p.banner;
     const blocks = p.blocks.map((b): SidebarBlock =>
       b.kind === 'image' && isUrl(b.file) ? { ...b, file: files.get(b.file) ?? null } : b);
-    const content = walkImages(p.content, (n) => {
+    const swap = (n: DocNode): DocNode => {
       const url = n.attrs?.['file'];
       if (!isUrl(url)) return n;
       const file = files.get(url);
       return { ...n, attrs: { ...n.attrs, file: file ?? null, src: file ? null : url } };
-    });
-    return { ...p, banner, blocks, content };
+    };
+    const content = walkImages(p.content, swap);
+    const tabs = p.tabs.map((t) => ({ ...t, content: walkImages(t.content, swap) }));
+    return { ...p, banner, blocks, content, tabs };
   });
 }
 

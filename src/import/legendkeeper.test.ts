@@ -109,7 +109,6 @@ describe('LegendKeeper-Übernahme', () => {
     const types = content.map((x) => x.type);
     expect(types).toEqual([
       'heading', 'paragraph', 'bulletList', 'callout', 'secret', 'image', 'horizontalRule', 'table', 'image', 'codeBlock',
-      'secret',
     ]);
     expect(content[0]?.attrs).toEqual({ level: 3 });
     const links = content[1]?.content ?? [];
@@ -117,8 +116,11 @@ describe('LegendKeeper-Übernahme', () => {
     expect(links[1]?.attrs).toEqual({ id: 'a', label: 'Erste' });
     expect(links[2]?.attrs).toEqual({ id: null, label: 'Fehlt' });
     expect(content[3]?.attrs).toEqual({ kind: 'danger' });
-    // Verborgener Reiter: Überschrift + Inhalt im Geheimnis.
-    expect(content[10]?.content?.[0]?.type).toBe('heading');
+    // Weiterer, verborgener Reiter: eigener Reiter, Inhalt im Geheimnis.
+    const tabs = byId('b').tabs;
+    expect(tabs.map((t) => t.name)).toEqual(['Geheim']);
+    expect(tabs[0]?.content.content?.[0]?.type).toBe('secret');
+    for (const t of tabs) expect(() => schema.nodeFromJSON(t.content).check()).not.toThrow();
   });
 
   it('baut die Seitenleiste aus Infokasten, Meter und Eigenschaften', () => {

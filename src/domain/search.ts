@@ -1,3 +1,4 @@
+import { pageDocs } from './pages';
 import { plainText } from './links';
 import type { Page } from './types';
 
@@ -47,7 +48,7 @@ export function searchPages(pages: Iterable<Page>, query: string, limit = 30): S
     const allInTitle = words.every((w) => title.includes(w));
     if (score === 0 && allInTitle) score = 30;
     if (score === 0) {
-      const text = plainText(page.content);
+      const text = pageDocs(page).map((d) => plainText(d)).join(' ');
       const normText = normalize(text);
       const haystack = `${title} ${normText}`;
       if (words.every((w) => haystack.includes(w))) {

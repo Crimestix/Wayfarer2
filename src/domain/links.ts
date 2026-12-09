@@ -1,3 +1,4 @@
+import { pageDocs } from './pages';
 import type { DocNode, Page } from './types';
 
 export const PAGE_LINK = 'pageLink';
@@ -21,7 +22,7 @@ export function mentionedIn(pages: Iterable<Page>, id: string): Page[] {
   const out: Page[] = [];
   for (const p of pages) {
     if (p.id === id || p.deletedAt !== null) continue;
-    if (linkedIds(p.content).has(id)) out.push(p);
+    if (pageDocs(p).some((d) => linkedIds(d).has(id))) out.push(p);
   }
   return out.sort((a, b) => a.title.localeCompare(b.title, 'de'));
 }

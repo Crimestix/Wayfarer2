@@ -51,6 +51,11 @@ export function revivePage(raw: unknown): Page | null {
     deletedAt: typeof r.deletedAt === 'number' ? r.deletedAt : null,
     deletedRoot: r.deletedRoot === true,
     content: r.content && typeof r.content === 'object' ? r.content : { type: 'doc', content: [{ type: 'paragraph' }] },
+    tabs: Array.isArray(r.tabs)
+      ? r.tabs.filter((t) => t && typeof t.id === 'string' && t.content && typeof t.content === 'object')
+        .map((t) => ({ id: t.id, name: typeof t.name === 'string' ? t.name : 'Reiter', content: t.content }))
+      : [],
+    kindId: typeof r.kindId === 'string' ? r.kindId : null,
     banner: r.banner && typeof r.banner.file === 'string' ? { file: r.banner.file, offsetY: Number(r.banner.offsetY) || 50 } : null,
     blocks: Array.isArray(r.blocks) ? r.blocks : [],
     createdAt: typeof r.createdAt === 'number' ? r.createdAt : now,

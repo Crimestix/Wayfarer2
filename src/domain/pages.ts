@@ -1,4 +1,4 @@
-import { DEFAULT_ICON, EMPTY_DOC, type DocNode, type Page, type SidebarBlock } from './types';
+import { DEFAULT_ICON, EMPTY_DOC, type DocNode, type Page, type PageTab, type SidebarBlock } from './types';
 
 export type IdMaker = () => string;
 
@@ -24,6 +24,8 @@ export function newPage(input: {
     deletedAt: null,
     deletedRoot: false,
     content: EMPTY_DOC,
+    tabs: [],
+    kindId: null,
     banner: null,
     blocks: [],
     createdAt: input.now,
@@ -59,7 +61,84 @@ export function pageFromTemplate(
   return {
     ...newPage({ ...input, icon: template.icon }),
     content: cloneJson<DocNode>(template.content),
+    tabs: cloneTabs(template.tabs, makeIdFn),
+    kindId: input.isTemplate ? null : template.id,
     banner: template.banner ? { ...template.banner } : null,
     blocks: cloneBlocks(template.blocks, makeIdFn),
   };
+}
+
+export function cloneTabs(tabs: PageTab[], makeIdFn: IdMaker): PageTab[] {
+  return tabs.map((t) => ({ id: makeIdFn(), name: t.name, content: cloneJson<DocNode>(t.content) }));
+}
+
+// ---------------------------------------------------------------- Reiter
+
+export const MAIN_TAB_NAME = 'Hauptseite';
+
+/** Alle Texte einer Seite: Hauptseite und weitere Reiter. */
+export function pageDocs(page: Pick<Page, 'content' | 'tabs'>): DocNode[] {
+  return [page.content, ...page.tabs.map((t) => t.content)];
+}
+
+/** Text eines Reiters; `null` oder unbekannt = Hauptseite. */
+export function tabDoc(page: Page, tabId: string | null): DocNode {
+  return page.tabs.find((t) => t.id === tabId)?.content ?? page.content;
+}
+
+/** Gibt es den Reiter (noch)? Sonst gilt die Hauptseite. */
+export function validTab(page: Page, tabId: string | null): string | null {
+  return tabId !== null && page.tabs.some((t) => t.id === tabId) ? tabId : null;
+}
+
+/** Schreibt den Text eines Reiters. Gibt es den Reiter nicht mehr, bleibt die Seite unverändert. */
+export function setTabDoc(page: Page, tabId: string | null, content: DocNode): Page {
+  if (tabId === null) return { ...page, content };
+  if (!page.tabs.some((t) => t.id === tabId)) return page;
+  return { ...page, tabs: page.tabs.map((t) => (t.id === tabId ? { ...t, content } : t)) };
+}
+
+export function addTab(page: Page, id: string, name: string): Page {
+  return { ...page, tabs: [...page.tabs, { id, name, content: EMPTY_DOC }] };
+}
+
+export function renameTab(page: Page, tabId: string, name: string): Page {
+  return { ...page, tabs: page.tabs.map((t) => (t.id === tabId ? { ...t, name } : t)) };
+}
+
+export function removeTab(page: Page, tabId: string): Page {
+  return { ...page, tabs: page.tabs.filter((t) => t.id !== tabId) };
+}
+
+/** Verschiebt einen Reiter um `by` Plätze (die Hauptseite bleibt immer vorn). */
+export function moveTab(page: Page, tabId: string, by: number): Page {
+  const from = page.tabs.findIndex((t) => t.id === tabId);
+  if (from < 0) return page;
+  const to = Math.min(page.tabs.length - 1, Math.max(0, from + by));
+  if (to === from) return page;
+  const tabs = [...page.tabs];
+  const [tab] = tabs.splice(from, 1);
+  if (tab) tabs.splice(to, 0, tab);
+  return { ...page, tabs };
+}
+
+/** Name für einen neuen Reiter: „Neuer Reiter“, „Neuer Reiter 2“ … */
+export function nextTabName(page: Pick<Page, 'tabs'>, base = 'Neuer Reiter'): string {
+  const names = new Set(page.tabs.map((t) => t.name));
+  if (!names.has(base)) return base;
+  for (let i = 2; ; i++) if (!names.has(`${base} ${i}`)) return `${base} ${i}`;
+}
+
+/** Ist der Reiter leer (nur leere Absätze)? Dann darf er ohne Rückfrage weg. */
+export function isEmptyDoc(doc: DocNode): boolean {
+  return (doc.content ?? []).every((n) => n.type === 'paragraph' && !(n.content ?? []).length);
+}
+
+// ---------------------------------------------------------------- Seitenart
+
+/** Die Seitenart (Vorlage) einer Seite, solange es die Vorlage gibt. */
+export function kindOf(page: Page, get: (id: string) => Page | undefined): Page | undefined {
+  if (page.isTemplate || !page.kindId) return undefined;
+  const kind = get(page.kindId);
+  return kind && kind.isTemplate && kind.deletedAt === null ? kind : undefined;
 }

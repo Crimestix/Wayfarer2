@@ -27,6 +27,13 @@ export type SidebarBlock =
   | { id: string; kind: 'fields'; rows: FieldRow[] }
   | { id: string; kind: 'meter'; style: MeterStyle; label: string; value: number; max: number };
 
+/** Weiterer Reiter einer Seite (der erste Reiter „Hauptseite“ ist `Page.content`). */
+export interface PageTab {
+  id: string;
+  name: string;
+  content: DocNode;
+}
+
 export interface Page {
   id: string;
   parentId: string | null;
@@ -41,7 +48,12 @@ export interface Page {
   deletedAt: number | null;
   /** Oberste Seite eines gelöschten Zweigs – nur diese zeigt der Papierkorb. */
   deletedRoot: boolean;
+  /** Text des ersten Reiters „Hauptseite“. */
   content: DocNode;
+  /** Weitere Reiter, in dieser Reihenfolge. */
+  tabs: PageTab[];
+  /** Seitenart: die Vorlage, aus der die Seite entstand (oder die später gewählt wurde). */
+  kindId: string | null;
   banner: Banner | null;
   blocks: SidebarBlock[];
   createdAt: number;

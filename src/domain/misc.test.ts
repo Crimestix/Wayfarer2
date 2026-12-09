@@ -122,3 +122,47 @@ describe('Linke Leiste', () => {
     expect(clampLeftWidth(500, 600)).toBe(LEFT_WIDTH.min);
   });
 });
+
+describe('Reiter und Seitenart', () => {
+  it('legt Reiter an, benennt, verschiebt und löscht sie', async () => {
+    const t = await import('./pages');
+    let p = newPage({ id: 'p', parentId: null, order: 1, now: 1 });
+    p = t.addTab(p, 'a', t.nextTabName(p));
+    p = t.addTab(p, 'b', t.nextTabName(p));
+    expect(p.tabs.map((x) => x.name)).toEqual(['Neuer Reiter', 'Neuer Reiter 2']);
+    p = t.renameTab(p, 'b', 'Karte');
+    p = t.moveTab(p, 'b', -1);
+    expect(p.tabs.map((x) => x.id)).toEqual(['b', 'a']);
+    expect(t.moveTab(p, 'b', -1)).toBe(p);
+    const doc: DocNode = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x' }] }] };
+    p = t.setTabDoc(p, 'a', doc);
+    expect(t.tabDoc(p, 'a')).toBe(doc);
+    expect(t.isEmptyDoc(t.tabDoc(p, 'b'))).toBe(true);
+    expect(t.isEmptyDoc(doc)).toBe(false);
+    expect(t.pageDocs(p)).toHaveLength(3);
+    p = t.removeTab(p, 'a');
+    // Ein gelöschter Reiter darf nie die Hauptseite überschreiben.
+    expect(t.setTabDoc(p, 'a', doc)).toBe(p);
+    expect(t.validTab(p, 'a')).toBeNull();
+  });
+
+  it('übernimmt die Seitenart aus der Vorlage', async () => {
+    const t = await import('./pages');
+    const tpl = t.addTab({ ...newPage({ id: 'tpl', parentId: null, order: 1, now: 1, isTemplate: true }), title: 'Stadt' }, 'x', 'Karte');
+    let n = 0;
+    const page = pageFromTemplate(tpl, { id: 'p', parentId: null, order: 1, now: 2 }, () => `n${++n}`);
+    expect(page.kindId).toBe('tpl');
+    expect(page.tabs.map((x) => x.name)).toEqual(['Karte']);
+    expect(page.tabs[0]?.id).not.toBe('x');
+    const get = (id: string) => (id === 'tpl' ? tpl : undefined);
+    expect(t.kindOf(page, get)?.title).toBe('Stadt');
+    expect(t.kindOf({ ...page, kindId: 'weg' }, get)).toBeUndefined();
+    expect(t.kindOf(page, () => ({ ...tpl, deletedAt: 5 }))).toBeUndefined();
+  });
+
+  it('findet Verweise auch in weiteren Reitern', () => {
+    const link: DocNode = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'pageLink', attrs: { id: 'ziel', label: 'Z' } }] }] };
+    const a = { ...newPage({ id: 'a', parentId: null, order: 1, now: 1 }), tabs: [{ id: 't', name: 'R', content: link }] };
+    expect(mentionedIn([a], 'ziel').map((x) => x.id)).toEqual(['a']);
+  });
+});

@@ -1,20 +1,31 @@
-import { ImagePlus, MoveVertical, Replace, X } from 'lucide-react';
+import { ImagePlus, MoveVertical, Replace, Shapes, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { pickImageFile } from '../editor/commands';
 import { PageEditor } from '../editor/Editor';
 import { mentionedIn } from '../domain/links';
-import { displayTitle } from '../domain/pages';
+import { displayTitle, kindOf, validTab } from '../domain/pages';
 import { ancestors } from '../domain/tree';
 import type { Page } from '../domain/types';
 import { useApp, useWorkspace, type Point } from './context';
 import { IconPicker } from './IconPicker';
 import { PageIcon } from './icons';
+import { Menu, type MenuEntry } from './Menu';
+import { AddTabButton, PageTabs } from './PageTabs';
 import { Sidebar } from './Sidebar';
 
 export function PageView({ page }: { page: Page }) {
   const app = useApp();
   const ws = useWorkspace();
   const [iconAt, setIconAt] = useState<Point | null>(null);
+  const [kindAt, setKindAt] = useState<Point | null>(null);
+  const [tabState, setTab] = useState<string | null>(null);
+  const [newTab, setNewTab] = useState<string | null>(null);
+  const tab = validTab(page, tabState);
+  const kind = kindOf(page, (id) => ws.get(id));
+  const openKindMenu = (e: React.MouseEvent) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setKindAt({ x: r.left, y: r.bottom + 4 });
+  };
   const path = ancestors(ws.tree(), page.id).reverse();
 
   const addBanner = async () => {
@@ -32,6 +43,11 @@ export function PageView({ page }: { page: Page }) {
           <div className="page-top">
             <nav className="crumbs">
               {page.isTemplate && <span className="badge">Vorlage</span>}
+              {kind && (
+                <button type="button" className="kind-chip" title="Seitenart ändern" onClick={openKindMenu}>
+                  <PageIcon name={kind.icon} size={13} /> {displayTitle(kind)}
+                </button>
+              )}
               {path.map((p) => (
                 <span key={p.id} className="crumb">
                   <button type="button" onClick={() => app.openPage(p.id)}>{displayTitle(p)}</button>
@@ -39,11 +55,19 @@ export function PageView({ page }: { page: Page }) {
                 </span>
               ))}
             </nav>
-            {!page.banner && (
-              <button type="button" className="ghost-btn page-add-banner" onClick={() => void addBanner()}>
-                <ImagePlus size={14} /> Banner
-              </button>
-            )}
+            <div className="page-adders">
+              {!page.isTemplate && !kind && (
+                <button type="button" className="ghost-btn" onClick={openKindMenu}>
+                  <Shapes size={14} /> Seitenart
+                </button>
+              )}
+              {page.tabs.length === 0 && <AddTabButton page={page} label="Reiter" onAdded={(id) => { setTab(id); setNewTab(id); }} />}
+              {!page.banner && (
+                <button type="button" className="ghost-btn" onClick={() => void addBanner()}>
+                  <ImagePlus size={14} /> Banner
+                </button>
+              )}
+            </div>
           </div>
           <div className="title-row">
             <button
@@ -59,13 +83,15 @@ export function PageView({ page }: { page: Page }) {
             </button>
             <TitleInput page={page} />
           </div>
-          <PageEditor key={page.id} page={page} />
+          <PageTabs page={page} current={tab} onSelect={setTab} renameFirst={newTab} />
+          <PageEditor key={`${page.id}:${tab ?? 'main'}`} page={page} tabId={tab} />
           <MentionedIn page={page} />
         </article>
         <aside className="page-side">
           <Sidebar page={page} />
         </aside>
       </div>
+      {kindAt && <Menu at={kindAt} entries={kindEntries(page, ws.all(), (kindId) => ws.update(page.id, (p) => ({ ...p, kindId }), { immediate: true }))} onClose={() => setKindAt(null)} />}
       {iconAt && (
         <IconPicker at={iconAt} current={page.icon} onPick={(icon) => ws.update(page.id, (p) => ({ ...p, icon }), { immediate: true })} onClose={() => setIconAt(null)} />
       )}
@@ -177,4 +203,20 @@ export function EmptyView() {
       <p className="muted">Strg+K sucht, „/“ im Text zeigt alle Bausteine.</p>
     </div>
   );
+}
+
+/** Auswahl der Seitenart: alle Vorlagen, dazu „Keine Seitenart“. */
+function kindEntries(page: Page, all: Page[], set: (kindId: string | null) => void): MenuEntry[] {
+  const templates = all
+    .filter((p) => p.isTemplate && p.deletedAt === null)
+    .sort((a, b) => displayTitle(a).localeCompare(displayTitle(b), 'de'));
+  if (templates.length === 0) {
+    return [{ label: 'Noch keine Vorlagen – lege links unter „Vorlagen“ eine an', disabled: true, onSelect: () => undefined }];
+  }
+  const entries: MenuEntry[] = [{ heading: 'Seitenart' }];
+  for (const t of templates) {
+    entries.push({ label: displayTitle(t), icon: <PageIcon name={t.icon} size={14} />, hint: t.id === page.kindId ? '✓' : undefined, onSelect: () => set(t.id) });
+  }
+  if (page.kindId) entries.push('separator', { label: 'Keine Seitenart', onSelect: () => set(null) });
+  return entries;
 }

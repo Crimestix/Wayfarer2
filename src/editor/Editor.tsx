@@ -12,7 +12,7 @@ import {
   ArrowDownToLine, ArrowRightToLine, Bold, Code, Columns3, Italic, Plus, Rows3, Strikethrough, Trash, Underline,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
-import { displayTitle } from '../domain/pages';
+import { displayTitle, setTabDoc, tabDoc } from '../domain/pages';
 import { searchPages } from '../domain/search';
 import type { DocNode, Page } from '../domain/types';
 import { useApp, type AppApi } from '../ui/context';
@@ -45,7 +45,8 @@ function imageFiles(list: FileList | null | undefined): File[] {
 }
 
 /** Der Text einer Seite – immer bearbeitbar, gespeichert wird von selbst. */
-export function PageEditor({ page }: { page: Page }) {
+/** `tabId` = weiterer Reiter; `null` = Hauptseite. */
+export function PageEditor({ page, tabId }: { page: Page; tabId: string | null }) {
   const app = useApp();
   const appRef = useRef(app);
   appRef.current = app;
@@ -142,7 +143,7 @@ export function PageEditor({ page }: { page: Page }) {
     if (!pending.current || !ed || ed.isDestroyed) return;
     pending.current = false;
     const content = ed.getJSON() as DocNode;
-    appRef.current.ws.update(page.id, (p) => ({ ...p, content }));
+    appRef.current.ws.update(page.id, (p) => setTabDoc(p, tabId, content));
   };
 
   const insertImages = (files: File[], pos?: number) => {
@@ -157,7 +158,7 @@ export function PageEditor({ page }: { page: Page }) {
 
   const editor = useEditor({
     extensions,
-    content: page.content,
+    content: tabDoc(page, tabId),
     autofocus: false,
     editorProps: {
       attributes: { class: 'prose', spellcheck: 'true', lang: 'de' },
