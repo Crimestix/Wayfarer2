@@ -1,0 +1,116 @@
+import { Clock, Plus, Search } from 'lucide-react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { displayTitle } from '../domain/pages';
+import { searchPages } from '../domain/search';
+import { ancestors } from '../domain/tree';
+import type { Page } from '../domain/types';
+import { useApp, useWorkspace } from './context';
+import { PageIcon } from './icons';
+import { Dialog } from './Menu';
+
+type Entry = { kind: 'page'; page: Page; snippet: string | null } | { kind: 'create'; title: string };
+
+/** Strg+K: Seiten finden, zuletzt Besuchtes, neu anlegen. */
+export function SearchDialog({ recent, onClose }: { recent: string[]; onClose: () => void }) {
+  const app = useApp();
+  const ws = useWorkspace();
+  const [q, setQ] = useState('');
+  const [index, setIndex] = useState(0);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const entries = useMemo<Entry[]>(() => {
+    const query = q.trim();
+    if (query === '') {
+      return recent
+        .map((id) => ws.get(id))
+        .filter((p): p is Page => p !== undefined && p.deletedAt === null)
+        .map((page) => ({ kind: 'page', page, snippet: null }));
+    }
+    const hits: Entry[] = searchPages(ws.all(), query, 40).map((h) => ({ kind: 'page', page: h.page, snippet: h.snippet }));
+    return [...hits, { kind: 'create', title: query }];
+  }, [q, recent, ws]);
+
+  useLayoutEffect(() => {
+    listRef.current?.querySelector('.active')?.scrollIntoView({ block: 'nearest' });
+  }, [index]);
+
+  const choose = (e: Entry | undefined) => {
+    if (!e) return;
+    onClose();
+    if (e.kind === 'page') app.openPage(e.page.id);
+    else app.createPage({ parentId: null, section: 'world', title: e.title, open: true });
+  };
+
+  const tree = ws.tree();
+  return (
+    <Dialog onClose={onClose} width={600}>
+      <div className="search-box">
+        <Search size={17} />
+        <input
+          autoFocus
+          className="search-input"
+          placeholder="Seite suchen oder anlegen …"
+          value={q}
+          onChange={(e) => {
+            setQ(e.target.value);
+            setIndex(0);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              setIndex((i) => Math.min(entries.length - 1, i + 1));
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              setIndex((i) => Math.max(0, i - 1));
+            } else if (e.key === 'Enter') {
+              e.preventDefault();
+              choose(entries[index]);
+            }
+          }}
+        />
+      </div>
+      {q.trim() === '' && entries.length > 0 && <div className="search-section"><Clock size={12} /> Zuletzt besucht</div>}
+      <div className="search-results" ref={listRef}>
+        {q.trim() === '' && entries.length === 0 && <div className="search-empty">Tippe, um zu suchen.</div>}
+        {entries.map((e, i) => (
+          <button
+            key={e.kind === 'page' ? e.page.id : '#create'}
+            type="button"
+            className={`search-row${i === index ? ' active' : ''}`}
+            onMouseEnter={() => setIndex(i)}
+            onClick={() => choose(e)}
+          >
+            {e.kind === 'page' ? (
+              <>
+                <PageIcon name={e.page.icon} size={16} className="search-icon" />
+                <span className="search-main">
+                  <span className="search-title">
+                    {displayTitle(e.page)}
+                    {e.page.isTemplate && <span className="badge small">Vorlage</span>}
+                  </span>
+                  {e.snippet ? (
+                    <span className="search-snippet">{e.snippet}</span>
+                  ) : (
+                    <span className="search-path">
+                      {ancestors(tree, e.page.id)
+                        .reverse()
+                        .map((a) => displayTitle(a))
+                        .join(' › ')}
+                    </span>
+                  )}
+                </span>
+              </>
+            ) : (
+              <>
+                <Plus size={16} className="search-icon" />
+                <span className="search-main">
+                  <span className="search-title">„{e.title}“ neu anlegen</span>
+                </span>
+              </>
+            )}
+          </button>
+        ))}
+      </div>
+    </Dialog>
+  );
+}

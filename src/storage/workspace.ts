@@ -1,0 +1,147 @@
+import { buildTree, type TreeIndex } from '../domain/tree';
+import type { Page } from '../domain/types';
+import type { CampaignStore } from './store';
+
+export type SaveState = 'saved' | 'pending' | 'saving' | 'error';
+
+/**
+ * Hält alle Seiten einer Kampagne im Speicher und schreibt Änderungen gesammelt in die Ablage.
+ * Jede Änderung ist sofort im Speicher; geschrieben wird kurz danach – oder sofort mit `flush()`.
+ */
+export class Workspace {
+  private pages = new Map<string, Page>();
+  private dirty = new Set<string>();
+  private removed = new Set<string>();
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private chain: Promise<void> = Promise.resolve();
+  private listeners = new Set<() => void>();
+  private cachedAll: Page[] | null = null;
+  private cachedTree: TreeIndex | null = null;
+  version = 0;
+  saveState: SaveState = 'saved';
+  lastError: string | null = null;
+
+  constructor(
+    readonly store: CampaignStore,
+    pages: Page[],
+    private delayMs = 400,
+  ) {
+    for (const p of pages) this.pages.set(p.id, p);
+  }
+
+  subscribe = (fn: () => void): (() => void) => {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  };
+
+  getVersion = (): number => this.version;
+
+  private emit() {
+    this.version++;
+    this.cachedAll = null;
+    this.cachedTree = null;
+    for (const fn of this.listeners) fn();
+  }
+
+  get(id: string | null | undefined): Page | undefined {
+    return id ? this.pages.get(id) : undefined;
+  }
+
+  all(): Page[] {
+    this.cachedAll ??= [...this.pages.values()];
+    return this.cachedAll;
+  }
+
+  tree(): TreeIndex {
+    this.cachedTree ??= buildTree(this.pages.values());
+    return this.cachedTree;
+  }
+
+  /** Neue oder geänderte Seiten übernehmen. `immediate` schreibt ohne Wartezeit. */
+  put(pages: Page[], opts: { immediate?: boolean } = {}): void {
+    if (pages.length === 0) return;
+    for (const p of pages) {
+      this.pages.set(p.id, p);
+      this.dirty.add(p.id);
+      this.removed.delete(p.id);
+    }
+    this.schedule(opts.immediate === true);
+    this.emit();
+  }
+
+  /** Ändert eine Seite über eine Funktion; liefert die neue Fassung. */
+  update(id: string, change: (p: Page) => Page, opts: { immediate?: boolean } = {}): Page | undefined {
+    const cur = this.pages.get(id);
+    if (!cur) return undefined;
+    const next = { ...change(cur), updatedAt: Date.now() };
+    this.put([next], opts);
+    return next;
+  }
+
+  /** Endgültig entfernen (nur aus dem Papierkorb heraus). */
+  remove(ids: string[]): void {
+    for (const id of ids) {
+      this.pages.delete(id);
+      this.dirty.delete(id);
+      this.removed.add(id);
+    }
+    this.schedule(true);
+    this.emit();
+  }
+
+  hasUnsaved(): boolean {
+    return this.dirty.size > 0 || this.removed.size > 0 || this.saveState === 'saving';
+  }
+
+  private setState(s: SaveState, error: string | null = null) {
+    if (this.saveState === s && this.lastError === error) return;
+    this.saveState = s;
+    this.lastError = error;
+    this.emit();
+  }
+
+  private schedule(immediate: boolean) {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    if (this.saveState !== 'saving') this.setStateQuiet('pending');
+    if (immediate) void this.flush();
+    else this.timer = setTimeout(() => void this.flush(), this.delayMs);
+  }
+
+  private setStateQuiet(s: SaveState) {
+    this.saveState = s;
+  }
+
+  /** Schreibt alles Ausstehende. Mehrere Aufrufe laufen nacheinander, nie gleichzeitig. */
+  flush(): Promise<void> {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.chain = this.chain.then(() => this.writeNow());
+    return this.chain;
+  }
+
+  private async writeNow(): Promise<void> {
+    if (this.dirty.size === 0 && this.removed.size === 0) {
+      if (this.saveState !== 'saved' && this.saveState !== 'error') this.setState('saved');
+      return;
+    }
+    const ids = [...this.dirty];
+    const gone = [...this.removed];
+    const pages = ids.map((id) => this.pages.get(id)).filter((p): p is Page => p !== undefined);
+    this.dirty.clear();
+    this.removed.clear();
+    this.setState('saving');
+    try {
+      if (pages.length > 0) await this.store.putPages(pages);
+      if (gone.length > 0) await this.store.deletePages(gone);
+      this.setState(this.dirty.size > 0 || this.removed.size > 0 ? 'pending' : 'saved');
+    } catch (e) {
+      // Nichts geht verloren: alles bleibt vorgemerkt und wird erneut versucht.
+      for (const id of ids) if (this.pages.has(id)) this.dirty.add(id);
+      for (const id of gone) if (!this.pages.has(id)) this.removed.add(id);
+      this.setState('error', e instanceof Error ? e.message : String(e));
+      if (this.timer) clearTimeout(this.timer);
+      this.timer = setTimeout(() => void this.flush(), 3000);
+    }
+  }
+}

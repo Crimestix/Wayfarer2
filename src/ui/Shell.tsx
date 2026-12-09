@@ -1,0 +1,249 @@
+import { ChevronRight, LogOut, Moon, Plus, Search, Sun, Trash } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushEditors } from '../editor/flush';
+import { displayTitle, makeId, newPage, pageFromTemplate } from '../domain/pages';
+import { pushRecent } from '../domain/search';
+import { ancestors, orderAfterLast, subtree, trash, trashEntries } from '../domain/tree';
+import type { Page } from '../domain/types';
+import { extensionOf } from '../storage/store';
+import type { Workspace } from '../storage/workspace';
+import { AppContext, readLocal, useApp, useWorkspace, writeLocal, type AppApi, type NewPageRequest, type Point } from './context';
+import { PageIcon } from './icons';
+import { Menu, type MenuEntry } from './Menu';
+import { EmptyView, PageView } from './PageView';
+import { SearchDialog } from './SearchDialog';
+import { TrashDialog } from './TrashDialog';
+import { Tree } from './Tree';
+
+export type Theme = 'dark' | 'light';
+
+interface Props {
+  ws: Workspace;
+  theme: Theme;
+  onToggleTheme: () => void;
+  onLeave: () => void;
+}
+
+/** Arbeitsfläche einer geöffneten Kampagne: Baum links, Seite in der Mitte, Seitenleiste rechts. */
+export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
+  const key = `wf2:ui:${ws.store.location}`;
+  const saved = readLocal<{ current: string | null; expanded: string[]; recent: string[]; templatesOpen: boolean }>(key, {
+    current: null,
+    expanded: [],
+    recent: [],
+    templatesOpen: true,
+  });
+  const [currentId, setCurrentId] = useState<string | null>(saved.current);
+  const [expanded, setExpandedState] = useState<Set<string>>(() => new Set(saved.expanded));
+  const [recent, setRecent] = useState<string[]>(saved.recent);
+  const [templatesOpen, setTemplatesOpen] = useState(saved.templatesOpen);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [trashOpen, setTrashOpen] = useState(false);
+  const [newMenu, setNewMenu] = useState<{ at: Point; entries: MenuEntry[] } | null>(null);
+  const focusTitleFor = useRef<string | null>(null);
+
+  useEffect(() => {
+    writeLocal(key, { current: currentId, expanded: [...expanded], recent, templatesOpen });
+  }, [key, currentId, expanded, recent, templatesOpen]);
+
+  const setExpanded = useCallback((fn: (prev: Set<string>) => Set<string>) => setExpandedState((prev) => fn(new Set(prev))), []);
+
+  const expand = useCallback((ids: string[]) => setExpandedState((prev) => (ids.every((i) => prev.has(i)) ? prev : new Set([...prev, ...ids]))), []);
+
+  const openPage = useCallback(
+    (id: string | null) => {
+      // Erst alles Geschriebene übernehmen, dann wechseln.
+      flushEditors();
+      void ws.flush();
+      setCurrentId(id);
+      if (id) {
+        setRecent((r) => pushRecent(r, id));
+        expand(ancestors(ws.tree(), id).map((p) => p.id));
+      }
+    },
+    [ws, expand],
+  );
+
+  const createPage = useCallback<AppApi['createPage']>(
+    ({ parentId, section, templateId, title, open = true }) => {
+      flushEditors();
+      const tree = ws.tree();
+      const order = orderAfterLast(tree.children(parentId, section));
+      const base = { id: makeId(), parentId, order, now: Date.now(), title: title ?? '', isTemplate: section === 'templates' };
+      const template = templateId ? ws.get(templateId) : undefined;
+      const page: Page = template ? pageFromTemplate(template, base, makeId) : newPage(base);
+      if (template && title === undefined) page.title = '';
+      ws.put([page], { immediate: true });
+      if (parentId) expand([parentId, ...ancestors(ws.tree(), parentId).map((p) => p.id)]);
+      if (open) {
+        focusTitleFor.current = page.id;
+        openPage(page.id);
+      }
+      return page;
+    },
+    [ws, expand, openPage],
+  );
+
+  const requestNewPage = useCallback(
+    (req: NewPageRequest) => {
+      const all = ws.all();
+      const templates = all.filter((p) => p.isTemplate && p.deletedAt === null).sort((a, b) => a.title.localeCompare(b.title, 'de'));
+      const make = (templateId: string | null) => {
+        const page = createPage({ parentId: req.parentId, section: req.section, templateId, title: req.title, open: req.open ?? !req.onCreated });
+        req.onCreated?.(page);
+      };
+      if (req.section === 'templates' || templates.length === 0) {
+        make(null);
+        return;
+      }
+      setNewMenu({
+        at: req.at,
+        entries: [
+          { label: 'Leere Seite', icon: <PageIcon name="file" size={15} />, onSelect: () => make(null) },
+          'separator',
+          { heading: 'Aus Vorlage' },
+          ...templates.map((t) => ({ label: displayTitle(t), icon: <PageIcon name={t.icon} size={15} />, onSelect: () => make(t.id) })),
+        ],
+      });
+    },
+    [ws, createPage],
+  );
+
+  const trashPage = useCallback(
+    (id: string) => {
+      flushEditors();
+      const tree = ws.tree();
+      const branch = subtree(tree, id).map((p) => p.id);
+      const parent = tree.get(id)?.parentId ?? null;
+      ws.put(trash(tree, id, Date.now()), { immediate: true });
+      if (currentId && branch.includes(currentId)) setCurrentId(parent && ws.get(parent)?.deletedAt === null ? parent : null);
+    },
+    [ws, currentId],
+  );
+
+  const api = useMemo<AppApi>(
+    () => ({
+      ws,
+      currentId,
+      openPage,
+      createPage,
+      requestNewPage,
+      trashPage,
+      expand,
+      openSearch: () => setSearchOpen(true),
+      focusTitleFor,
+      imageUrl: (file) => ws.store.imageUrl(file),
+      saveImageFile: async (file) => ws.store.saveImage(new Uint8Array(await file.arrayBuffer()), extensionOf(file)),
+    }),
+    [ws, currentId, openPage, createPage, requestNewPage, trashPage, expand],
+  );
+
+  // Strg+K öffnet die Suche – überall, auch im Text.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        flushEditors();
+        setSearchOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  return (
+    <AppContext.Provider value={api}>
+      <ShellBody
+        theme={theme}
+        onToggleTheme={onToggleTheme}
+        onLeave={onLeave}
+        expanded={expanded}
+        setExpanded={setExpanded}
+        templatesOpen={templatesOpen}
+        setTemplatesOpen={setTemplatesOpen}
+        onTrash={() => setTrashOpen(true)}
+      />
+      {searchOpen && <SearchDialog recent={recent} onClose={() => setSearchOpen(false)} />}
+      {trashOpen && <TrashDialog onClose={() => setTrashOpen(false)} />}
+      {newMenu && <Menu at={newMenu.at} entries={newMenu.entries} onClose={() => setNewMenu(null)} />}
+    </AppContext.Provider>
+  );
+}
+
+function ShellBody(props: {
+  theme: Theme;
+  onToggleTheme: () => void;
+  onLeave: () => void;
+  expanded: Set<string>;
+  setExpanded: (fn: (prev: Set<string>) => Set<string>) => void;
+  templatesOpen: boolean;
+  setTemplatesOpen: (v: boolean) => void;
+  onTrash: () => void;
+}) {
+  const ws = useWorkspace();
+  const app = useApp();
+  const current = ws.get(app.currentId);
+  const page = current && current.deletedAt === null ? current : undefined;
+  const trashCount = trashEntries(ws.all()).length;
+
+  useEffect(() => {
+    document.title = page ? `${displayTitle(page)} – ${ws.store.name}` : `Wayfarer – ${ws.store.name}`;
+  }, [page, ws.store.name]);
+
+  const addRoot = (section: 'world' | 'templates') => (e: React.MouseEvent) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    if (section === 'templates') props.setTemplatesOpen(true);
+    app.requestNewPage({ parentId: null, section, at: { x: r.left, y: r.bottom + 4 } });
+  };
+
+  return (
+    <div className="shell">
+      <nav className="left">
+        <div className="left-head">
+          <span className="campaign-name" title={ws.store.location}>{ws.store.name}</span>
+          <button type="button" className="icon-btn" title="Kampagne schließen" onClick={props.onLeave}>
+            <LogOut size={15} />
+          </button>
+        </div>
+        <button type="button" className="search-trigger" onClick={() => app.openSearch()}>
+          <Search size={14} /> <span>Suchen</span> <kbd>Strg K</kbd>
+        </button>
+        <div className="left-scroll">
+          <div className="section-head">
+            <span>Seiten</span>
+            <button type="button" className="icon-btn" title="Neue Seite" onClick={addRoot('world')}><Plus size={15} /></button>
+          </div>
+          <Tree section="world" expanded={props.expanded} setExpanded={props.setExpanded} />
+          <div className="section-head">
+            <button type="button" className="section-toggle" onClick={() => props.setTemplatesOpen(!props.templatesOpen)}>
+              <ChevronRight size={13} className={props.templatesOpen ? 'open' : ''} /> Vorlagen
+            </button>
+            <button type="button" className="icon-btn" title="Neue Vorlage" onClick={addRoot('templates')}><Plus size={15} /></button>
+          </div>
+          {props.templatesOpen && <Tree section="templates" expanded={props.expanded} setExpanded={props.setExpanded} />}
+        </div>
+        <div className="left-foot">
+          <button type="button" className="foot-btn" onClick={props.onTrash}>
+            <Trash size={14} /> Papierkorb{trashCount > 0 ? ` (${trashCount})` : ''}
+          </button>
+          <SaveIndicator />
+          <button type="button" className="icon-btn" title={props.theme === 'dark' ? 'Helle Darstellung' : 'Dunkle Darstellung'} onClick={props.onToggleTheme}>
+            {props.theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+          </button>
+        </div>
+      </nav>
+      <main className="center">{page ? <PageView key={page.id} page={page} /> : <EmptyView />}</main>
+    </div>
+  );
+}
+
+function SaveIndicator() {
+  const ws = useWorkspace();
+  const text =
+    ws.saveState === 'error' ? 'Speichern gescheitert – neuer Versuch …' : ws.saveState === 'saved' ? 'Gespeichert' : 'Speichert …';
+  return (
+    <span className={`save-state ${ws.saveState}`} title={ws.lastError ?? undefined}>
+      {text}
+    </span>
+  );
+}

@@ -7,3 +7,6 @@ src-tauri/target/
 *.db
 *.wayfarer
 .claude/settings.local.json
+pakete/
+src-tauri/gen/
+coverage/

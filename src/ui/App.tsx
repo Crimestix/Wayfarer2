@@ -1,0 +1,129 @@
+import { useCallback, useEffect, useState } from 'react';
+import { flushEditors } from '../editor/flush';
+import { BrowserStore } from '../storage/browserStore';
+import type { CampaignStore, RecentCampaign } from '../storage/store';
+import { isTauri, TauriStore } from '../storage/tauriStore';
+import { Workspace } from '../storage/workspace';
+import { readLocal, writeLocal } from './context';
+import { Shell, type Theme } from './Shell';
+import { StartScreen } from './StartScreen';
+
+const RECENT_KEY = 'wf2:recent';
+const THEME_KEY = 'wf2:theme';
+const PREVIEW_KEY = 'wf2:preview-open';
+
+function joinPath(parent: string, name: string): string {
+  const sep = parent.includes('\\') ? '\\' : '/';
+  const safe = name.replace(/[<>:"/\\|?*]/g, '').trim();
+  return parent.endsWith(sep) ? `${parent}${safe}` : `${parent}${sep}${safe}`;
+}
+
+export function App() {
+  const [ws, setWs] = useState<Workspace | null>(null);
+  const [theme, setTheme] = useState<Theme>(() => readLocal<Theme>(THEME_KEY, 'dark'));
+  const [recent, setRecent] = useState<RecentCampaign[]>(() => readLocal<RecentCampaign[]>(RECENT_KEY, []));
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(true);
+
+  useEffect(() => {
+    document.documentElement.dataset['theme'] = theme;
+    writeLocal(THEME_KEY, theme);
+  }, [theme]);
+
+  const remember = useCallback((store: CampaignStore) => {
+    if (!isTauri()) return;
+    setRecent((list) => {
+      const next = [{ dir: store.location, name: store.name, openedAt: Date.now() }, ...list.filter((r) => r.dir !== store.location)].slice(0, 8);
+      writeLocal(RECENT_KEY, next);
+      return next;
+    });
+  }, []);
+
+  const start = useCallback(
+    async (open: () => Promise<CampaignStore>) => {
+      setBusy(true);
+      setError(null);
+      try {
+        const store = await open();
+        const pages = await store.loadPages();
+        setWs(new Workspace(store, pages));
+        remember(store);
+        if (!isTauri()) writeLocal(PREVIEW_KEY, true);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [remember],
+  );
+
+  // Beim Start die zuletzt benutzte Kampagne wieder öffnen.
+  useEffect(() => {
+    const last = readLocal<RecentCampaign[]>(RECENT_KEY, [])[0];
+    if (isTauri() && last) void start(() => TauriStore.open(last.dir));
+    else if (!isTauri() && readLocal(PREVIEW_KEY, false)) void start(() => BrowserStore.open());
+    else setBusy(false);
+  }, [start]);
+
+  // Nie Daten verlieren: vor dem Schließen alles schreiben.
+  useEffect(() => {
+    if (!ws) return;
+    if (isTauri()) {
+      let off: (() => void) | undefined;
+      let cancelled = false;
+      void import('@tauri-apps/api/window').then(({ getCurrentWindow }) =>
+        getCurrentWindow()
+          .onCloseRequested(async () => {
+            flushEditors();
+            await ws.flush();
+          })
+          .then((fn) => {
+            if (cancelled) fn();
+            else off = fn;
+          }),
+      );
+      return () => {
+        cancelled = true;
+        off?.();
+      };
+    }
+    const before = (e: BeforeUnloadEvent) => {
+      flushEditors();
+      void ws.flush();
+      if (ws.hasUnsaved()) e.preventDefault();
+    };
+    window.addEventListener('beforeunload', before);
+    return () => window.removeEventListener('beforeunload', before);
+  }, [ws]);
+
+  const leave = async () => {
+    if (!ws) return;
+    flushEditors();
+    await ws.flush();
+    await ws.store.close();
+    if (!isTauri()) writeLocal(PREVIEW_KEY, false);
+    setWs(null);
+  };
+
+  if (ws) {
+    return <Shell key={ws.store.location} ws={ws} theme={theme} onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))} onLeave={() => void leave()} />;
+  }
+  return (
+    <StartScreen
+      recent={recent}
+      error={error}
+      busy={busy}
+      onOpenDir={(dir) => void start(() => TauriStore.open(dir))}
+      onCreate={(parent, name) => void start(() => TauriStore.create(joinPath(parent, name), name))}
+      onPreview={() => void start(() => BrowserStore.open())}
+      onForget={(dir) =>
+        setRecent((list) => {
+          const next = list.filter((r) => r.dir !== dir);
+          writeLocal(RECENT_KEY, next);
+          return next;
+        })
+      }
+    />
+  );
+}
