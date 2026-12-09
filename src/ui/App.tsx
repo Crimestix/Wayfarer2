@@ -1,4 +1,5 @@
-import { reviveWorld, type World } from '../domain/calendar';
+import { reviveWorld } from '../domain/calendar';
+import { reviveLayout } from '../domain/home';
 import { useCallback, useEffect, useState } from 'react';
 import { flushEditors } from '../editor/flush';
 import { prepareLkImport, runLkImport } from '../import/runImport';
@@ -20,13 +21,13 @@ function joinPath(parent: string, name: string): string {
   return parent.endsWith(sep) ? `${parent}${safe}` : `${parent}${sep}${safe}`;
 }
 
-/** Kalender und „heute“ lesen; eine beschädigte Angabe verhindert nie das Öffnen. */
-async function loadWorld(store: CampaignStore): Promise<World> {
+/** Gespeicherte Projekt-Einstellung lesen; eine beschädigte Angabe verhindert nie das Öffnen. */
+async function loadSetting(store: CampaignStore, key: string): Promise<unknown> {
   try {
-    const raw = await store.loadSetting('world');
-    return reviveWorld(raw ? JSON.parse(raw) : null);
+    const raw = await store.loadSetting(key);
+    return raw ? (JSON.parse(raw) as unknown) : null;
   } catch {
-    return reviveWorld(null);
+    return null;
   }
 }
 
@@ -59,8 +60,9 @@ export function App() {
       try {
         const store = await open();
         const pages = await store.loadPages();
-        const world = await loadWorld(store);
-        setWs(new Workspace(store, pages, undefined, world));
+        const world = reviveWorld(await loadSetting(store, 'world'));
+        const layout = reviveLayout(await loadSetting(store, 'layout'));
+        setWs(new Workspace(store, pages, undefined, world, layout));
         remember(store);
         if (!isTauri()) writeLocal(PREVIEW_KEY, true);
       } catch (e) {

@@ -90,6 +90,9 @@ describe('Workspace', () => {
     await ws.flush();
     expect(JSON.parse(store.settings.get('world') ?? '{}')).toEqual({ calendar: null, now: 42 });
     expect(ws.hasUnsaved()).toBe(false);
+    ws.setLayout({ quickLinks: ['x'], home: { title: 'T', subtitle: '', tiles: null } });
+    await ws.flush();
+    expect(JSON.parse(store.settings.get('layout') ?? '{}').quickLinks).toEqual(['x']);
   });
 
   it('meldet Änderungen an Zuhörer', () => {

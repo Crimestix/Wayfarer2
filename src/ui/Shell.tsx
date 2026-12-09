@@ -12,7 +12,8 @@ import { AppContext, readLocal, useApp, useWorkspace, writeLocal, type AppApi, t
 import { PageIcon } from './icons';
 import { Menu, type MenuEntry } from './Menu';
 import { CalendarView } from './CalendarView';
-import { EmptyView, PageView } from './PageView';
+import { HomeView, QuickLinks } from './Home';
+import { PageView } from './PageView';
 import { SearchDialog } from './SearchDialog';
 import { TrashDialog } from './TrashDialog';
 import { Tree } from './Tree';
@@ -262,6 +263,7 @@ ${ws.store.location}`} onClick={props.onLeave}>
         <button type="button" className="search-trigger" onClick={() => app.openSearch()}>
           <Search size={14} /> <span>Suchen</span> <kbd>Strg K</kbd>
         </button>
+        <QuickLinks homeActive={props.view === 'world' && !page} />
         <div className="left-scroll">
           <div className="section-head">
             <span>Seiten</span>
@@ -287,7 +289,7 @@ ${ws.store.location}`} onClick={props.onLeave}>
         </div>
       </nav>
       <main className="center">
-        {props.mode === 'prep' && props.view === 'calendar' ? <CalendarView /> : page ? <PageView key={page.id} page={page} /> : <EmptyView />}
+        {props.mode === 'prep' && props.view === 'calendar' ? <CalendarView /> : page ? <PageView key={page.id} page={page} /> : <HomeView />}
       </main>
     </div>
   );

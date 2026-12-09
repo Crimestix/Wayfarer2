@@ -1,7 +1,8 @@
 import {
-  ChevronRight, ChevronsDownUp, ChevronsUpDown, Copy, Ellipsis, EyeOff, Eye, FolderInput, LayoutTemplate, Pencil, Plus, Shapes, Trash,
+  ChevronRight, ChevronsDownUp, ChevronsUpDown, Copy, Ellipsis, EyeOff, Eye, FolderInput, LayoutTemplate, Pencil, Pin, PinOff, Plus, Shapes, Trash,
 } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
+import { toggleQuickLink } from '../domain/home';
 import { displayTitle, makeId } from '../domain/pages';
 import { applyMove, duplicate, planMove, subtree, visibleRows } from '../domain/tree';
 import type { DropPosition, Page, Section } from '../domain/types';
@@ -80,6 +81,13 @@ export function Tree({ section, expanded, setExpanded }: Props) {
       { label: 'Symbol ändern', icon: <Shapes size={15} />, onSelect: () => setIconFor({ at, page }) },
       { label: 'Duplizieren', icon: <Copy size={15} />, onSelect: () => ws.put(duplicate(tree, page.id, Date.now(), makeId, { titleSuffix: ' (Kopie)' }), { immediate: true }) },
       { label: 'Verschieben …', icon: <FolderInput size={15} />, onSelect: () => setMoving(page) },
+      ...(section === 'world'
+        ? [
+            ws.layout.quickLinks.includes(page.id)
+              ? { label: 'Aus den Schnelllinks nehmen', icon: <PinOff size={15} />, onSelect: () => ws.setLayout({ ...ws.layout, quickLinks: toggleQuickLink(ws.layout.quickLinks, page.id) }) }
+              : { label: 'Als Schnelllink anheften', icon: <Pin size={15} />, onSelect: () => ws.setLayout({ ...ws.layout, quickLinks: toggleQuickLink(ws.layout.quickLinks, page.id) }) },
+          ]
+        : []),
       page.hidden
         ? { label: 'Wieder zeigen', icon: <Eye size={15} />, onSelect: () => ws.update(page.id, (p) => ({ ...p, hidden: false }), { immediate: true }) }
         : { label: 'Verbergen', icon: <EyeOff size={15} />, onSelect: () => ws.update(page.id, (p) => ({ ...p, hidden: true }), { immediate: true }) },

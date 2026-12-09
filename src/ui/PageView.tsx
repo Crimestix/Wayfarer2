@@ -196,15 +196,6 @@ function MentionedIn({ page }: { page: Page }) {
   );
 }
 
-export function EmptyView() {
-  return (
-    <div className="empty-view">
-      <p>Wähle links eine Seite oder lege eine neue an.</p>
-      <p className="muted">Strg+K sucht, „/“ im Text zeigt alle Bausteine.</p>
-    </div>
-  );
-}
-
 /** Auswahl der Seitenart: alle Vorlagen, dazu „Keine Seitenart“. */
 function kindEntries(page: Page, all: Page[], set: (kindId: string | null) => void): MenuEntry[] {
   const templates = all

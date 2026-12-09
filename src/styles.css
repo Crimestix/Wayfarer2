@@ -1063,19 +1063,6 @@ kbd {
   overflow-y: auto;
 }
 
-.empty-view {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-2);
-}
-
-.empty-view p {
-  margin: 4px;
-}
-
 .banner {
   height: 230px;
   background-size: cover;
@@ -2508,4 +2495,236 @@ body.resizing {
 
 .cal-edit-actions {
   align-items: center;
+}
+
+/* ---------- Schnelllinks und Startseite ---------- */
+
+.quick-links {
+  display: flex;
+  flex-direction: column;
+  padding: 0 6px 6px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+}
+
+.quick-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 29px;
+  padding: 0 10px;
+  border-radius: 5px;
+  color: var(--text-2);
+  text-align: left;
+}
+
+.quick-link span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.quick-link:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.quick-link.current {
+  background: var(--gold-soft);
+  color: var(--text);
+}
+
+.quick-icon {
+  flex: none;
+  color: var(--text-3);
+}
+
+.quick-link.current .quick-icon {
+  color: var(--gold);
+}
+
+.home {
+  position: relative;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 56px 40px 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.home-edit-btn {
+  position: absolute;
+  top: 16px;
+  right: 24px;
+  color: var(--text-3);
+}
+
+.home-title {
+  margin: 0;
+  font-family: 'EB Garamond', Georgia, serif;
+  font-size: 52px;
+  font-weight: 500;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.home-subtitle {
+  margin: 10px 0 0;
+  color: var(--text-2);
+  text-align: center;
+}
+
+.home-tiles {
+  width: 100%;
+  margin-top: 36px;
+  padding: 0 1px 1px 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+/* Kacheln teilen sich ihre Linien: jede hat einen Rand, überlappend um 1 px. */
+.home-tile {
+  width: 184px;
+  margin: 0 -1px -1px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border: 1px solid var(--line);
+}
+
+.home-tile-main {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 20px 12px 8px;
+  color: var(--text);
+}
+
+.home-tile:hover {
+  background: var(--hover);
+}
+
+.home-tile-icon {
+  color: var(--text-3);
+}
+
+.home-tile-main:hover .home-tile-icon {
+  color: var(--gold);
+}
+
+.home-tile-count {
+  font-family: 'EB Garamond', Georgia, serif;
+  font-size: 38px;
+  line-height: 1.1;
+  font-variant-numeric: lining-nums;
+}
+
+.home-tile-label {
+  font-size: 13px;
+  color: var(--text-2);
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.home-tile-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 14px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+.home-tile-add:hover {
+  background: var(--active);
+  color: var(--text);
+}
+
+.home-hint {
+  margin-top: 28px;
+}
+
+.home-editor {
+  overflow-y: auto;
+  padding: 4px 18px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.home-editor section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.home-editor h3 {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.home-editor p {
+  margin: 0;
+}
+
+.home-edit-row {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1fr) 170px 92px;
+  align-items: center;
+  gap: 8px;
+}
+
+.home-edit-row.head {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.home-edit-page {
+  font-size: 13px;
+  color: var(--text-2);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.home-add {
+  position: relative;
+}
+
+.home-add-results {
+  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px;
+}
+
+.home-add-results button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  text-align: left;
+}
+
+.home-add-results button:hover {
+  background: var(--hover);
+}
+
+.home-add-results .muted {
+  margin-left: auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
