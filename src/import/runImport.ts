@@ -1,6 +1,7 @@
 import { makeId } from '../domain/pages';
 import type { CampaignStore } from '../storage/store';
-import { applyImageFiles, collectImageUrls, convertLkExport, isLkAsset, parseLkExport, readLkFile, type ImportResult } from './legendkeeper';
+import type { Page } from '../domain/types';
+import { applyImageFiles, collectImageUrls, convertLkExport, isLkAsset, parseLkExport, readLkFile, repairLkTabs, type ImportResult, type TabRepair } from './legendkeeper';
 
 /** Liest und wandelt die Datei um – noch bevor irgendetwas angelegt wird. */
 export async function prepareLkImport(data: Uint8Array<ArrayBuffer>): Promise<ImportResult> {
@@ -46,4 +47,9 @@ export async function runLkImport(
   const pages = applyImageFiles(prepared.pages, files);
   for (let i = 0; i < pages.length; i += CHUNK) await store.putPages(pages.slice(i, i + CHUNK));
   return { pages: pages.length, images: files.size, failedImages: failed, skippedTabs: prepared.report.skippedTabs };
+}
+
+/** Reiter nachholen: welche Seiten sich mit dieser Sicherung aufteilen lassen (noch ohne zu speichern). */
+export async function prepareTabRepair(data: Uint8Array<ArrayBuffer>, pages: Page[]): Promise<TabRepair> {
+  return repairLkTabs(pages, parseLkExport(await readLkFile(data)), { now: Date.now(), makeId });
 }

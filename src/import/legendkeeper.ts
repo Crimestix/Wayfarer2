@@ -552,3 +552,78 @@ export async function readLkFile(data: Uint8Array<ArrayBuffer>): Promise<unknown
     throw new Error('Die Datei lässt sich nicht lesen. Ist es eine LegendKeeper-Sicherung (.lk)?');
   }
 }
+
+// ---------------------------------------------------------------- Reiter nachholen
+
+/** Text einer Überschrift (ohne Auszeichnung). */
+function plainText(n: DocNode): string {
+  if (n.type === 'text') return n.text ?? '';
+  return (n.content ?? []).map(plainText).join('');
+}
+
+/** Ist der Knoten die Abschnitts-Überschrift, die die erste Fassung der Übernahme für einen Reiter angelegt hat? */
+function sectionHeading(n: DocNode, name: string): 'plain' | 'secret' | null {
+  const isHead = (h: DocNode | undefined) => h?.type === 'heading' && Number(h.attrs?.['level']) === 1 && plainText(h).trim() === name.trim();
+  if (isHead(n)) return 'plain';
+  if (n.type === 'secret' && isHead(n.content?.[0])) return 'secret';
+  return null;
+}
+
+export interface TabRepair {
+  /** Nur die geänderten Seiten. */
+  pages: Page[];
+  tabs: number;
+}
+
+/**
+ * Die erste Fassung der Übernahme hängte weitere LegendKeeper-Reiter als Abschnitte
+ * („# Reitername“ + Text) an die Hauptseite. Mit der Sicherung lassen sie sich wieder
+ * in Reiter aufteilen – auch wenn seitdem darin geschrieben wurde. Seiten, auf denen die
+ * Abschnitte nicht mehr sauber zu finden sind oder die schon Reiter haben, bleiben unberührt.
+ */
+export function repairLkTabs(current: Page[], exp: LkExport, opts: { now: number; makeId: () => string }): TabRepair {
+  const byId = new Map(current.map((p) => [p.id, p]));
+  const changed: Page[] = [];
+  let count = 0;
+  for (const r of exp.resources) {
+    const page = byId.get(r.id);
+    if (!page || page.tabs.length > 0) continue;
+    const docs = [...r.documents]
+      .sort((a, b) => (a.isFirst === b.isFirst ? byPos(a, b) : a.isFirst ? -1 : 1))
+      .filter((d) => d.type === 'page');
+    const extra = docs.slice(1);
+    if (extra.length === 0) continue;
+    const body = page.content.content ?? [];
+    let end = body.length;
+    const tabs: PageTab[] = [];
+    let ok = true;
+    for (let k = extra.length - 1; k >= 0; k--) {
+      const name = (extra[k] as LkDocument).name || 'Abschnitt';
+      let at = -1;
+      let kind: 'plain' | 'secret' | null = null;
+      for (let i = end - 1; i >= 0; i--) {
+        kind = sectionHeading(body[i] as DocNode, name);
+        if (kind) {
+          at = i;
+          break;
+        }
+      }
+      if (at < 0 || !kind) {
+        ok = false;
+        break;
+      }
+      const head = body[at] as DocNode;
+      const inner: DocNode[] =
+        kind === 'secret'
+          ? [...((head.content ?? []).length > 1 ? [{ type: 'secret', content: (head.content ?? []).slice(1) }] : []), ...body.slice(at + 1, end)]
+          : body.slice(at + 1, end);
+      tabs.unshift({ id: opts.makeId(), name: (extra[k] as LkDocument).name || 'Reiter', content: inner.length ? { type: 'doc', content: inner } : EMPTY_DOC });
+      end = at;
+    }
+    if (!ok) continue;
+    const rest = body.slice(0, end);
+    changed.push({ ...page, content: rest.length ? { type: 'doc', content: rest } : EMPTY_DOC, tabs, updatedAt: opts.now });
+    count += tabs.length;
+  }
+  return { pages: changed, tabs: count };
+}

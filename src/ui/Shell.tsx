@@ -1,4 +1,4 @@
-import { BookOpen, ChevronRight, LayoutGrid, Moon, Plus, Search, Sun, Swords, Trash } from 'lucide-react';
+import { BookOpen, ChevronRight, Ellipsis, FileInput, LayoutGrid, Moon, Plus, Search, Sun, Swords, Trash } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushEditors } from '../editor/flush';
 import { clampLeftWidth, LEFT_WIDTH } from '../domain/layout';
@@ -13,6 +13,7 @@ import { PageIcon } from './icons';
 import { Menu, type MenuEntry } from './Menu';
 import { CalendarView } from './CalendarView';
 import { HomeView, QuickLinks } from './Home';
+import { LkTabRepair } from './LkTabRepair';
 import { PageView } from './PageView';
 import { SearchDialog } from './SearchDialog';
 import { TrashDialog } from './TrashDialog';
@@ -219,6 +220,8 @@ function ShellBody(props: {
   const current = ws.get(app.currentId);
   const page = current && current.deletedAt === null ? current : undefined;
   const trashCount = trashEntries(ws.all()).length;
+  const [moreAt, setMoreAt] = useState<Point | null>(null);
+  const [repairing, setRepairing] = useState(false);
 
   useEffect(() => {
     document.title = page ? `${displayTitle(page)} – ${ws.store.name}` : `Weltwerk – ${ws.store.name}`;
@@ -283,6 +286,17 @@ ${ws.store.location}`} onClick={props.onLeave}>
             <Trash size={14} /> Papierkorb{trashCount > 0 ? ` (${trashCount})` : ''}
           </button>
           <SaveIndicator />
+          <button
+            type="button"
+            className="icon-btn"
+            title="Mehr"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setMoreAt({ x: r.left, y: r.top - 4 });
+            }}
+          >
+            <Ellipsis size={15} />
+          </button>
           <button type="button" className="icon-btn" title={props.theme === 'dark' ? 'Helle Darstellung' : 'Dunkle Darstellung'} onClick={props.onToggleTheme}>
             {props.theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
           </button>
@@ -291,6 +305,14 @@ ${ws.store.location}`} onClick={props.onLeave}>
       <main className="center">
         {props.mode === 'prep' && props.view === 'calendar' ? <CalendarView /> : page ? <PageView key={page.id} page={page} /> : <HomeView />}
       </main>
+      {moreAt && (
+        <Menu
+          at={moreAt}
+          onClose={() => setMoreAt(null)}
+          entries={[{ label: 'Reiter aus LegendKeeper nachholen …', icon: <FileInput size={15} />, onSelect: () => setRepairing(true) }]}
+        />
+      )}
+      {repairing && <LkTabRepair onClose={() => setRepairing(false)} />}
     </div>
   );
 }
