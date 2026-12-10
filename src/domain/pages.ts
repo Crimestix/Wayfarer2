@@ -136,6 +136,32 @@ export function isEmptyDoc(doc: DocNode): boolean {
   return (doc.content ?? []).every((n) => n.type === 'paragraph' && !(n.content ?? []).length);
 }
 
+/**
+ * Ist die Seite komplett leer? Kein Text, keine Reiter, kein Banner, nichts in der Seitenleiste,
+ * keine Art. Titel, Symbol und Zweitnamen zählen nicht. Nur dann wird „Vorlage wählen“ angeboten.
+ */
+export function isBlankPage(page: Page): boolean {
+  return !page.isTemplate && page.tabs.length === 0 && page.banner === null && page.blocks.length === 0 && page.kindIds.length === 0 && isEmptyDoc(page.content);
+}
+
+/**
+ * Füllt eine leere Seite aus einer Vorlage, als wäre sie daraus entstanden. Titel, Stelle im Baum,
+ * Zweitnamen und ein selbst gewähltes Symbol bleiben. Eine nicht leere Seite bleibt unverändert.
+ */
+export function fillFromTemplate(page: Page, template: Page, makeIdFn: IdMaker, now: number): Page {
+  if (!isBlankPage(page)) return page;
+  return {
+    ...page,
+    icon: page.icon === DEFAULT_ICON ? template.icon : page.icon,
+    content: cloneJson<DocNode>(template.content),
+    tabs: cloneTabs(template.tabs, makeIdFn),
+    kindIds: [template.id],
+    banner: template.banner ? { ...template.banner } : null,
+    blocks: cloneBlocks(template.blocks, makeIdFn),
+    updatedAt: now,
+  };
+}
+
 // ---------------------------------------------------------------- Seitenart
 
 /** Die Arten (Vorlagen) einer Seite in gespeicherter Reihenfolge, soweit es die Vorlagen gibt. */

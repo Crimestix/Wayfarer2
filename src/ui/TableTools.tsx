@@ -1,7 +1,7 @@
-/** Was sich am Spieltisch öffnen lässt: Karte der Gruppe, eine Seite, die Mitschrift, eine Uhr – und die gemerkten Aufstellungen. */
-import { CircleDashed, LayoutGrid, Map as MapIcon, ScrollText, Search } from 'lucide-react';
+/** Was sich am Spieltisch öffnen lässt: Karte der Gruppe, eine Seite, die Mitschrift, anstehende Ereignisse, eine Uhr – und die gemerkten Aufstellungen. */
+import { CalendarClock, CircleDashed, LayoutGrid, Map as MapIcon, ScrollText, Search } from 'lucide-react';
 import { useState } from 'react';
-import { clockName, clockRef, LOG_REF, mapRef, partyMap } from '../domain/table';
+import { clockName, clockRef, EVENTS_REF, LOG_REF, mapRef, partyMap } from '../domain/table';
 import { useApp, useWorkspace, type Point } from './context';
 import { Menu, type MenuEntry } from './Menu';
 import { addClockOnTable, openOnTable, tableNow } from './tableOps';
@@ -67,6 +67,15 @@ export function TableTools({ compact = false }: { compact?: boolean }) {
       )}
       <button type="button" className={cls} title="Mitschrift des Abends" onClick={() => openOnTable(ws, LOG_REF, { activate: true })}>
         <ScrollText size={size} /> Mitschrift
+      </button>
+      <button
+        type="button"
+        className={cls}
+        title="Anstehende Ereignisse: was am Ort der Gruppe läuft und bald beginnt"
+        aria-label="Anstehende Ereignisse"
+        onClick={() => openOnTable(ws, EVENTS_REF, { activate: true })}
+      >
+        <CalendarClock size={size} /> {compact ? 'Ereignisse' : 'Anstehende Ereignisse'}
       </button>
       <button
         type="button"

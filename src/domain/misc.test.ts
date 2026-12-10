@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { excerpt, linkedIds, mentionedIn, plainText, relabelLinks } from './links';
 import { arcPath, clampMeter, fraction, symbolClick, wedgePath } from './meter';
-import { newPage, pageFromTemplate } from './pages';
+import { fillFromTemplate, isBlankPage, newPage, pageFromTemplate } from './pages';
 import { normalize, pushRecent, searchPages } from './search';
 import type { DocNode, Page } from './types';
 
@@ -168,5 +168,38 @@ describe('Reiter und Seitenart', () => {
     const link: DocNode = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'pageLink', attrs: { id: 'ziel', label: 'Z' } }] }] };
     const a = { ...newPage({ id: 'a', parentId: null, order: 1, now: 1 }), tabs: [{ id: 't', name: 'R', content: link }] };
     expect(mentionedIn([a], 'ziel').map((x) => x.id)).toEqual(['a']);
+  });
+});
+
+describe('Leere Seite aus Vorlage füllen', () => {
+  const ids = () => { let n = 0; return () => `n${++n}`; };
+  const text: DocNode = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Gerüst' }] }] };
+  const template: Page = { ...newPage({ id: 't', parentId: null, order: 1, now: 1, title: 'Muster', isTemplate: true, icon: 'castle' }), content: text, blocks: [{ id: 'b', kind: 'fields', title: '', rows: [{ id: 'r', name: 'Größe', value: '' }] } as Page['blocks'][number]] };
+
+  it('leer ist nur, was weder Text noch Seitenleiste, Banner, Reiter oder Art hat', () => {
+    const page = newPage({ id: 'p', parentId: null, order: 1, now: 1, title: 'Titel zählt nicht' });
+    expect(isBlankPage(page)).toBe(true);
+    expect(isBlankPage({ ...page, content: text })).toBe(false);
+    expect(isBlankPage({ ...page, kindIds: ['t'] })).toBe(false);
+    expect(isBlankPage(template)).toBe(false);
+  });
+
+  it('füllt Text, Seitenleiste und Art, behält Titel und Stelle', () => {
+    const page = { ...newPage({ id: 'p', parentId: 'x', order: 3, now: 1, title: 'Mein Titel' }), aliases: ['Zweit'] };
+    const filled = fillFromTemplate(page, template, ids(), 9);
+    expect(filled.title).toBe('Mein Titel');
+    expect(filled.parentId).toBe('x');
+    expect(filled.aliases).toEqual(['Zweit']);
+    expect(filled.icon).toBe('castle');
+    expect(filled.kindIds).toEqual(['t']);
+    expect(filled.content).toEqual(text);
+    expect(filled.blocks).toHaveLength(1);
+    expect(filled.blocks[0]?.id).not.toBe('b');
+    expect(isBlankPage(filled)).toBe(false);
+  });
+
+  it('fasst eine beschriebene Seite nie an', () => {
+    const page = { ...newPage({ id: 'p', parentId: null, order: 1, now: 1 }), content: text };
+    expect(fillFromTemplate(page, template, ids(), 9)).toBe(page);
   });
 });

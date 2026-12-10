@@ -7,9 +7,16 @@
  */
 import type { World } from './calendar';
 import type { IdMaker } from './pages';
+import { isLogMark, statusFor, type LogMark, type LogStatus } from './logMarks';
 import { formatDuration } from './travel';
 
-export type LogKind = 'note' | 'time' | 'travel' | 'place' | 'clock' | 'evening';
+export type LogKind = 'note' | 'time' | 'travel' | 'place' | 'clock' | 'event' | 'evening';
+
+/** Eine Seite, die in einer Zeile mit „@“ genannt ist – unter dem Namen, der im Text steht. */
+export interface LogRef {
+  pageId: string;
+  label: string;
+}
 
 export interface LogEntry {
   id: string;
@@ -25,12 +32,22 @@ export interface LogEntry {
   minutes: number | null;
   /** Uhr, die voll wurde. */
   clockId: string | null;
+  /** Ereignis des Kalenders, das begonnen hat. */
+  eventId: string | null;
   /** Die Zeile entstand, weil Zeit verging – nimmt man den Zeitsprung zurück, geht sie mit. */
   auto: boolean;
   /** Vom Spielleiter nachträglich geändert; solche Zeilen werden nie von selbst entfernt. */
   edited: boolean;
   /** Der Zeitsprung dieser Zeile wurde zurückgenommen (nur bei geänderten Zeilen – andere verschwinden). */
   undone: boolean;
+  /** Art einer eigenen Zeile („Begegnung“, „Abmachung“ …); null = Notiz. */
+  mark: LogMark | null;
+  /** Stand, wenn die Art einen kennt (Abmachung offen/gehalten/gebrochen), sonst null. */
+  status: LogStatus | null;
+  /** Mit „@“ genannte Seiten; ihr Name steht im Text. */
+  refs: LogRef[];
+  /** Weitere Seiten, die die Zeile als Marke trägt, ohne dass ihr Name im Text steht. */
+  pages: string[];
 }
 
 export interface SessionLog {
@@ -43,9 +60,14 @@ const entry = (input: Pick<LogEntry, 'id' | 'kind' | 'text' | 'time' | 'at'> & P
   pageId: null,
   minutes: null,
   clockId: null,
+  eventId: null,
   auto: false,
   edited: false,
   undone: false,
+  mark: null,
+  status: null,
+  refs: [],
+  pages: [],
   ...input,
 });
 
@@ -76,6 +98,8 @@ export function travelText(minutes: number, destination = ''): string {
 export const placeText = (title: string | null): string => (title !== null && title.trim() ? `Ort der Gruppe: ${title.trim()}` : 'Aufenthaltsort offen');
 export const clockText = (name: string): string => `Uhr „${name.trim() || 'Uhr'}“ ist voll`;
 
+export const eventStartText = (title: string): string => `Ereignis beginnt: ${title.trim() || 'Ohne Titel'}`;
+
 /** Trennzeile eines neuen Abends mit dem echten Datum: „Abend vom 5. März 2031“. */
 export function eveningText(at: number): string {
   return `Abend vom ${new Date(at).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })}`;
@@ -83,10 +107,59 @@ export function eveningText(at: number): string {
 
 // ── Zeilen schreiben ───────────────────────────────────────────────────────
 
-/** Eigene Zeile des Spielleiters; leerer Text schreibt nichts. */
-export function addNote(log: SessionLog, stamp: LogStamp, text: string, pageId: string | null = null): SessionLog {
+const WORD_CHAR = /^[\p{L}\p{N}]$/u;
+const wordBefore = (text: string, i: number): boolean => {
+  if (i <= 0) return false;
+  const low = text.charCodeAt(i - 1);
+  const from = low >= 0xdc00 && low <= 0xdfff && i >= 2 ? i - 2 : i - 1;
+  return WORD_CHAR.test(String.fromCodePoint(text.codePointAt(from) ?? 0));
+};
+const wordAt = (text: string, i: number): boolean => i < text.length && WORD_CHAR.test(String.fromCodePoint(text.codePointAt(i) ?? 0));
+
+/** Steht der Name an dieser Stelle als eigenes Wort – nicht als Stück eines längeren („Ost“ in „Osten“)? */
+function labelAt(text: string, label: string, i: number): boolean {
+  if (label === '' || !text.startsWith(label, i)) return false;
+  const end = i + label.length;
+  // Eine Grenze zählt nur dort, wo der Name selbst mit Buchstabe oder Ziffer anfängt oder aufhört.
+  if (wordAt(label, 0) && wordBefore(text, i)) return false;
+  if (wordBefore(label, label.length) && wordAt(text, end)) return false;
+  return true;
+}
+
+/**
+ * Wo steht der Name einer Seite im Text? Die erste Stelle ab `from`, an der er als eigenes Wort steht –
+ * mitten in einem längeren Wort zählt er nicht. -1, wenn er nirgends so steht.
+ */
+export function findLabel(text: string, label: string, from = 0): number {
+  if (label === '') return -1;
+  for (let i = text.indexOf(label, Math.max(0, from)); i >= 0; i = text.indexOf(label, i + 1)) if (labelAt(text, label, i)) return i;
+  return -1;
+}
+
+/** Von den genannten Seiten bleiben die, deren Name (noch) als eigenes Wort im Text steht – jede Seite und jeder Name einmal. */
+export function keepRefs(text: string, refs: readonly LogRef[]): LogRef[] {
+  const out: LogRef[] = [];
+  for (const r of refs) {
+    const label = r.label.trim();
+    if (label === '' || findLabel(text, label) < 0) continue;
+    if (out.some((o) => o.label === label || o.pageId === r.pageId)) continue;
+    out.push({ pageId: r.pageId, label });
+  }
+  return out;
+}
+
+/** Eigene Zeile des Spielleiters; leerer Text schreibt nichts. `more`: Art der Zeile und mit „@“ genannte Seiten. */
+export function addNote(
+  log: SessionLog,
+  stamp: LogStamp,
+  text: string,
+  pageId: string | null = null,
+  more: { mark?: LogMark | null; refs?: readonly LogRef[] } = {},
+): SessionLog {
   const clean = text.trim();
-  return clean ? append(log, entry({ ...stamp, kind: 'note', text: clean, pageId })) : log;
+  if (!clean) return log;
+  const mark = more.mark ?? null;
+  return append(log, entry({ ...stamp, kind: 'note', text: clean, pageId, mark, status: statusFor(mark, null), refs: keepRefs(clean, more.refs ?? []) }));
 }
 
 /** Zeit ist vergangen (`stamp.time`: die Weltzeit danach). */
@@ -112,6 +185,37 @@ export function addClockFull(log: SessionLog, stamp: LogStamp, clock: { id: stri
   return append(log, entry({ ...stamp, kind: 'clock', text: clockText(clock.name), clockId: clock.id, auto }));
 }
 
+/** Ein Ereignis des Kalenders, das begonnen hat, während Zeit verging. */
+export interface StartedEvent {
+  eventId: string;
+  title: string;
+  /** Weltzeit des Beginns. */
+  time: number;
+  /** Seite des Ereignisses, wenn es eine hat. */
+  pageId: string | null;
+}
+
+/**
+ * Ein Ereignis hat begonnen, während am Tisch Zeit verging. Die Zeile trägt die Weltzeit des Beginns
+ * (`stamp.time`) und geht mit, wenn die Zeit wieder vor diesen Beginn zurückgenommen wird.
+ */
+export function addEventStart(log: SessionLog, stamp: LogStamp, event: { id: string; title: string; pageId: string | null }): SessionLog {
+  return append(log, entry({ ...stamp, kind: 'event', text: eventStartText(event.title), eventId: event.id, pageId: event.pageId, auto: true }));
+}
+
+/**
+ * Die Weltzeit stand auf `from` und steht wieder auf `to`: von selbst geschriebene Zeilen über Ereignisse, die
+ * in dieser zurückgenommenen Spanne beginnen (nach `to`, spätestens `from`), verschwinden. Eine umgeschriebene
+ * bleibt stehen und gilt als „zurückgenommen“. Zeilen außerhalb der Spanne bleiben immer – etwa die früherer
+ * Abende, wenn die Weltzeit inzwischen im Kalender zurückgestellt wurde.
+ */
+export function takeBackEvents(log: SessionLog, from: number, to: number): SessionLog {
+  if (!(to < from)) return log;
+  const hit = (e: LogEntry) => e.kind === 'event' && e.auto && !e.undone && e.time > to && e.time <= from;
+  if (!log.entries.some(hit)) return log;
+  return { entries: log.entries.flatMap((e) => (hit(e) ? (e.edited ? [{ ...e, undone: true }] : []) : [e])) };
+}
+
 /** „Neuer Abend“: Trennzeile mit dem echten Datum. */
 export function newEvening(log: SessionLog, stamp: LogStamp): SessionLog {
   return append(log, entry({ ...stamp, kind: 'evening', text: eveningText(stamp.at) }));
@@ -124,7 +228,114 @@ export function editEntry(log: SessionLog, id: string, text: string): SessionLog
   const clean = text.trim();
   const cur = log.entries.find((e) => e.id === id);
   if (!cur || !clean || cur.text === clean) return log;
-  return { entries: log.entries.map((e) => (e.id === id ? { ...e, text: clean, edited: true } : e)) };
+  return { entries: log.entries.map((e) => (e.id === id ? { ...e, text: clean, edited: true, refs: keepRefs(clean, e.refs) } : e)) };
+}
+
+/** Art einer eigenen Zeile setzen oder nehmen (null = Notiz). Zeilen, die von selbst entstanden sind, haben keine Art. */
+export function setEntryMark(log: SessionLog, id: string, mark: LogMark | null): SessionLog {
+  const cur = log.entries.find((e) => e.id === id);
+  if (!cur || cur.kind !== 'note' || cur.mark === mark) return log;
+  return { entries: log.entries.map((e) => (e.id === id ? { ...e, mark, status: statusFor(mark, e.status) } : e)) };
+}
+
+/** Stand einer Zeile setzen (Abmachung gehalten, Gerücht stimmt …); ohne passende Art bleibt alles, wie es ist. */
+export function setEntryStatus(log: SessionLog, id: string, status: LogStatus): SessionLog {
+  const cur = log.entries.find((e) => e.id === id);
+  if (!cur || cur.status === null || cur.status === status) return log;
+  return { entries: log.entries.map((e) => (e.id === id ? { ...e, status } : e)) };
+}
+
+/**
+ * Eine weitere Seite an einer Zeile nennen: steht ihr Name (als eigenes Wort) im Text, wird er zum Verweis, sonst
+ * trägt die Zeile die Seite als Marke. Was die Zeile schon nennt, bleibt – die neue Seite kommt dazu. Die erste
+ * Marke einer eigenen Zeile steht in `pageId`; bei Zeilen, die von selbst entstanden sind, gehört `pageId` dem
+ * Ziel der Reise, dem Ort oder dem Ereignis und wird nie überschrieben.
+ */
+export function linkEntryPage(log: SessionLog, id: string, page: { pageId: string; names: readonly string[] }): SessionLog {
+  const cur = log.entries.find((e) => e.id === id);
+  if (!cur || entryPageIds(cur).includes(page.pageId)) return log;
+  const label = page.names.map((n) => n.trim()).find((n) => n !== '' && findLabel(cur.text, n) >= 0);
+  if (label !== undefined && !cur.refs.some((r) => r.label === label))
+    return { entries: log.entries.map((e) => (e.id === id ? { ...e, refs: [...e.refs, { pageId: page.pageId, label }] } : e)) };
+  if (cur.kind === 'note' && cur.pageId === null) return setEntryPage(log, id, page.pageId);
+  return { entries: log.entries.map((e) => (e.id === id ? { ...e, pages: [...e.pages, page.pageId] } : e)) };
+}
+
+/** Den Verweis auf eine Seite aus einer Zeile lösen – der Text bleibt, wie er ist. */
+export function unlinkEntryPage(log: SessionLog, id: string, pageId: string): SessionLog {
+  const cur = log.entries.find((e) => e.id === id);
+  if (!cur || !entryPageIds(cur).includes(pageId)) return log;
+  return {
+    entries: log.entries.map((e) =>
+      e.id === id ? { ...e, pageId: e.pageId === pageId ? null : e.pageId, refs: e.refs.filter((r) => r.pageId !== pageId), pages: e.pages.filter((p) => p !== pageId) } : e,
+    ),
+  };
+}
+
+/** Alle Seiten, die eine Zeile nennt – jede einmal. */
+export function entryPageIds(e: Pick<LogEntry, 'pageId' | 'refs' | 'pages'>): string[] {
+  const out: string[] = e.pageId !== null ? [e.pageId] : [];
+  for (const p of e.pages) if (!out.includes(p)) out.push(p);
+  for (const r of e.refs) if (!out.includes(r.pageId)) out.push(r.pageId);
+  return out;
+}
+
+/** Nennt die Zeile diese Seite – als Marke oder als Verweis im Text? */
+export const entryNamesPage = (e: Pick<LogEntry, 'pageId' | 'refs' | 'pages'>, pageId: string): boolean =>
+  e.pageId === pageId || e.pages.includes(pageId) || e.refs.some((r) => r.pageId === pageId);
+
+/** Zeilen, die eine Seite nennen – neueste zuerst. Trennzeilen der Abende zählen nicht. */
+export function linesOfPage(log: SessionLog, pageId: string): LogEntry[] {
+  const out: LogEntry[] = [];
+  for (let i = log.entries.length - 1; i >= 0; i--) {
+    const e = log.entries[i] as LogEntry;
+    if (e.kind !== 'evening' && entryNamesPage(e, pageId)) out.push(e);
+  }
+  return out;
+}
+
+export interface TextPart {
+  text: string;
+  /** Seite, auf die dieses Stück verweist; null = gewöhnlicher Text. */
+  pageId: string | null;
+}
+
+/** Den Text einer Zeile in Stücke teilen: die Namen genannter Seiten werden zu Verweisen (längster Name zuerst, nur als eigenes Wort). */
+export function textParts(text: string, refs: readonly LogRef[]): TextPart[] {
+  const known = refs.filter((r) => r.label !== '').sort((a, b) => b.label.length - a.label.length);
+  if (known.length === 0) return text === '' ? [] : [{ text, pageId: null }];
+  const parts: TextPart[] = [];
+  let plain = '';
+  let i = 0;
+  while (i < text.length) {
+    const hit = known.find((r) => labelAt(text, r.label, i));
+    if (hit) {
+      if (plain !== '') parts.push({ text: plain, pageId: null });
+      plain = '';
+      parts.push({ text: hit.label, pageId: hit.pageId });
+      i += hit.label.length;
+    } else {
+      plain += text[i];
+      i++;
+    }
+  }
+  if (plain !== '') parts.push({ text: plain, pageId: null });
+  return parts;
+}
+
+/** Titel eines Abends: der vom Spielleiter gesetzte Text seiner Trennzeile; ohne eigenen Titel leer. */
+export function eveningTitle(head: LogEntry | null): string {
+  return head !== null && head.kind === 'evening' && head.edited && head.text !== eveningText(head.at) ? head.text : '';
+}
+
+/** Einem Abend einen Titel geben; ein leerer Titel nimmt ihn wieder. */
+export function setEveningTitle(log: SessionLog, id: string, title: string): SessionLog {
+  const cur = log.entries.find((e) => e.id === id);
+  if (!cur || cur.kind !== 'evening') return log;
+  const clean = title.trim().replace(/\s+/g, ' ');
+  if (clean === eveningTitle(cur)) return log;
+  const next = clean === '' ? { ...cur, text: eveningText(cur.at), edited: false } : { ...cur, text: clean, edited: true };
+  return { entries: log.entries.map((e) => (e.id === id ? next : e)) };
 }
 
 /** Seite einer Zeile setzen oder lösen (null). */
@@ -155,6 +366,12 @@ export interface TakeBackOptions {
   placeId?: string | null;
   /** Uhren, die durch das Zurücknehmen nicht mehr voll sind: ihre von selbst geschriebene „voll“-Zeile geht mit. */
   emptied?: readonly string[];
+  /**
+   * Zählt dieses Ereignis an dem Ort, an dem die Gruppe nach dem Zurücknehmen der Reise wieder steht? Die Zeilen
+   * „Ereignis beginnt“, die die Reise schrieb, galten ihrem Ziel; bleiben dürfen nur die, die auch hier zählen.
+   * Ohne Angabe gehen alle Ereigniszeilen der Reise mit.
+   */
+  eventCounts?: (eventId: string) => boolean;
 }
 
 /**
@@ -168,6 +385,10 @@ export interface TakeBackOptions {
  * Gesucht wird der Sprung so: bei einer Reise zuerst die Reisezeile zu ihrem Ziel, dann der jüngste Sprung
  * dieser Dauer innerhalb der zurückgenommenen Spanne, bei einer Reise zuletzt der jüngste überhaupt.
  * Findet sich keiner, gehen alle von selbst entstandenen Zeilen der Spanne.
+ *
+ * Mit einer zurückgenommenen Reise gehen auch die Zeilen „Ereignis beginnt“, die sie schrieb (sie stehen direkt
+ * vor der Reisezeile und galten dem Ziel) – auch wenn die Weltzeit danach noch hinter ihrem Beginn steht. Bleiben
+ * dürfen die Ereignisse, die auch dort zählen, wohin die Gruppe zurückkehrt (`opts.eventCounts`).
  */
 export function takeBackTime(log: SessionLog, from: number, to: number, opts: TakeBackOptions = {}): SessionLog {
   if (!(to < from)) return log;
@@ -190,8 +411,18 @@ export function takeBackTime(log: SessionLog, from: number, to: number, opts: Ta
     const i = lastWhere((e) => live(e) && e.kind === 'clock' && e.clockId === clockId && e.time > end - delta && e.time <= from);
     if (i >= 0) emptied.add(i);
   }
-  const hit = (e: LogEntry, i: number) => emptied.has(i) || (live(e) && i >= jump && e.time > end - delta && e.time <= end);
-  const later = (e: LogEntry, i: number) => jump >= 0 && i > jump && e.time >= end && e.time <= from;
+  // Ereigniszeilen, die eine zurückgenommene Reise schrieb: die lückenlose Reihe direkt vor ihrer Zeile.
+  const arrived = new Set<number>();
+  if (opts.journey && jump >= 0 && (log.entries[jump] as LogEntry).kind === 'travel') {
+    for (let i = jump - 1; i >= 0; i--) {
+      const e = log.entries[i] as LogEntry;
+      if (!(e.kind === 'event' && live(e) && e.time > end - delta && e.time <= end)) break;
+      if (!(e.eventId !== null && opts.eventCounts?.(e.eventId) === true)) arrived.add(i);
+    }
+  }
+  const hit = (e: LogEntry, i: number) => emptied.has(i) || arrived.has(i) || (live(e) && i >= jump && e.time > end - delta && e.time <= end);
+  // Zeilen über Ereignisse tragen die Zeit ihres Beginns im Kalender – die rückt nicht mit.
+  const later = (e: LogEntry, i: number) => jump >= 0 && i > jump && e.kind !== 'event' && e.time >= end && e.time <= from;
   if (!log.entries.some((e, i) => hit(e, i) || later(e, i))) return log;
   const entries: LogEntry[] = [];
   log.entries.forEach((e, i) => {
@@ -233,6 +464,10 @@ export interface WorldChangeContext {
   takeBack?: boolean;
   /** Uhren, die nach einem zurückgenommenen Zeitsprung nicht mehr voll sind. */
   emptied?: readonly string[];
+  /** Ereignisse des Kalenders, die in der vergangenen Zeit am Ort der Gruppe begonnen haben. */
+  started?: readonly StartedEvent[];
+  /** Zählt ein Ereignis am Ort der Gruppe nach der Änderung? Gebraucht, wenn eine Reise zurückgenommen wird (`TakeBackOptions.eventCounts`). */
+  eventCounts?: (eventId: string) => boolean;
 }
 
 /**
@@ -244,15 +479,32 @@ export interface WorldChangeContext {
  *   schreibt keine neue Zeile. Geht so die Zeile einer Reise, an deren Ziel die Gruppe aber bleibt
  *   (Pfeil der Kopfleiste), hält eine Ortszeile fest, wo sie steht.
  * - Reise ohne vergangene Zeit zurückgenommen: ihre Ortszeile geht mit (`takeBackPlace`).
+ * - Ereignisse, die in der vergangenen Zeit begonnen haben (`ctx.started`): je eine Zeile „Ereignis beginnt: X“
+ *   mit der Zeit des Beginns, vor der Zeile des Zeitsprungs – je Beginn nur einmal, auch wenn die Zeit ein zweites
+ *   Mal darüber läuft. Geht die Zeit vor den Beginn zurück, geht die Zeile mit; wird die Reise zurückgenommen, die
+ *   sie schrieb, ebenso (außer das Ereignis zählt auch am alten Ort).
  * Ändert sich nichts davon (z. B. nur der Kalender), kommt dieselbe Mitschrift zurück.
  */
-export function logWorldChange(log: SessionLog, before: World, after: World, ctx: WorldChangeContext): SessionLog {
+export function logWorldChange(current: SessionLog, before: World, after: World, ctx: WorldChangeContext): SessionLog {
+  let log = current;
+  if (after.now < before.now) log = takeBackEvents(log, before.now, after.now);
+  else if (after.now > before.now)
+    for (const s of ctx.started ?? []) {
+      // Steht dieser Beginn schon da (die Weltzeit wurde außerhalb des Leitens zurückgestellt), kommt keine zweite Zeile.
+      if (log.entries.some((e) => e.kind === 'event' && e.auto && !e.undone && e.eventId === s.eventId && e.time === s.time)) continue;
+      log = addEventStart(log, { id: ctx.makeId(), time: s.time, at: ctx.at }, { id: s.eventId, title: s.title, pageId: s.pageId });
+    }
   const moved = after.placeId !== before.placeId;
   const title = after.placeId !== null ? ctx.titleOf(after.placeId) : null;
   const place = after.placeId !== null && title !== null ? { pageId: after.placeId, title } : null;
   if (after.now < before.now) {
     const journey = ctx.takeBack === true || moved;
-    const next = takeBackTime(log, before.now, after.now, { journey, placeId: moved ? before.placeId : null, ...(ctx.emptied ? { emptied: ctx.emptied } : {}) });
+    const next = takeBackTime(log, before.now, after.now, {
+      journey,
+      placeId: moved ? before.placeId : null,
+      ...(ctx.emptied ? { emptied: ctx.emptied } : {}),
+      ...(ctx.eventCounts ? { eventCounts: ctx.eventCounts } : {}),
+    });
     if (moved || place === null || next === log) return next;
     // Die Zeit ist zurück, die Gruppe steht aber weiter am Ziel der Reise, deren Zeile eben ging.
     const gone = log.entries.some(
@@ -303,10 +555,32 @@ export function evenings(log: SessionLog): Evening[] {
 
 // ── Gespeichertes lesen ────────────────────────────────────────────────────
 
-const KINDS: readonly LogKind[] = ['note', 'time', 'travel', 'place', 'clock', 'evening'];
+const KINDS: readonly LogKind[] = ['note', 'time', 'travel', 'place', 'clock', 'event', 'evening'];
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
+
+function revivePages(raw: unknown, pageId: string | null): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const r of raw) {
+    const id = str(r);
+    if (id !== null && id !== pageId && !out.includes(id)) out.push(id);
+  }
+  return out;
+}
+
+function reviveRefs(raw: unknown): LogRef[] {
+  if (!Array.isArray(raw)) return [];
+  const out: LogRef[] = [];
+  for (const r of raw) {
+    if (!isRecord(r)) continue;
+    const pageId = str(r.pageId);
+    const label = str(r.label);
+    if (pageId !== null && label !== null) out.push({ pageId, label });
+  }
+  return out;
+}
 
 /** Mitschrift aus gespeicherten Daten lesen; Unlesbares fällt weg, nie scheitert das Öffnen. */
 export function reviveLog(raw: unknown): SessionLog {
@@ -321,6 +595,7 @@ export function reviveLog(raw: unknown): SessionLog {
     seen.add(id);
     const kind = KINDS.find((k) => k === r.kind) ?? 'note';
     const minutes = num(r.minutes);
+    const mark = kind === 'note' && isLogMark(r.mark) ? r.mark : null;
     entries.push({
       id,
       kind,
@@ -330,9 +605,14 @@ export function reviveLog(raw: unknown): SessionLog {
       pageId: str(r.pageId),
       minutes: minutes === null ? null : Math.max(0, Math.round(minutes)),
       clockId: str(r.clockId),
-      auto: typeof r.auto === 'boolean' ? r.auto : kind === 'time' || kind === 'travel',
+      eventId: str(r.eventId),
+      auto: typeof r.auto === 'boolean' ? r.auto : kind === 'time' || kind === 'travel' || kind === 'event',
       edited: r.edited === true,
       undone: r.undone === true,
+      mark,
+      status: statusFor(mark, r.status),
+      refs: keepRefs(r.text, reviveRefs(r.refs)),
+      pages: revivePages(r.pages, str(r.pageId)),
     });
   }
   return entries.length === 0 ? EMPTY_LOG : { entries };

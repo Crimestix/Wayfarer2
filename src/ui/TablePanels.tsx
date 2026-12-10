@@ -3,7 +3,7 @@
  * Editor, dieselben Reiter und dieselben Bausteine wie die Seite im Wiki – was hier geändert wird,
  * ist dort geändert.
  */
-import { CircleDashed, Diamond, FileText, Gauge, Image as ImageIcon, ListPlus, Map as MapIcon, PanelBottom, ScrollText } from 'lucide-react';
+import { CalendarClock, CircleDashed, Diamond, FileText, Gauge, Image as ImageIcon, ListPlus, Map as MapIcon, PanelBottom, ScrollText } from 'lucide-react';
 import { memo } from 'react';
 import { PageEditor } from '../editor/Editor';
 import { flushEditors } from '../editor/flush';
@@ -16,6 +16,7 @@ import { PageTabs } from './PageTabs';
 import { TitleInput } from './PageView';
 import { Sidebar } from './Sidebar';
 import { TableClock } from './TableClock';
+import { TableEvents } from './TableEvents';
 import { TableLog } from './TableLog';
 import { TableMap } from './TableMap';
 import { changeTable, openOnTable } from './tableOps';
@@ -31,6 +32,8 @@ export function PanelIcon({ panel, page, size = 15 }: { panel: Panel; page: Page
       return <ScrollText size={size} />;
     case 'clock':
       return <CircleDashed size={size} />;
+    case 'events':
+      return <CalendarClock size={size} />;
     case 'block': {
       const kind = page?.blocks.find((b) => b.id === panel.blockId)?.kind;
       if (kind === 'meter') return <Gauge size={size} />;
@@ -54,6 +57,8 @@ export const PanelBody = memo(function PanelBody({ panel }: { panel: Panel }) {
       return <TableLog />;
     case 'clock':
       return <TableClock clockId={panel.clockId} />;
+    case 'events':
+      return <TableEvents />;
   }
 });
 

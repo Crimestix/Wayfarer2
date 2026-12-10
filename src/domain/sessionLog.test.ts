@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { advanceTo, EMPTY_WORLD, undoAdvance, type World } from './calendar';
 import {
-  addClockFull, addNote, addPlace, addTime, addTravel, clockText, currentEvening, editEntry, EMPTY_LOG, evenings, eveningText, logWorldChange, newEvening,
-  placeText, removeEntry, restoreEntry, reviveLog, setEntryPage, takeBackPlace, takeBackTime, timeText, travelText, type SessionLog,
+  addClockFull, addEventStart, addNote, addPlace, addTime, addTravel, clockText, currentEvening, editEntry, EMPTY_LOG, entryPageIds, evenings, eveningText, eveningTitle, findLabel,
+  keepRefs, linesOfPage, linkEntryPage, logWorldChange, newEvening, placeText, removeEntry, restoreEntry, reviveLog, setEntryMark, setEntryPage, setEntryStatus,
+  setEveningTitle, takeBackEvents, takeBackPlace, takeBackTime, textParts, timeText, travelText, unlinkEntryPage, type SessionLog,
 } from './sessionLog';
 import { journeyRecord, startJourney, takeBackJourney } from './travel';
 
@@ -33,7 +34,7 @@ describe('Zeilen', () => {
   it('eigene Zeile mit Weltzeit, echter Zeit und Seite', () => {
     const log = addNote(EMPTY_LOG, { id: 'a', time: 1000, at: 5 }, '  Die Wache schläft  ', 'p1');
     expect(log.entries).toEqual([
-      { id: 'a', kind: 'note', text: 'Die Wache schläft', time: 1000, at: 5, pageId: 'p1', minutes: null, clockId: null, auto: false, edited: false, undone: false },
+      { id: 'a', kind: 'note', text: 'Die Wache schläft', time: 1000, at: 5, pageId: 'p1', minutes: null, clockId: null, eventId: null, auto: false, edited: false, undone: false, mark: null, status: null, refs: [], pages: [] },
     ]);
     expect(addNote(log, stamp(1), '   ')).toBe(log);
     expect(EMPTY_LOG.entries).toEqual([]);
@@ -312,9 +313,9 @@ describe('reviveLog', () => {
       ],
     });
     expect(log.entries).toEqual([
-      { id: 'a', kind: 'note', text: 'ohne alles', time: 0, at: 0, pageId: null, minutes: null, clockId: null, auto: false, edited: false, undone: false },
-      { id: 'c', kind: 'time', text: '1 Std. vergangen', time: 60, at: 0, pageId: null, minutes: 0, clockId: null, auto: true, edited: false, undone: true },
-      { id: 'd', kind: 'note', text: 'unbekannte Art', time: 0, at: 0, pageId: null, minutes: null, clockId: 'u', auto: true, edited: true, undone: false },
+      { id: 'a', kind: 'note', text: 'ohne alles', time: 0, at: 0, pageId: null, minutes: null, clockId: null, eventId: null, auto: false, edited: false, undone: false, mark: null, status: null, refs: [], pages: [] },
+      { id: 'c', kind: 'time', text: '1 Std. vergangen', time: 60, at: 0, pageId: null, minutes: 0, clockId: null, eventId: null, auto: true, edited: false, undone: true, mark: null, status: null, refs: [], pages: [] },
+      { id: 'd', kind: 'note', text: 'unbekannte Art', time: 0, at: 0, pageId: null, minutes: null, clockId: 'u', eventId: null, auto: true, edited: true, undone: false, mark: null, status: null, refs: [], pages: [] },
     ]);
     // Auch eine bloße Liste wird gelesen.
     expect(reviveLog([{ id: 'x', text: 'Zeile' }]).entries).toHaveLength(1);
@@ -333,5 +334,287 @@ describe('Gelöschtes zurückholen', () => {
     expect(restoreEntry(log, gone, 1)).toBe(log);
     expect(texts(restoreEntry(less, gone, 99))).toEqual(['eins', 'drei', 'zwei']);
     expect(texts(restoreEntry(less, gone, -3))).toEqual(['zwei', 'eins', 'drei']);
+  });
+});
+
+describe('Ereignisse des Kalenders', () => {
+  const started = (eventId: string, time: number, pageId: string | null = null) => ({ eventId, title: `Ereignis ${eventId}`, time, pageId });
+
+  it('schreibt den Beginn mit seiner Zeit vor die Zeile des Zeitsprungs', () => {
+    const before = world();
+    const log = logWorldChange(EMPTY_LOG, before, advanceTo(before, 1060), { ...ctx(), started: [started('e', 1030, 'p')] });
+    expect(texts(log)).toEqual(['Ereignis beginnt: Ereignis e', '1 Std. vergangen']);
+    expect(log.entries[0]).toMatchObject({ kind: 'event', eventId: 'e', time: 1030, pageId: 'p', auto: true });
+    // Ohne vergangene Zeit entsteht keine Zeile.
+    expect(logWorldChange(EMPTY_LOG, before, { ...before, placeId: 'a' }, { ...ctx(), started: [started('e', 1000)] }).entries.map((e) => e.kind)).toEqual(['place']);
+    expect(addEventStart(EMPTY_LOG, stamp(5), { id: 'x', title: ' ', pageId: null }).entries[0]?.text).toBe('Ereignis beginnt: Ohne Titel');
+  });
+
+  it('nimmt die Zeile mit dem Zeitsprung zurück', () => {
+    const before = world();
+    const after = advanceTo(before, 1060);
+    const log = logWorldChange(EMPTY_LOG, before, after, { ...ctx(), started: [started('e', 1030)] });
+    expect(logWorldChange(log, after, undoAdvance(after), ctx()).entries).toEqual([]);
+  });
+
+  it('lässt stehen, was vor der neuen Zeit begann, und eigene Zeilen', () => {
+    const w0 = world();
+    const w1 = advanceTo(w0, 1060);
+    const w2 = advanceTo(w1, 1120);
+    let log = logWorldChange(EMPTY_LOG, w0, w1, { ...ctx(), started: [started('a', 1030)] });
+    log = addNote(log, stamp(1060), 'Eigene Zeile');
+    log = logWorldChange(log, w1, w2, { ...ctx(), started: [started('b', 1100)] });
+    expect(texts(log)).toEqual(['Ereignis beginnt: Ereignis a', '1 Std. vergangen', 'Eigene Zeile', 'Ereignis beginnt: Ereignis b', '1 Std. vergangen']);
+    expect(texts(logWorldChange(log, w2, undoAdvance(w2), ctx()))).toEqual(['Ereignis beginnt: Ereignis a', '1 Std. vergangen', 'Eigene Zeile']);
+  });
+
+  it('eine umgeschriebene Zeile bleibt als zurückgenommen stehen', () => {
+    let log = addEventStart(EMPTY_LOG, { id: 'x', time: 1030, at: 0 }, { id: 'e', title: 'Markt', pageId: null });
+    log = addEventStart(log, { id: 'y', time: 900, at: 0 }, { id: 'f', title: 'Früher', pageId: null });
+    expect(takeBackEvents(log, 1060, 1030)).toBe(log);
+    expect(takeBackEvents(log, 1060, 1000).entries.map((e) => e.id)).toEqual(['y']);
+    const edited = editEntry(log, 'x', 'Der Markt öffnet');
+    const back = takeBackEvents(edited, 1060, 1000);
+    expect(back.entries.find((e) => e.id === 'x')).toMatchObject({ text: 'Der Markt öffnet', undone: true });
+    expect(takeBackEvents(back, 1060, 0).entries.map((e) => e.id)).toEqual(['x']);
+  });
+
+  it('lässt Zeilen stehen, die außerhalb der zurückgenommenen Spanne liegen – etwa die früherer Abende', () => {
+    // Die Weltzeit wurde im Kalender weit zurückgestellt; die Zeile eines früheren Abends trägt eine viel spätere Zeit.
+    const old = addEventStart(EMPTY_LOG, { id: 'alt', time: 500000, at: 0 }, { id: 'e', title: 'Fest', pageId: null });
+    expect(takeBackEvents(old, 1060, 1000)).toBe(old);
+    expect(takeBackEvents(old, 1000, 1060)).toBe(old);
+    const w0 = world();
+    const w1 = advanceTo(w0, 1060);
+    const log = logWorldChange(old, w0, w1, ctx());
+    expect(texts(log)).toEqual(['Ereignis beginnt: Fest', '1 Std. vergangen']);
+    expect(texts(logWorldChange(log, w1, undoAdvance(w1), ctx()))).toEqual(['Ereignis beginnt: Fest']);
+  });
+
+  it('schreibt jeden Beginn nur einmal, auch wenn die Zeit ein zweites Mal darüber läuft', () => {
+    const w0 = world();
+    const w1 = advanceTo(w0, 1060);
+    const first = logWorldChange(EMPTY_LOG, w0, w1, { ...ctx(), started: [started('e', 1030)] });
+    // Außerhalb des Leitens wurde die Zeit zurückgestellt – die Mitschrift blieb, wie sie war.
+    const second = logWorldChange(first, w0, w1, { ...ctx(), started: [started('e', 1030), started('f', 1040)] });
+    expect(second.entries.filter((e) => e.kind === 'event').map((e) => [e.eventId, e.time])).toEqual([['e', 1030], ['f', 1040]]);
+    // Eine Wiederholung beginnt zu einer anderen Zeit: eigene Zeile.
+    const w2 = advanceTo(w1, 1120);
+    const third = logWorldChange(second, w1, w2, { ...ctx(), started: [started('e', 1100)] });
+    expect(third.entries.filter((e) => e.eventId === 'e').map((e) => e.time)).toEqual([1030, 1100]);
+    // Eine zurückgenommene (umgeschriebene) Zeile zählt nicht als vorhanden.
+    const undone = { entries: first.entries.map((e) => (e.kind === 'event' ? { ...e, edited: true, undone: true } : e)) };
+    expect(logWorldChange(undone, w0, w1, { ...ctx(), started: [started('e', 1030)] }).entries.filter((e) => e.kind === 'event')).toHaveLength(2);
+  });
+
+  it('nimmt mit einer Reise auch die Ereigniszeilen ihres Ziels zurück, wenn danach noch Zeit verging', () => {
+    // 10:00 am Ort o. Reise nach p, 2 Std.; um 11:00 beginnt dort der Markt. Danach vergeht 1 Std.
+    const w0 = world({ now: 600, placeId: 'o' });
+    const w1 = advanceTo({ ...w0, placeId: 'p' }, 720);
+    const w2 = advanceTo(w1, 780);
+    let log = logWorldChange(EMPTY_LOG, w0, w1, { ...ctx(), started: [started('ueberall', 630), started('markt', 660)] });
+    log = logWorldChange(log, w1, w2, ctx());
+    expect(texts(log)).toEqual(['Ereignis beginnt: Ereignis ueberall', 'Ereignis beginnt: Ereignis markt', 'Reise nach Ort p, 2 Std.', '1 Std. vergangen']);
+    // Die Reise wird an der Karte zurückgenommen: 11:00, wieder am Ort o. Der Markt zählt dort nicht.
+    const w3: World = { ...w2, now: 660, placeId: 'o' };
+    const back = logWorldChange(log, w2, w3, { ...ctx(), takeBack: true, eventCounts: (id) => id === 'ueberall' });
+    expect(back.entries.map((e) => [e.text, e.time])).toEqual([['Ereignis beginnt: Ereignis ueberall', 630], ['1 Std. vergangen', 660]]);
+    // Ohne Auskunft über den Ort gehen alle Ereigniszeilen der Reise mit.
+    expect(texts(logWorldChange(log, w2, w3, { ...ctx(), takeBack: true }))).toEqual(['1 Std. vergangen']);
+    // Eine umgeschriebene bleibt als zurückgenommen stehen.
+    const marktId = log.entries[1]!.id;
+    const edited = logWorldChange(editEntry(log, marktId, 'Der Markt öffnet'), w2, w3, { ...ctx(), takeBack: true, eventCounts: (id) => id === 'ueberall' });
+    expect(edited.entries.find((e) => e.id === marktId)).toMatchObject({ text: 'Der Markt öffnet', undone: true });
+  });
+
+  it('lässt Ereigniszeilen stehen, die nicht zur zurückgenommenen Reise gehören', () => {
+    const w0 = world({ now: 600, placeId: 'o' });
+    const w1 = advanceTo(w0, 660);
+    const w2 = advanceTo({ ...w1, placeId: 'p' }, 780);
+    const w3 = advanceTo(w2, 840);
+    let log = logWorldChange(EMPTY_LOG, w0, w1, { ...ctx(), started: [started('frueh', 630)] });
+    log = logWorldChange(log, w1, w2, { ...ctx(), started: [started('markt', 700)] });
+    log = logWorldChange(log, w2, w3, ctx());
+    const back = logWorldChange(log, w3, { ...w3, now: 720, placeId: 'o' }, { ...ctx(), takeBack: true, eventCounts: () => false });
+    expect(texts(back)).toEqual(['Ereignis beginnt: Ereignis frueh', '1 Std. vergangen', '1 Std. vergangen']);
+    // Der gewöhnliche Pfeil (letzter Zeitsprung, kein Ortswechsel) rührt die Zeilen der Reise nicht an.
+    expect(texts(logWorldChange(log, w3, undoAdvance(w3), ctx()))).toEqual(['Ereignis beginnt: Ereignis frueh', '1 Std. vergangen', 'Ereignis beginnt: Ereignis markt', 'Reise nach Ort p, 2 Std.']);
+  });
+
+  it('liest gespeicherte Zeilen wieder', () => {
+    const log = reviveLog({ entries: [{ id: 'a', kind: 'event', text: 'Ereignis beginnt: Markt', time: 1030, eventId: 'e' }] });
+    expect(log.entries[0]).toMatchObject({ kind: 'event', eventId: 'e', auto: true });
+  });
+});
+
+describe('Arten, Stand und genannte Seiten', () => {
+  const refB = { pageId: 'b', label: 'Person b' };
+
+  it('eine eigene Zeile trägt Art, Stand und die mit „@“ genannten Seiten', () => {
+    const log = addNote(EMPTY_LOG, stamp(10), ' Person b verspricht ein Boot ', null, { mark: 'promise', refs: [refB, { pageId: 'x', label: 'steht nicht im Text' }] });
+    expect(log.entries[0]).toMatchObject({ kind: 'note', mark: 'promise', status: 'open', refs: [refB], text: 'Person b verspricht ein Boot' });
+    expect(addNote(EMPTY_LOG, stamp(10), 'Kampf am Tor', null, { mark: 'fight' }).entries[0]).toMatchObject({ mark: 'fight', status: null, refs: [], pages: [] });
+    expect(addNote(EMPTY_LOG, stamp(10), 'Nur eine Notiz').entries[0]).toMatchObject({ mark: null, status: null, refs: [], pages: [] });
+  });
+
+  it('behält von den genannten Seiten nur, deren Name im Text steht – jede einmal', () => {
+    expect(keepRefs('Person b und Ort a', [refB, refB, { pageId: 'a', label: ' Ort a ' }, { pageId: 'c', label: 'Ort c' }, { pageId: 'd', label: '' }])).toEqual([
+      refB,
+      { pageId: 'a', label: 'Ort a' },
+    ]);
+  });
+
+  it('beim Berichtigen des Textes fallen Verweise weg, deren Name nicht mehr dasteht', () => {
+    const log = addNote(EMPTY_LOG, { id: 'n', time: 1, at: 0 }, 'Person b am Tor', null, { refs: [refB] });
+    expect(editEntry(log, 'n', 'Person b am Hafen').entries[0]?.refs).toEqual([refB]);
+    expect(editEntry(log, 'n', 'Jemand am Tor').entries[0]?.refs).toEqual([]);
+  });
+
+  it('die Art lässt sich nachträglich setzen und nehmen – nur an eigenen Zeilen', () => {
+    let log = addNote(EMPTY_LOG, { id: 'n', time: 1, at: 0 }, 'Ein Boot gegen Hilfe');
+    log = addTime(log, { id: 't', time: 61, at: 0 }, 60);
+    const promise = setEntryMark(log, 'n', 'promise');
+    expect(promise.entries[0]).toMatchObject({ mark: 'promise', status: 'open', edited: false });
+    expect(setEntryMark(promise, 'n', 'promise')).toBe(promise);
+    const kept = setEntryStatus(promise, 'n', 'yes');
+    expect(kept.entries[0]?.status).toBe('yes');
+    expect(setEntryMark(kept, 'n', 'rumor').entries[0]).toMatchObject({ mark: 'rumor', status: 'yes' });
+    expect(setEntryMark(kept, 'n', null).entries[0]).toMatchObject({ mark: null, status: null });
+    expect(setEntryMark(log, 't', 'fight')).toBe(log);
+    expect(setEntryStatus(log, 'n', 'yes')).toBe(log);
+    expect(setEntryStatus(kept, 'n', 'yes')).toBe(kept);
+  });
+
+  it('eine Seite an der Zeile nennen: steht ihr Name im Text, wird er zum Verweis', () => {
+    const log = addNote(EMPTY_LOG, { id: 'n', time: 1, at: 0 }, 'Der Alte vom Hafen winkt');
+    const named = linkEntryPage(log, 'n', { pageId: 'b', names: ['Person b', 'Der Alte'] });
+    expect(named.entries[0]).toMatchObject({ pageId: null, refs: [{ pageId: 'b', label: 'Der Alte' }] });
+    expect(linkEntryPage(named, 'n', { pageId: 'b', names: ['Person b'] })).toBe(named);
+    const marked = linkEntryPage(named, 'n', { pageId: 'a', names: ['Ort a'] });
+    expect(marked.entries[0]).toMatchObject({ pageId: 'a' });
+    expect(entryPageIds(marked.entries[0]!)).toEqual(['a', 'b']);
+    const loose = unlinkEntryPage(marked, 'n', 'b');
+    expect(loose.entries[0]).toMatchObject({ pageId: 'a', refs: [], text: 'Der Alte vom Hafen winkt' });
+    expect(unlinkEntryPage(loose, 'n', 'a').entries[0]?.pageId).toBeNull();
+    expect(unlinkEntryPage(loose, 'n', 'fehlt')).toBe(loose);
+  });
+
+  it('eine weitere Seite nennen ersetzt nie die Seite, die die Zeile schon trägt', () => {
+    // Eigene Zeile mit Seite a als Marke; Seite b steht nicht im Text.
+    const note = addNote(EMPTY_LOG, { id: 'n', time: 1, at: 0 }, 'Ein Fremder winkt', 'a');
+    const both = linkEntryPage(note, 'n', { pageId: 'b', names: ['Person b'] });
+    expect(both.entries[0]).toMatchObject({ pageId: 'a', pages: ['b'] });
+    expect(entryPageIds(both.entries[0]!)).toEqual(['a', 'b']);
+    expect(linesOfPage(both, 'a')).toHaveLength(1);
+    expect(linesOfPage(both, 'b')).toHaveLength(1);
+    expect(linkEntryPage(both, 'n', { pageId: 'b', names: ['Person b'] })).toBe(both);
+    const three = linkEntryPage(both, 'n', { pageId: 'c', names: [] });
+    expect(entryPageIds(three.entries[0]!)).toEqual(['a', 'b', 'c']);
+    // Lösen nimmt genau die eine Seite.
+    expect(unlinkEntryPage(three, 'n', 'b').entries[0]).toMatchObject({ pageId: 'a', pages: ['c'] });
+    expect(unlinkEntryPage(three, 'n', 'a').entries[0]).toMatchObject({ pageId: null, pages: ['b', 'c'] });
+  });
+
+  it('eine Reisezeile behält ihr Ziel, wenn eine weitere Seite genannt wird – und wird beim Zurücknehmen noch gefunden', () => {
+    const w0 = world({ placeId: 'a' });
+    const w1 = advanceTo({ ...w0, placeId: 'p' }, 1120);
+    const log = logWorldChange(EMPTY_LOG, w0, w1, ctx());
+    const id = log.entries[0]!.id;
+    const linked = linkEntryPage(log, id, { pageId: 'b', names: ['Person b'] });
+    expect(linked.entries[0]).toMatchObject({ kind: 'travel', pageId: 'p', pages: ['b'] });
+    expect(linesOfPage(linked, 'p')).toHaveLength(1);
+    expect(linesOfPage(linked, 'b')).toHaveLength(1);
+    // Auch ohne eigenes Ziel wird `pageId` einer von selbst entstandenen Zeile nicht belegt.
+    const time = addTime(EMPTY_LOG, { id: 't', time: 5, at: 0 }, 10);
+    expect(linkEntryPage(time, 't', { pageId: 'b', names: [] }).entries[0]).toMatchObject({ pageId: null, pages: ['b'] });
+    expect(takeBackTime(linked, 1120, 1000, { journey: true, placeId: 'p' }).entries).toEqual([]);
+  });
+
+  it('liest weitere Seiten einer Zeile wieder; ältere Stände ohne sie bleiben lesbar', () => {
+    const log = reviveLog({ entries: [
+      { id: 'a', kind: 'note', text: 'Zeile', time: 1, pageId: 'p', pages: ['q', 'p', 'q', 7, ''] },
+      { id: 'b', kind: 'note', text: 'Alt', time: 2 },
+    ] });
+    expect(log.entries[0]?.pages).toEqual(['q']);
+    expect(log.entries[1]?.pages).toEqual([]);
+  });
+
+  it('ein Name zählt nur als eigenes Wort, nicht mitten in einem längeren', () => {
+    const ost = { pageId: 'p', label: 'Ost' };
+    expect(findLabel('Im Osten liegt Ost', 'Ost')).toBe(15);
+    expect(findLabel('Im Osten', 'Ost')).toBe(-1);
+    expect(findLabel('Nordost', 'Ost')).toBe(-1);
+    expect(findLabel('Ost, Ost.', 'Ost', 1)).toBe(5);
+    expect(findLabel('(Ost)', 'Ost')).toBe(1);
+    expect(findLabel('Tor 12 und Tor 1', 'Tor 1')).toBe(11);
+    expect(findLabel('Über Östen', 'Öst')).toBe(-1);
+    expect(findLabel('egal', '')).toBe(-1);
+    expect(textParts('Im Osten liegt Ost', [ost])).toEqual([
+      { text: 'Im Osten liegt ', pageId: null },
+      { text: 'Ost', pageId: 'p' },
+    ]);
+    expect(keepRefs('Im Osten', [ost])).toEqual([]);
+    expect(keepRefs('Im Osten liegt Ost.', [ost])).toEqual([ost]);
+    // Berichtigen, bei dem der Name verschwindet, löst den Verweis – auch wenn die Buchstaben in einem anderen Wort stehen.
+    const log = addNote(EMPTY_LOG, { id: 'n', time: 1, at: 0 }, 'Rast in Ost', null, { refs: [ost] });
+    expect(editEntry(log, 'n', 'Rast im Osten').entries[0]?.refs).toEqual([]);
+    // Eine Seite nennen macht kein Wortstück zum Verweis: sie wird Marke.
+    const plain = addNote(EMPTY_LOG, { id: 'm', time: 1, at: 0 }, 'Weiter nach Osten');
+    expect(linkEntryPage(plain, 'm', { pageId: 'p', names: ['Ost'] }).entries[0]).toMatchObject({ pageId: 'p', refs: [] });
+  });
+
+  it('findet die Zeilen einer Seite, neueste zuerst', () => {
+    let log = addNote(EMPTY_LOG, stamp(1), 'Person b am Tor', null, { refs: [refB] });
+    log = addNote(log, stamp(2), 'Etwas anderes');
+    log = addTravel(log, stamp(3), 60, { pageId: 'b', title: 'Person b' });
+    log = newEvening(log, stamp(4));
+    expect(linesOfPage(log, 'b').map((e) => e.time)).toEqual([3, 1]);
+    expect(linesOfPage(log, 'fehlt')).toEqual([]);
+  });
+
+  it('teilt den Text an den Namen genannter Seiten, der längste Name gewinnt', () => {
+    expect(textParts('Person b trifft Person bb.', [refB, { pageId: 'bb', label: 'Person bb' }])).toEqual([
+      { text: 'Person b', pageId: 'b' },
+      { text: ' trifft ', pageId: null },
+      { text: 'Person bb', pageId: 'bb' },
+      { text: '.', pageId: null },
+    ]);
+    expect(textParts('Nichts genannt', [])).toEqual([{ text: 'Nichts genannt', pageId: null }]);
+    expect(textParts('', [refB])).toEqual([]);
+  });
+
+  it('ein Abend bekommt einen Titel und verliert ihn wieder', () => {
+    const real = new Date(2031, 2, 5, 19).getTime();
+    const log = newEvening(EMPTY_LOG, { id: 'abend', time: 0, at: real });
+    expect(eveningTitle(log.entries[0]!)).toBe('');
+    const titled = setEveningTitle(log, 'abend', '  Das   Boot ');
+    expect(titled.entries[0]).toMatchObject({ text: 'Das Boot', edited: true });
+    expect(eveningTitle(titled.entries[0]!)).toBe('Das Boot');
+    expect(setEveningTitle(titled, 'abend', 'Das Boot')).toBe(titled);
+    const cleared = setEveningTitle(titled, 'abend', ' ');
+    expect(cleared.entries[0]).toMatchObject({ text: 'Abend vom 5. März 2031', edited: false });
+    expect(eveningTitle(cleared.entries[0]!)).toBe('');
+    // Eine früher von Hand umgeschriebene Trennzeile gilt als Titel.
+    expect(eveningTitle(editEntry(log, 'abend', 'Die Nacht am Fluss').entries[0]!)).toBe('Die Nacht am Fluss');
+    expect(setEveningTitle(log, 'fehlt', 'x')).toBe(log);
+  });
+
+  it('liest alte Mitschriften ohne die neuen Felder und wirft Unpassendes weg', () => {
+    const log = reviveLog({
+      entries: [
+        { id: 'alt', kind: 'note', text: 'Alte Zeile', time: 5 },
+        { id: 'neu', kind: 'note', text: 'Person b verspricht', time: 6, mark: 'promise', status: 'yes', refs: [refB, { pageId: 'x', label: 'fehlt im Text' }, 'kaputt', { pageId: 7 }] },
+        { id: 'offen', kind: 'note', text: 'Ein Gerücht', time: 7, mark: 'rumor' },
+        { id: 'falsch', kind: 'note', text: 'Unbekannte Art', time: 8, mark: 'gibt-es-nicht', status: 'yes' },
+        { id: 'zeit', kind: 'time', text: '1 Std. vergangen', time: 9, minutes: 60, mark: 'fight' },
+      ],
+    });
+    expect(log.entries.map((e) => [e.id, e.mark, e.status, e.refs])).toEqual([
+      ['alt', null, null, []],
+      ['neu', 'promise', 'yes', [refB]],
+      ['offen', 'rumor', 'open', []],
+      ['falsch', null, null, []],
+      ['zeit', null, null, []],
+    ]);
   });
 });

@@ -1,6 +1,7 @@
 import { buildPlacements, type PlacementIndex } from '../domain/placements';
 import { buildTree, type TreeIndex } from '../domain/tree';
 import { EMPTY_WORLD, type World } from '../domain/calendar';
+import { EMPTY_EVENTS, type WorldEvent } from '../domain/events';
 import { EMPTY_LAYOUT, type Layout } from '../domain/home';
 import { EMPTY_LOG, type SessionLog } from '../domain/sessionLog';
 import { EMPTY_TABLE, type Table } from '../domain/table';
@@ -10,7 +11,7 @@ import type { CampaignStore } from './store';
 export type SaveState = 'saved' | 'pending' | 'saving' | 'error';
 
 /** Schlüssel der Projekt-Einstellungen in der Ablage. */
-export type SettingKey = 'world' | 'layout' | 'table' | 'log';
+export type SettingKey = 'world' | 'layout' | 'table' | 'log' | 'events';
 
 /**
  * Hält alle Seiten einer Kampagne im Speicher und schreibt Änderungen gesammelt in die Ablage.
@@ -44,6 +45,8 @@ export class Workspace {
     public table: Table = EMPTY_TABLE,
     /** Mitschrift der Spielabende. */
     public log: SessionLog = EMPTY_LOG,
+    /** Ereignisse im Kalender der Welt. */
+    public events: WorldEvent[] = EMPTY_EVENTS,
   ) {
     for (const p of pages) this.pages.set(p.id, p);
   }
@@ -152,6 +155,15 @@ export class Workspace {
     this.emit(false);
   }
 
+  /** Ereignisse des Kalenders ändern; wird sofort geschrieben. */
+  setEvents(events: WorldEvent[]): void {
+    if (events === this.events) return;
+    this.events = events;
+    this.dirtySettings.add('events');
+    this.schedule(true);
+    this.emit(false);
+  }
+
   private settingValue(key: SettingKey): unknown {
     switch (key) {
       case 'world':
@@ -162,6 +174,8 @@ export class Workspace {
         return this.table;
       case 'log':
         return this.log;
+      case 'events':
+        return this.events;
     }
   }
 

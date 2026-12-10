@@ -14,6 +14,7 @@ import { AppContext, readLocal, useApp, useWorkspace, writeLocal, type AppApi, t
 import { PageIcon } from './icons';
 import { Menu, type MenuEntry } from './Menu';
 import { CalendarView } from './CalendarView';
+import { ChronicleView } from './ChronicleView';
 import { HomeView, QuickTiles } from './Home';
 import { LkTabRepair } from './LkTabRepair';
 import { LkMapCatchUp } from './LkMapCatchUp';
@@ -35,7 +36,7 @@ export type Theme = 'dark' | 'light';
 export type Mode = 'prep' | 'play';
 
 /** Ansichten beim Vorbereiten. */
-export type PrepView = 'world' | 'calendar';
+export type PrepView = 'world' | 'calendar' | 'chronicle';
 
 interface Props {
   ws: Workspace;
@@ -54,7 +55,7 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
     templatesOpen: true,
   });
   const [mode, setMode] = useState<Mode>(saved.mode === 'play' ? 'play' : 'prep');
-  const [view, setView] = useState<PrepView>(saved.view === 'calendar' ? 'calendar' : 'world');
+  const [view, setView] = useState<PrepView>(saved.view === 'calendar' || saved.view === 'chronicle' ? saved.view : 'world');
   const [currentId, setCurrentId] = useState<string | null>(saved.current);
   const [expanded, setExpandedState] = useState<Set<string>>(() => new Set(saved.expanded));
   const [recent, setRecent] = useState<string[]>(saved.recent);
@@ -92,6 +93,8 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
   }, [ws, mode]);
 
   const [tabRequest, setTabRequest] = useState<TabRequest | null>(null);
+  /** Zeile, an der die Chronik aufgehen soll – gilt, bis die Ansicht wieder wechselt. */
+  const [chronicleRequest, setChronicleRequest] = useState<{ entryId: string; n: number } | null>(null);
   const tabSeq = useRef(0);
   const openPage = useCallback<AppApi['openPage']>(
     (id, opts = {}) => {
@@ -124,6 +127,7 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
       // Die Nummer läuft immer weiter, sonst gliche eine spätere Anfrage einer schon gesehenen.
       setTabRequest(id && wanted ? { pageId: id, tabId, n: ++tabSeq.current } : null);
       setView('world');
+      setChronicleRequest(null);
       if (id) {
         setRecent((r) => pushRecent(r, id));
         reveal(id);
@@ -131,6 +135,14 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
     },
     [ws, expand, mode],
   );
+
+  // Von einer Seite aus zur Zeile der Mitschrift: die Chronik liegt beim Vorbereiten.
+  const openChronicle = useCallback<AppApi['openChronicle']>((entryId) => {
+    flushEditors();
+    setMode('prep');
+    setView('chronicle');
+    setChronicleRequest(entryId ? { entryId, n: ++tabSeq.current } : null);
+  }, []);
 
   const createPage = useCallback<AppApi['createPage']>(
     ({ parentId, section, templateId, title, open = true }) => {
@@ -195,6 +207,8 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
       currentId: mode === 'play' ? tablePageId : currentId,
       openPage,
       tabRequest,
+      openChronicle,
+      chronicleRequest,
       createPage,
       requestNewPage,
       trashPage,
@@ -209,7 +223,7 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
       imageUrl: (file) => ws.store.imageUrl(file),
       saveImageFile: async (file) => ws.store.saveImage(new Uint8Array(await file.arrayBuffer()), extensionOf(file)),
     }),
-    [ws, mode, tablePageId, currentId, openPage, tabRequest, createPage, requestNewPage, trashPage, expand],
+    [ws, mode, tablePageId, currentId, openPage, tabRequest, openChronicle, chronicleRequest, createPage, requestNewPage, trashPage, expand],
   );
 
   // Strg+K öffnet die Suche – überall, auch im Text.
@@ -241,6 +255,7 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
         onView={(v) => {
           flushEditors();
           setView(v);
+          setChronicleRequest(null);
         }}
         onToggleMode={() => {
           flushEditors();
@@ -405,6 +420,8 @@ ${ws.store.location}`} onClick={props.onLeave}>
         {/* Die Seite des Wikis bleibt beim Leiten ausgeblendet stehen – so steht sie nach dem Abstecher da wie zuvor. */}
         {props.view === 'calendar' ? (
           props.mode === 'play' ? null : <CalendarView />
+        ) : props.view === 'chronicle' ? (
+          props.mode === 'play' ? null : <ChronicleView />
         ) : page ? (
           <PageView key={page.id} page={page} hidden={props.mode === 'play'} />
         ) : props.mode === 'play' ? null : (
@@ -442,6 +459,7 @@ const FOCUS_KEY = 'wf2:tree-focus';
 const VIEWS: [PrepView, string][] = [
   ['world', 'Welt'],
   ['calendar', 'Kalender'],
+  ['chronicle', 'Chronik'],
 ];
 
 /** Griff am rechten Rand der linken Leiste: ziehen ändert die Breite, Doppelklick stellt sie zurück. */

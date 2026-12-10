@@ -1,4 +1,5 @@
 import { reviveWorld } from '../domain/calendar';
+import { reviveEvents } from '../domain/events';
 import { reviveLayout } from '../domain/home';
 import { reviveLog } from '../domain/sessionLog';
 import { reviveTable } from '../domain/table';
@@ -66,7 +67,8 @@ export function App() {
         const layout = reviveLayout(await loadSetting(store, 'layout'), pages);
         const table = reviveTable(await loadSetting(store, 'table'));
         const log = reviveLog(await loadSetting(store, 'log'));
-        setWs(new Workspace(store, pages, undefined, world, layout, table, log));
+        const events = reviveEvents(await loadSetting(store, 'events'));
+        setWs(new Workspace(store, pages, undefined, world, layout, table, log, events));
         remember(store);
         if (!isTauri()) writeLocal(PREVIEW_KEY, true);
       } catch (e) {

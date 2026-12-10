@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { advanceTo, EMPTY_WORLD, undoAdvance } from '../domain/calendar';
+import { advanceTo, EMPTY_WORLD, newCalendar, undoAdvance } from '../domain/calendar';
+import { newEvent } from '../domain/events';
 import { newPage } from '../domain/pages';
 import { EMPTY_LOG, type SessionLog } from '../domain/sessionLog';
 import { journeyRecord, startJourney, takeBackJourney } from '../domain/travel';
@@ -212,6 +213,72 @@ describe('Klick auf eine Uhr', () => {
     expect(ws.world.placeId).toBe('a');
     expect(texts(ws.log)).toEqual([]);
     expect(offers.map((s) => s?.id ?? null)).toEqual([null, null]);
+    stop();
+  });
+});
+
+describe('Ereignisse des Kalenders am Tisch', () => {
+  // Erfundene Welt: „Ort b“ liegt unter „Ort a“. Tag 0, es ist 10:00.
+  const world = () => {
+    const pages = [page('a'), { ...page('b'), parentId: 'a' }, page('c')];
+    const events = [
+      newEvent('frei', 0, { title: 'Glocke', minute: 11 * 60 }),
+      newEvent('oben', 0, { title: 'Markt', minute: 11 * 60 + 30, placeId: 'a', pageId: 'c' }),
+      newEvent('fern', 0, { title: 'Woanders', minute: 11 * 60, placeId: 'c' }),
+      newEvent('spät', 1, { title: 'Morgen' }),
+    ];
+    const store = new MemoryStore();
+    const ws = new Workspace(store, pages, 10_000, { ...EMPTY_WORLD, calendar: newCalendar(), now: 600, placeId: 'b' }, undefined, EMPTY_TABLE, EMPTY_LOG, events);
+    return { store, ws };
+  };
+
+  it('schreibt mit, was in der vergangenen Zeit am Ort der Gruppe beginnt – auch am Ort darüber', async () => {
+    const { store, ws } = world();
+    const stop = watchWorld(ws);
+    ws.setWorld(advanceTo(ws.world, 630));
+    expect(texts(ws.log)).toEqual(['30 Min. vergangen']);
+    ws.setWorld(advanceTo(ws.world, 720));
+    expect(texts(ws.log)).toEqual(['30 Min. vergangen', 'Ereignis beginnt: Glocke', 'Ereignis beginnt: Markt', '1 Std. 30 Min. vergangen']);
+    expect(ws.log.entries[2]).toMatchObject({ kind: 'event', eventId: 'oben', time: 690, pageId: 'c', auto: true });
+    await ws.flush();
+    expect(JSON.parse(store.settings.get('log') ?? '{}').entries).toHaveLength(4);
+    stop();
+  });
+
+  it('nimmt die Zeilen mit dem Zeitsprung zurück und schreibt sie beim nächsten Mal neu', () => {
+    const { ws } = world();
+    const stop = watchWorld(ws);
+    ws.setWorld(advanceTo(ws.world, 720));
+    expect(ws.log.entries).toHaveLength(3);
+    ws.setWorld(undoAdvance(ws.world));
+    expect(ws.log.entries).toHaveLength(0);
+    ws.setWorld(advanceTo(ws.world, 670));
+    expect(texts(ws.log)).toEqual(['Ereignis beginnt: Glocke', '1 Std. 10 Min. vergangen']);
+    stop();
+  });
+
+  it('Reise zurücknehmen nach weiterer Zeit: die Ereigniszeile des Ziels geht mit, was auch am alten Ort zählt, bleibt', () => {
+    const { ws } = world();
+    const stop = watchWorld(ws);
+    // 10:00 in „Ort b“. Reise nach „Ort c“, 2 Std.: dort beginnen um 11:00 „Glocke“ (überall) und „Woanders“ (nur dort).
+    ws.setWorld({ ...ws.world, now: 720, placeId: 'c' });
+    expect(texts(ws.log)).toEqual(['Ereignis beginnt: Glocke', 'Ereignis beginnt: Woanders', 'Reise nach Ort c, 2 Std.']);
+    ws.setWorld(advanceTo(ws.world, 780));
+    // Die Reise geht an der Karte zurück: 11:00, wieder in „Ort b“ – dort war „Woanders“ nie.
+    takeBackWorld(ws, { ...ws.world, now: 660, placeId: 'b' });
+    expect(ws.log.entries.map((e) => [e.text, e.time])).toEqual([['Ereignis beginnt: Glocke', 660], ['1 Std. vergangen', 660]]);
+    stop();
+  });
+
+  it('ohne Ort der Gruppe zählt nur, was keinen Ort hat; ohne Kalender nichts', () => {
+    const { ws } = world();
+    ws.setWorld({ ...ws.world, placeId: null });
+    const stop = watchWorld(ws);
+    ws.setWorld(advanceTo(ws.world, 720));
+    expect(texts(ws.log)).toEqual(['Ereignis beginnt: Glocke', '2 Std. vergangen']);
+    ws.setWorld({ ...ws.world, calendar: null });
+    ws.setWorld(advanceTo(ws.world, 2 * 1440));
+    expect(ws.log.entries).toHaveLength(3);
     stop();
   });
 });

@@ -1,10 +1,11 @@
-/** Kalender: Monatsraster, gewählter Tag, „heute“ der Welt. Bearbeiten im eigenen Fenster. */
-import { CalendarDays, ChevronLeft, ChevronRight, Settings2, Upload } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+/** Kalender: Monatsraster mit Ereignissen, gewählter Tag, „heute“ der Welt. Bearbeiten im eigenen Fenster. */
+import { CalendarDays, ChevronLeft, ChevronRight, Plus, Repeat, Settings2, Upload } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   MINUTES_PER_DAY,
   MOON_PHASES,
   dayIndexOf,
+  formatClock,
   formatLongDate,
   formatYear,
   fromDayIndex,
@@ -15,8 +16,11 @@ import {
   shiftMonth,
   type CalendarDef,
 } from '../domain/calendar';
+import { dayMarks, eventTitle, eventsOnDay, newEvent, occurrenceDayText, repeatText, type DayMark, type WorldEvent } from '../domain/events';
+import { displayTitle, makeId } from '../domain/pages';
 import { CalendarEditor, readWayfarer1Files } from './CalendarEditor';
 import { useWorkspace } from './context';
+import { EventDialog } from './EventDialog';
 
 export function CalendarView() {
   const ws = useWorkspace();
@@ -33,7 +37,7 @@ function CalendarEmpty() {
     <div className="cal-empty">
       <CalendarDays size={28} strokeWidth={1.5} />
       <h2>Noch kein Kalender</h2>
-      <p className="muted">Lege den Kalender deiner Welt an: Monate, Wochentage, Schaltjahre, Zeitrechnungen und Monde.</p>
+      <p className="muted">Lege den Kalender deiner Welt an: Monate, Wochentage, Schaltjahre, Zeitrechnungen und Monde. Ereignisse lassen sich eintragen, sobald es ihn gibt.</p>
       <div className="cal-empty-actions">
         <button type="button" className="btn primary" onClick={() => ws.setWorld({ ...ws.world, calendar: newCalendar(), now: 0, previousNow: null })}>
           Kalender anlegen
@@ -74,8 +78,17 @@ function CalendarMonth({ cal }: { cal: CalendarDef }) {
     return { year: d.year, month: d.month };
   });
   const [editing, setEditing] = useState(false);
+  const [eventOpen, setEventOpen] = useState<WorldEvent | null>(null);
   const month = Math.min(view.month, cal.months.length - 1);
   const grid = useMemo(() => monthGrid(cal, view.year, month), [cal, view.year, month]);
+  const events = ws.events;
+  const marks = useMemo(() => {
+    const days = grid.weeks.flat().flatMap((c) => (c ? [c.dayIndex] : []));
+    return days.length > 0 ? dayMarks(cal, events, Math.min(...days), Math.max(...days)) : new Map<number, DayMark[]>();
+  }, [cal, events, grid]);
+  const weeksRef = useRef<HTMLDivElement>(null);
+  const lanes = useLanes(weeksRef, grid.weeks.length);
+  const addOn = (dayIndex: number) => setEventOpen(newEvent(makeId(), dayIndex));
 
   const goTo = (dayIndex: number) => {
     const d = fromDayIndex(cal, Math.max(0, dayIndex));
@@ -96,6 +109,9 @@ function CalendarMonth({ cal }: { cal: CalendarDef }) {
     } else if (e.key === 'PageUp' || e.key === 'PageDown') {
       e.preventDefault();
       shift(e.key === 'PageUp' ? -1 : 1);
+    } else if (e.key === 'Enter' && e.target === e.currentTarget) {
+      e.preventDefault();
+      addOn(selected);
     }
   };
 
@@ -135,25 +151,47 @@ function CalendarMonth({ cal }: { cal: CalendarDef }) {
               </div>
             ))}
           </div>
-          <div className="cal-weeks" style={{ '--rows': grid.weeks.length } as React.CSSProperties}>
+          <div ref={weeksRef} className="cal-weeks" style={{ '--rows': grid.weeks.length } as React.CSSProperties}>
             {grid.weeks.map((week, r) => (
               <div key={r} className="cal-row" role="row">
                 {week.map((cell, c) =>
                   cell ? (
-                    <button
+                    <div
                       key={c}
-                      type="button"
                       role="gridcell"
-                      tabIndex={-1}
                       className={`cal-day${cell.inMonth ? '' : ' out'}${cell.dayIndex === selected ? ' selected' : ''}${cell.dayIndex === today ? ' today' : ''}`}
                       aria-selected={cell.dayIndex === selected}
-                      title={formatLongDate(cal, cell.dayIndex)}
-                      onClick={() => (cell.inMonth ? setSelected(cell.dayIndex) : goTo(cell.dayIndex))}
+                      onClick={(e) => {
+                        // Der zweite Klick eines Doppelklicks wählt und blättert nicht noch einmal: nach dem ersten kann
+                        // (bei einem Tag des Nachbarmonats) schon ein anderer Tag unter dem Zeiger liegen.
+                        if (e.detail > 1) return;
+                        if (cell.inMonth) setSelected(cell.dayIndex);
+                        else goTo(cell.dayIndex);
+                      }}
+                      // Der erste Klick hat den gemeinten Tag gewählt – das Ereignis entsteht an ihm.
+                      onDoubleClick={() => addOn(selected)}
                     >
-                      <span className="cal-day-num">{cell.day}</span>
-                      {cell.dayIndex === today && <span className="cal-today-tag">Heute</span>}
-                      <MoonMarks cal={cal} dayIndex={cell.dayIndex} />
-                    </button>
+                      <span className="cal-day-top" title={formatLongDate(cal, cell.dayIndex)}>
+                        <span className="cal-day-num">{cell.day}</span>
+                        {cell.dayIndex === today && <span className="cal-today-tag">Heute</span>}
+                        <span className="grow" />
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          className="cal-day-add"
+                          title="Ereignis an diesem Tag anlegen (auch: Doppelklick)"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            addOn(cell.dayIndex);
+                          }}
+                          onDoubleClick={(e) => e.stopPropagation()}
+                        >
+                          <Plus size={13} />
+                        </button>
+                        <MoonMarks cal={cal} dayIndex={cell.dayIndex} />
+                      </span>
+                      <DayEvents marks={marks.get(cell.dayIndex)} lanes={lanes} rowStart={c === 0 || week[c - 1] === null} onOpen={setEventOpen} />
+                    </div>
                   ) : (
                     <div key={c} className="cal-day blank" />
                   ),
@@ -164,9 +202,65 @@ function CalendarMonth({ cal }: { cal: CalendarDef }) {
         </div>
         {!first && <p className="muted">Dieser Monat hat keine Tage.</p>}
       </div>
-      <DayPanel cal={cal} day={selected} today={today} />
+      <DayPanel cal={cal} day={selected} today={today} onOpen={setEventOpen} onAdd={() => addOn(selected)} />
       {editing && <CalendarEditor onClose={() => setEditing(false)} />}
+      {eventOpen && <EventDialog key={eventOpen.id} event={eventOpen} onClose={() => setEventOpen(null)} />}
     </div>
+  );
+}
+
+/** Wie viele Ereigniszeilen in ein Tagesfeld passen – folgt der Höhe des Rasters. */
+function useLanes(ref: React.RefObject<HTMLDivElement | null>, rows: number): number {
+  const [lanes, setLanes] = useState(3);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const measure = () => setLanes(Math.max(1, Math.min(8, Math.floor((el.clientHeight / Math.max(1, rows) - 40) / 20))));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref, rows]);
+  return lanes;
+}
+
+/** Ereignisse eines Tagesfelds: mehrtägige laufen als Band durch ihre Tage, was nicht passt, wird gezählt. */
+function DayEvents({ marks, lanes, rowStart, onOpen }: { marks: DayMark[] | undefined; lanes: number; rowStart: boolean; onOpen: (e: WorldEvent) => void }) {
+  if (!marks || marks.length === 0) return null;
+  const overflow = marks.some((m) => m.lane >= lanes);
+  const shown = overflow ? lanes - 1 : lanes;
+  const hidden = marks.filter((m) => m.lane >= shown).length;
+  const rows: (DayMark | null)[] = Array.from({ length: Math.min(shown, Math.max(...marks.map((m) => m.lane)) + 1) }, (_, lane) => marks.find((m) => m.lane === lane) ?? null);
+  return (
+    <span className="cal-evs">
+      {rows.map((m, lane) => {
+        if (!m) return <span key={lane} className="cal-ev-gap" />;
+        const e = m.occurrence.event;
+        const label = m.first || rowStart;
+        return (
+          <button
+            key={lane}
+            type="button"
+            tabIndex={-1}
+            className={`cal-ev${m.first ? ' first' : ''}${m.last ? ' last' : ''}`}
+            title={eventTitle(e)}
+            onClick={(ev) => {
+              ev.stopPropagation();
+              onOpen(e);
+            }}
+            onDoubleClick={(ev) => ev.stopPropagation()}
+          >
+            {label && (
+              <>
+                {m.first && e.minute !== null && <span className="cal-ev-time">{formatClock(e.minute)}</span>}
+                {eventTitle(e)}
+              </>
+            )}
+          </button>
+        );
+      })}
+      {hidden > 0 && <span className="cal-ev-more">+{hidden} weitere</span>}
+    </span>
   );
 }
 
@@ -189,8 +283,10 @@ function MoonMarks({ cal, dayIndex }: { cal: CalendarDef; dayIndex: number }) {
   );
 }
 
-function DayPanel({ cal, day, today }: { cal: CalendarDef; day: number; today: number }) {
+function DayPanel({ cal, day, today, onOpen, onAdd }: { cal: CalendarDef; day: number; today: number; onOpen: (e: WorldEvent) => void; onAdd: () => void }) {
   const ws = useWorkspace();
+  const events = ws.events;
+  const list = useMemo(() => eventsOnDay(cal, events, day), [cal, events, day]);
   const d = fromDayIndex(cal, day);
   const diff = day - today;
   const relative =
@@ -219,6 +315,29 @@ function DayPanel({ cal, day, today }: { cal: CalendarDef; day: number; today: n
           Zum heutigen Tag machen
         </button>
       )}
+      <div className="cal-panel-events">
+        <div className="cal-panel-label">Ereignisse</div>
+        {list.map((o) => {
+          const place = ws.get(o.event.placeId);
+          const details = [occurrenceDayText(o, day), place ? displayTitle(place) : ''].filter((t) => t !== '').join(' · ');
+          return (
+            <button key={`${o.event.id}:${o.start}`} type="button" className="cal-panel-event" onClick={() => onOpen(o.event)}>
+              <span className="cal-panel-event-title">
+                {eventTitle(o.event)}
+                {o.event.repeat !== 'none' && (
+                  <span className="cal-panel-event-repeat" title={repeatText(cal, o.event)}>
+                    <Repeat size={11} />
+                  </span>
+                )}
+              </span>
+              {details && <span className="cal-panel-event-details">{details}</span>}
+            </button>
+          );
+        })}
+        <button type="button" className="ghost-btn cal-panel-add" title="Ereignis an diesem Tag anlegen (auch: Doppelklick auf den Tag)" onClick={onAdd}>
+          <Plus size={14} /> Ereignis
+        </button>
+      </div>
       {cal.moons.length > 0 && (
         <div className="cal-panel-moons">
           {cal.moons.map((m) => (

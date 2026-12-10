@@ -44,7 +44,9 @@ export type PanelRef =
     }
   | { kind: 'block'; pageId: string; blockId: string }
   | { kind: 'log' }
-  | { kind: 'clock'; clockId: string };
+  | { kind: 'clock'; clockId: string }
+  /** „Anstehende Ereignisse“: was am Ort der Gruppe läuft und bald beginnt. Es gibt sie einmal, wie die Mitschrift. */
+  | { kind: 'events' };
 
 export type PanelKind = PanelRef['kind'];
 export type Panel = { id: string } & PanelRef;
@@ -56,6 +58,7 @@ export const mapRef = (pageId: string, tabId: string): PanelRef => ({ kind: 'map
 export const blockRef = (pageId: string, blockId: string): PanelRef => ({ kind: 'block', pageId, blockId });
 export const LOG_REF: PanelRef = { kind: 'log' };
 export const clockRef = (clockId: string): PanelRef => ({ kind: 'clock', clockId });
+export const EVENTS_REF: PanelRef = { kind: 'events' };
 
 /** Zeigen zwei Flächen dasselbe? (Eine Seite ist nur einmal offen, gleich mit welchem Reiter.) */
 export function sameRef(a: PanelRef, b: PanelRef): boolean {
@@ -70,6 +73,8 @@ export function sameRef(a: PanelRef, b: PanelRef): boolean {
       return b.kind === 'log';
     case 'clock':
       return b.kind === 'clock' && a.clockId === b.clockId;
+    case 'events':
+      return b.kind === 'events';
   }
 }
 
@@ -134,14 +139,26 @@ export interface Setup {
   layout: TableLayout;
 }
 
+/** Was „Anstehende Ereignisse“ zeigt – an der Fläche selbst eingestellt, mit dem Tisch gespeichert. */
+export interface UpcomingView {
+  /** So viele Tage reicht die Vorschau (0 = nur heute). */
+  days: number;
+  /** Auch Ereignisse anderer Orte zeigen (mit ihrem Ort bezeichnet). */
+  elsewhere: boolean;
+}
+
+export const UPCOMING_MAX_DAYS = 999;
+export const UPCOMING_DEFAULT: UpcomingView = { days: 7, elsewhere: false };
+
 /** Alles, was zum Tisch gehört und in der Kampagne gespeichert wird. */
 export interface Table extends TableLayout {
   clocks: Clock[];
   setups: Setup[];
+  upcoming: UpcomingView;
 }
 
 export const EMPTY_LAYOUT_TABLE: TableLayout = { columns: [], split: 0.5, active: { col: 0, row: 0 }, zoom: null };
-export const EMPTY_TABLE: Table = { ...EMPTY_LAYOUT_TABLE, clocks: [], setups: [] };
+export const EMPTY_TABLE: Table = { ...EMPTY_LAYOUT_TABLE, clocks: [], setups: [], upcoming: UPCOMING_DEFAULT };
 
 export const MAX_COLUMNS = 2;
 export const MAX_ROWS = 2;
@@ -673,6 +690,7 @@ const mapAlive = (get: Lookup, ref: MapRef): boolean => alivePage(get, ref.pageI
 function fixPanel(panel: Panel, get: Lookup, clockIds: ReadonlySet<string>): Panel | null {
   switch (panel.kind) {
     case 'log':
+    case 'events':
       return panel;
     case 'clock':
       return clockIds.has(panel.clockId) ? panel : null;
@@ -741,6 +759,8 @@ export function panelTitle(panel: PanelRef, get: Lookup, clocks: readonly Clock[
   switch (panel.kind) {
     case 'log':
       return 'Mitschrift';
+    case 'events':
+      return 'Anstehende Ereignisse';
     case 'clock':
       return clockName(clocks.find((c) => c.id === panel.clockId));
     case 'page': {
@@ -873,6 +893,23 @@ export function justFilled(before: readonly Clock[], after: readonly Clock[]): C
   });
 }
 
+// ── Anstehende Ereignisse ──────────────────────────────────────────────────
+
+const cleanUpcomingDays = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) ? Math.min(UPCOMING_MAX_DAYS, Math.max(0, Math.round(n))) : UPCOMING_DEFAULT.days);
+
+/** Vorschau in Tagen oder „auch andere Orte“ ändern. */
+export function setUpcoming<T extends Table>(t: T, patch: Partial<UpcomingView>): T {
+  const days = patch.days === undefined ? t.upcoming.days : cleanUpcomingDays(patch.days);
+  const elsewhere = patch.elsewhere ?? t.upcoming.elsewhere;
+  return days === t.upcoming.days && elsewhere === t.upcoming.elsewhere ? t : { ...t, upcoming: { days, elsewhere } };
+}
+
+function reviveUpcoming(raw: unknown): UpcomingView {
+  if (typeof raw !== 'object' || raw === null) return UPCOMING_DEFAULT;
+  const r = raw as Record<string, unknown>;
+  return { days: cleanUpcomingDays(r.days), elsewhere: r.elsewhere === true };
+}
+
 // ── Aufstellungen ──────────────────────────────────────────────────────────
 
 /** Nur das Raster eines Tisches – das, was eine Aufstellung sich merkt. */
@@ -961,6 +998,8 @@ function revivePanel(raw: unknown): Panel | null {
   switch (raw.kind) {
     case 'log':
       return { id, kind: 'log' };
+    case 'events':
+      return { id, kind: 'events' };
     case 'clock': {
       const clockId = text(raw.clockId);
       return clockId === null ? null : { id, kind: 'clock', clockId };
@@ -1057,5 +1096,5 @@ export function reviveTable(raw: unknown): Table {
         }),
       )
     : [];
-  return { ...reviveLayout(raw), clocks, setups };
+  return { ...reviveLayout(raw), clocks, setups, upcoming: reviveUpcoming(raw.upcoming) };
 }

@@ -4,7 +4,7 @@ import { newPage } from './pages';
 import { buildTree } from './tree';
 import type { Page } from './types';
 import {
-  activePanel, addClock, allPanels, blockRef, cellCount, cellRects, changeClock, clampSplit, clearTable, clickClock, clockFilledAt, clockNextIn, clockRef, closePanel,
+  activePanel, addClock, allPanels, EVENTS_REF, setUpcoming, UPCOMING_DEFAULT, UPCOMING_MAX_DAYS, blockRef, cellCount, cellRects, changeClock, clampSplit, clearTable, clickClock, clockFilledAt, clockNextIn, clockRef, closePanel,
   EMPTY_TABLE, enterMap, findByRef, findPanel, focusPanel, isClockFull, isShown, justFilled, loadSetup, LOG_REF, mapBack, mapRef, movePanel, newClock,
   openPanel, overwriteSetup, pageRef, panelTitle, partyMap, pinTarget, previewRect, pruneTable, removeClock, removeSetup, renameSetup, reorderPanel,
   resetClock, reviveTable, saveSetup, setBlocksOpen, setColumnSplit, setPageBrief, setPageTab, setRowSplit, setSetupPlace, setupForPlace, setupOffer,
@@ -666,5 +666,45 @@ describe('reviveTable', () => {
     expect(show({ ...EMPTY_TABLE, ...(t.setups[0] as Setup).layout })).toBe('9');
     // Was gelesen wurde, lässt sich gleich weiterbenutzen.
     expect(show(openPanel(t, 'neu', pageRef('N')))).toBe('1/2+3* | m+l*/neu');
+  });
+});
+
+describe('Anstehende Ereignisse', () => {
+  it('ist eine Fläche wie die Mitschrift: es gibt sie einmal', () => {
+    let t = openPanel(open(EMPTY_TABLE, 'A'), 'e', EVENTS_REF);
+    t = openPanel(t, 'e2', EVENTS_REF);
+    expect(show(t)).toBe('A | e');
+    expect(panelTitle(EVENTS_REF, () => undefined)).toBe('Anstehende Ereignisse');
+    // Sie hängt an keiner Seite – beim Aufräumen bleibt sie.
+    expect(show(pruneTable(t, () => undefined))).toBe('e');
+    t = saveSetup(t, { id: 's', name: 'Probe' });
+    expect(setupPanelCount(t.setups[0] as Setup, () => undefined, [])).toBe(1);
+  });
+
+  it('merkt Vorschau und „auch andere Orte“ am Tisch', () => {
+    expect(EMPTY_TABLE.upcoming).toEqual({ days: 7, elsewhere: false });
+    let t = setUpcoming(EMPTY_TABLE, { days: 3 });
+    expect(t.upcoming).toEqual({ days: 3, elsewhere: false });
+    expect(setUpcoming(t, { days: 3 })).toBe(t);
+    t = setUpcoming(t, { elsewhere: true });
+    expect(t.upcoming).toEqual({ days: 3, elsewhere: true });
+    expect(setUpcoming(t, { days: -4 }).upcoming.days).toBe(0);
+    expect(setUpcoming(t, { days: 2.6 }).upcoming.days).toBe(3);
+    expect(setUpcoming(t, { days: 1e9 }).upcoming.days).toBe(UPCOMING_MAX_DAYS);
+    expect(setUpcoming(t, { days: Number.NaN }).upcoming.days).toBe(UPCOMING_DEFAULT.days);
+    // Aufstellungen laden ändert die Einstellung nicht.
+    const saved = saveSetup(openPanel(t, 'e', EVENTS_REF), { id: 's', name: 'Probe' });
+    expect(loadSetup(setUpcoming(clearTable(saved), { days: 9 }), 's', () => undefined).upcoming.days).toBe(9);
+  });
+
+  it('liest Gespeichertes; ältere Tische ohne die Einstellung bekommen die Vorgabe', () => {
+    const panels = { columns: [{ cells: [{ panels: [{ id: 'e', kind: 'events' }, { id: 'e2', kind: 'events' }], active: 'e' }] }] };
+    const old = reviveTable(panels);
+    expect(show(old)).toBe('e');
+    expect(old.upcoming).toEqual(UPCOMING_DEFAULT);
+    expect(reviveTable({ ...panels, upcoming: { days: 14.2, elsewhere: true } }).upcoming).toEqual({ days: 14, elsewhere: true });
+    expect(reviveTable({ ...panels, upcoming: { days: 'viel', elsewhere: 1 } }).upcoming).toEqual(UPCOMING_DEFAULT);
+    expect(reviveTable({ ...panels, upcoming: 'kaputt' }).upcoming).toEqual(UPCOMING_DEFAULT);
+    expect(reviveTable(JSON.parse(JSON.stringify(setUpcoming(old, { days: 2, elsewhere: true })))).upcoming).toEqual({ days: 2, elsewhere: true });
   });
 });

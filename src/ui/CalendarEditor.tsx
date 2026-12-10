@@ -19,6 +19,7 @@ import {
   type CalendarDef,
   type MoonDef,
 } from '../domain/calendar';
+import { keepEventDates } from '../domain/events';
 import { makeId } from '../domain/pages';
 import { useWorkspace } from './context';
 import { Dialog } from './Menu';
@@ -96,17 +97,15 @@ export function CalendarEditor({ onClose }: { onClose: () => void }) {
 
   const save = () => {
     if (problem) return;
-    ws.setWorld({
-      ...ws.world,
-      previousNow: null,
-      calendar: {
-        ...cal,
-        name: cal.name.trim() || 'Kalender',
-        months: cal.months.map((m, i) => ({ ...m, name: m.name.trim() || `Monat ${i + 1}` })),
-        weekdays: cal.weekdays.map((w, i) => w.trim() || `Tag ${i + 1}`),
-      },
-      now,
-    });
+    const calendar = {
+      ...cal,
+      name: cal.name.trim() || 'Kalender',
+      months: cal.months.map((m, i) => ({ ...m, name: m.name.trim() || `Monat ${i + 1}` })),
+      weekdays: cal.weekdays.map((w, i) => w.trim() || `Tag ${i + 1}`),
+    };
+    // Ereignisse behalten ihr Datum (Jahr, Monat, Tag), auch wenn Monate länger oder kürzer werden.
+    if (original) ws.setEvents(keepEventDates(ws.events, original, calendar));
+    ws.setWorld({ ...ws.world, previousNow: null, calendar, now });
     onClose();
   };
 

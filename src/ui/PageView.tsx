@@ -1,17 +1,23 @@
-import { ArrowUpRight, AtSign, ImagePlus, ListChecks, MoveVertical, PanelRight, Replace, Shapes, X } from 'lucide-react';
+import { ArrowUpRight, AtSign, CalendarPlus, FileStack, ImagePlus, ListChecks, MoveVertical, PanelRight, Replace, Shapes, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { pickImageFile } from '../editor/commands';
 import { PageEditor } from '../editor/Editor';
+import { dayIndexOf } from '../domain/calendar';
+import { newEvent, type WorldEvent } from '../domain/events';
 import { mentionedIn } from '../domain/links';
 import { clearLiveKinds, impliedKindIds, kindOptions, removeKind } from '../domain/kinds';
-import { aliasesText, displayTitle, kindsOf, parseAliases, setAliases, validTab } from '../domain/pages';
+import { aliasesText, displayTitle, fillFromTemplate, isBlankPage, kindsOf, makeId, parseAliases, setAliases, validTab } from '../domain/pages';
 import { placesOf, placeText } from '../domain/placements';
 import { ancestors, type TreeIndex } from '../domain/tree';
 import type { Page } from '../domain/types';
 import { assignKind } from './AssignDialog';
 import { readLocal, useApp, useWorkspace, writeLocal, type Point } from './context';
 import { IconPicker } from './IconPicker';
+import { EventDialog } from './EventDialog';
 import { PageIcon } from './icons';
+import { PageEvents } from './PageEvents';
+import { PageLog } from './ChronicleView';
+import { linesOfPage } from '../domain/sessionLog';
 import { Menu, type MenuEntry } from './Menu';
 import { PageTabs } from './PageTabs';
 import { PlacesDialog } from './PlacesDialog';
@@ -58,7 +64,37 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
     };
   }, [hidden]);
   const [iconAt, setIconAt] = useState<Point | null>(null);
+  const [eventOpen, setEventOpen] = useState<WorldEvent | null>(null);
+  /** Neues Ereignis zu dieser Seite: heute, mit der Seite verbunden. Ohne Kalender nur ein Hinweis. */
+  const addEvent = () => {
+    if (!ws.world.calendar) return app.notify({ text: 'Ereignisse brauchen einen Kalender. Lege ihn oben unter „Kalender“ an.' });
+    setEventOpen(newEvent(makeId(), dayIndexOf(ws.world.now), { pageId: page.id }));
+  };
   const [kindAt, setKindAt] = useState<Point | null>(null);
+  // Eine komplett leere Seite bietet an, sie aus einer Vorlage zu füllen.
+  const [fillAt, setFillAt] = useState<Point | null>(null);
+  const [editorRev, setEditorRev] = useState(0);
+  const blank = isBlankPage(page);
+  const templates = blank ? ws.all().filter((p) => p.isTemplate && p.deletedAt === null).sort((a, b) => a.title.localeCompare(b.title, 'de')) : [];
+  const fillFrom = (template: Page) => {
+    flushEditors();
+    const before = ws.get(page.id);
+    if (!before || !isBlankPage(before)) return;
+    const filled = ws.update(page.id, (p) => fillFromTemplate(p, template, makeId, Date.now()), { immediate: true });
+    const same = (p: Page) => JSON.stringify([p.content, p.tabs, p.blocks, p.banner, p.kindIds]);
+    setEditorRev((n) => n + 1);
+    app.notify({
+      text: `Die Seite ist jetzt aus der Vorlage „${displayTitle(template)}“ gefüllt.`,
+      undo: () => {
+        flushEditors();
+        const cur = ws.get(page.id);
+        // Seither weitergeschrieben? Dann bleibt alles stehen – es geht nie Text verloren.
+        if (!cur || !filled || same(cur) !== same(filled)) return app.notify({ text: 'Die Seite wurde seither geändert. Es wurde nichts zurückgenommen.' });
+        ws.update(page.id, (p) => ({ ...before, title: p.title, parentId: p.parentId, order: p.order, aliases: p.aliases, placements: p.placements }), { immediate: true });
+        setEditorRev((n) => n + 1);
+      },
+    });
+  };
   // Eine Seite mit Karte öffnet auf ihrer Karte; der Text steht dann rechts daneben.
   // Ein Verweis-Eintrag mit Zielreiter öffnet gleich diesen Reiter.
   const [tabState, setTabState] = useState<string | null>(() => (app.tabRequest?.pageId === page.id ? app.tabRequest.tabId : firstMapTab(page)));
@@ -214,6 +250,11 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
                 <ArrowUpRight size={14} /> Auch unter
               </button>
             )}
+            {!page.isTemplate && (
+              <button type="button" className="ghost-btn" title="Ein Ereignis im Kalender anlegen, das zu dieser Seite gehört" onClick={addEvent}>
+                <CalendarPlus size={14} /> Ereignis
+              </button>
+            )}
             {!page.banner && (
               <button type="button" className="ghost-btn" onClick={() => void addBanner()}>
                 <ImagePlus size={14} /> Banner
@@ -300,8 +341,23 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
         <>
           <div className="page-layout">
             <article className="page-main">
-              {!hidden && <PageEditor key={`${page.id}:${tab ?? 'main'}`} page={page} tabId={tab} />}
+              {blank && templates.length > 0 && (
+                <button
+                  type="button"
+                  className="ghost-btn blank-offer"
+                  title="Diese leere Seite aus einer deiner Vorlagen füllen"
+                  onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    setFillAt({ x: r.left, y: r.bottom + 4 });
+                  }}
+                >
+                  <FileStack size={14} /> Vorlage wählen
+                </button>
+              )}
+              {!hidden && <PageEditor key={`${page.id}:${tab ?? 'main'}:${editorRev}`} page={page} tabId={tab} />}
               <MentionedIn page={page} />
+              {!page.isTemplate && <PageEvents page={page} onOpen={setEventOpen} onAdd={addEvent} />}
+              {!page.isTemplate && <PageLogSection page={page} />}
             </article>
             {sideOpen && (
               <aside className="page-side">
@@ -324,7 +380,15 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
           onClose={() => setKindAt(null)}
         />
       )}
+      {fillAt && (
+        <Menu
+          at={fillAt}
+          entries={[{ heading: 'Aus Vorlage füllen' }, ...templates.map((t) => ({ label: displayTitle(t), icon: <PageIcon name={t.icon} size={15} />, onSelect: () => fillFrom(t) }))]}
+          onClose={() => setFillAt(null)}
+        />
+      )}
       {placesOpen && <PlacesDialog pageId={page.id} onClose={() => setPlacesOpen(false)} />}
+      {eventOpen && <EventDialog key={eventOpen.id} event={eventOpen} onClose={() => setEventOpen(null)} />}
       {iconAt && (
         <IconPicker at={iconAt} current={page.icon} onPick={(icon) => ws.update(page.id, (p) => ({ ...p, icon }), { immediate: true })} onClose={() => setIconAt(null)} />
       )}
@@ -551,6 +615,14 @@ function BannerView({ page, onReplace }: { page: Page; onReplace: () => Promise<
       </div>
     </div>
   );
+}
+
+/** Zeilen der Mitschrift, die diese Seite nennen – abgeleitet, nicht eigens gepflegt. */
+function PageLogSection({ page }: { page: Page }) {
+  const ws = useWorkspace();
+  const log = ws.log;
+  const lines = useMemo(() => linesOfPage(log, page.id), [log, page.id]);
+  return <PageLog pageId={page.id} lines={lines} />;
 }
 
 function MentionedIn({ page }: { page: Page }) {

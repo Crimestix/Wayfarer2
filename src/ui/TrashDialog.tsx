@@ -1,6 +1,7 @@
 import { RotateCcw, Trash } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { displayTitle } from '../domain/pages';
+import { eventsAtPlaces, pruneEventRefs } from '../domain/events';
 import { keepMembersOnPurge } from '../domain/home';
 import { purgeCleanup, purgeIds, purgeKindLoss, restore, trashEntries } from '../domain/tree';
 import { useApp, useWorkspace } from './context';
@@ -24,6 +25,9 @@ export function TrashDialog({ onClose }: { onClose: () => void }) {
     const cats = ws.layout.home.categories;
     const kept = keepMembersOnPurge(cats, all, ids);
     if (kept !== cats) ws.setLayout({ ...ws.layout, home: { ...ws.layout.home, categories: kept } });
+    // Ereignisse bleiben im Kalender; nur der Verweis auf die verschwindende Seite fällt weg. Ihr Ort bleibt
+    // eingetragen – sie gelten am Spieltisch nicht plötzlich überall.
+    ws.setEvents(pruneEventRefs(ws.events, ids));
     ws.put(purgeCleanup(all, ids), { immediate: true });
     ws.remove(ids);
     setConfirm(null);
@@ -37,6 +41,7 @@ export function TrashDialog({ onClose }: { onClose: () => void }) {
           const ids = purgeIds(ws.all(), p.id);
           const count = ids.length;
           const loss = confirm === p.id ? purgeKindLoss(ws.all(), ids) : 0;
+          const placed = confirm === p.id ? eventsAtPlaces(ws.events, ids) : 0;
           return (
             <Fragment key={p.id}>
             <div className="trash-row">
@@ -74,6 +79,12 @@ export function TrashDialog({ onClose }: { onClose: () => void }) {
             {loss > 0 && (
               <p className="trash-note">
                 {loss} {loss === 1 ? 'Seite verliert' : 'Seiten verlieren'} dadurch diese Art. Die Seiten selbst bleiben, mit Text und Feldern, und stehen weiter in ihren Kategorien.
+              </p>
+            )}
+            {placed > 0 && (
+              <p className="trash-note">
+                {placed === 1 ? 'Ein Ereignis findet' : `${placed} Ereignisse finden`} hier statt. {placed === 1 ? 'Es bleibt' : 'Sie bleiben'} im Kalender, {placed === 1 ? 'erscheint' : 'erscheinen'} am
+                Spieltisch aber nicht mehr von selbst, bis {placed === 1 ? 'es' : 'sie'} dort einen neuen Ort {placed === 1 ? 'bekommt' : 'bekommen'}.
               </p>
             )}
             </Fragment>

@@ -46,6 +46,10 @@ export interface AppApi {
   openPage(id: string | null, opts?: { tabId?: string | null; reveal?: boolean }): void;
   /** Reiter, den die gerade geöffnete Seite zeigen soll (nur beim Vorbereiten); `n` zählt die Aufrufe. */
   tabRequest: TabRequest | null;
+  /** Öffnet die Chronik (beim Vorbereiten); mit `entryId` gleich an dieser Zeile der Mitschrift. */
+  openChronicle(entryId?: string): void;
+  /** Zeile, an der die Chronik aufgehen soll; `n` zählt die Aufrufe. */
+  chronicleRequest: { entryId: string; n: number } | null;
   createPage(input: { parentId: string | null; section: Section; templateId?: string | null; title?: string; open?: boolean }): Page;
   /** Fragt „Leere Seite“ oder Vorlage, sofern Vorlagen vorhanden sind. */
   requestNewPage(req: NewPageRequest): void;

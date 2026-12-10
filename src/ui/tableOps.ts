@@ -3,9 +3,11 @@
  * teilen. Gerechnet wird in `domain/table` und `domain/sessionLog`; hier wird nur gelesen und geschrieben.
  */
 import type { World } from '../domain/calendar';
+import { eventAtPlace, eventTitle, getEvent, occurrenceStart, startedEvents } from '../domain/events';
 import { displayTitle, makeId } from '../domain/pages';
 import { flushEditors } from '../editor/flush';
-import { addClockFull, logWorldChange, removeEntry, type LogStamp } from '../domain/sessionLog';
+import { addClockFull, logWorldChange, removeEntry, type LogStamp, type StartedEvent } from '../domain/sessionLog';
+import { isInside } from '../domain/tree';
 import {
   addClock, clickClock, clockName, clockRef, isClockFull, justFilled, loadSetup, MIN_PANEL_PX, newClock, openPanel, pruneTable, setupOffer, tickClocks,
   type OpenOptions, type PanelRef, type Setup, type Table,
@@ -96,10 +98,24 @@ function settleClocks(ws: Workspace): void {
   ws.setLog(log);
 }
 
+/** Ereignisse des Kalenders, die zwischen zwei Ständen der Welt am (neuen) Ort der Gruppe begonnen haben. */
+function eventsStarted(ws: Workspace, before: World, after: World): StartedEvent[] {
+  const cal = after.calendar;
+  if (!cal || !(after.now > before.now) || ws.events.length === 0) return [];
+  const tree = ws.tree();
+  return startedEvents(cal, ws.events, before.now, after.now, after.placeId, (place, ancestor) => isInside(tree, place, ancestor)).map((o) => ({
+    eventId: o.event.id,
+    title: eventTitle(o.event),
+    time: occurrenceStart(o),
+    pageId: o.event.pageId,
+  }));
+}
+
 /**
  * Die eine Stelle, an der der Tisch auf die Welt hört (nur beim Leiten): Vergeht Zeit, reist die Gruppe,
  * wechselt ihr Ort oder wird ein Zeitsprung zurückgenommen – gleich ob über die Kopfleiste oder eine
- * Karte –, schreibt die Mitschrift mit und die Uhren laufen mit. Gibt die Funktion zum Beenden zurück.
+ * Karte –, schreibt die Mitschrift mit und die Uhren laufen mit. Beginnt in der vergangenen Zeit ein Ereignis
+ * des Kalenders am Ort der Gruppe, steht auch das in der Mitschrift. Gibt die Funktion zum Beenden zurück.
  *
  * `onOffer`: Wechselt der Ort der Gruppe, meldet der Tisch die Aufstellung, die für den neuen Ort (oder
  * seinen nächsten Vorfahren) gemerkt ist – oder null. Geladen wird nie von allein.
@@ -119,6 +135,7 @@ export function watchWorld(ws: Workspace, onOffer?: (setup: Setup | null) => voi
     // Geht die Zeit zurück, leeren sich Uhren wieder – ihre „voll“-Zeile geht mit dem Sprung.
     const ticked = after.now < before.now ? tickClocks(ws.table, after.now) : ws.table;
     const emptied = ws.table.clocks.filter((c) => isClockFull(c) && !ticked.clocks.some((n) => n.id === c.id && isClockFull(n))).map((c) => c.id);
+    const started = eventsStarted(ws, before, after);
     const log = logWorldChange(ws.log, before, after, {
       makeId,
       at: Date.now(),
@@ -129,6 +146,15 @@ export function watchWorld(ws: Workspace, onOffer?: (setup: Setup | null) => voi
       ...(label ? { label } : {}),
       ...(takeBack ? { takeBack } : {}),
       ...(emptied.length > 0 ? { emptied } : {}),
+      ...(started.length > 0 ? { started } : {}),
+      // Geht eine Reise zurück, bleiben von ihren Ereigniszeilen nur die, die auch am alten Ort zählen.
+      // Ein Ereignis, das es nicht mehr gibt, lässt sich nicht beurteilen – seine Zeile bleibt.
+      eventCounts: (eventId) => {
+        const event = getEvent(ws.events, eventId);
+        if (!event) return true;
+        const tree = ws.tree();
+        return eventAtPlace(event, after.placeId, (place, ancestor) => isInside(tree, place, ancestor));
+      },
     });
     ws.setLog(log);
     if (after.now !== before.now) settleClocks(ws);

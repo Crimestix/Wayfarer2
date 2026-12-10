@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newPage } from '../domain/pages';
+import { EMPTY_EVENTS, newEvent, reviveEvents } from '../domain/events';
 import { addNote, EMPTY_LOG, reviveLog } from '../domain/sessionLog';
 import { addClock, EMPTY_TABLE, newClock, openPanel, pageRef, reviveTable, saveSetup } from '../domain/table';
 import type { Page } from '../domain/types';
@@ -124,6 +125,33 @@ describe('Workspace', () => {
     const again = new Workspace(store, [], 10_000, undefined, undefined, reviveTable(JSON.parse(store.settings.get('table') ?? 'null')), reviveLog(JSON.parse(store.settings.get('log') ?? 'null')));
     expect(again.table).toEqual(table);
     expect(again.log).toEqual(log);
+    expect(again.hasUnsaved()).toBe(false);
+  });
+
+  it('schreibt Ereignisse sofort, liest sie wieder und versucht es nach einem Fehler erneut', async () => {
+    const store = new FakeStore();
+    const ws = new Workspace(store, [], 10_000);
+    expect(ws.events).toBe(EMPTY_EVENTS);
+    const events = [newEvent('e', 12, { title: 'Probe', days: 2, repeat: 'year', placeId: 'ort' })];
+    store.failSetting = 'events';
+    ws.setEvents(events);
+    expect(ws.hasUnsaved()).toBe(true);
+    // Der erste Schreibversuch scheitert: nichts ist verloren, der nächste holt es nach.
+    const states: string[] = [];
+    ws.subscribe(() => states.push(ws.saveState));
+    await ws.flush();
+    if (ws.saveState === 'error') await ws.flush();
+    expect(states).toContain('error');
+    expect(ws.saveState).toBe('saved');
+    expect(ws.hasUnsaved()).toBe(false);
+    expect([...store.settings.keys()]).toEqual(['events']);
+    const read = reviveEvents(JSON.parse(store.settings.get('events') ?? 'null'));
+    expect(read).toEqual(events);
+    const again = new Workspace(store, [], 10_000, undefined, undefined, undefined, undefined, read);
+    expect(again.events).toEqual(events);
+    expect(again.hasUnsaved()).toBe(false);
+    // Dieselbe Liste noch einmal: nichts zu schreiben.
+    again.setEvents(read);
     expect(again.hasUnsaved()).toBe(false);
   });
 
