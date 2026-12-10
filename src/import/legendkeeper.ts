@@ -505,15 +505,33 @@ function lkLinkTarget(uri: unknown, ids: ReadonlySet<string>): string | null {
   return m?.[1] && ids.has(m[1]) ? m[1] : null;
 }
 
+/** Fassung der Karten-Umrechnung; ältere Übernahmen werden beim Nachholen berichtigt. */
+export const LK_MAP_REV = 2;
+
+const mapSize = (map: Json) => ({
+  width: Math.abs(numOr(map['max_x'], 0) - numOr(map['min_x'], 0)),
+  height: Math.abs(numOr(map['max_y'], 0) - numOr(map['min_y'], 0)),
+});
+
 /**
- * Kartenreiter aus LegendKeeper. Dort liegen Punkte als [-y, x] in Karteneinheiten;
- * ein Bildpixel sind 1 / 2^max_zoom Einheiten. Ohne Kartenbild gibt es nichts zu übernehmen.
+ * Bildpixel je Karteneinheit. LegendKeeper kachelt das Bild so, dass es auf der kleinsten
+ * Zoomstufe in eine Kachel (256 Einheiten) passt: 2^n mit n = aufgerundet log2(längere Seite / 256).
+ * Das gespeicherte „max_zoom“ ist dafür nicht verlässlich (an echten Karten nachgemessen).
+ */
+function lkFactor(map: Json): number {
+  const { width, height } = mapSize(map);
+  const longer = Math.max(width, height);
+  return longer > 256 ? 2 ** Math.ceil(Math.log2(longer / 256)) : 1;
+}
+
+/**
+ * Kartenreiter aus LegendKeeper. Dort liegen Punkte als [-y, x] in Karteneinheiten.
+ * Ohne Kartenbild gibt es nichts zu übernehmen.
  */
 export function convertLkMap(d: LkDocument, ids: ReadonlySet<string>, makeId: () => string): PageMap | null {
   if (!isObj(d.map) || typeof d.map['mapId'] !== 'string' || !/^https?:\/\//i.test(d.map['mapId'])) return null;
-  const f = 2 ** numOr(d.map['max_zoom'], 0);
-  const width = Math.abs(numOr(d.map['max_x'], 0) - numOr(d.map['min_x'], 0));
-  const height = Math.abs(numOr(d.map['max_y'], 0) - numOr(d.map['min_y'], 0));
+  const f = lkFactor(d.map);
+  const { width, height } = mapSize(d.map);
   const point = (v: unknown): [number, number] | null =>
     Array.isArray(v) && typeof v[0] === 'number' && typeof v[1] === 'number' ? [v[1] * f, -v[0] * f] : null;
   const label = (v: unknown): LabelVisibility => (v === 'always' || v === 'never' ? v : 'hover');
@@ -580,6 +598,7 @@ export function convertLkMap(d: LkDocument, ids: ReadonlySet<string>, makeId: ()
     groups: [],
     scale: cal && perUnit > 0 ? { perPixel: perUnit / f, unit: str(cal['unit'], 'km') } : null,
     sourceId: d.id || null,
+    sourceRev: LK_MAP_REV,
     party: null,
   };
 }
@@ -590,7 +609,44 @@ export function convertLkMap(d: LkDocument, ids: ReadonlySet<string>, makeId: ()
  */
 export function lacksLkMaps(pages: Page[]): boolean {
   const fromLk = pages.some((p) => /^[a-z0-9]{8}$/.test(p.id));
-  return fromLk && !pages.some((p) => p.tabs.some((t) => typeof t.map?.sourceId === 'string'));
+  if (!fromLk) return false;
+  const sourced = pages.flatMap((p) => p.tabs).filter((t) => typeof t.map?.sourceId === 'string');
+  return sourced.length === 0 || sourced.some((t) => (t.map?.sourceRev ?? 0) < LK_MAP_REV);
+}
+
+/**
+ * Die erste Fassung rechnete mit 2^max_zoom. Alles, was noch genau dort liegt, wird auf die
+ * richtige Stelle umgerechnet; was seither verschoben oder neu gesetzt wurde, bleibt, wo es ist.
+ */
+function repositionLkMap(map: PageMap, d: LkDocument): { map: PageMap; moved: boolean } {
+  const done = { ...map, sourceRev: LK_MAP_REV };
+  if (!isObj(d.map)) return { map: done, moved: false };
+  const oldF = 2 ** numOr(d.map['max_zoom'], 0);
+  const k = lkFactor(d.map) / oldF;
+  if (k === 1) return { map: done, moved: false };
+  const key = (x: number, y: number) => `${Math.round(x * 4)}:${Math.round(y * 4)}`;
+  const old = new Set<string>();
+  for (const raw of isObj(d.content) ? arr(d.content['pins']) : []) {
+    if (!isObj(raw)) continue;
+    const first = raw['type'] === 'path' ? arr(raw['polyline'])[0] : raw['type'] === 'region' ? arr(raw['polygon'])[0] : raw['pos'];
+    if (Array.isArray(first) && typeof first[0] === 'number' && typeof first[1] === 'number') old.add(key(first[1] * oldF, -first[0] * oldF));
+  }
+  let moved = false;
+  const pins = map.pins.map((p) => {
+    if (!old.has(key(p.x, p.y))) return p;
+    moved = true;
+    return { ...p, x: p.x * k, y: p.y * k };
+  });
+  const shapes = map.shapes.map((s) => {
+    const first = s.points[0];
+    if (!first || !old.has(key(first[0], first[1]))) return s;
+    moved = true;
+    return { ...s, points: s.points.map(([x, y]): [number, number] => [x * k, y * k]) };
+  });
+  const cal = isObj(d.presentation) && isObj(d.presentation['calibration']) ? d.presentation['calibration'] : null;
+  const perUnit = cal ? numOr(cal['realUnitsPerMapUnit'], 0) : 0;
+  const scale = map.scale && perUnit > 0 && Math.abs(map.scale.perPixel - perUnit / oldF) < 1e-9 ? { ...map.scale, perPixel: perUnit / (oldF * k) } : map.scale;
+  return { map: { ...done, pins, shapes, scale }, moved };
 }
 
 export interface MapCatchUp {
@@ -598,6 +654,8 @@ export interface MapCatchUp {
   pages: Page[];
   maps: number;
   pins: number;
+  /** Schon übernommene Karten, deren Pins und Formen an die richtige Stelle gerückt werden. */
+  fixed: number;
 }
 
 /**
@@ -610,9 +668,22 @@ export function addLkMaps(current: Page[], exp: LkExport, opts: { now: number; m
   const changed: Page[] = [];
   let maps = 0;
   let pins = 0;
+  let fixed = 0;
   for (const r of exp.resources) {
-    const page = byId.get(r.id);
+    let page = byId.get(r.id);
     if (!page) continue;
+    // Ältere Übernahme berichtigen: was noch an der damals errechneten Stelle liegt, rückt an die richtige.
+    const repaired = page.tabs.map((t) => {
+      const d = t.map?.sourceId ? r.documents.find((x) => x.type === 'map' && x.id === t.map?.sourceId) : undefined;
+      if (!t.map || !d || !isObj(d.map) || t.map.sourceRev >= LK_MAP_REV) return t;
+      const next = repositionLkMap(t.map, d);
+      if (next.moved) fixed++;
+      return { ...t, map: next.map };
+    });
+    if (repaired.some((t, i) => t !== page?.tabs[i])) {
+      page = { ...page, tabs: repaired, updatedAt: opts.now };
+      byId.set(page.id, page);
+    }
     const have = new Set(page.tabs.map((t) => t.map?.sourceId).filter((x): x is string => typeof x === 'string'));
     const added: PageTab[] = [];
     for (const d of [...r.documents].sort(byPos)) {
@@ -624,8 +695,9 @@ export function addLkMaps(current: Page[], exp: LkExport, opts: { now: number; m
       pins += map.pins.length;
     }
     if (added.length) changed.push({ ...page, tabs: [...page.tabs, ...added], updatedAt: opts.now });
+    else if (page !== current.find((p) => p.id === r.id)) changed.push(page);
   }
-  return { pages: changed, maps, pins };
+  return { pages: changed, maps, pins, fixed };
 }
 
 /** Netzadressen der Kartenbilder (ohne Doppelte). */

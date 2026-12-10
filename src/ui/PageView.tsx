@@ -163,7 +163,7 @@ export function PageView({ page }: { page: Page }) {
           >
             <PageIcon name={page.icon} size={30} strokeWidth={2.25} />
           </button>
-          <TitleInput page={page} />
+          <TitleInput page={page} compact={mapTab !== undefined} />
         </div>
         <PageTabs page={page} current={tab} onSelect={setTab} />
       </header>
@@ -331,7 +331,8 @@ function Outline() {
   );
 }
 
-function TitleInput({ page }: { page: Page }) {
+/** `compact`: kleinere Schrift neben der Karte – die Höhe muss dann neu gemessen werden. */
+function TitleInput({ page, compact }: { page: Page; compact: boolean }) {
   const app = useApp();
   const ref = useRef<HTMLTextAreaElement>(null);
   const resize = () => {
@@ -340,7 +341,7 @@ function TitleInput({ page }: { page: Page }) {
     el.style.height = 'auto';
     el.style.height = `${el.scrollHeight}px`;
   };
-  useLayoutEffect(resize, [page.title]);
+  useLayoutEffect(resize, [page.title, compact]);
   useEffect(() => {
     if (app.focusTitleFor.current === page.id) {
       app.focusTitleFor.current = null;

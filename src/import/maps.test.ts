@@ -75,7 +75,48 @@ describe('Karten aus LegendKeeper', () => {
     const own = newPage({ id: '0b0e5a6e-1111-4222-8333-444455556666', parentId: null, order: 2, now: 1, title: 'Eigenes' });
     expect(lacksLkMaps([own])).toBe(false);
     expect(lacksLkMaps([lk, own])).toBe(true);
-    const withMap = { ...lk, tabs: [{ id: 't', name: 'Karte', content: lk.content, map: { file: null, width: 0, height: 0, pins: [], shapes: [], labels: [], groups: [], scale: null, sourceId: 'd2', party: null } }] };
+    const withMap = { ...lk, tabs: [{ id: 't', name: 'Karte', content: lk.content, map: { file: null, width: 0, height: 0, pins: [], shapes: [], labels: [], groups: [], scale: null, sourceId: 'd2', sourceRev: 2, party: null } }] };
+    const oldMap = { ...withMap, tabs: withMap.tabs.map((t) => ({ ...t, map: { ...t.map, sourceRev: 0 } })) };
+    expect(lacksLkMaps([oldMap, own])).toBe(true);
     expect(lacksLkMaps([withMap, own])).toBe(false);
+  });
+
+  it('rückt ältere Übernahmen an die richtige Stelle und lässt selbst Gesetztes liegen', () => {
+    // 7000 Pixel breit: 2^5 Pixel je Einheit, auch wenn „max_zoom“ 4 sagt.
+    const exp = parseLkExport({
+      resources: [{
+        id: 'ab12cd34', name: 'Land', pos: 'a',
+        documents: [{
+          id: 'k1', name: 'Karte', type: 'map', pos: 'a',
+          map: { mapId: 'https://assets.legendkeeper.com/gross.png', min_x: 0, max_x: 7000, min_y: -5000, max_y: 0, max_zoom: 4 },
+          presentation: { calibration: { realUnitsPerMapUnit: 32, unit: 'km' } },
+          content: { pins: [
+            { id: 'p1', name: 'Ort', pos: [-50, 100] },
+            { id: 'p2', name: 'Weg', type: 'path', polyline: [[-10, 10], [-20, 30]] },
+          ] },
+        }],
+      }],
+    });
+    let n = 0;
+    const opts = { now: 9, makeId: () => `r${++n}` };
+    const fresh = convertLkExport(exp, opts).pages[0]?.tabs[0]?.map;
+    expect(fresh?.pins[0]).toMatchObject({ x: 3200, y: 1600 });
+    expect(fresh?.scale?.perPixel).toBe(1);
+
+    // So lag es nach der ersten Fassung (2^4), dazu ein selbst gesetzter Pin.
+    const page = newPage({ id: 'ab12cd34', parentId: null, order: 1, now: 1, title: 'Land' });
+    const own = { ...fresh!.pins[0]!, id: 'own', x: 123, y: 456 };
+    const old = {
+      ...fresh!, sourceRev: 0, scale: { perPixel: 2, unit: 'km' },
+      pins: [{ ...fresh!.pins[0]!, x: 1600, y: 800 }, own],
+      shapes: [{ ...fresh!.shapes[0]!, points: [[160, 160], [480, 320]] as [number, number][] }],
+    };
+    const r = addLkMaps([{ ...page, tabs: [{ id: 't', name: 'Karte', content: page.content, map: old }] }], exp, opts);
+    const map = r.pages[0]?.tabs[0]?.map;
+    expect(r).toMatchObject({ maps: 0, fixed: 1 });
+    expect(map?.pins).toMatchObject([{ x: 3200, y: 1600 }, { id: 'own', x: 123, y: 456 }]);
+    expect(map?.shapes[0]?.points).toEqual([[320, 320], [960, 640]]);
+    expect(map).toMatchObject({ sourceRev: 2, scale: { perPixel: 1 } });
+    expect(addLkMaps(r.pages, exp, opts)).toMatchObject({ maps: 0, fixed: 0, pages: [] });
   });
 });

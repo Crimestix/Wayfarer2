@@ -24,7 +24,9 @@ export function LkMapCatchUp({ onClose, auto = false, onNever }: { onClose: () =
       flushEditors();
       const prepared = await prepareMapCatchUp(new Uint8Array(await file.arrayBuffer()), ws.all());
       setFound(prepared);
-      if (auto && prepared.maps > 0) {
+      // Nichts zu holen, aber Karten als geprüft zu vermerken: gleich still erledigen.
+      const nothingNew = prepared.maps + prepared.fixed === 0;
+      if ((auto && !nothingNew) || (nothingNew && prepared.pages.length > 0)) {
         await apply(prepared);
         return;
       }
@@ -49,7 +51,10 @@ export function LkMapCatchUp({ onClose, auto = false, onNever }: { onClose: () =
         const now = ws.get(p.id);
         if (!now) return [];
         const have = new Set(now.tabs.map((t) => t.id));
-        return [{ ...now, tabs: [...now.tabs, ...p.tabs.filter((t) => t.map && !have.has(t.id))], updatedAt: p.updatedAt }];
+        // Berichtigte Karten ersetzen ihren Stand, neue Kartenreiter kommen hinten dran.
+        const fixedMaps = new Map(p.tabs.filter((t) => t.map && have.has(t.id)).map((t) => [t.id, t.map]));
+        const tabs = now.tabs.map((t) => (t.map && fixedMaps.get(t.id) ? { ...t, map: fixedMaps.get(t.id) } : t));
+        return [{ ...now, tabs: [...tabs, ...p.tabs.filter((t) => t.map && !have.has(t.id))], updatedAt: p.updatedAt }];
       });
       ws.put(fresh, { immediate: true });
       setDone({ failed: loaded.failed });
@@ -65,22 +70,26 @@ export function LkMapCatchUp({ onClose, auto = false, onNever }: { onClose: () =
       <>
         {done && found ? (
           <p className="dialog-text">
-            Fertig: {found.maps} {found.maps === 1 ? 'Karte' : 'Karten'} mit {found.pins} Pins übernommen.
+            {found.maps + found.fixed === 0 ? 'Alle Karten aus dieser Sicherung sind schon da und liegen richtig.' : 'Fertig.'}{found.maps > 0 && ` ${found.maps} ${found.maps === 1 ? 'Karte' : 'Karten'} mit ${found.pins} Pins übernommen.`}
+            {found.fixed > 0 && ` Auf ${found.fixed} ${found.fixed === 1 ? 'Karte liegen' : 'Karten liegen'} Pins und Formen jetzt an der richtigen Stelle.`}
             {done.failed > 0 && ` ${done.failed} Kartenbilder ließen sich nicht laden – diese Karten haben ihre Pins, aber noch kein Bild.`}
           </p>
         ) : found ? (
-          found.maps === 0 ? (
+          found.maps + found.fixed === 0 ? (
             <p className="dialog-text">In dieser Sicherung gibt es keine Karten, die hier noch fehlen.</p>
           ) : (
             <p className="dialog-text">
-              {found.maps} {found.maps === 1 ? 'Karte' : 'Karten'} auf {found.pages.length} {found.pages.length === 1 ? 'Seite' : 'Seiten'} mit zusammen {found.pins} Pins. Jede wird ein
-              Kartenreiter ihrer Seite; die Kartenbilder werden einmal heruntergeladen. An deinen Texten ändert sich nichts.
+              {found.maps > 0 &&
+                `${found.maps} ${found.maps === 1 ? 'Karte' : 'Karten'} mit zusammen ${found.pins} Pins kommen als Kartenreiter zu ihren Seiten; die Kartenbilder werden einmal heruntergeladen. `}
+              {found.fixed > 0 &&
+                `Auf ${found.fixed} schon übernommenen ${found.fixed === 1 ? 'Karte' : 'Karten'} rücken Pins und Formen an die richtige Stelle; was du seither selbst verschoben oder gesetzt hast, bleibt. `}
+              An deinen Texten ändert sich nichts.
               {progress && ` Bilder: ${progress.done} von ${progress.total} …`}
             </p>
           )
         ) : (
           <p className="dialog-text">
-            {auto && 'Dieses Projekt stammt aus LegendKeeper, seine Karten sind aber noch nicht hier. '}
+            {auto && 'Dieses Projekt stammt aus LegendKeeper; seine Karten fehlen noch oder liegen noch nicht richtig. '}
             Wähle deine LegendKeeper-Sicherung (.lk) noch einmal. Weltwerk holt daraus die Karten mit Pins, Wegen, Flächen und Maßstab und hängt sie als Kartenreiter an die
             Seiten, zu denen sie gehören.
           </p>
@@ -99,8 +108,8 @@ export function LkMapCatchUp({ onClose, auto = false, onNever }: { onClose: () =
         />
       </>
       <div className="dialog-actions">
-        {done || (found && found.maps === 0) ? (
-          <button type="button" className="btn primary" onClick={auto && onNever && found?.maps === 0 ? onNever : onClose}>
+        {done || (found && found.maps + found.fixed === 0) ? (
+          <button type="button" className="btn primary" onClick={auto && onNever && found && found.maps + found.fixed === 0 ? onNever : onClose}>
             Schließen
           </button>
         ) : found ? (

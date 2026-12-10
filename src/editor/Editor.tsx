@@ -93,7 +93,7 @@ export function PageEditor({ page, tabId }: { page: Page; tabId: string | null }
               const target =
                 props.kind === 'page'
                   ? props.page
-                  : appRef.current.createPage({ parentId: null, section: 'world', title: props.title, open: false });
+                  : appRef.current.createPage({ parentId: page.isTemplate ? null : page.id, section: 'world', title: props.title, open: false });
               editor
                 .chain()
                 .focus()

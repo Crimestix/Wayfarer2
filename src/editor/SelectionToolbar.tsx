@@ -250,7 +250,7 @@ function LinkPanel({ editor, app, selfId, href, onDone }: { editor: Editor; app:
     if (c.kind === 'url') chain.extendMarkRange('link').setLink({ href: c.url }).run();
     else if (c.kind === 'remove') chain.extendMarkRange('link').unsetLink().run();
     else {
-      const target = c.kind === 'page' ? c.page : app.createPage({ parentId: null, section: 'world', title: c.title, open: false });
+      const target = c.kind === 'page' ? c.page : app.createPage({ parentId: app.ws.get(selfId)?.isTemplate === false ? selfId : null, section: 'world', title: c.title, open: false });
       chain.insertContent({ type: 'pageLink', attrs: { id: target.id, label: displayTitle(target) } }).run();
     }
     onDone();

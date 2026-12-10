@@ -95,6 +95,8 @@ export interface PageMap {
   scale: MapScale | null;
   /** Herkunft bei einer Übernahme (damit dieselbe Karte nicht doppelt ankommt). */
   sourceId: string | null;
+  /** Fassung der Umrechnung bei der Übernahme (ältere Fassungen legten manche Karten verschoben ab). */
+  sourceRev: number;
   /** Gruppenmarke: wo die Gruppe auf dieser Karte steht (Bildpixel) – oder nirgends. */
   party: { x: number; y: number } | null;
 }
@@ -104,7 +106,7 @@ export const DEFAULT_PIN_COLOR = PIN_COLORS[0] as string;
 
 export const DEFAULT_LABEL_COLOR = '#d9d6cf';
 
-export const EMPTY_MAP: PageMap = { file: null, width: 0, height: 0, pins: [], shapes: [], labels: [], groups: [], scale: null, sourceId: null, party: null };
+export const EMPTY_MAP: PageMap = { file: null, width: 0, height: 0, pins: [], shapes: [], labels: [], groups: [], scale: null, sourceId: null, sourceRev: 0, party: null };
 
 export const isMapTab = (t: PageTab): t is PageTab & { map: PageMap } => t.map !== undefined;
 
@@ -809,6 +811,7 @@ export function reviveMap(raw: unknown): PageMap {
     groups,
     scale,
     sourceId: typeof r['sourceId'] === 'string' ? r['sourceId'] : null,
+    sourceRev: num(r['sourceRev']),
     party: reviveParty(r['party']),
   };
 }
