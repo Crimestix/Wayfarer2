@@ -46,7 +46,7 @@ export function LkTabRepair({ onClose }: { onClose: () => void }) {
           </p>
         ) : result ? (
           result.pages.length === 0 ? (
-            <p className="dialog-text">Hier gibt es nichts aufzuteilen – entweder haben die Seiten schon Reiter oder die Abschnitte sind nicht mehr zu finden.</p>
+            <p className="dialog-text">Hier gibt es nichts aufzuteilen – entweder haben die Seiten schon eigene Textreiter oder die Abschnitte sind nicht mehr zu finden.</p>
           ) : (
             <p className="dialog-text">
               {result.pages.length} {result.pages.length === 1 ? 'Seite hat' : 'Seiten haben'} ihre LegendKeeper-Reiter als Abschnitte unten im Text. Daraus werden{' '}

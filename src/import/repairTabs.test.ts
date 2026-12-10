@@ -42,7 +42,27 @@ describe('Reiter aus LegendKeeper nachholen', () => {
     expect(a.tabs[1]!.content.content).toEqual([{ type: 'secret', content: [p('Nur für mich')] }]);
   });
 
-  it('lässt Seiten mit Reitern in Ruhe', () => {
+  it('teilt auch Seiten auf, die schon einen Kartenreiter haben, und hält die Reihenfolge aus LegendKeeper', () => {
+    const mapTab = { id: 'm', name: 'Karte', content: { type: 'doc', content: [] }, map: { sourceId: 'karte-doc' } } as unknown as Page['tabs'][number];
+    const own = { id: 'o', name: 'Eigene Karte', content: { type: 'doc', content: [] }, map: { sourceId: null } } as unknown as Page['tabs'][number];
+    const exp2 = parseLkExport({
+      resources: [
+        {
+          id: 'a', name: 'Bund', parentId: null, pos: 'a', iconGlyph: '', isHidden: false, tags: [], banner: null, properties: [],
+          documents: [lkDoc('Übersicht', 'a', { isFirst: true }), { id: 'karte-doc', name: 'Karte', type: 'map', pos: 'b', isFirst: false }, lkDoc('Glaube', 'c')],
+        },
+      ],
+    });
+    const before = [{ ...page('a', [p('Haupttext'), h1('Glaube'), p('Sie glauben.')]), tabs: [own, mapTab] }];
+    const { pages, tabs } = repairLkTabs(before, exp2, opts);
+    expect(tabs).toBe(1);
+    const a = pages[0]!;
+    expect(a.content.content).toEqual([p('Haupttext')]);
+    expect(a.tabs.map((x) => x.name)).toEqual(['Karte', 'Glaube', 'Eigene Karte']);
+    expect(a.tabs[0]).toBe(mapTab);
+  });
+
+  it('lässt Seiten mit Textreitern in Ruhe', () => {
     const withTabs = { ...page('a', [h1('Glaube'), p('x'), { type: 'secret', content: [h1('Geheim')] }]), tabs: [{ id: 'x', name: 'Eigen', content: { type: 'doc', content: [p('y')] } }] };
     expect(repairLkTabs([withTabs], exp, opts).pages).toEqual([]);
   });

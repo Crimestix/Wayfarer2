@@ -814,7 +814,9 @@ export interface TabRepair {
  * Die erste Fassung der Übernahme hängte weitere LegendKeeper-Reiter als Abschnitte
  * („# Reitername“ + Text) an die Hauptseite. Mit der Sicherung lassen sie sich wieder
  * in Reiter aufteilen – auch wenn seitdem darin geschrieben wurde. Seiten, auf denen die
- * Abschnitte nicht mehr sauber zu finden sind oder die schon Reiter haben, bleiben unberührt.
+ * Abschnitte nicht mehr sauber zu finden sind oder die schon Textreiter haben, bleiben unberührt.
+ * Kartenreiter (etwa aus „Karten nachholen“) zählen nicht: sie bleiben und stehen danach in der
+ * Reihenfolge wie in LegendKeeper zwischen den Textreitern; eigene Karten kommen ans Ende.
  */
 export function repairLkTabs(current: Page[], exp: LkExport, opts: { now: number; makeId: () => string }): TabRepair {
   const byId = new Map(current.map((p) => [p.id, p]));
@@ -822,15 +824,15 @@ export function repairLkTabs(current: Page[], exp: LkExport, opts: { now: number
   let count = 0;
   for (const r of exp.resources) {
     const page = byId.get(r.id);
-    if (!page || page.tabs.length > 0) continue;
-    const docs = [...r.documents]
-      .sort((a, b) => (a.isFirst === b.isFirst ? byPos(a, b) : a.isFirst ? -1 : 1))
-      .filter((d) => d.type === 'page');
+    if (!page || page.tabs.some((t) => !t.map)) continue;
+    const ordered = [...r.documents].sort((a, b) => (a.isFirst === b.isFirst ? byPos(a, b) : a.isFirst ? -1 : 1));
+    const docs = ordered.filter((d) => d.type === 'page');
     const extra = docs.slice(1);
     if (extra.length === 0) continue;
     const body = page.content.content ?? [];
     let end = body.length;
     const tabs: PageTab[] = [];
+    const tabOf = new Map<LkDocument, PageTab>();
     let ok = true;
     for (let k = extra.length - 1; k >= 0; k--) {
       const name = (extra[k] as LkDocument).name || 'Abschnitt';
@@ -852,12 +854,22 @@ export function repairLkTabs(current: Page[], exp: LkExport, opts: { now: number
         kind === 'secret'
           ? [...((head.content ?? []).length > 1 ? [{ type: 'secret', content: (head.content ?? []).slice(1) }] : []), ...body.slice(at + 1, end)]
           : body.slice(at + 1, end);
-      tabs.unshift({ id: opts.makeId(), name: (extra[k] as LkDocument).name || 'Reiter', content: inner.length ? { type: 'doc', content: inner } : EMPTY_DOC });
+      const tab: PageTab = { id: opts.makeId(), name: (extra[k] as LkDocument).name || 'Reiter', content: inner.length ? { type: 'doc', content: inner } : EMPTY_DOC };
+      tabs.unshift(tab);
+      tabOf.set(extra[k] as LkDocument, tab);
       end = at;
     }
     if (!ok) continue;
     const rest = body.slice(0, end);
-    changed.push({ ...page, content: rest.length ? { type: 'doc', content: rest } : EMPTY_DOC, tabs, updatedAt: opts.now });
+    // Reihenfolge wie in LegendKeeper: Text- und Kartenreiter nach ihrer Stelle dort.
+    const merged: PageTab[] = [];
+    for (const d of ordered) {
+      const text = tabOf.get(d);
+      if (text) merged.push(text);
+      else if (d.type === 'map') merged.push(...page.tabs.filter((t) => t.map?.sourceId === d.id && !merged.includes(t)));
+    }
+    merged.push(...page.tabs.filter((t) => !merged.includes(t)));
+    changed.push({ ...page, content: rest.length ? { type: 'doc', content: rest } : EMPTY_DOC, tabs: merged, updatedAt: opts.now });
     count += tabs.length;
   }
   return { pages: changed, tabs: count };
