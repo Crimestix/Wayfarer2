@@ -4,6 +4,7 @@ import { EMPTY_WORLD, type World } from '../domain/calendar';
 import { EMPTY_EVENTS, type WorldEvent } from '../domain/events';
 import { EMPTY_LAYOUT, type Layout } from '../domain/home';
 import { EMPTY_LOG, type SessionLog } from '../domain/sessionLog';
+import { EMPTY_STORY, questionIndex, type QuestionUse, type StoryData } from '../domain/questions';
 import { EMPTY_TABLE, type Table } from '../domain/table';
 import type { Page } from '../domain/types';
 import type { CampaignStore } from './store';
@@ -11,7 +12,7 @@ import type { CampaignStore } from './store';
 export type SaveState = 'saved' | 'pending' | 'saving' | 'error';
 
 /** Schlüssel der Projekt-Einstellungen in der Ablage. */
-export type SettingKey = 'world' | 'layout' | 'table' | 'log' | 'events';
+export type SettingKey = 'world' | 'layout' | 'table' | 'log' | 'events' | 'story';
 
 /**
  * Hält alle Seiten einer Kampagne im Speicher und schreibt Änderungen gesammelt in die Ablage.
@@ -29,6 +30,7 @@ export class Workspace {
   private cachedAll: Page[] | null = null;
   private cachedTree: TreeIndex | null = null;
   private cachedPlacements: PlacementIndex | null = null;
+  private cachedQuestions: Map<string, QuestionUse[]> | null = null;
   version = 0;
   saveState: SaveState = 'saved';
   lastError: string | null = null;
@@ -47,6 +49,8 @@ export class Workspace {
     public log: SessionLog = EMPTY_LOG,
     /** Ereignisse im Kalender der Welt. */
     public events: WorldEvent[] = EMPTY_EVENTS,
+    /** Geschichte: Fragen, die an vielen Stellen im Text stehen können. */
+    public story: StoryData = EMPTY_STORY,
   ) {
     for (const p of pages) this.pages.set(p.id, p);
   }
@@ -65,6 +69,7 @@ export class Workspace {
       this.cachedAll = null;
       this.cachedTree = null;
       this.cachedPlacements = null;
+      this.cachedQuestions = null;
     }
     for (const fn of this.listeners) fn();
   }
@@ -87,6 +92,12 @@ export class Workspace {
   placements(): PlacementIndex {
     this.cachedPlacements ??= buildPlacements(this.pages.values());
     return this.cachedPlacements;
+  }
+
+  /** Wo jede Frage im Text steht (Seiten nicht im Papierkorb, alle Reiter). */
+  questionUses(id: string): QuestionUse[] {
+    this.cachedQuestions ??= questionIndex(this.pages.values());
+    return this.cachedQuestions.get(id) ?? [];
   }
 
   /** Neue oder geänderte Seiten übernehmen. `immediate` schreibt ohne Wartezeit. */
@@ -164,6 +175,15 @@ export class Workspace {
     this.emit(false);
   }
 
+  /** Fragen der Geschichte ändern; wird sofort geschrieben. */
+  setStory(story: StoryData): void {
+    if (story === this.story) return;
+    this.story = story;
+    this.dirtySettings.add('story');
+    this.schedule(true);
+    this.emit(false);
+  }
+
   private settingValue(key: SettingKey): unknown {
     switch (key) {
       case 'world':
@@ -176,6 +196,8 @@ export class Workspace {
         return this.log;
       case 'events':
         return this.events;
+      case 'story':
+        return this.story;
     }
   }
 

@@ -10,8 +10,17 @@ export interface TreeIndex {
 
 const rootKey = (section: Section) => `#root:${section}`;
 
-export function sectionOf(page: Page): Section {
-  return page.isTemplate ? 'templates' : 'world';
+/** Bereich einer Seite: Vorlagen, Geschichte oder Welt. Eine Vorlage ist nie zugleich Geschichte. */
+export function sectionOf(page: Pick<Page, 'isTemplate' | 'story'>): Section {
+  if (page.isTemplate) return 'templates';
+  return page.story ? 'story' : 'world';
+}
+
+/** Die Seite in einem Bereich – nur die beiden Kennzeichen ändern sich, sonst nichts. */
+export function inSection(page: Page, section: Section): Page {
+  const isTemplate = section === 'templates';
+  const story = section === 'story';
+  return page.isTemplate === isTemplate && page.story === story ? page : { ...page, isTemplate, story };
 }
 
 export function buildTree(pages: Iterable<Page>): TreeIndex {
@@ -111,7 +120,8 @@ export function subtreeAll(pages: Iterable<Page>, id: string): Page[] {
 export interface MovePlan {
   parentId: string | null;
   order: number;
-  isTemplate: boolean;
+  /** Bereich, in dem die Seite danach steht. */
+  section: Section;
 }
 
 /**
@@ -129,7 +139,7 @@ export function planMove(
   if (!drag) return null;
   if (targetId === null) {
     const siblings = tree.children(null, section).filter((p) => p.id !== dragId);
-    return { parentId: null, order: orderAfterLast(siblings), isTemplate: section === 'templates' };
+    return { parentId: null, order: orderAfterLast(siblings), section };
   }
   const target = tree.get(targetId);
   if (!target || target.deletedAt !== null) return null;
@@ -137,26 +147,53 @@ export function planMove(
   const targetSection = sectionOf(target);
   if (position === 'inside') {
     const siblings = tree.children(target.id, targetSection).filter((p) => p.id !== dragId);
-    return { parentId: target.id, order: orderAfterLast(siblings), isTemplate: target.isTemplate };
+    return { parentId: target.id, order: orderAfterLast(siblings), section: targetSection };
   }
   const parentId = target.parentId !== null && tree.get(target.parentId)?.deletedAt === null ? target.parentId : null;
   const siblings = tree.children(parentId, targetSection).filter((p) => p.id !== dragId);
   const idx = siblings.findIndex((p) => p.id === target.id);
   const before = position === 'before' ? siblings[idx - 1] : target;
   const after = position === 'before' ? target : siblings[idx + 1];
-  return { parentId, order: orderBetween(before?.order, after?.order), isTemplate: target.isTemplate };
+  return { parentId, order: orderBetween(before?.order, after?.order), section: targetSection };
 }
 
-/** Wendet einen Zug an; wechselt dabei der Bereich, wechselt der ganze Zweig mit. */
+/**
+ * Wendet einen Zug an; wechselt dabei der Bereich (Welt, Geschichte, Vorlagen), wechselt der ganze Zweig mit.
+ * Text, Arten und alles andere bleiben, wie sie sind – nur die Kennzeichen des Bereichs ändern sich.
+ */
 export function applyMove(tree: TreeIndex, dragId: string, plan: MovePlan, now: number): Page[] {
   const drag = tree.get(dragId);
   if (!drag) return [];
-  const moved: Page = { ...drag, parentId: plan.parentId, order: plan.order, isTemplate: plan.isTemplate, updatedAt: now };
-  if (drag.isTemplate === plan.isTemplate) return [moved];
+  const moved: Page = { ...inSection(drag, plan.section), parentId: plan.parentId, order: plan.order, updatedAt: now };
   const rest = subtree(tree, dragId)
     .slice(1)
-    .map((p) => ({ ...p, isTemplate: plan.isTemplate, updatedAt: now }));
+    .filter((p) => sectionOf(p) !== plan.section)
+    .map((p) => ({ ...inSection(p, plan.section), updatedAt: now }));
   return [moved, ...rest];
+}
+
+/**
+ * Nimmt einen Zug zurück: Stelle und Bereich kommen von den Seiten vor dem Zug, alles seither Geschriebene bleibt.
+ * `before`: die Seiten, wie sie vor dem Zug waren (nur die, die der Zug geändert hat).
+ */
+export function undoMove(before: readonly Page[], get: (id: string) => Page | undefined, now: number): Page[] {
+  const out: Page[] = [];
+  for (const old of before) {
+    const cur = get(old.id);
+    if (!cur) continue;
+    out.push({ ...cur, parentId: old.parentId, order: old.order, isTemplate: old.isTemplate, story: old.story, updatedAt: now });
+  }
+  return out;
+}
+
+const SECTION_NAMES: Record<Section, string> = { world: 'in der Welt', story: 'in der Geschichte', templates: 'bei den Vorlagen' };
+
+/** Hinweis nach einem Zug in einen anderen Bereich; null, wenn der Bereich bleibt. */
+export function sectionChangeText(title: string, from: Section, to: Section): string | null {
+  if (from === to) return null;
+  const name = title.trim() === '' ? 'Ohne Titel' : title.trim();
+  const kindHint = from === 'templates' ? ' Als Vorlage und Art wird sie nicht mehr angeboten.' : '';
+  return `„${name}“ steht jetzt ${SECTION_NAMES[to]}.${kindHint}`;
 }
 
 export interface VisibleRow {
@@ -227,12 +264,13 @@ export function restore(pages: Iterable<Page>, id: string, now: number): Page[] 
   const parent = root.parentId === null ? undefined : byId.get(root.parentId);
   const parentOk = parent !== undefined && parent.deletedAt === null;
   const tree = buildTree(list);
-  const section = sectionOf(root);
+  // Unter der alten Elternseite gilt deren Bereich – sie kann inzwischen in Geschichte oder Vorlagen gewandert sein.
+  const section = parentOk ? sectionOf(parent) : sectionOf(root);
   const order = parentOk ? root.order : orderAfterLast(tree.children(null, section));
   return branch.map((p, i) =>
     i === 0
-      ? { ...p, deletedAt: null, deletedRoot: false, parentId: parentOk ? p.parentId : null, order, updatedAt: now }
-      : { ...p, deletedAt: null, deletedRoot: false, updatedAt: now },
+      ? { ...inSection(p, section), deletedAt: null, deletedRoot: false, parentId: parentOk ? p.parentId : null, order, updatedAt: now }
+      : { ...inSection(p, section), deletedAt: null, deletedRoot: false, updatedAt: now },
   );
 }
 
@@ -313,6 +351,10 @@ export function duplicate(
     order: i === 0 ? rootOrder : p.order,
     title: i === 0 && opts.titleSuffix ? `${p.title}${opts.titleSuffix}` : p.title,
     isTemplate: toTemplate ? true : p.isTemplate,
+    story: toTemplate ? false : p.story,
+    // Die Kopie ist noch nicht gespielt; eine Vorlage trägt keine Angaben der Geschichte.
+    playState: null,
+    branching: toTemplate ? false : p.branching,
     content: cloneJson(p.content),
     tabs: cloneTabs(p.tabs, makeId),
     kindIds: toTemplate ? [] : [...p.kindIds],

@@ -1,10 +1,11 @@
 import type { Editor, Range } from '@tiptap/core';
 import {
-  AtSign, ChevronRight, Diamond, Code, EyeOff, Heading1, Heading2, Heading3, Image, Info, List, ListOrdered, ListTodo, Minus, Pilcrow, Quote, Table,
+  AtSign, ChevronRight, CircleQuestionMark, Diamond, Code, EyeOff, Heading1, Heading2, Heading3, Image, Info, List, ListOrdered, ListTodo, Minus, Pilcrow, Quote, Table,
   type LucideIcon,
 } from 'lucide-react';
 import { newScale } from '../domain/scale';
 import { normalize } from '../domain/search';
+import { requestPickerFocus } from './QuestionView';
 
 export interface SlashItem {
   title: string;
@@ -39,6 +40,15 @@ export function slashItems(saveImage: (f: File) => Promise<string>): SlashItem[]
     { title: 'Hinweis-Kasten', hint: '!!', keywords: 'callout info kasten notiz', icon: Info, run: (e, r) => e.chain().focus().deleteRange(r).toggleCallout().run() },
     { title: 'Aufklapper', hint: '>>', keywords: 'toggle details einklappen', icon: ChevronRight, run: (e, r) => e.chain().focus().deleteRange(r).setDetails().updateAttributes('details', { open: true }).run() },
     { title: 'Skala', keywords: 'haltung rauten stufen leiste ruf meinung scale', icon: Diamond, run: (e, r) => e.chain().focus().deleteRange(r).insertContent({ type: 'scale', attrs: { scale: newScale() } }).run() },
+    {
+      title: 'Frage',
+      keywords: 'frage entscheidung question offen geschichte',
+      icon: CircleQuestionMark,
+      run: (e, r) => {
+        requestPickerFocus();
+        e.chain().focus().deleteRange(r).insertContent({ type: 'question', attrs: { questionId: null } }).run();
+      },
+    },
     { title: 'Tabelle', hint: '===', keywords: 'table raster', icon: Table, run: (e, r) => e.chain().focus().deleteRange(r).insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
     { title: 'Zitat', hint: '>', keywords: 'quote blockquote', icon: Quote, run: (e, r) => e.chain().focus().deleteRange(r).toggleBlockquote().run() },
     { title: 'Trennlinie', hint: '---', keywords: 'linie divider hr', icon: Minus, run: (e, r) => e.chain().focus().deleteRange(r).setHorizontalRule().run() },

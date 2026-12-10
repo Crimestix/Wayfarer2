@@ -65,7 +65,7 @@ export function EventDialog({ event: initial, onClose }: { event: WorldEvent; on
   const createPage = () => {
     const plan = eventPageDraft(event);
     const parent = plan.parentId ? ws.tree().get(plan.parentId) : undefined;
-    const page = app.createPage({ parentId: parent && !parent.isTemplate ? parent.id : null, section: 'world', title: plan.title, open: false });
+    const page = app.createPage({ parentId: parent && !parent.isTemplate && !parent.story ? parent.id : null, section: 'world', title: plan.title, open: false });
     ws.setEvents(linkEventPage(addEvent(ws.events, event), event.id, page.id));
     app.notify({ text: `Seite „${displayTitle(page)}“ angelegt und mit dem Ereignis verbunden.` });
   };

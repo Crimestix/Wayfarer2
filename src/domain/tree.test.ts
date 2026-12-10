@@ -7,9 +7,12 @@ import {
   planMove,
   purgeIds,
   restore,
+  sectionChangeText,
+  sectionOf,
   subtree,
   trash,
   trashEntries,
+  undoMove,
   visibleRows,
 } from './tree';
 import type { Page } from './types';
@@ -142,5 +145,122 @@ describe('Kopieren', () => {
     const copy = duplicate(t, 'wald', 5, ids, { asTemplate: true });
     expect(copy[0]?.isTemplate).toBe(true);
     expect(copy[0]?.parentId).toBeNull();
+  });
+});
+
+describe('Bereich Geschichte', () => {
+  // Erfundene Welt mit Geschichte: Welt Reich > Stadt > Gasse, Wald; Geschichte Kapitel > Szene; Vorlage Ort
+  function withStory(): Page[] {
+    return [
+      ...world(),
+      newPage({ id: 'kapitel', parentId: null, order: 0, now: 1, title: 'Kapitel', story: true }),
+      { ...newPage({ id: 'szene', parentId: 'kapitel', order: 0, now: 1, title: 'Szene', story: true }), playState: 'played' as const },
+    ];
+  }
+
+  it('trennt Welt, Geschichte und Vorlagen', () => {
+    const t = buildTree(withStory());
+    expect(t.children(null, 'world').map((p) => p.id)).toEqual(['reich', 'wald']);
+    expect(t.children(null, 'story').map((p) => p.id)).toEqual(['kapitel']);
+    expect(t.children(null, 'templates').map((p) => p.id)).toEqual(['ort']);
+    expect(sectionOf(t.get('szene') as Page)).toBe('story');
+    expect(visibleRows(t, 'story', new Set(['kapitel'])).map((r) => r.page.id)).toEqual(['kapitel', 'szene']);
+  });
+
+  it('ein Zweig der Welt in die Geschichte: ganzer Zweig wechselt, Text und Arten bleiben', () => {
+    const pages = withStory().map((p) => (p.id === 'stadt' ? { ...p, kindIds: ['ort'], content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Mauern' }] }] } } : p));
+    const t = buildTree(pages);
+    const plan = planMove(t, 'stadt', 'kapitel', 'inside', 'world');
+    expect(plan).toEqual({ parentId: 'kapitel', order: 1, section: 'story' });
+    const changed = applyMove(t, 'stadt', plan!, 2);
+    expect(changed.map((p) => [p.id, p.story, p.isTemplate])).toEqual([
+      ['stadt', true, false],
+      ['gasse', true, false],
+    ]);
+    const stadt = changed[0] as Page;
+    const before = t.get('stadt') as Page;
+    expect(stadt.content).toBe(before.content);
+    expect(stadt.kindIds).toEqual(['ort']);
+    expect(stadt.title).toBe('Stadt');
+  });
+
+  it('aus der Geschichte zurück in die Welt und in die Vorlagen – nie beides zugleich', () => {
+    const t = buildTree(withStory());
+    const toWorld = applyMove(t, 'kapitel', planMove(t, 'kapitel', null, 'after', 'world')!, 3);
+    expect(toWorld.map((p) => [p.id, p.parentId, p.story, p.isTemplate])).toEqual([
+      ['kapitel', null, false, false],
+      ['szene', 'kapitel', false, false],
+    ]);
+    // Der Spielstand bleibt gespeichert, auch wenn er in der Welt nicht zu sehen ist.
+    expect(toWorld[1]?.playState).toBe('played');
+    const toTemplates = applyMove(t, 'kapitel', planMove(t, 'kapitel', 'ort', 'after', 'story')!, 3);
+    expect(toTemplates.every((p) => p.isTemplate && !p.story)).toBe(true);
+  });
+
+  it('innerhalb der Geschichte ändert ein Zug nur die gezogene Seite', () => {
+    const pages = [...withStory(), newPage({ id: 'kapitel2', parentId: null, order: 1, now: 1, title: 'Kapitel 2', story: true })];
+    const t = buildTree(pages);
+    const changed = applyMove(t, 'kapitel', planMove(t, 'kapitel', 'kapitel2', 'after', 'story')!, 4);
+    expect(changed.map((p) => p.id)).toEqual(['kapitel']);
+    expect(changed[0]?.story).toBe(true);
+  });
+
+  it('Duplizieren behält den Bereich, als Vorlage gespeichert ist es keine Geschichte mehr', () => {
+    const t = buildTree(withStory());
+    const copy = duplicate(t, 'kapitel', 5, ids);
+    expect(copy.every((p) => p.story && !p.isTemplate)).toBe(true);
+    const tmpl = duplicate(t, 'kapitel', 5, ids, { asTemplate: true });
+    expect(tmpl.every((p) => p.isTemplate && !p.story)).toBe(true);
+  });
+
+  it('Wiederherstellen ohne Eltern bringt die Seite oben in ihren eigenen Bereich', () => {
+    let pages = withStory();
+    let t = buildTree(pages);
+    pages = apply(pages, trash(t, 'szene', 10));
+    t = buildTree(pages);
+    pages = apply(pages, trash(t, 'kapitel', 11));
+    pages = pages.filter((p) => p.id !== 'kapitel');
+    const back = restore(pages, 'szene', 12);
+    expect(back[0]?.parentId).toBeNull();
+    t = buildTree(apply(pages, back));
+    expect(t.children(null, 'story').map((p) => p.id)).toEqual(['szene']);
+    expect(t.children(null, 'world').map((p) => p.id)).toEqual(['reich', 'wald']);
+  });
+
+  it('Wiederherstellen unter einer Elternseite, die inzwischen den Bereich gewechselt hat, folgt deren Bereich', () => {
+    let pages = world();
+    let t = buildTree(pages);
+    pages = apply(pages, trash(t, 'gasse', 10));
+    t = buildTree(pages);
+    pages = apply(pages, applyMove(t, 'stadt', planMove(t, 'stadt', null, 'after', 'story')!, 11));
+    const back = restore(pages, 'gasse', 12);
+    expect(back[0]).toMatchObject({ parentId: 'stadt', story: true, isTemplate: false });
+    t = buildTree(apply(pages, back));
+    expect(t.children('stadt', 'story').map((p) => p.id)).toEqual(['gasse']);
+  });
+
+  it('Kopien sind noch nicht gespielt; eine Vorlage trägt keine Angaben der Geschichte', () => {
+    const pages = withStory().map((p) => (p.id === 'kapitel' ? { ...p, branching: true, playState: 'played' as const } : p));
+    const t = buildTree(pages);
+    const copy = duplicate(t, 'kapitel', 5, ids);
+    expect(copy.map((p) => p.playState)).toEqual([null, null]);
+    expect(copy[0]?.branching).toBe(true);
+    const tmpl = duplicate(t, 'kapitel', 5, ids, { asTemplate: true });
+    expect(tmpl.every((p) => p.playState === null && !p.branching)).toBe(true);
+  });
+
+  it('ein Zug in einen anderen Bereich lässt sich zurücknehmen und sagt es in einem Hinweis', () => {
+    let pages = withStory();
+    const t = buildTree(pages);
+    const before = t.get('ort') as Page;
+    const moved = applyMove(t, 'ort', planMove(t, 'ort', 'kapitel', 'after', 'story')!, 4);
+    expect(sectionChangeText(before.title, 'templates', 'story')).toBe('„Ort“ steht jetzt in der Geschichte. Als Vorlage und Art wird sie nicht mehr angeboten.');
+    expect(sectionChangeText('Wald', 'world', 'world')).toBeNull();
+    pages = apply(pages, moved);
+    // Seither Geschriebenes bleibt, nur Stelle und Bereich kommen zurück.
+    pages = pages.map((p) => (p.id === 'ort' ? { ...p, title: 'Ort (neu)' } : p));
+    const map = new Map(pages.map((p) => [p.id, p]));
+    const undone = undoMove([before], (id) => map.get(id), 6);
+    expect(undone[0]).toMatchObject({ id: 'ort', title: 'Ort (neu)', isTemplate: true, story: false, parentId: null, order: before.order });
   });
 });

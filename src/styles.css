@@ -640,6 +640,8 @@ kbd {
   padding: 4px 12px;
   color: var(--text-3);
   font-size: 13px;
+  /* Ziehen auf einen leeren Bereich (etwa die leere Geschichte) trifft den Baum selbst. */
+  pointer-events: none;
 }
 
 .tree-row {
@@ -7911,4 +7913,389 @@ input.chron-facts-date {
 /* Leere Seite: Vorlage wählen */
 .blank-offer {
   margin: 0 0 10px -8px;
+}
+
+/* Geschichte: Spielstand, freie Wahl, Inhalt */
+.play-mark,
+.fork-mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-3);
+}
+
+.play-mark.play-played {
+  color: var(--text-2);
+}
+
+.play-mark.play-skipped {
+  opacity: 0.75;
+}
+
+.fork-mark {
+  opacity: 0.7;
+  transform: rotate(90deg);
+}
+
+.tree-row .play-mark,
+.tree-row .fork-mark {
+  margin-right: -2px;
+}
+
+.play-state-btn .play-mark {
+  color: inherit;
+}
+
+.play-state-note {
+  color: var(--text-3);
+}
+
+.story-contents-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mentioned-title .story-contents-note,
+.mentioned-title .story-contents-sum {
+  color: var(--text-3);
+}
+
+.story-contents-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.story-contents-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px;
+  margin: 0 -6px;
+  border-radius: 5px;
+  text-align: left;
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+
+.story-contents-item:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.story-contents-item.is-skipped .story-contents-title {
+  color: var(--text-3);
+}
+
+.story-contents-mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 14px;
+}
+
+.story-contents-count {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.story-contents + .mentioned {
+  margin-top: 28px;
+}
+
+/* ---------- Fragen der Geschichte (eine Frage, viele Stellen) ---------- */
+
+.section-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.section-text-btn {
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.section-text-btn:hover {
+  background: var(--hover);
+  color: var(--text-2);
+}
+
+.question-node {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0.8em 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.question-node.ProseMirror-selectednode,
+.question-node.selected {
+  border-color: var(--gold-line);
+}
+
+.question-icon {
+  display: inline-flex;
+  flex: none;
+  padding-top: 3px;
+  color: var(--text-3);
+  cursor: grab;
+}
+
+.question-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.question-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.question-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 12px;
+}
+
+.question-text,
+.question-note {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: none;
+  resize: none;
+  overflow: hidden;
+  color: var(--text);
+  font: inherit;
+}
+
+.question-text {
+  flex: 1 1 240px;
+  font-weight: 600;
+}
+
+.question-text::placeholder,
+.question-note::placeholder {
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+.question-note {
+  margin-top: 2px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  background: var(--hover);
+  color: var(--text-body);
+  font-size: 13.5px;
+}
+
+.question-answers {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.question-answer {
+  padding: 2px 9px;
+  border-radius: 5px;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+.question-answer:hover {
+  background: var(--hover);
+  color: var(--text-2);
+}
+
+.question-answer.on {
+  background: var(--gold-soft);
+  color: var(--gold);
+}
+
+.question-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.question-spacer {
+  flex: 1;
+}
+
+.question-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 70%;
+  padding: 1px 6px;
+  margin-left: -6px;
+  border-radius: 5px;
+  font-size: 12.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.question-link:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text-2);
+}
+
+.question-link:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.question-link svg {
+  flex: none;
+}
+
+.question-delete {
+  width: 22px;
+  height: 22px;
+}
+
+.question-delete:hover {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.question-missing {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-3);
+  font-style: italic;
+}
+
+.question-missing .ghost-btn {
+  font-style: normal;
+}
+
+.question-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.question-picker-input {
+  width: 100%;
+  padding: 4px 0;
+  border: none;
+  border-bottom: 1px solid var(--line-strong);
+  outline: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+}
+
+.question-picker-input:focus {
+  border-bottom-color: var(--gold-line);
+}
+
+.question-picker-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.question-picker-head {
+  padding: 4px 6px 2px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.question-picker-item {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 4px 6px;
+  border-radius: 5px;
+  text-align: left;
+  font-size: 13.5px;
+}
+
+.question-picker-item.active {
+  background: var(--hover);
+}
+
+.question-picker-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.question-picker-item .muted {
+  flex: none;
+  font-size: 12px;
+}
+
+.question-picker-foot {
+  display: flex;
+  align-items: center;
+}
+
+.question-picker-foot .ghost-btn {
+  font-size: 12.5px;
+}
+
+/* Übersicht */
+.questions-new {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.questions-empty {
+  margin: 8px 0 4px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+.questions-list {
+  display: flex;
+  flex-direction: column;
+  max-height: min(60vh, 560px);
+  overflow-y: auto;
+}
+
+.questions-item {
+  padding: 10px 2px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.questions-confirm {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--hover);
+}
+
+.questions-confirm .dialog-text {
+  margin: 0 0 8px;
 }

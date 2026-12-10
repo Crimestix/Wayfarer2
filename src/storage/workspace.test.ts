@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { newPage } from '../domain/pages';
 import { EMPTY_EVENTS, newEvent, reviveEvents } from '../domain/events';
 import { addNote, EMPTY_LOG, reviveLog } from '../domain/sessionLog';
+import { createQuestion, EMPTY_STORY, reviveStory } from '../domain/questions';
 import { addClock, EMPTY_TABLE, newClock, openPanel, pageRef, reviveTable, saveSetup } from '../domain/table';
 import type { Page } from '../domain/types';
 import { BrowserStore } from './browserStore';
@@ -153,6 +154,24 @@ describe('Workspace', () => {
     // Dieselbe Liste noch einmal: nichts zu schreiben.
     again.setEvents(read);
     expect(again.hasUnsaved()).toBe(false);
+  });
+
+  it('schreibt Fragen sofort, liest sie wieder, versucht es nach einem Fehler erneut und findet ihre Stellen', async () => {
+    const store = new FakeStore();
+    const ws = new Workspace(store, [], 10_000);
+    expect(ws.story).toBe(EMPTY_STORY);
+    const story = createQuestion(EMPTY_STORY, 'q1', 'Kommt die Fähre?', 1);
+    store.failSetting = 'story';
+    ws.setStory(story);
+    await ws.flush();
+    if (ws.saveState === 'error') await ws.flush();
+    expect(ws.saveState).toBe('saved');
+    const read = reviveStory(JSON.parse(store.settings.get('story') ?? 'null'));
+    expect(read).toEqual(story);
+    // Wo die Frage steht, folgt jeder Änderung an den Seiten.
+    expect(ws.questionUses('q1')).toEqual([]);
+    ws.put([{ ...page('Ufer'), content: { type: 'doc', content: [{ type: 'question', attrs: { questionId: 'q1' } }] } }]);
+    expect(ws.questionUses('q1').map((u) => u.page.id)).toEqual(['Ufer']);
   });
 
   it('versucht Spieltisch und Mitschrift nach einem Fehler erneut', async () => {

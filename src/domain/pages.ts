@@ -11,6 +11,7 @@ export function newPage(input: {
   now: number;
   title?: string;
   isTemplate?: boolean;
+  story?: boolean;
   icon?: string;
 }): Page {
   return {
@@ -20,6 +21,9 @@ export function newPage(input: {
     title: input.title ?? '',
     icon: input.icon ?? DEFAULT_ICON,
     isTemplate: input.isTemplate ?? false,
+    story: input.isTemplate === true ? false : input.story ?? false,
+    playState: null,
+    branching: false,
     hidden: false,
     deletedAt: null,
     deletedRoot: false,
@@ -57,7 +61,7 @@ export function cloneBlocks(blocks: SidebarBlock[], makeId: IdMaker): SidebarBlo
 /** Neue Seite aus einer Vorlage: Inhalt, Symbol, Banner und Seitenleiste werden übernommen. */
 export function pageFromTemplate(
   template: Page,
-  input: { id: string; parentId: string | null; order: number; now: number; title?: string; isTemplate?: boolean },
+  input: { id: string; parentId: string | null; order: number; now: number; title?: string; isTemplate?: boolean; story?: boolean },
   makeIdFn: IdMaker,
 ): Page {
   return {

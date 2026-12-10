@@ -24,7 +24,8 @@ export interface PlacementIndex {
   under(parentId: string): PlacedEntry[];
 }
 
-const usable = (p: Page | undefined): p is Page => p !== undefined && p.deletedAt === null && !p.isTemplate;
+/** Verweis-Einträge gibt es nur in der Welt: Vorlagen und Seiten der Geschichte haben keine (gespeicherte bleiben still liegen). */
+const usable = (p: Page | undefined): p is Page => p !== undefined && p.deletedAt === null && !p.isTemplate && !p.story;
 
 function isShown(page: Page, placement: Placement, get: Lookup): Page | null {
   if (!usable(page) || placement.parentId === page.id) return null;
@@ -91,6 +92,8 @@ export type PlacementProblem =
   | 'self'
   /** Vorlagen erscheinen nicht an weiteren Stellen, und unter Vorlagen erscheint nichts. */
   | 'template'
+  /** Seiten der Geschichte erscheinen (noch) nicht an weiteren Stellen, und unter ihnen erscheint nichts. */
+  | 'story'
   /** Seite oder Ort liegt im Papierkorb. */
   | 'trashed'
   /** Dort ist die Seite schon zu Hause. */
@@ -108,6 +111,7 @@ export function placementProblem(get: Lookup, pageId: string, parentId: string, 
   if (!page || !parent) return 'missing';
   if (pageId === parentId) return 'self';
   if (page.isTemplate || parent.isTemplate) return 'template';
+  if (page.story || parent.story) return 'story';
   if (page.deletedAt !== null || parent.deletedAt !== null) return 'trashed';
   const tab = validTab(page, tabId);
   if (tab === null && page.parentId === parentId) return 'home';
@@ -123,6 +127,8 @@ export function placementProblemText(problem: PlacementProblem): string {
       return 'Eine Seite kann nicht unter sich selbst erscheinen.';
     case 'template':
       return 'Vorlagen können nicht an weiteren Stellen erscheinen.';
+    case 'story':
+      return 'Seiten der Geschichte erscheinen nicht an weiteren Stellen.';
     case 'trashed':
       return 'Diese Seite liegt im Papierkorb.';
     case 'home':

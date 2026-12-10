@@ -5,13 +5,14 @@ import { clampLeftWidth, LEFT_WIDTH } from '../domain/layout';
 import { displayTitle, makeId, newPage, pageFromTemplate } from '../domain/pages';
 import { pushRecent } from '../domain/search';
 import { activePanel, findByRef, pageRef, setPageTab } from '../domain/table';
-import { ancestors, orderAfterLast, subtree, trash, trashEntries } from '../domain/tree';
-import type { Page } from '../domain/types';
+import { ancestors, orderAfterLast, sectionOf, subtree, trash, trashEntries } from '../domain/tree';
+import type { Page, Section } from '../domain/types';
 import { baseName, exportFileName, ONLY_IN_APP } from '../storage/projectFile';
 import { extensionOf } from '../storage/store';
 import { exportProject, isTauri } from '../storage/tauriStore';
 import type { Workspace } from '../storage/workspace';
 import { AssignDialog, NoticeBar } from './AssignDialog';
+import { withOwnQuestions } from './questionOps';
 import { AppContext, readLocal, useApp, useWorkspace, writeLocal, type AppApi, type AssignTarget, type NewPageRequest, type Notice, type Point, type TabRequest } from './context';
 import { PageIcon } from './icons';
 import { Menu, type MenuEntry } from './Menu';
@@ -24,6 +25,7 @@ import { lacksLkMaps } from '../import/legendkeeper';
 import { Map as MapIcon } from 'lucide-react';
 import { PageView } from './PageView';
 import { PlayBar } from './PlayBar';
+import { QuestionsDialog } from './QuestionsDialog';
 import { SearchDialog } from './SearchDialog';
 import { changeTable, openOnTable, tableNow, watchWorld } from './tableOps';
 import { SetupOffer } from './TableSetups';
@@ -50,11 +52,12 @@ interface Props {
 /** Arbeitsfläche einer geöffneten Kampagne: Baum links, Seite in der Mitte, Seitenleiste rechts. */
 export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
   const key = `wf2:ui:${ws.store.location}`;
-  const saved = readLocal<{ current: string | null; expanded: string[]; recent: string[]; templatesOpen: boolean; mode?: Mode; view?: PrepView }>(key, {
+  const saved = readLocal<{ current: string | null; expanded: string[]; recent: string[]; templatesOpen: boolean; storyOpen?: boolean; mode?: Mode; view?: PrepView }>(key, {
     current: null,
     expanded: [],
     recent: [],
     templatesOpen: true,
+    storyOpen: true,
   });
   const [mode, setMode] = useState<Mode>(saved.mode === 'play' ? 'play' : 'prep');
   const [view, setView] = useState<PrepView>(saved.view === 'calendar' || saved.view === 'chronicle' ? saved.view : 'world');
@@ -62,6 +65,7 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
   const [expanded, setExpandedState] = useState<Set<string>>(() => new Set(saved.expanded));
   const [recent, setRecent] = useState<string[]>(saved.recent);
   const [templatesOpen, setTemplatesOpen] = useState(saved.templatesOpen);
+  const [storyOpen, setStoryOpen] = useState(saved.storyOpen !== false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [trashOpen, setTrashOpen] = useState(false);
   const [assignTarget, setAssignTarget] = useState<AssignTarget | null>(null);
@@ -70,8 +74,8 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
   const focusTitleFor = useRef<string | null>(null);
 
   useEffect(() => {
-    writeLocal(key, { current: currentId, expanded: [...expanded], recent, templatesOpen, mode, view });
-  }, [key, currentId, expanded, recent, templatesOpen, mode, view]);
+    writeLocal(key, { current: currentId, expanded: [...expanded], recent, templatesOpen, storyOpen, mode, view });
+  }, [key, currentId, expanded, recent, templatesOpen, storyOpen, mode, view]);
 
   const setExpanded = useCallback((fn: (prev: Set<string>) => Set<string>) => setExpandedState((prev) => fn(new Set(prev))), []);
 
@@ -150,10 +154,14 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
     ({ parentId, section, templateId, title, open = true }) => {
       flushEditors();
       const tree = ws.tree();
-      const order = orderAfterLast(tree.children(parentId, section));
-      const base = { id: makeId(), parentId, order, now: Date.now(), title: title ?? '', isTemplate: section === 'templates' };
+      // Eine Unterseite steht immer im Bereich ihrer Elternseite (Welt, Geschichte oder Vorlagen).
+      const parent = parentId ? tree.get(parentId) : undefined;
+      const area = parent && parent.deletedAt === null ? sectionOf(parent) : section;
+      const order = orderAfterLast(tree.children(parentId, area));
+      const base = { id: makeId(), parentId, order, now: Date.now(), title: title ?? '', isTemplate: area === 'templates', story: area === 'story' };
       const template = templateId ? ws.get(templateId) : undefined;
-      const page: Page = template ? pageFromTemplate(template, base, makeId) : newPage(base);
+      // Fragen aus der Vorlage werden eigene Fragen der neuen Seite – sonst hinge jede Seite an derselben Antwort.
+      const page: Page = template ? (withOwnQuestions(ws, [pageFromTemplate(template, base, makeId)])[0] as Page) : newPage(base);
       if (template && title === undefined) page.title = '';
       ws.put([page], { immediate: true });
       if (parentId) expand([parentId, ...ancestors(ws.tree(), parentId).map((p) => p.id)]);
@@ -251,6 +259,8 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
         setExpanded={setExpanded}
         templatesOpen={templatesOpen}
         setTemplatesOpen={setTemplatesOpen}
+        storyOpen={storyOpen}
+        setStoryOpen={setStoryOpen}
         onTrash={() => setTrashOpen(true)}
         mode={mode}
         view={view}
@@ -283,6 +293,8 @@ function ShellBody(props: {
   setExpanded: (fn: (prev: Set<string>) => Set<string>) => void;
   templatesOpen: boolean;
   setTemplatesOpen: (v: boolean) => void;
+  storyOpen: boolean;
+  setStoryOpen: (v: boolean) => void;
   onTrash: () => void;
   mode: Mode;
   view: PrepView;
@@ -312,6 +324,7 @@ function ShellBody(props: {
   const focusPage = focusId ? ws.get(focusId) : undefined;
   const focus = focusPage && focusPage.deletedAt === null && !focusPage.isTemplate ? focusPage : undefined;
   const [repairing, setRepairing] = useState(false);
+  const [questionsOpen, setQuestionsOpen] = useState(false);
   const [mapCatchUp, setMapCatchUp] = useState<false | 'menu' | 'auto'>(false);
   const exporting = useRef(false);
   /** Ganzes Projekt in eine Datei. Erst alles speichern; die offene Kampagne bleibt unverändert. */
@@ -354,9 +367,10 @@ function ShellBody(props: {
     document.title = page ? `${displayTitle(page)} – ${ws.store.name}` : `Weltwerk – ${ws.store.name}`;
   }, [page, ws.store.name]);
 
-  const addRoot = (section: 'world' | 'templates', parentId: string | null = null) => (e: React.MouseEvent) => {
+  const addRoot = (section: Section, parentId: string | null = null) => (e: React.MouseEvent) => {
     const r = e.currentTarget.getBoundingClientRect();
     if (section === 'templates') props.setTemplatesOpen(true);
+    if (section === 'story') props.setStoryOpen(true);
     app.requestNewPage({ parentId, section, at: { x: r.left, y: r.bottom + 4 } });
   };
 
@@ -413,6 +427,26 @@ ${ws.store.location}`} onClick={props.onLeave}>
           )}
           <Tree section="world" expanded={props.expanded} setExpanded={props.setExpanded} rootId={focus ? focus.id : null} />
           <div className="section-head">
+            <button type="button" className="section-toggle" onClick={() => props.setStoryOpen(!props.storyOpen)}>
+              <ChevronRight size={13} className={props.storyOpen ? 'open' : ''} /> Geschichte
+            </button>
+            <span className="section-tools">
+              <button
+                type="button"
+                className="section-text-btn"
+                title="Alle Fragen der Geschichte"
+                onClick={() => {
+                  flushEditors();
+                  setQuestionsOpen(true);
+                }}
+              >
+                Fragen{ws.story.questions.length > 0 ? ` (${ws.story.questions.length})` : ''}
+              </button>
+              <button type="button" className="icon-btn" title="Neue Seite in der Geschichte" onClick={addRoot('story')}><Plus size={15} /></button>
+            </span>
+          </div>
+          {props.storyOpen && <Tree section="story" expanded={props.expanded} setExpanded={props.setExpanded} />}
+          <div className="section-head">
             <button type="button" className="section-toggle" onClick={() => props.setTemplatesOpen(!props.templatesOpen)}>
               <ChevronRight size={13} className={props.templatesOpen ? 'open' : ''} /> Vorlagen
             </button>
@@ -466,6 +500,7 @@ ${ws.store.location}`} onClick={props.onLeave}>
         />
       )}
       {repairing && <LkTabRepair onClose={() => setRepairing(false)} />}
+      {questionsOpen && <QuestionsDialog onClose={() => setQuestionsOpen(false)} />}
       {mapCatchUp && (
         <LkMapCatchUp
           auto={mapCatchUp === 'auto'}

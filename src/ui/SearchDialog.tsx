@@ -93,6 +93,7 @@ export function SearchDialog({ recent, onClose }: { recent: string[]; onClose: (
                       displayTitle(e.page)
                     )}
                     {e.page.isTemplate && <span className="badge small">Vorlage</span>}
+                    {e.page.story && !e.page.isTemplate && <span className="badge small">Geschichte</span>}
                   </span>
                   {e.snippet ? (
                     <span className="search-snippet">{e.snippet}</span>

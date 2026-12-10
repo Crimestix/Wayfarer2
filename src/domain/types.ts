@@ -66,6 +66,12 @@ export interface Page {
   /** Name des Symbols (siehe ui/icons). */
   icon: string;
   isTemplate: boolean;
+  /** Seite im Bereich „Geschichte“ (nie zugleich Vorlage). */
+  story: boolean;
+  /** Spielstand einer Seite der Geschichte; null = noch nicht gespielt. */
+  playState: PlayState | null;
+  /** Unterseiten zur freien Wahl (true) oder der Reihe nach (false) – nur ein Hinweis, nichts wird erzwungen. */
+  branching: boolean;
   hidden: boolean;
   /** Zeitpunkt des Verschiebens in den Papierkorb, sonst null. */
   deletedAt: number | null;
@@ -90,7 +96,10 @@ export interface Page {
   updatedAt: number;
 }
 
-export type Section = 'world' | 'templates';
+export type Section = 'world' | 'story' | 'templates';
+
+/** Spielstand einer Seite der Geschichte (null = noch nicht gespielt). */
+export type PlayState = 'played' | 'skipped' | 'other';
 
 export type DropPosition = 'before' | 'after' | 'inside';
 

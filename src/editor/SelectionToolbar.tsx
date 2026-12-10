@@ -85,7 +85,7 @@ export function SelectionToolbar({ editor, app, selfId }: { editor: Editor; app:
     <BubbleMenu
       editor={editor}
       pluginKey="textMenu"
-      shouldShow={({ editor: ed, from, to }) => from !== to && ed.isEditable && !ed.isActive('pageLink') && !ed.isActive('scale') && !ed.isActive('image') && !ed.isActive('table')}
+      shouldShow={({ editor: ed, from, to }) => from !== to && ed.isEditable && !ed.isActive('pageLink') && !ed.isActive('scale') && !ed.isActive('question') && !ed.isActive('image') && !ed.isActive('table')}
       options={{ placement: 'top-start', offset: 8, flip: true }}
       className="bubble sel-bar"
     >
@@ -250,7 +250,7 @@ function LinkPanel({ editor, app, selfId, href, onDone }: { editor: Editor; app:
     if (c.kind === 'url') chain.extendMarkRange('link').setLink({ href: c.url }).run();
     else if (c.kind === 'remove') chain.extendMarkRange('link').unsetLink().run();
     else {
-      const target = c.kind === 'page' ? c.page : app.createPage({ parentId: app.ws.get(selfId)?.isTemplate === false ? selfId : null, section: 'world', title: c.title, open: false });
+      const target = c.kind === 'page' ? c.page : app.createPage({ parentId: app.ws.get(selfId)?.isTemplate === false && app.ws.get(selfId)?.story === false ? selfId : null, section: 'world', title: c.title, open: false });
       chain.insertContent({ type: 'pageLink', attrs: { id: target.id, label: displayTitle(target) } }).run();
     }
     onDone();

@@ -5,6 +5,8 @@ import { CalloutView } from './CalloutView';
 import { PageLinkView } from './PageLinkView';
 import { newScale, reviveScale } from '../domain/scale';
 import { ScaleNodeView } from './ScaleNodeView';
+import { QuestionView, type QuestionOptions } from './QuestionView';
+import { QUESTION_NODE } from '../domain/questions';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -82,6 +84,41 @@ export const Scale = Node.create({
   renderHTML: ({ HTMLAttributes }) => ['div', mergeAttributes(HTMLAttributes, { 'data-type': 'scale' })],
   addNodeView() {
     return ReactNodeViewRenderer(ScaleNodeView);
+  },
+});
+
+/**
+ * Frage im Text („/Frage“): steht nur mit ihrer ID im Text; Text, Antwort und Notiz liegen in einem gemeinsamen
+ * Eintrag. Kopieren und Einfügen behält die ID – dieselbe Frage an einer weiteren Stelle.
+ */
+export const QuestionBlock = Node.create<QuestionOptions>({
+  name: QUESTION_NODE,
+  group: 'block',
+  atom: true,
+  draggable: true,
+  selectable: true,
+  addOptions() {
+    return { pageId: null };
+  },
+  addAttributes() {
+    return {
+      questionId: {
+        default: null,
+        parseHTML: (el) => el.getAttribute('data-question-id') || null,
+        renderHTML: (attrs) => (typeof attrs['questionId'] === 'string' ? { 'data-question-id': attrs['questionId'] } : {}),
+      },
+      // Angefangener Text der Auswahl, solange die Frage noch nicht angelegt ist – steht im Text, damit nichts verloren geht.
+      draft: {
+        default: '',
+        parseHTML: (el) => el.getAttribute('data-question-draft') ?? '',
+        renderHTML: (attrs) => (typeof attrs['draft'] === 'string' && attrs['draft'] !== '' ? { 'data-question-draft': attrs['draft'] } : {}),
+      },
+    };
+  },
+  parseHTML: () => [{ tag: 'div[data-type="question"]' }],
+  renderHTML: ({ HTMLAttributes }) => ['div', mergeAttributes(HTMLAttributes, { 'data-type': 'question' })],
+  addNodeView() {
+    return ReactNodeViewRenderer(QuestionView);
   },
 });
 

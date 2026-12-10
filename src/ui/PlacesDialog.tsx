@@ -46,7 +46,7 @@ export function PlacesDialog({ pageId, onClose }: { pageId: string; onClose: () 
   const all = ws.all();
   const [q, setQ] = useState('');
   const page = ws.get(pageId);
-  const usable = page !== undefined && page.deletedAt === null && !page.isTemplate;
+  const usable = page !== undefined && page.deletedAt === null && !page.isTemplate && !page.story;
 
   const pathOf = (p: Page) =>
     ancestors(tree, p.id)

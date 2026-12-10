@@ -5,7 +5,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { toggleQuickLink } from '../domain/home';
 import { displayTitle, MAIN_TAB_NAME, makeId } from '../domain/pages';
 import { dropSlot, movePlacement, placementLabel, placementTab, placementTabName, renamePlacement } from '../domain/placements';
-import { ancestors, applyMove, duplicate, isInside, planMove, rowKey, subtree, visibleRows, type VisibleRow } from '../domain/tree';
+import { ancestors, applyMove, duplicate, isInside, planMove, rowKey, sectionChangeText, sectionOf, subtree, undoMove, visibleRows, type VisibleRow } from '../domain/tree';
 import type { DropPosition, Page, Placement, Section } from '../domain/types';
 import { useApp, useWorkspace, type Point } from './context';
 import { CategoryAssign, PAGE_DRAG_TYPE } from './Home';
@@ -14,6 +14,8 @@ import { PageIcon } from './icons';
 import { Menu, type MenuEntry } from './Menu';
 import { MoveDialog } from './MoveDialog';
 import { PlacesDialog, removeRefEntry, retargetRefEntry } from './PlacesDialog';
+import { withOwnQuestions } from './questionOps';
+import { ForkMark, PlayMark, storyMenuEntries } from './StoryMarks';
 
 interface Props {
   section: Section;
@@ -29,10 +31,16 @@ interface DropTarget {
   position: DropPosition;
 }
 
+/**
+ * Die gerade gezogene Zeile – für alle Bereiche gemeinsam, damit eine Seite zwischen Welt, Geschichte und
+ * Vorlagen gezogen werden kann (der ganze Zweig wechselt dabei den Bereich).
+ */
+const sharedDrag: { current: { pageId: string; placementId?: string } | null } = { current: null };
+
 /** Eine Zeile, auf die sich Menü, Ziehen oder Umbenennen beziehen: die Seite, bei einem Verweis-Eintrag samt Eintrag. */
 type RowRef = Pick<VisibleRow, 'page' | 'placement'>;
 
-/** Ein Bereich des Seitenbaums (Welt oder Vorlagen). */
+/** Ein Bereich des Seitenbaums (Welt, Geschichte oder Vorlagen). */
 export function Tree({ section, expanded, setExpanded, rootId = null }: Props) {
   const app = useApp();
   const ws = useWorkspace();
@@ -50,7 +58,7 @@ export function Tree({ section, expanded, setExpanded, rootId = null }: Props) {
   const [moving, setMoving] = useState<Page | null>(null);
   const [assigning, setAssigning] = useState<string | null>(null);
   const [drop, setDrop] = useState<DropTarget | null>(null);
-  const dragRow = useRef<{ pageId: string; placementId?: string } | null>(null);
+  const dragRow = sharedDrag;
   const listRef = useRef<HTMLDivElement>(null);
 
   const toggle = useCallback(
@@ -109,10 +117,11 @@ export function Tree({ section, expanded, setExpanded, rootId = null }: Props) {
   const menuEntries = (page: Page): MenuEntry[] => {
     const at = menu?.at ?? { x: 0, y: 0 };
     return [
+      ...(section === 'story' ? [...storyMenuEntries(app, page, tree.children(page.id, section).length > 0), 'separator' as const] : []),
       { label: 'Unterseite anlegen', icon: <Plus size={15} />, onSelect: () => newChild(page, at) },
       { label: 'Umbenennen', icon: <Pencil size={15} />, hint: 'F2', onSelect: () => setRenaming(page.id) },
       { label: 'Symbol ändern', icon: <Shapes size={15} />, onSelect: () => setIconFor({ at, page }) },
-      { label: 'Duplizieren', icon: <Copy size={15} />, onSelect: () => ws.put(duplicate(tree, page.id, Date.now(), makeId, { titleSuffix: ' (Kopie)' }), { immediate: true }) },
+      { label: 'Duplizieren', icon: <Copy size={15} />, onSelect: () => ws.put(withOwnQuestions(ws, duplicate(tree, page.id, Date.now(), makeId, { titleSuffix: ' (Kopie)' })), { immediate: true }) },
       { label: 'Verschieben …', icon: <FolderInput size={15} />, onSelect: () => setMoving(page) },
       ...(section === 'world'
         ? [
@@ -122,12 +131,14 @@ export function Tree({ section, expanded, setExpanded, rootId = null }: Props) {
               : { label: 'Als Schnelllink anheften', icon: <Pin size={15} />, onSelect: () => ws.setLayout({ ...ws.layout, quickLinks: toggleQuickLink(ws.layout.quickLinks, page.id) }) },
             { label: 'Kategorien …', icon: <Tags size={15} />, onSelect: () => setAssigning(page.id) },
           ]
-        : [{ label: 'Seiten zuweisen …', icon: <ListChecks size={15} />, onSelect: () => app.assignPages({ kindId: page.id }) }]),
+        : section === 'templates'
+          ? [{ label: 'Seiten zuweisen …', icon: <ListChecks size={15} />, onSelect: () => app.assignPages({ kindId: page.id }) }]
+          : []),
       page.hidden
         ? { label: 'Wieder zeigen', icon: <Eye size={15} />, onSelect: () => ws.update(page.id, (p) => ({ ...p, hidden: false }), { immediate: true }) }
         : { label: 'Verbergen', icon: <EyeOff size={15} />, onSelect: () => ws.update(page.id, (p) => ({ ...p, hidden: true }), { immediate: true }) },
-      ...(section === 'world'
-        ? [{ label: 'Als Vorlage speichern', icon: <LayoutTemplate size={15} />, onSelect: () => ws.put(duplicate(tree, page.id, Date.now(), makeId, { asTemplate: true }), { immediate: true }) }]
+      ...(section !== 'templates'
+        ? [{ label: 'Als Vorlage speichern', icon: <LayoutTemplate size={15} />, onSelect: () => ws.put(withOwnQuestions(ws, duplicate(tree, page.id, Date.now(), makeId, { asTemplate: true })), { immediate: true }) }]
         : []),
       'separator',
       { label: 'Alles aufklappen', icon: <ChevronsUpDown size={15} />, onSelect: () => setAll(page, true) },
@@ -188,6 +199,7 @@ export function Tree({ section, expanded, setExpanded, rootId = null }: Props) {
     if (!drag) return;
     const rootPage = rootId ? tree.get(rootId) : undefined;
     if (drag.placementId !== undefined) {
+      if (section !== 'world') return;
       // Ein Verweis-Eintrag wandert: nur der Eintrag, die Seite bleibt an ihrem Zuhause.
       const placementId = drag.placementId;
       const slot = row ? dropSlot(worldKids, placed, row, position) : rootPage ? dropSlot(worldKids, placed, { page: rootPage }, 'inside') : null;
@@ -200,14 +212,23 @@ export function Tree({ section, expanded, setExpanded, rootId = null }: Props) {
       // Eine echte Seite neben einen Verweis-Eintrag: sie zieht unter dessen Ort, an genau diese Stelle.
       const slot = dropSlot(worldKids, placed, row, position);
       if (!slot || !tree.get(drag.pageId) || isInside(tree, slot.parentId, drag.pageId)) return;
-      ws.put(applyMove(tree, drag.pageId, { parentId: slot.parentId, order: slot.order, isTemplate: false }, Date.now()), { immediate: true });
+      putMove(applyMove(tree, drag.pageId, { parentId: slot.parentId, order: slot.order, section: 'world' }, Date.now()), 'world');
       return;
     }
     const targetId = row ? row.page.id : rootId;
     const plan = planMove(tree, drag.pageId, targetId, row ? position : rootId ? 'inside' : 'after', section);
     if (!plan) return;
-    ws.put(applyMove(tree, drag.pageId, plan, Date.now()), { immediate: true });
+    putMove(applyMove(tree, drag.pageId, plan, Date.now()), plan.section);
     if (row && position === 'inside') toggle(row.page.id, true);
+  };
+
+  /** Schreibt einen Zug. Wechselt die Seite dabei den Bereich, sagt ein Hinweis es – mit „Zurücknehmen“. */
+  const putMove = (moved: Page[], to: Section) => {
+    const before = moved.map((p) => tree.get(p.id)).filter((p): p is Page => p !== undefined);
+    ws.put(moved, { immediate: true });
+    const old = before[0];
+    const text = old ? sectionChangeText(old.title, sectionOf(old), to) : null;
+    if (text) app.notify({ text, undo: () => ws.put(undoMove(before, (id) => ws.get(id), Date.now()), { immediate: true }) });
   };
 
   // ---------- Tastatur ----------
@@ -281,8 +302,8 @@ export function Tree({ section, expanded, setExpanded, rootId = null }: Props) {
       onBlur={() => setCursor(null)}
       onDragOver={(e) => {
         if (!dragRow.current || e.target !== e.currentTarget) return;
-        // Verweis-Einträge stehen nur unter einer Seite, nie auf oberster Ebene.
-        if (dragRow.current.placementId !== undefined && !rootId) return;
+        // Verweis-Einträge stehen nur unter einer Seite, nie auf oberster Ebene – und nur in der Welt.
+        if (dragRow.current.placementId !== undefined && (!rootId || section !== 'world')) return;
         e.preventDefault();
         setDrop({ key: null, position: 'after' });
       }}
@@ -292,7 +313,7 @@ export function Tree({ section, expanded, setExpanded, rootId = null }: Props) {
         onDrop(null, 'after');
       }}
     >
-      {rows.length === 0 && <div className="tree-empty">{rootId ? 'Noch keine Unterseiten.' : section === 'world' ? 'Noch keine Seiten.' : 'Noch keine Vorlagen.'}</div>}
+      {rows.length === 0 && <div className="tree-empty">{rootId ? 'Noch keine Unterseiten.' : section === 'world' ? 'Noch keine Seiten.' : section === 'story' ? 'Noch keine Geschichte.' : 'Noch keine Vorlagen.'}</div>}
       {rows.map((row) => {
         const { page, depth, hasChildren, expanded: isOpen, placement } = row;
         const key = rowKey(row);
@@ -331,7 +352,7 @@ export function Tree({ section, expanded, setExpanded, rootId = null }: Props) {
               if (!dragRow.current) return;
               const position = positionFor(e, e.currentTarget, placement !== undefined);
               // Ein Verweis-Eintrag kann nicht auf die oberste Ebene: dort gibt es kein Ablegezeichen.
-              if (dragRow.current.placementId !== undefined && dropSlot(worldKids, placed, row, position) === null) return;
+              if (dragRow.current.placementId !== undefined && (section !== 'world' || dropSlot(worldKids, placed, row, position) === null)) return;
               e.preventDefault();
               if (drop?.key !== key || drop.position !== position) setDrop({ key, position });
             }}
@@ -363,6 +384,8 @@ export function Tree({ section, expanded, setExpanded, rootId = null }: Props) {
             >
               <ChevronRight size={14} />
             </button>
+            {section === 'story' && !placement && page.parentId !== null && tree.get(page.parentId)?.branching === true && <ForkMark />}
+            {section === 'story' && !placement && <PlayMark state={page.playState} />}
             <PageIcon name={page.icon} size={15} className="tree-icon" />
             {renaming === key ? (
               placement ? (

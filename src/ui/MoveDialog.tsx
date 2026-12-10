@@ -41,28 +41,28 @@ export function MoveDialog({
     <Dialog title={`„${displayTitle(page)}“ verschieben nach …`} onClose={onClose}>
       <input autoFocus className="input" placeholder="Seite suchen …" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="pick-list">
-        {page.parentId !== null || page.isTemplate ? (
-          <button type="button" className="pick-row" onClick={() => onMove(null, 'after', 'world')}>
-            <CornerLeftUp size={15} /> <span>Oberste Ebene der Seiten</span>
+        {ROOTS.filter(([section]) => page.parentId !== null || sectionOf(page) !== section).map(([section, label]) => (
+          <button key={section} type="button" className="pick-row" onClick={() => onMove(null, 'after', section)}>
+            <CornerLeftUp size={15} /> <span>{label}</span>
           </button>
-        ) : null}
-        {page.parentId !== null || !page.isTemplate ? (
-          <button type="button" className="pick-row" onClick={() => onMove(null, 'after', 'templates')}>
-            <CornerLeftUp size={15} /> <span>Oberste Ebene der Vorlagen</span>
-          </button>
-        ) : null}
+        ))}
         {targets.map((t) => (
           <button key={t.id} type="button" className="pick-row" onClick={() => onMove(t.id, 'inside', sectionOf(t))}>
             <PageIcon name={t.icon} size={15} />
             <span>{displayTitle(t)}</span>
-            <span className="pick-path">
-              {t.isTemplate ? 'Vorlagen' : ''}
-              {t.isTemplate && path(t) ? ' › ' : ''}
-              {path(t)}
-            </span>
+            <span className="pick-path">{[AREA_NAMES[sectionOf(t)], path(t)].filter((x) => x !== '').join(' › ')}</span>
           </button>
         ))}
       </div>
     </Dialog>
   );
 }
+
+const ROOTS: [Section, string][] = [
+  ['world', 'Oberste Ebene der Seiten'],
+  ['story', 'Oberste Ebene der Geschichte'],
+  ['templates', 'Oberste Ebene der Vorlagen'],
+];
+
+/** Vor dem Pfad steht der Bereich – nur bei Geschichte und Vorlagen, die Welt ist der Normalfall. */
+const AREA_NAMES: Record<Section, string> = { world: '', story: 'Geschichte', templates: 'Vorlagen' };

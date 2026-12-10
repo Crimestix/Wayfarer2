@@ -6,6 +6,7 @@ import { makeId } from '../domain/pages';
 import { pagesOfTemplate, syncFromTemplate } from '../domain/templateSync';
 import type { Page } from '../domain/types';
 import { useWorkspace } from './context';
+import { withOwnQuestions } from './questionOps';
 import { Dialog } from './Menu';
 
 interface Plan {
@@ -34,7 +35,9 @@ export function TemplateSyncButton({ template }: { template: Page }) {
 
   const apply = () => {
     if (!plan) return;
-    ws.put(plan.changed, { immediate: true });
+    // Reiter, die aus der Vorlage neu dazukommen, bekommen eigene Fragen statt der der Vorlage.
+    const known = new Map(plan.changed.map((p) => [p.id, new Set((ws.get(p.id)?.tabs ?? []).map((t) => t.id))]));
+    ws.put(withOwnQuestions(ws, plan.changed, (p, tabId) => tabId !== null && !(known.get(p.id)?.has(tabId) ?? false)), { immediate: true });
     setDone(true);
   };
 

@@ -155,6 +155,22 @@ describe('Erscheint auch unter', () => {
     for (const p of ['missing', 'self', 'template', 'trashed', 'home', 'duplicate'] as const) expect(placementProblemText(p)).not.toBe('');
   });
 
+  it('lässt Seiten der Geschichte außen vor, ohne gespeicherte Einträge zu löschen', () => {
+    let w = [...world(), newPage({ id: 'kapitel', parentId: null, order: 0, now: 1, title: 'Kapitel', story: true })];
+    expect(placementProblem(lookup(w), 'kapitel', 'stadt')).toBe('story');
+    expect(placementProblem(lookup(w), 'stadt', 'kapitel')).toBe('story');
+    expect(placementProblemText('story')).not.toBe('');
+    // Eine Seite mit Eintrag wandert in die Geschichte: der Eintrag ruht und kommt zurück, wenn sie wieder in die Welt zieht.
+    w = put(w, addPlacement(w, 'meister', 'stadt', { id: 'v1' }));
+    const t = buildTree(w);
+    const moved = put(w, ...applyMove(t, 'meister', planMove(t, 'meister', 'kapitel', 'inside', 'world')!, 2));
+    expect(one(moved, 'meister').placements).toHaveLength(1);
+    expect(buildPlacements(moved).under('stadt')).toEqual([]);
+    const t2 = buildTree(moved);
+    const back = put(moved, ...applyMove(t2, 'meister', planMove(t2, 'meister', null, 'after', 'world')!, 3));
+    expect(buildPlacements(back).under('stadt').map((e) => e.page.id)).toEqual(['meister']);
+  });
+
   it('entfernt nur den Verweis-Eintrag, nie die Seite', () => {
     let w = world();
     w = put(w, addPlacement(w, 'meister', 'stadt', { id: 'v1' }));
@@ -211,7 +227,7 @@ describe('Erscheint auch unter', () => {
     expect(trash(tree, 'stadt', 5).map((p) => p.id)).toEqual(['stadt', 'gasse']);
     expect(trash(tree, 'wald', 5).map((p) => p.id)).toEqual(['wald', 'lichtung']);
     // Ziehen rechnet nur mit echten Unterseiten.
-    expect(planMove(tree, 'wald', 'stadt', 'inside', 'world')).toEqual({ parentId: 'stadt', order: 1, isTemplate: false });
+    expect(planMove(tree, 'wald', 'stadt', 'inside', 'world')).toEqual({ parentId: 'stadt', order: 1, section: 'world' });
     // Die Seite zieht um: Ihr Eintrag bleibt, wo er war.
     const plan = planMove(tree, 'meister', 'wald', 'inside', 'world');
     const moved = put(w, ...applyMove(tree, 'meister', plan!, 7));

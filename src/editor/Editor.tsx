@@ -22,7 +22,7 @@ import { filterSlash, slashItems, type SlashItem } from './commands';
 import { DragSelect } from './dragSelect';
 import { registerFlusher } from './flush';
 import { TextAlignment } from './format';
-import { Callout, createImage, PageLink, Scale, Secret, Shortcuts } from './nodes';
+import { Callout, createImage, PageLink, QuestionBlock, Scale, Secret, Shortcuts } from './nodes';
 import { SelectionToolbar } from './SelectionToolbar';
 import { SuggestPopup, SuggestStore } from './suggest';
 
@@ -93,7 +93,7 @@ export function PageEditor({ page, tabId }: { page: Page; tabId: string | null }
               const target =
                 props.kind === 'page'
                   ? props.page
-                  : appRef.current.createPage({ parentId: page.isTemplate ? null : page.id, section: 'world', title: props.title, open: false });
+                  : appRef.current.createPage({ parentId: page.isTemplate || page.story ? null : page.id, section: 'world', title: props.title, open: false });
               editor
                 .chain()
                 .focus()
@@ -131,6 +131,7 @@ export function PageEditor({ page, tabId }: { page: Page; tabId: string | null }
       Secret,
       Callout,
       Scale,
+      QuestionBlock.configure({ pageId: page.id }),
       PageLink,
       createImage((file) => appRef.current.imageUrl(file)),
       TextStyle,

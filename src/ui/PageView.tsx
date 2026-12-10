@@ -8,8 +8,10 @@ import { mentionedIn } from '../domain/links';
 import { clearLiveKinds, impliedKindIds, kindOptions, removeKind } from '../domain/kinds';
 import { aliasesText, displayTitle, fillFromTemplate, isBlankPage, kindsOf, makeId, parseAliases, setAliases, validTab } from '../domain/pages';
 import { placesOf, placeText } from '../domain/placements';
-import { ancestors, type TreeIndex } from '../domain/tree';
+import { ancestors, sectionOf, type TreeIndex } from '../domain/tree';
+import { playStateLabel, storyOutline, summaryText } from '../domain/story';
 import type { Page } from '../domain/types';
+import { withOwnQuestions } from './questionOps';
 import { assignKind } from './AssignDialog';
 import { readLocal, useApp, useWorkspace, writeLocal, type Point } from './context';
 import { IconPicker } from './IconPicker';
@@ -22,6 +24,7 @@ import { Menu, type MenuEntry } from './Menu';
 import { PageTabs } from './PageTabs';
 import { PlacesDialog } from './PlacesDialog';
 import { Sidebar } from './Sidebar';
+import { ForkMark, PlayMark, storyMenuEntries } from './StoryMarks';
 import { TemplateSyncButton } from './TemplateSync';
 import { MapView, type MapFocusRequest } from './MapView';
 import { MapList } from './MapList';
@@ -71,6 +74,9 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
     setEventOpen(newEvent(makeId(), dayIndexOf(ws.world.now), { pageId: page.id }));
   };
   const [kindAt, setKindAt] = useState<Point | null>(null);
+  // Seiten der Geschichte: Spielstand und Wahl der Unterseiten.
+  const isStory = sectionOf(page) === 'story';
+  const [playAt, setPlayAt] = useState<Point | null>(null);
   // Eine komplett leere Seite bietet an, sie aus einer Vorlage zu füllen.
   const [fillAt, setFillAt] = useState<Point | null>(null);
   const [editorRev, setEditorRev] = useState(0);
@@ -80,7 +86,11 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
     flushEditors();
     const before = ws.get(page.id);
     if (!before || !isBlankPage(before)) return;
-    const filled = ws.update(page.id, (p) => fillFromTemplate(p, template, makeId, Date.now()), { immediate: true });
+    // Fragen aus der Vorlage werden eigene Fragen dieser Seite.
+    const filled = ws.update(page.id, (p) => {
+      const next = fillFromTemplate(p, template, makeId, Date.now());
+      return next === p ? p : (withOwnQuestions(ws, [next])[0] as Page);
+    }, { immediate: true });
     const same = (p: Page) => JSON.stringify([p.content, p.tabs, p.blocks, p.banner, p.kindIds]);
     setEditorRev((n) => n + 1);
     app.notify({
@@ -225,6 +235,20 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
             </button>
           )}
           {page.isTemplate && <TemplateSyncButton template={page} />}
+          {isStory && (
+            <button
+              type="button"
+              className={`ghost-btn play-state-btn${page.playState ? ` is-${page.playState}` : ''}`}
+              title="Spielstand dieser Seite der Geschichte"
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setPlayAt({ x: r.left, y: r.bottom + 4 });
+              }}
+            >
+              <PlayMark state={page.playState} size={13} /> {playStateLabel(page.playState)}
+              {page.branching && ws.tree().children(page.id, 'story').length > 0 && <span className="play-state-note">· freie Wahl</span>}
+            </button>
+          )}
           {kinds.length > 0 && (
             <span className="kind-chips">
               {kinds.map((k) => (
@@ -245,7 +269,7 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
                 <AtSign size={14} /> Zweitname
               </button>
             )}
-            {!page.isTemplate && places.length === 0 && (
+            {!page.isTemplate && !isStory && places.length === 0 && (
               <button type="button" className="ghost-btn" title="Diese Seite zusätzlich unter einer anderen Seite im Baum zeigen – dieselbe Seite, keine Kopie" onClick={() => setPlacesOpen(true)}>
                 <ArrowUpRight size={14} /> Auch unter
               </button>
@@ -355,6 +379,7 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
                 </button>
               )}
               {!hidden && <PageEditor key={`${page.id}:${tab ?? 'main'}:${editorRev}`} page={page} tabId={tab} />}
+              {isStory && <StoryContents page={page} />}
               <MentionedIn page={page} />
               {!page.isTemplate && <PageEvents page={page} onOpen={setEventOpen} onAdd={addEvent} />}
               {!page.isTemplate && <PageLogSection page={page} />}
@@ -368,6 +393,7 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
           {!hidden && <Outline key={`${page.id}:${tab ?? 'main'}`} />}
         </>
       )}
+      {playAt && <Menu at={playAt} entries={storyMenuEntries(app, page, ws.tree().children(page.id, 'story').length > 0)} onClose={() => setPlayAt(null)} />}
       {kindAt && (
         <Menu
           at={kindAt}
@@ -623,6 +649,35 @@ function PageLogSection({ page }: { page: Page }) {
   const log = ws.log;
   const lines = useMemo(() => linesOfPage(log, page.id), [log, page.id]);
   return <PageLog pageId={page.id} lines={lines} />;
+}
+
+/** „Inhalt“ einer Seite der Geschichte: ihre direkten Unterseiten mit Spielstand – abgeleitet aus dem Baum. */
+function StoryContents({ page }: { page: Page }) {
+  const app = useApp();
+  const ws = useWorkspace();
+  const tree = ws.tree();
+  const outline = useMemo(() => storyOutline(tree, page.id), [tree, page.id]);
+  if (outline.items.length === 0) return null;
+  const counts = summaryText(outline.summary);
+  return (
+    <section className="mentioned story-contents">
+      <div className="mentioned-title">
+        Inhalt
+        {outline.branching && <span className="story-contents-note"> · freie Wahl</span>}
+        {counts !== '' && <span className="story-contents-sum"> · {counts}</span>}
+      </div>
+      <div className="story-contents-list">
+        {outline.items.map((it) => (
+          <button key={it.page.id} type="button" className={`story-contents-item${it.state ? ` is-${it.state}` : ''}`} title={playStateLabel(it.state)} onClick={() => app.openPage(it.page.id)}>
+            <span className="story-contents-mark">{outline.branching ? <ForkMark /> : null}<PlayMark state={it.state} /></span>
+            <PageIcon name={it.page.icon} size={14} />
+            <span className="story-contents-title">{displayTitle(it.page)}</span>
+            {it.childCount > 0 && <span className="story-contents-count">{it.childCount}</span>}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
 }
 
 function MentionedIn({ page }: { page: Page }) {

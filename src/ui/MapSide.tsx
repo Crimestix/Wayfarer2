@@ -13,6 +13,7 @@ import {
   type LabelSize, type LabelVisibility, type MapLabel, type MapObject, type MapPin, type MapShape, type PageMap, type PinShape, type ZoomRange,
 } from '../domain/map';
 import { displayTitle, makeId } from '../domain/pages';
+import { sectionOf } from '../domain/tree';
 import type { Page } from '../domain/types';
 import { useApp, useWorkspace, type Point } from './context';
 import type { MapCommit } from './useMapHistory';
@@ -97,7 +98,7 @@ const linkedPageOf = (pageId: string | null, get: (id: string) => Page | undefin
 /** Neue Unterseite der Kartenseite anlegen (für „Neue Seite dafür anlegen“). */
 function useCreateLinked(page: Page): (title: string) => Page {
   const app = useApp();
-  return (title) => app.createPage({ parentId: page.id, section: page.isTemplate ? 'templates' : 'world', title: title.trim(), open: false });
+  return (title) => app.createPage({ parentId: page.id, section: sectionOf(page), title: title.trim(), open: false });
 }
 
 /** Verknüpfung mit einer Seite: suchen, neu anlegen, öffnen, lösen. */

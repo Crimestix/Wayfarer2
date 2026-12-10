@@ -391,6 +391,45 @@ export function setEntryPage(log: SessionLog, id: string, pageId: string | null)
   return { ...log, entries: log.entries.map((e) => (e.id === id ? { ...e, pageId } : e)) };
 }
 
+/** Ergebnis einer Änderung, die eine eigene Zeile ersetzt: was ging (zum Zurückholen) und ob eine neue kam. */
+export interface LogChange {
+  log: SessionLog;
+  removed: { entry: LogEntry; index: number } | null;
+  added: boolean;
+}
+
+/**
+ * Für Zeilen, die Weltwerk selbst schreibt (Antwort einer Frage, „Gespielt“): Die jüngste Zeile der laufenden
+ * Session, auf die `old` passt, geht – nur wenn sie nie umgeschrieben wurde. Dann kommt `text` als neue Zeile
+ * dazu, außer dieselbe Zeile steht in dieser Session schon da. Ohne laufende Session bleibt alles, wie es ist.
+ */
+export function replaceOwnLine(
+  log: SessionLog,
+  stamp: LogStamp,
+  old: ((e: LogEntry) => boolean) | null,
+  text: string | null,
+  pageId: string | null,
+): LogChange {
+  const running = log.runningId;
+  if (running === null) return { log, removed: null, added: false };
+  let next = log;
+  let removed: LogChange['removed'] = null;
+  if (old) {
+    for (let i = log.entries.length - 1; i >= 0; i--) {
+      const e = log.entries[i] as LogEntry;
+      if (e.sessionId !== running || e.kind !== 'note' || !old(e)) continue;
+      if (!e.edited) {
+        removed = { entry: e, index: i };
+        next = removeEntry(log, e.id);
+      }
+      break;
+    }
+  }
+  const clean = text?.trim() ?? '';
+  if (clean === '' || next.entries.some((e) => e.sessionId === running && e.kind === 'note' && e.text === clean)) return { log: next, removed, added: false };
+  return { log: addNote(next, stamp, clean, pageId), removed, added: true };
+}
+
 export function removeEntry(log: SessionLog, id: string): SessionLog {
   return log.entries.some((e) => e.id === id) ? { ...log, entries: log.entries.filter((e) => e.id !== id) } : log;
 }
