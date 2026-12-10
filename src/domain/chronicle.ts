@@ -1,28 +1,24 @@
 /**
- * Chronik: die Mitschrift, Abend für Abend gelesen. Alles hier wird aus den gespeicherten Zeilen abgeleitet –
- * Abende, Rückblick, offene Abmachungen, was die Mitschrift über eine Seite weiß. Nichts wird eigens gepflegt,
+ * Chronik: die Mitschrift, Session für Session gelesen. Alles hier wird aus den gespeicherten Zeilen abgeleitet –
+ * Rückblick, offene Abmachungen, was die Mitschrift über eine Seite weiß. Nichts wird eigens gepflegt,
  * nichts erfunden. Reine Rechnung.
  */
-import { markDef, markLabel, type LogMark } from './logMarks';
+import { markDef, markLabel, MARKS, type LogMark } from './logMarks';
 import { normalize } from './search';
-import { entryNamesPage, entryPageIds, eveningText, eveningTitle, type LogEntry, type SessionLog } from './sessionLog';
+import { entryNamesPage, entryPageIds, type LogEntry, type Session, type SessionLog } from './sessionLog';
+import { runningSession, sessionBefore, sessionLabel, sessionsSorted } from './sessions';
 
-/** Kennung des Abschnitts vor dem ersten „Neuer Abend“. */
-export const BEFORE_FIRST = 'start';
+/** Kennung des Abschnitts „Ohne Session“. */
+export const NO_SESSION = 'ohne';
 
-export interface EveningInfo {
-  /** Kennung: die der Trennzeile, sonst `BEFORE_FIRST`. */
+export interface SessionInfo {
+  /** Kennung der Session, sonst `NO_SESSION`. */
   id: string;
-  /** Trennzeile; null für die Zeilen vor dem ersten „Neuer Abend“. */
-  head: LogEntry | null;
-  /** Laufende Nummer (1 = erster Abend); 0 für die Zeilen vor dem ersten. */
-  number: number;
-  title: string;
-  /** Echtes Datum des Abends (Millisekunden); null, wenn keines gespeichert ist. */
-  realAt: number | null;
-  /** Die Zeilen des Abends stehen in `log.entries` von `from` (einschließlich) bis `to` (ausschließlich). */
-  from: number;
-  to: number;
+  /** null für die Zeilen ohne Session. */
+  session: Session | null;
+  running: boolean;
+  /** Die Zeilen in der Reihenfolge, in der sie festgehalten wurden. */
+  lines: LogEntry[];
   /** Früheste und späteste Weltzeit der Zeilen; null ohne Zeilen. */
   start: number | null;
   end: number | null;
@@ -33,51 +29,35 @@ export interface EveningInfo {
 /** Hat der Spielleiter die Zeile selbst geschrieben? (Alles andere entstand von selbst.) */
 export const isOwnLine = (e: LogEntry): boolean => e.kind === 'note';
 
-/** Die Abende der Mitschrift, ältester zuerst. Ein Durchgang – auch bei Tausenden Zeilen schnell. */
-export function eveningInfos(log: SessionLog): EveningInfo[] {
-  const out: EveningInfo[] = [];
-  let cur: EveningInfo | null = null;
-  let number = 0;
-  log.entries.forEach((e, i) => {
-    if (e.kind === 'evening') {
-      if (cur) cur.to = i;
-      number++;
-      cur = { id: e.id, head: e, number, title: eveningTitle(e), realAt: e.at > 0 ? e.at : null, from: i + 1, to: i + 1, start: null, end: null, own: 0 };
-      out.push(cur);
-      return;
-    }
-    if (!cur) {
-      cur = { id: BEFORE_FIRST, head: null, number: 0, title: '', realAt: e.at > 0 ? e.at : null, from: 0, to: 0, start: null, end: null, own: 0 };
-      out.push(cur);
-    }
-    cur.to = i + 1;
-    cur.start = cur.start === null ? e.time : Math.min(cur.start, e.time);
-    cur.end = cur.end === null ? e.time : Math.max(cur.end, e.time);
-    if (isOwnLine(e)) cur.own++;
+/**
+ * Die Mitschrift nach Sessions, älteste zuerst; davor „Ohne Session“, wenn es solche Zeilen gibt.
+ * Ein Durchgang – auch bei Tausenden Zeilen schnell.
+ */
+export function sessionInfos(log: SessionLog): SessionInfo[] {
+  const make = (id: string, session: Session | null): SessionInfo => ({ id, session, running: session !== null && log.runningId === session.id, lines: [], start: null, end: null, own: 0 });
+  const none = make(NO_SESSION, null);
+  const byId = new Map<string, SessionInfo>();
+  const out = sessionsSorted(log).map((s) => {
+    const info = make(s.id, s);
+    byId.set(s.id, info);
+    return info;
   });
-  return out;
+  for (const e of log.entries) {
+    const info = (e.sessionId !== null ? byId.get(e.sessionId) : undefined) ?? none;
+    info.lines.push(e);
+    info.start = info.start === null ? e.time : Math.min(info.start, e.time);
+    info.end = info.end === null ? e.time : Math.max(info.end, e.time);
+    if (isOwnLine(e)) info.own++;
+  }
+  return none.lines.length > 0 ? [none, ...out] : out;
 }
 
-export const eveningLines = (log: SessionLog, evening: EveningInfo): LogEntry[] => log.entries.slice(evening.from, evening.to);
+/** „Session 3“, „Session 3 – Titel“; die Zeilen ohne Session heißen „Ohne Session“. */
+export const infoName = (info: Pick<SessionInfo, 'session'>): string => (info.session ? sessionLabel(info.session) : 'Ohne Session');
 
-/** „Abend 3“, „Abend 3 – Titel“; die Zeilen vor dem ersten Abend heißen „Vor dem ersten Abend“. */
-export function eveningName(evening: Pick<EveningInfo, 'number' | 'title'>): string {
-  if (evening.number === 0) return 'Vor dem ersten Abend';
-  return evening.title ? `Abend ${evening.number} – ${evening.title}` : `Abend ${evening.number}`;
-}
-
-/** Echtes Datum eines Abends, kurz: „5. 3. 2031“; leer, wenn keines gespeichert ist. */
-export function realDateText(at: number | null): string {
-  if (at === null || !(at > 0)) return '';
-  const d = new Date(at);
-  return `${d.getDate()}. ${d.getMonth() + 1}. ${d.getFullYear()}`;
-}
-
-/** In welchem Abend steht die Zeile? */
-export function eveningOfEntry(infos: readonly EveningInfo[], log: SessionLog, entryId: string): EveningInfo | null {
-  const i = log.entries.findIndex((e) => e.id === entryId);
-  if (i < 0) return null;
-  return infos.find((v) => v.head?.id === entryId || (i >= v.from && i < v.to)) ?? null;
+/** In welchem Abschnitt steht die Zeile? */
+export function infoOfEntry(infos: readonly SessionInfo[], entryId: string): SessionInfo | null {
+  return infos.find((v) => v.lines.some((e) => e.id === entryId)) ?? null;
 }
 
 // ── Rückblick ──────────────────────────────────────────────────────────────
@@ -91,41 +71,54 @@ export function lineWeight(e: LogEntry): number {
   return 0;
 }
 
-export interface LookBack {
-  /** Der Abend, auf den zurückgeblickt wird. */
-  evening: EveningInfo;
-  /** Die gewichtigsten Zeilen, in der Reihenfolge des Abends. */
+export interface Recap {
+  /** Die Session, auf die zurückgeblickt wird. */
+  session: Session;
+  /** Die gewichtigsten Zeilen, in ihrer Reihenfolge. */
   lines: LogEntry[];
-  /** So viele weitere Zeilen hat der Abend. */
+  /** So viele weitere Zeilen der Session stehen nur in der Chronik. */
   more: number;
-  /** Der laufende Abend hat noch keine eigene Zeile – der Rückblick drängt sich von selbst auf. */
-  due: boolean;
 }
 
+/** So viele Zeilen stehen am Spieltisch höchstens im Rückblick. */
+export const RECAP_TABLE_LINES = 5;
+
 /**
- * „Letztes Mal“: der jüngste Abend mit Zeilen vor dem laufenden, mit seinen gewichtigsten Zeilen (bei gleichem
- * Gewicht gewinnt die spätere). Null, wenn es noch keinen früheren Abend gibt. Nur Ausgewähltes – kein neuer Text.
+ * Die gewichtigsten Zeilen einer Session (bei gleichem Gewicht gewinnt die spätere), gezeigt in ihrer Reihenfolge.
+ * Alltag (Zeit, Uhren, Rast) und Zurückgenommenes fällt weg. Nur Ausgewähltes – kein neuer Text.
  */
-export function lookBack(log: SessionLog, limit = 5, infos: readonly EveningInfo[] = eveningInfos(log)): LookBack | null {
-  const current = infos[infos.length - 1];
-  if (!current) return null;
-  let previous: EveningInfo | null = null;
-  for (let i = infos.length - 2; i >= 0; i--) {
-    const v = infos[i] as EveningInfo;
-    if (v.to > v.from) {
-      previous = v;
-      break;
-    }
-  }
-  if (!previous) return null;
-  const all = eveningLines(log, previous);
-  const ranked = all
-    .map((entry, index) => ({ entry, index, weight: lineWeight(entry) }))
-    .filter((x) => x.weight > 0)
+export function recapLines(log: SessionLog, sessionId: string, limit = 8): { lines: LogEntry[]; more: number } {
+  const all = log.entries
+    .map((entry, index) => ({ entry, index, weight: entry.sessionId === sessionId ? lineWeight(entry) : 0 }))
+    .filter((x) => x.weight > 0);
+  const chosen = [...all]
     .sort((a, b) => b.weight - a.weight || b.index - a.index)
     .slice(0, Math.max(0, limit))
     .sort((a, b) => a.index - b.index);
-  return { evening: previous, lines: ranked.map((x) => x.entry), more: all.length - ranked.length, due: current.own === 0 };
+  return { lines: chosen.map((x) => x.entry), more: all.length - chosen.length };
+}
+
+/** Hat der Spielleiter in dieser Session schon selbst etwas festgehalten? Von selbst Entstandenes zählt nicht. */
+export function hasOwnLine(log: SessionLog, sessionId: string): boolean {
+  return log.entries.some((e) => e.sessionId === sessionId && isOwnLine(e));
+}
+
+/** Der Rückblick auf die Session vor der mit dieser Nummer; null ohne frühere Session. */
+export function recap(log: SessionLog, number: number, limit = 8): Recap | null {
+  const session = sessionBefore(log, number);
+  if (!session) return null;
+  return { session, ...recapLines(log, session.id, limit) };
+}
+
+/**
+ * „Letztes Mal“ am Spieltisch: nur, solange eine Session läuft, der Spielleiter in ihr noch nichts selbst
+ * festgehalten hat und den Rückblick für sie nicht ausgeblendet hat.
+ */
+export function tableRecap(log: SessionLog, limit = RECAP_TABLE_LINES): Recap | null {
+  const session = runningSession(log);
+  if (!session || log.recapHidden === session.id) return null;
+  if (hasOwnLine(log, session.id)) return null;
+  return recap(log, session.number, limit);
 }
 
 /** Abmachungen, die noch offen sind – älteste zuerst. */
@@ -133,20 +126,13 @@ export function openPromises(log: SessionLog): LogEntry[] {
   return log.entries.filter((e) => e.mark === 'promise' && e.status === 'open' && !e.undone);
 }
 
-/** Liegt die letzte Zeile so lange zurück (echte Zeit), dass wohl ein neuer Abend beginnt? Nur ein Hinweis. */
-export function eveningIsStale(log: SessionLog, nowAt: number, hours = 8): boolean {
-  const last = log.entries[log.entries.length - 1];
-  if (!last || last.kind === 'evening' || !(last.at > 0)) return false;
-  return nowAt - last.at > hours * 3_600_000;
-}
-
 // ── Was die Mitschrift über eine Seite weiß ────────────────────────────────
 
 export interface PageMemory {
   /** Jüngste Zeile, die die Seite nennt. */
   last: LogEntry | null;
-  /** Wie viele Abende das her ist (0 = am laufenden Abend); null ohne Zeile. */
-  eveningsAgo: number | null;
+  /** Wie viele Sessions das her ist (0 = in der laufenden); null ohne Zeile oder wenn die Zeile zu keiner Session gehört. */
+  sessionsAgo: number | null;
   /** Offene Abmachungen, die die Seite nennen. */
   open: number;
   /** Jüngste Zeile der Art „Schicksal“, die die Seite nennt. */
@@ -157,21 +143,21 @@ const names = entryNamesPage;
 
 /** Gedächtnis beim Tippen: was aus den Zeilen über eine Seite hervorgeht. */
 export function pageMemory(log: SessionLog, pageId: string): PageMemory {
-  const mem: PageMemory = { last: null, eveningsAgo: null, open: 0, fate: null };
-  let evenings = 0;
+  const mem: PageMemory = { last: null, sessionsAgo: null, open: 0, fate: null };
   for (let i = log.entries.length - 1; i >= 0; i--) {
     const e = log.entries[i] as LogEntry;
-    if (e.kind === 'evening') {
-      evenings++;
-      continue;
-    }
     if (e.undone || !names(e, pageId)) continue;
-    if (mem.last === null) {
-      mem.last = e;
-      mem.eveningsAgo = evenings;
-    }
+    if (mem.last === null) mem.last = e;
     if (e.mark === 'promise' && e.status === 'open') mem.open++;
     if (mem.fate === null && e.mark === 'fate') mem.fate = e;
+  }
+  const last = mem.last;
+  if (last !== null && last.sessionId !== null) {
+    const order = sessionsSorted(log);
+    const at = order.findIndex((s) => s.id === last.sessionId);
+    const running = order.findIndex((s) => s.id === log.runningId);
+    // Läuft keine Session, zählt die nächste als „jetzt“ – die jüngste liegt dann eine zurück.
+    if (at >= 0) mem.sessionsAgo = Math.max(0, (running >= 0 ? running : order.length) - at);
   }
   return mem;
 }
@@ -185,7 +171,7 @@ const cut = (text: string, max: number): string => {
 export function memoryFacts(mem: PageMemory): string[] {
   const out: string[] = [];
   if (mem.fate) out.push(`Schicksal: ${cut(mem.fate.text, 60)}`);
-  if (mem.eveningsAgo !== null) out.push(mem.eveningsAgo === 0 ? 'heute Abend schon genannt' : mem.eveningsAgo === 1 ? 'zuletzt am vorigen Abend' : `zuletzt vor ${mem.eveningsAgo} Abenden`);
+  if (mem.sessionsAgo !== null) out.push(mem.sessionsAgo === 0 ? 'in dieser Session schon genannt' : mem.sessionsAgo === 1 ? 'zuletzt in der vorigen Session' : `zuletzt vor ${mem.sessionsAgo} Sessions`);
   if (mem.open > 0) out.push(mem.open === 1 ? '1 offene Abmachung' : `${mem.open} offene Abmachungen`);
   if (mem.last && mem.last !== mem.fate && out.length < 3) out.push(`„${cut(mem.last.text, 60)}“`);
   return out.slice(0, 3);
@@ -193,57 +179,37 @@ export function memoryFacts(mem: PageMemory): string[] {
 
 // ── Suchen und Filtern ─────────────────────────────────────────────────────
 
-/** Wonach sich Zeilen in der Chronik ordnen lassen: eine Art, „Notiz“ (ohne Art) oder „von selbst“ entstanden. */
-export type FilterKey = LogMark | 'note' | 'auto';
+/** Wonach sich Zeilen in der Chronik ordnen lassen: eine Art, „Notiz“ (ohne Art) oder was von selbst entsteht. */
+export type FilterKey = LogMark | 'note' | 'time' | 'move' | 'clock' | 'event';
 
-export const filterKey = (e: LogEntry): FilterKey => (e.kind !== 'note' ? 'auto' : e.mark ?? 'note');
-export const filterLabel = (key: FilterKey): string => (key === 'auto' ? 'Von selbst' : key === 'note' ? 'Notiz' : markLabel(key));
+export function filterKey(e: Pick<LogEntry, 'kind' | 'mark'>): FilterKey {
+  if (e.kind === 'note') return e.mark ?? 'note';
+  return e.kind === 'travel' || e.kind === 'place' ? 'move' : e.kind;
+}
 
-/** Die Arten, die in den Zeilen vorkommen, mit ihrer Zahl – häufigste zuerst. */
-export function filterCounts(entries: readonly LogEntry[]): { key: FilterKey; count: number }[] {
-  const counts = new Map<FilterKey, number>();
-  for (const e of entries) if (e.kind !== 'evening') counts.set(filterKey(e), (counts.get(filterKey(e)) ?? 0) + 1);
-  return [...counts].map(([key, count]) => ({ key, count })).sort((a, b) => b.count - a.count || filterLabel(a.key).localeCompare(filterLabel(b.key), 'de'));
+const AUTO_LABELS: Record<'time' | 'move' | 'clock' | 'event', string> = { time: 'Zeit', move: 'Ortswechsel', clock: 'Uhr', event: 'Ereignis' };
+
+export const filterLabel = (key: FilterKey): string => (key === 'note' ? 'Notiz' : key === 'time' || key === 'move' || key === 'clock' || key === 'event' ? AUTO_LABELS[key] : markLabel(key));
+
+/** Alle Arten in der Reihenfolge, in der die Chronik sie als Marken zeigt. */
+export const FILTER_ORDER: readonly FilterKey[] = ['note', ...MARKS.map((m) => m.id), 'move', 'time', 'clock', 'event'];
+
+/** Arten, deren Marke immer im Filter steht – die übrigen kommen dazu, sobald es eine Zeile dieser Art gibt. */
+export const FILTER_ALWAYS: readonly FilterKey[] = ['note', 'meeting', 'change', 'promise', 'move', 'event'];
+
+/** Die Marken des Filters: die festen, was in den Zeilen vorkommt und was gerade gewählt ist. */
+export function shownFilterKeys(entries: readonly Pick<LogEntry, 'kind' | 'mark'>[], chosen: readonly FilterKey[] = []): FilterKey[] {
+  const keys = new Set<FilterKey>([...FILTER_ALWAYS, ...chosen]);
+  for (const e of entries) keys.add(filterKey(e));
+  return FILTER_ORDER.filter((k) => keys.has(k));
 }
 
 /** Suchtext einer Zeile: Text, Art, Stand und die Titel der genannten Seiten – klein, ohne Akzente. */
 export function lineHaystack(e: LogEntry, titleOf: (pageId: string) => string | null): string {
-  const pages = entryPageIds(e).map((id) => titleOf(id)).filter((t): t is string => t !== null);
+  const ids = e.placeId !== null && !entryPageIds(e).includes(e.placeId) ? [...entryPageIds(e), e.placeId] : entryPageIds(e);
+  const pages = ids.map((id) => titleOf(id)).filter((t): t is string => t !== null);
   const status = e.mark !== null && e.status !== null ? markDef(e.mark).status?.[e.status] ?? '' : '';
-  return normalize([e.kind === 'evening' ? eveningText(e.at) : '', e.text, e.kind === 'note' ? markLabel(e.mark) : '', status, e.undone ? 'zurückgenommen' : '', ...pages].join(' '));
-}
-
-export interface LogFilter {
-  /** Suchwörter, schon mit `searchWords` vorbereitet; alle müssen vorkommen. */
-  words: readonly string[];
-  /** Gewählte Arten; leer = alle. */
-  keys: ReadonlySet<FilterKey>;
+  return normalize([e.text, filterLabel(filterKey(e)), status, e.undone ? 'zurückgenommen' : '', ...pages].join(' '));
 }
 
 export const searchWords = (query: string): string[] => normalize(query).trim().split(/\s+/).filter(Boolean);
-export const filterActive = (f: LogFilter): boolean => f.words.length > 0 || f.keys.size > 0;
-
-/** Trifft der Filter die Zeile? `haystack` kommt aus `lineHaystack`. */
-export function lineMatches(e: LogEntry, haystack: string, f: LogFilter): boolean {
-  if (e.kind === 'evening') return false;
-  if (f.keys.size > 0 && !f.keys.has(filterKey(e))) return false;
-  return f.words.every((w) => haystack.includes(w));
-}
-
-// ── Am Spieltisch ──────────────────────────────────────────────────────────
-
-/**
- * Ab welcher Zeile der Spieltisch die Mitschrift zeigt: der laufende Abend (mit seiner Trennzeile), höchstens
- * `max` Zeilen – so bleibt die Liste auch nach vielen Abenden flüssig. `extra` holt frühere Zeilen dazu.
- */
-export function tableWindow(log: SessionLog, max = 200, extra = 0): number {
-  const n = log.entries.length;
-  let start = 0;
-  for (let i = n - 1; i >= 0; i--) {
-    if ((log.entries[i] as LogEntry).kind === 'evening') {
-      start = i;
-      break;
-    }
-  }
-  return Math.max(0, Math.max(start, n - Math.max(1, max)) - Math.max(0, extra));
-}

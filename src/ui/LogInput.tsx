@@ -1,12 +1,13 @@
 /**
- * Das Eingabefeld der Mitschrift – für die Tastatur gebaut: Enter schreibt die Zeile, Umschalt+Enter bricht um,
- * „/“ am Anfang wählt die Art, „@“ nennt eine Seite. Nichts davon ist Pflicht: wer nur tippt, schreibt eine Notiz.
+ * Das Eingabefeld der Mitschrift – für die Tastatur gebaut: Enter hält fest, Umschalt+Enter bricht um,
+ * „/“ am Anfang wählt die Art, „@“ verknüpft eine Seite. Nichts davon ist Pflicht: wer nur tippt, schreibt eine Notiz.
+ * Aufbau wie in Wayfarer 1: gewählte Art über dem Feld, Feld mit Feder und Knopf, darunter Hinweis oder Vorschläge,
+ * dann das Gedächtnis und die verknüpften Seiten.
  */
-import { FilePlus, X } from 'lucide-react';
+import { CornerDownLeft, Feather, FilePlus, Footprints, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { formatClock } from '../domain/calendar';
 import { memoryFacts, pageMemory } from '../domain/chronicle';
-import { insertMention, mentionAt, pagesAtPlace, parseSlash, slashQuery } from '../domain/logInput';
+import { insertMention, matchesPlaceCommand, mentionAt, pagesAtPlace, pagesNamed, parsePlaceCommand, parseSlash, slashQuery } from '../domain/logInput';
 import { markDef, matchMarks, suggestMarks, type LogMark } from '../domain/logMarks';
 import { displayTitle } from '../domain/pages';
 import { normalize, searchPages } from '../domain/search';
@@ -16,7 +17,7 @@ import type { Workspace } from '../storage/workspace';
 import { useApp, useWorkspace } from './context';
 import { PageIcon } from './icons';
 import { MarkIcon } from './LogLine';
-import { logStamp } from './tableOps';
+import { logStamp, takeBackWorld } from './tableOps';
 
 interface Draft {
   text: string;
@@ -48,13 +49,17 @@ export function LogInput({ onWritten }: { onWritten: () => void }) {
   const [closedAt, setClosedAt] = useState<string | null>(null);
   const [active, setActive] = useState(0);
   const [hints, setHints] = useState<LogMark[]>([]);
-  const [focused, setFocused] = useState(false);
+  /** „Noch nicht in der Welt“: der Name, der gleich als Seite angelegt wird, und die Stelle des „@…“ im Text. */
+  const [creating, setCreating] = useState<{ title: string; from: number; to: number } | null>(null);
+  const [popMax, setPopMax] = useState(260);
+  const box = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const pendingCaret = useRef<number | null>(null);
   const firstHint = useRef<HTMLButtonElement | null>(null);
   const pop = useRef<HTMLDivElement | null>(null);
+  const createField = useRef<HTMLInputElement>(null);
 
-  const open = closedAt !== text;
+  const open = closedAt !== text && creating === null;
   const mention = open ? mentionAt(text, caret) : null;
   const slash = open && mark === null && mention === null ? slashQuery(text) : null;
 
@@ -74,7 +79,12 @@ export function LogInput({ onWritten }: { onWritten: () => void }) {
     return exact ? pages : [...pages, { kind: 'create', title: q }];
   }, [mentionQuery, all, tree, placeId]);
   const slashItems = useMemo(() => (slash === null ? [] : matchMarks(slash)), [slash]);
-  const count = mention !== null ? mentionItems.length : slashItems.length;
+  /** „/ort“ steht in der Auswahl obenan: kein Eintrag der Mitschrift, sondern der Ortswechsel der Gruppe. */
+  const slashPlace = slash !== null && matchesPlaceCommand(slash);
+  const slashCount = slashItems.length + (slashPlace ? 1 : 0);
+  const count = mention !== null ? mentionItems.length : slashCount;
+  /** Im Feld steht „/ort …“ – die Eingabetaste wechselt dann den Ort, statt eine Zeile zu schreiben. */
+  const placeName = mark === null ? parsePlaceCommand(text) : null;
   /** Gibt es nur „neu anlegen“, ist nichts vorgewählt: Enter schreibt dann die Zeile und legt nie von selbst eine Seite an. */
   const onlyCreate = mention !== null && mentionItems.length > 0 && mentionItems.every((i) => i.kind === 'create');
 
@@ -131,31 +141,106 @@ export function LogInput({ onWritten }: { onWritten: () => void }) {
     field.current?.focus();
   };
 
-  const pickMention = (item: MentionItem) => {
-    if (mention === null) return;
-    let page: Page;
-    let label: string;
-    if (item.kind === 'page') {
-      page = item.page;
-      label = item.label;
-    } else {
-      page = app.createPage({ parentId: null, section: 'world', title: item.title, open: false });
-      label = displayTitle(page);
-      // Ohne „Zurücknehmen“: die Meldung soll von selbst gehen und das Eingabefeld nicht verdecken.
-      app.notify({ text: `Seite „${label}“ angelegt – noch leer, auf oberster Ebene im Baum.` });
+  /** „Ortswechsel“ aus der Auswahl: im Feld steht danach „/ort “, der Name folgt. */
+  const pickPlace = () => {
+    const next = '/ort ';
+    pendingCaret.current = next.length;
+    setDraft({ text: next, mark: null, refs: [] });
+    setCaret(next.length);
+    field.current?.focus();
+  };
+
+  /**
+   * „/ort Name“ + Eingabetaste: die Gruppe ist jetzt dort (die Zeile dazu schreibt der Tisch von selbst). Geschrieben
+   * wird nie die Zeile „/ort …“ – passt der Name zu keiner oder zu mehreren Seiten, bleibt der Text im Feld stehen.
+   */
+  const movePlace = (name: string) => {
+    if (name === '') {
+      app.notify({ text: 'Nach „/ort“ fehlt der Name der Seite – oder „@“ tippen und eine auswählen.' });
+      return;
     }
-    const next = insertMention(text, mention.from, caret, label);
+    const linked = refs.filter((r) => normalize(r.label) === normalize(name)).map((r) => ws.get(r.pageId)).filter((p): p is Page => p !== undefined && p.deletedAt === null);
+    const found = linked.length === 1 ? linked : pagesNamed(all, name);
+    const page = found.length === 1 ? found[0] : undefined;
+    if (!page) {
+      app.notify({ text: found.length === 0 ? `Keine Seite heißt „${name}“. Der Ort der Gruppe bleibt, wie er ist.` : `Mehrere Seiten heißen „${name}“ – mit „@“ die richtige auswählen.` });
+      return;
+    }
+    const before = ws.world.placeId;
+    if (before === page.id) app.notify({ text: `Die Gruppe ist schon hier: ${displayTitle(page)}.` });
+    else {
+      ws.setWorld({ ...ws.world, placeId: page.id });
+      app.notify({
+        text: `Ort der Gruppe: ${displayTitle(page)}.`,
+        undo: () => {
+          if (ws.world.placeId === page.id) takeBackWorld(ws, { ...ws.world, placeId: before });
+        },
+      });
+    }
+    setDraft(EMPTY_DRAFT);
+    setCaret(0);
+    setClosedAt(null);
+    onWritten();
+  };
+
+  /** Den getippten Namen (von `from` bis `to`) durch den Namen der Seite ersetzen und sie verknüpfen. */
+  const linkPage = (page: Page, label: string, from: number, to: number) => {
+    const next = insertMention(text, from, to, label);
     pendingCaret.current = next.caret;
     setDraft({ text: next.text, mark, refs: keepRefs(next.text, [...refs.filter((r) => r.pageId !== page.id && r.label !== label), { pageId: page.id, label }]) });
     setCaret(next.caret);
     field.current?.focus();
   };
 
-  const submit = () => {
-    const fast = mark === null ? parseSlash(text) : null;
+  const pickMention = (item: MentionItem) => {
+    if (mention === null) return;
+    if (item.kind === 'page') linkPage(item.page, item.label, mention.from, caret);
+    // Was es noch nicht gibt, wird erst nach einer Rückfrage angelegt – ohne den Tisch zu verlassen.
+    else setCreating({ title: item.title, from: mention.from, to: caret });
+  };
+
+  const createNow = () => {
+    if (creating === null) return;
+    const title = creating.title.replace(/\s+/g, ' ').trim();
+    if (title === '') return;
+    const page = app.createPage({ parentId: null, section: 'world', title, open: false });
+    const label = displayTitle(page);
+    // Ohne „Zurücknehmen“: die Meldung soll von selbst gehen und das Eingabefeld nicht verdecken.
+    app.notify({ text: `Seite „${label}“ angelegt – noch leer, auf oberster Ebene im Baum.` });
+    const { from, to } = creating;
+    setCreating(null);
+    linkPage(page, label, from, to);
+  };
+  const cancelCreate = () => {
+    setCreating(null);
+    field.current?.focus();
+  };
+
+  useEffect(() => {
+    if (creating !== null) createField.current?.select();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [creating === null]);
+
+  // Die Auswahl klappt nach unten auf und reicht höchstens bis zum unteren Rand der Fläche.
+  const popOpen = mention !== null || slash !== null || creating !== null;
+  useLayoutEffect(() => {
+    if (!popOpen) return;
+    const el = box.current;
+    const panel = el?.closest('.tlog');
+    if (!el || !panel) return;
+    setPopMax(Math.max(96, Math.min(300, panel.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom - 10)));
+  }, [popOpen, text]);
+
+  /** Festhalten. `as`: die Art eines angeklickten Vorschlags – die Zeile wird dann gleich so festgehalten. */
+  const submit = (as?: LogMark) => {
+    if (as === undefined && placeName !== null) {
+      movePlace(placeName);
+      return;
+    }
+    const fast = as === undefined && mark === null ? parseSlash(text) : null;
     const body = fast ? fast.text : text;
     if (body.trim() === '') return;
-    ws.setLog(addNote(ws.log, logStamp(ws), body, null, { mark: fast ? fast.mark : mark, refs }));
+    ws.setLog(addNote(ws.log, logStamp(ws), body, null, { mark: as ?? (fast ? fast.mark : mark), refs }));
     setDraft(EMPTY_DRAFT);
     setCaret(0);
     setClosedAt(null);
@@ -185,8 +270,9 @@ export function LogInput({ onWritten }: { onWritten: () => void }) {
         if (mention !== null) {
           const item = mentionItems[index];
           if (item) pickMention(item);
-        } else {
-          const item = slashItems[index];
+        } else if (slashPlace && index === 0) pickPlace();
+        else {
+          const item = slashItems[index - (slashPlace ? 1 : 0)];
           if (item) pickMark(item.id);
         }
         return;
@@ -206,109 +292,154 @@ export function LogInput({ onWritten }: { onWritten: () => void }) {
   };
 
   const syncCaret = (ev: React.SyntheticEvent<HTMLTextAreaElement>) => setCaret(ev.currentTarget.selectionStart);
-  const placeholder = mark !== null ? markDef(mark).placeholder : 'Was passiert gerade?  „/“ wählt die Art, „@“ nennt eine Seite';
+  const placeholder = mark !== null ? `${markDef(mark).placeholder} (@ verknüpft)` : 'Was passiert gerade? (@ verknüpft)';
   const alive = (id: string): Page | undefined => {
     const p = ws.get(id);
     return p && p.deletedAt === null ? p : undefined;
   };
 
+  const popStyle = { maxHeight: popMax };
+
   return (
     <div className="tlog-write">
-      {mention !== null && (
-        <div ref={pop} className="tlog-pop" onMouseDown={(ev) => ev.preventDefault()}>
-          <div className="tlog-pop-head">
-            {mention.query.trim() === ''
-              ? mentionItems.length > 0 ? 'Hier am Ort · weitertippen sucht überall' : 'Weitertippen sucht in allen Seiten'
-              : onlyCreate ? 'Noch nicht in der Welt' : 'Verknüpfen mit'}
-          </div>
-          {mentionItems.map((item, i) =>
-            item.kind === 'page' ? (
-              <button key={item.page.id} type="button" className={`tlog-pop-item${i === active ? ' active' : ''}`} onMouseEnter={() => setActive(i)} onClick={() => pickMention(item)}>
-                <PageIcon name={item.page.icon} size={14} />
-                <span className="tlog-pop-label">{item.label}</span>
-                {item.label !== displayTitle(item.page) && <span className="tlog-pop-hint">{displayTitle(item.page)}</span>}
-              </button>
-            ) : (
-              <button key="create" type="button" className={`tlog-pop-item${i === active ? ' active' : ''}`} onMouseEnter={() => setActive(i)} onClick={() => pickMention(item)}>
-                <FilePlus size={14} />
-                <span className="tlog-pop-label">Neue Seite „{item.title}“ anlegen</span>
-                <span className="tlog-pop-hint">{hints.length === 0 ? 'Tab' : 'Pfeil ab, dann Enter'}</span>
-              </button>
-            ),
-          )}
-        </div>
+      {/* Die gewählte Art steht über dem Feld – daneben nähme sie einer schmalen Fläche die Breite. */}
+      {mark !== null && (
+        <button type="button" className="tlog-kind" title="Art wieder wegnehmen – dann wird es eine Notiz" onClick={() => { setDraft({ text, mark: null, refs }); field.current?.focus(); }}>
+          <MarkIcon mark={mark} size={12} /> {markDef(mark).label}
+          <X size={12} aria-label="Art wegnehmen" />
+        </button>
       )}
-      {slash !== null && (
-        <div ref={pop} className="tlog-pop" onMouseDown={(ev) => ev.preventDefault()}>
-          <div className="tlog-pop-head">{slashItems.length > 0 ? 'Festhalten als …' : 'Keine Art heißt so – Enter schreibt die Zeile, wie sie ist'}</div>
-          {slashItems.map((m, i) => (
-            <button key={m.id} type="button" className={`tlog-pop-item${i === active ? ' active' : ''}`} onMouseEnter={() => setActive(i)} onClick={() => pickMark(m.id)}>
-              <MarkIcon mark={m.id} size={14} />
-              <span className="tlog-pop-label">{m.label}</span>
-              <span className="tlog-pop-hint">{m.hint}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="tlog-entry">
-        <span className="tlog-time" title="Weltzeit der neuen Zeile">{formatClock(ws.world.now)}</span>
-        {mark !== null && (
-          <span className="tlog-mark draft">
-            <MarkIcon mark={mark} /> {markDef(mark).label}
-            <button type="button" title="Doch nur eine Notiz" onClick={() => { setDraft({ text, mark: null, refs }); field.current?.focus(); }}><X size={12} /></button>
-          </span>
-        )}
+      <div className="tlog-box" ref={box}>
+        <Feather className="tlog-quill" size={16} aria-hidden />
         <textarea
           ref={field}
           className="tlog-input"
           rows={1}
+          autoFocus
           placeholder={placeholder}
-          aria-label="Neue Zeile der Mitschrift"
+          aria-label="Was passiert gerade?"
           value={text}
           onChange={(ev) => change(ev.target.value, ev.target.selectionStart)}
           onKeyDown={onKeyDown}
           onKeyUp={syncCaret}
           onClick={syncCaret}
           onSelect={syncCaret}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
         />
-      </div>
-      {(refs.length > 0 || hints.length > 0 || memory.length > 0 || (focused && mark !== null)) && (
-        <div className="tlog-below">
-          {refs.length > 0 && (
-            <div className="tlog-below-row">
-              <span className="tlog-below-label">Verknüpft mit</span>
-              {refs.map((r) => {
-                const p = alive(r.pageId);
-                return (
-                  <span key={r.pageId} className="tlog-page draft">
-                    {p && <PageIcon name={p.icon} size={13} />} {r.label}
-                    <button type="button" title="Verknüpfung lösen – der Name bleibt im Text" onClick={() => setDraft({ text, mark, refs: refs.filter((x) => x !== r) })}><X size={12} /></button>
-                  </span>
-                );
-              })}
+        <button type="button" className="icon-btn tlog-send" title="Festhalten (Eingabetaste)" aria-label="Festhalten" disabled={text.trim() === ''} onClick={() => { submit(); field.current?.focus(); }}>
+          <CornerDownLeft size={15} />
+        </button>
+        {creating !== null && (
+          <div className="tlog-pop" style={popStyle}>
+            <div className="tlog-pop-head">Noch nicht in der Welt</div>
+            <div className="tlog-create">
+              <input
+                ref={createField}
+                className="input"
+                aria-label="Name der neuen Seite"
+                value={creating.title}
+                onChange={(ev) => setCreating({ ...creating, title: ev.target.value })}
+                onKeyDown={(ev) => {
+                  if (ev.key === 'Enter') {
+                    ev.preventDefault();
+                    createNow();
+                  } else if (ev.key === 'Escape') {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    cancelCreate();
+                  }
+                }}
+              />
+              <div className="tlog-create-actions">
+                <span className="tlog-pop-hint">Legt eine leere Seite an, auf oberster Ebene im Baum.</span>
+                <button type="button" className="btn" onClick={cancelCreate}>Zurück</button>
+                <button type="button" className="btn primary" disabled={creating.title.trim() === ''} onClick={createNow}>Anlegen</button>
+              </div>
             </div>
-          )}
-          {memory.map((m) => (
-            <div key={m.ref.pageId} className="tlog-below-row tlog-memory">
-              <span className="tlog-below-label">{m.ref.label}</span>
-              <span>{m.facts.join(' · ')}</span>
+          </div>
+        )}
+        {mention !== null && (
+          <div ref={pop} className="tlog-pop" style={popStyle} onMouseDown={(ev) => ev.preventDefault()}>
+            <div className="tlog-pop-head">
+              {mention.query.trim() === ''
+                ? mentionItems.length > 0 ? 'Hier am Ort · weitertippen sucht überall' : 'Namen tippen – oder einen neuen anlegen'
+                : onlyCreate ? 'Noch nicht in der Welt' : 'Verknüpfen mit'}
             </div>
-          ))}
-          {hints.length > 0 && (
-            <div className="tlog-below-row">
-              <span className="tlog-below-label">Festhalten als</span>
-              {hints.map((h, i) => (
-                <button key={h} ref={i === 0 ? firstHint : undefined} type="button" className="tlog-hint-chip" onClick={() => pickMark(h)}>
-                  <MarkIcon mark={h} /> {markDef(h).label}
+            {mentionItems.map((item, i) =>
+              item.kind === 'page' ? (
+                <button key={item.page.id} type="button" className={`tlog-pop-item${i === active ? ' active' : ''}`} onMouseEnter={() => setActive(i)} onClick={() => pickMention(item)}>
+                  <PageIcon name={item.page.icon} size={14} />
+                  <span className="tlog-pop-label">{item.label}</span>
+                  {item.label !== displayTitle(item.page) && <span className="tlog-pop-hint">{displayTitle(item.page)}</span>}
                 </button>
-              ))}
-            </div>
-          )}
-          {focused && mark !== null && hints.length === 0 && (
-            <div className="tlog-below-row tlog-memory">Enter hält die Zeile als „{markDef(mark).label}“ fest · Rücktaste am Anfang macht wieder eine Notiz</div>
-          )}
+              ) : (
+                <button key="create" type="button" className={`tlog-pop-item${i === active ? ' active' : ''}`} onMouseEnter={() => setActive(i)} onClick={() => pickMention(item)}>
+                  <FilePlus size={14} />
+                  <span className="tlog-pop-label">Neu anlegen: „{item.title}“</span>
+                  <span className="tlog-pop-hint">{hints.length === 0 ? 'Tab' : 'Pfeil ab, dann Enter'}</span>
+                </button>
+              ),
+            )}
+          </div>
+        )}
+        {slash !== null && (
+          <div ref={pop} className="tlog-pop" style={popStyle} onMouseDown={(ev) => ev.preventDefault()}>
+            <div className="tlog-pop-head">{slashCount > 0 ? 'Festhalten als …' : 'Keine Art heißt so – Enter schreibt die Zeile, wie sie ist'}</div>
+            {slashPlace && (
+              <button type="button" className={`tlog-pop-item${active === 0 ? ' active' : ''}`} onMouseEnter={() => setActive(0)} onClick={pickPlace}>
+                <Footprints size={14} />
+                <span className="tlog-pop-label">Ortswechsel</span>
+                <span className="tlog-pop-hint">Die Gruppe ist jetzt woanders – „/ort Name“</span>
+              </button>
+            )}
+            {slashItems.map((m, j) => {
+              const i = j + (slashPlace ? 1 : 0);
+              return (
+                <button key={m.id} type="button" className={`tlog-pop-item${i === active ? ' active' : ''}`} onMouseEnter={() => setActive(i)} onClick={() => pickMark(m.id)}>
+                  <MarkIcon mark={m.id} size={14} />
+                  <span className="tlog-pop-label">{m.label}</span>
+                  <span className="tlog-pop-hint">{m.hint}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      <div className="tlog-quick" aria-live="polite">
+        {placeName !== null ? (
+          <span className="tlog-hint">Eingabetaste setzt den Ort der Gruppe – der Name muss der einer Seite sein („@“ hilft suchen).</span>
+        ) : mark !== null ? (
+          <span className="tlog-hint">Eingabetaste hält als „{markDef(mark).label}“ fest. Rücktaste am Anfang nimmt die Art weg.</span>
+        ) : hints.length > 0 ? (
+          <>
+            <span className="tlog-hint">Festhalten als</span>
+            {hints.map((h, i) => (
+              <button key={h} ref={i === 0 ? firstHint : undefined} type="button" className="tlog-hint-chip" title="Als diese Art festhalten (Tab, dann Eingabetaste). Die Eingabetaste im Feld hält eine Notiz fest." onClick={() => { submit(h); field.current?.focus(); }}>
+                {markDef(h).label}
+              </button>
+            ))}
+          </>
+        ) : (
+          <span className="tlog-hint">„/“ wählt die Art · Eingabetaste hält eine Notiz fest</span>
+        )}
+      </div>
+      {memory.map((m) => (
+        <div key={m.ref.pageId} className="tlog-below-row tlog-memory">
+          <span className="tlog-hint">{m.ref.label}</span>
+          <span>{m.facts.join(' · ')}</span>
+        </div>
+      ))}
+      {refs.length > 0 && (
+        <div className="tlog-below-row">
+          <span className="tlog-hint">Verknüpft mit</span>
+          {refs.map((r) => {
+            const p = alive(r.pageId);
+            return (
+              <span key={r.pageId} className="tlog-page draft">
+                {p && <PageIcon name={p.icon} size={13} />} {r.label}
+                <button type="button" title="Verknüpfung lösen – der Name bleibt im Text" aria-label={`Verknüpfung mit ${r.label} lösen`} onClick={() => setDraft({ text, mark, refs: refs.filter((x) => x !== r) })}><X size={12} /></button>
+              </span>
+            );
+          })}
         </div>
       )}
     </div>

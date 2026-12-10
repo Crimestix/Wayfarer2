@@ -933,6 +933,31 @@ kbd {
   padding: 0 2px;
 }
 
+/* Rückfrage „Eingaben verwerfen?“ – liegt über dem Fenster, das Getippte bleibt darunter stehen. */
+.dialog-ask {
+  position: fixed;
+  inset: 0;
+  z-index: 91;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 22vh;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.dialog-ask-box {
+  width: min(340px, 100%);
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.dialog-ask-box .dialog-text {
+  margin: 6px 0 14px;
+}
+
 .pick-list,
 .search-results,
 .trash-list {
@@ -5167,230 +5192,6 @@ body.table-dragging .tp-tab {
   align-self: flex-start;
 }
 
-/* Mitschrift */
-.tlog {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-}
-
-.tlog-list {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 10px 8px 10px 14px;
-}
-
-.tlog-day {
-  margin: 12px 0 4px;
-  font-size: 12px;
-  color: var(--text-3);
-}
-
-.tlog-item:first-child .tlog-day {
-  margin-top: 2px;
-}
-
-.tlog-evening {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 16px 0 4px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-2);
-}
-
-.tlog-evening:first-child {
-  margin-top: 2px;
-}
-
-.tlog-evening::after {
-  content: '';
-  order: 1;
-  flex: 1;
-  height: 1px;
-  background: var(--line);
-}
-
-.tlog-evening .tlog-tools {
-  order: 2;
-}
-
-.tlog-row {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  padding: 3px 4px 3px 0;
-  border-radius: 5px;
-}
-
-.tlog-row:hover {
-  background: var(--hover);
-}
-
-.tlog-time {
-  flex: none;
-  width: 40px;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-3);
-}
-
-.tlog-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 8px;
-}
-
-.tlog-text {
-  overflow-wrap: anywhere;
-}
-
-/* Zeilen, die von selbst entstanden sind, treten zurück – die eigenen Notizen tragen. */
-.tlog-row:not(.kind-note) .tlog-text {
-  color: var(--text-2);
-}
-
-.tlog-row.undone .tlog-text {
-  text-decoration: line-through;
-  color: var(--text-3);
-}
-
-.tlog-undone {
-  font-size: 12px;
-  color: var(--text-3);
-}
-
-.tlog-page {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 5px;
-  border-radius: 4px;
-  font-size: 13px;
-  color: var(--gold);
-}
-
-button.tlog-page:hover,
-.tlog-page.draft {
-  background: var(--gold-soft);
-}
-
-.tlog-page.draft {
-  flex: none;
-  max-width: 45%;
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-.tlog-page.bare {
-  padding: 0 3px;
-  align-self: center;
-}
-
-.tlog-page.draft button {
-  display: inline-flex;
-  color: inherit;
-}
-
-.tlog-tools {
-  flex: none;
-  align-self: center;
-  display: flex;
-  gap: 1px;
-  visibility: hidden;
-}
-
-.tlog-row:hover .tlog-tools,
-.tlog-row:focus-within .tlog-tools,
-.tlog-evening:hover .tlog-tools,
-.tlog-evening:focus-within .tlog-tools {
-  visibility: visible;
-}
-
-.tlog-tools button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 4px;
-  color: var(--text-3);
-}
-
-.tlog-tools button:hover {
-  background: var(--active);
-  color: var(--text);
-}
-
-.tlog-edit {
-  flex: 1;
-  min-width: 120px;
-  padding: 1px 6px;
-  border: 1px solid var(--gold-line);
-  border-radius: 4px;
-  background: var(--bg);
-  outline: none;
-}
-
-/* Mehrzeilig wie das Eingabefeld; die Höhe folgt dem Text. */
-textarea.tlog-edit {
-  display: block;
-  resize: none;
-  font: inherit;
-  color: inherit;
-  line-height: inherit;
-  max-height: 40vh;
-  overflow-y: auto;
-}
-
-.tlog-removed {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 10px 4px 14px;
-  border-top: 1px solid var(--line);
-  font-size: 13px;
-  color: var(--text-2);
-}
-
-.tlog-removed span {
-  flex: 1;
-}
-
-.tlog-entry {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 8px 7px 14px;
-  border-top: 1px solid var(--line);
-}
-
-.tlog-input {
-  flex: 1;
-  min-width: 0;
-  padding: 5px 0;
-  border: none;
-  outline: none;
-  background: none;
-}
-
-.tlog-input::placeholder,
-.tclock-name::placeholder {
-  color: var(--text-3);
-}
-
-.tlog-entry .ghost-btn {
-  flex: none;
-  white-space: nowrap;
-}
-
 /* Uhr */
 .tclock {
   display: flex;
@@ -6304,166 +6105,120 @@ textarea.tlog-edit {
   color: var(--text-3);
 }
 
-/* ---------- Mitschrift: Arten, Verweise, Eingabe, Rückblick ---------- */
+/* ---------- Mitschrift (aufgebaut wie in Wayfarer 1): Kopf, Zeile zum Festhalten, Verlauf ---------- */
+
+.tlog {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
 
 .tlog-head {
   flex: none;
   display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 5px 8px 5px 14px;
-  border-bottom: 1px solid var(--line);
-  font-size: 12.5px;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 8px 5px 14px;
+  min-width: 0;
 }
 
 .tlog-head-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 600;
   white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--text-2);
+}
+
+.tlog-head-session {
+  font-size: 12px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.tlog-head-grow {
+  flex: 1;
 }
 
 .tlog-head .ghost-btn {
   flex: none;
-  white-space: nowrap;
-}
-
-.tlog-head .ghost-btn.on {
-  color: var(--gold);
-  background: var(--gold-soft);
-}
-
-.tlog-evening-text {
-  min-width: 0;
-}
-
-.tlog-evening-date {
-  margin-left: 8px;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--text-3);
-}
-
-.tlog-mark {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--text-2);
-  white-space: nowrap;
-}
-
-.tlog-mark svg {
-  color: var(--text-3);
   align-self: center;
 }
 
-.tlog-mark.draft {
-  padding: 1px 3px 1px 7px;
-  border-radius: 4px;
-  background: var(--gold-soft);
-  color: var(--gold);
-}
-
-.tlog-mark.draft svg {
-  color: inherit;
-}
-
-.tlog-mark.draft button {
-  display: inline-flex;
-  color: inherit;
-}
-
-.tlog-ref {
-  display: inline;
-  padding: 0;
-  font: inherit;
-  color: var(--gold);
-  text-align: left;
-  cursor: pointer;
-}
-
-.tlog-ref:hover {
-  text-decoration: underline;
-}
-
-.tlog-status {
+/* Es läuft keine Session */
+.tlog-nosession {
   flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 0 6px;
-  border-radius: 4px;
-  font-size: 12px;
-  color: var(--text-2);
-  background: var(--hover);
-}
-
-.tlog-status:hover {
-  background: var(--active);
-  color: var(--text);
-}
-
-.tlog-status.is-yes,
-.tlog-status.is-no {
-  color: var(--text-3);
-  background: none;
-}
-
-.tlog-row.status-yes .tlog-text,
-.tlog-row.status-no .tlog-text {
-  color: var(--text-2);
-}
-
-.tlog-row.kind-note.status-no .tlog-text {
-  text-decoration: line-through;
-  text-decoration-color: var(--text-3);
-}
-
-.tlog-row.dim {
-  opacity: 0.38;
-}
-
-.tlog-row.dim:hover,
-.tlog-row.dim:focus-within {
-  opacity: 1;
-}
-
-.tlog-row.focus {
-  background: var(--gold-soft);
-}
-
-.tlog-older {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 2px 8px;
-  margin: 4px 0 8px;
+  gap: 10px;
+  padding: 7px 10px 7px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--bg-left);
   font-size: 12.5px;
+  line-height: 1.35;
   color: var(--text-3);
 }
 
+.tlog-nosession > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.tlog-nosession .btn {
+  flex: none;
+  padding: 4px 10px;
+  font-size: 13px;
+}
+
+/* Die Zeile zum Festhalten */
 .tlog-write {
   flex: none;
-  position: relative;
+  padding: 8px 10px 6px;
   border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
 }
 
-.tlog-write .tlog-entry {
+.tlog-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 0 5px;
+  padding: 1px 6px 1px 8px;
+  border-radius: 5px;
+  background: var(--gold-soft);
+  color: var(--gold);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.tlog-box {
+  position: relative;
+  display: flex;
   align-items: flex-start;
-  border-top: none;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--bg);
 }
 
-.tlog-write .tlog-entry > .tlog-time,
-.tlog-write .tlog-entry > .tlog-mark {
-  margin-top: 6px;
+.tlog-box:focus-within {
+  border-color: var(--gold-line);
+}
+
+.tlog-quill {
+  flex: none;
+  margin: 10px 8px 0 10px;
+  color: var(--gold);
+  stroke-width: 1.5;
 }
 
 textarea.tlog-input {
-  display: block;
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  max-height: 132px;
+  padding: 7px 0 6px;
+  border: none;
+  outline: none;
+  background: none;
   resize: none;
   font: inherit;
   color: inherit;
@@ -6471,64 +6226,87 @@ textarea.tlog-input {
   overflow-y: auto;
 }
 
-.tlog-below {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 0 8px 7px 64px;
-  font-size: 12.5px;
+.tlog-input::placeholder,
+.tclock-name::placeholder {
   color: var(--text-3);
+}
+
+.tlog-send {
+  margin: 5px;
+}
+
+.tlog-send:disabled {
+  opacity: 0.4;
+}
+
+.tlog-hint {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+/* Unter dem Feld: Hinweis oder erkannte Arten – immer gleich hoch, damit der Verlauf nicht springt. */
+.tlog-quick {
+  display: flex;
+  align-items: center;
+  gap: 4px 8px;
+  height: 26px;
+  margin-top: 3px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.tlog-quick > .tlog-hint:only-child {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tlog-hint-chip {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 1px 8px;
+  border: 1px dashed var(--gold-line);
+  border-radius: 5px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.tlog-hint-chip:hover,
+.tlog-hint-chip:focus-visible {
+  border-style: solid;
+  color: var(--gold);
+  outline: none;
 }
 
 .tlog-below-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 3px 6px;
+  gap: 4px 8px;
+  margin-top: 4px;
   min-width: 0;
-}
-
-.tlog-below-label {
-  color: var(--text-3);
+  font-size: 12.5px;
+  color: var(--text-2);
 }
 
 .tlog-memory {
-  color: var(--text-2);
+  color: var(--text-3);
 }
 
-.tlog-below .tlog-page.draft {
-  max-width: 100%;
-  font-size: 12.5px;
-}
-
-.tlog-hint-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 1px 7px;
-  border-radius: 4px;
-  background: var(--hover);
-  color: var(--text-2);
-  font-size: 12.5px;
-}
-
-.tlog-hint-chip:hover,
-.tlog-hint-chip:focus-visible {
-  background: var(--gold-soft);
-  color: var(--gold);
-  outline: none;
-}
-
+/* Auswahl unter dem Feld: Arten („/“), Seiten („@“), neue Seite */
 .tlog-pop {
   position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 100%;
+  left: 0;
+  right: 0;
+  top: 100%;
   z-index: 20;
   max-width: 420px;
-  max-height: min(260px, 60vh);
   overflow-y: auto;
-  margin-bottom: 4px;
+  margin-top: 4px;
   padding: 5px;
   border-radius: 8px;
   background: var(--surface);
@@ -6579,85 +6357,584 @@ textarea.tlog-input {
   color: var(--text-3);
 }
 
-.tlog-recap {
+.tlog-create {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 8px 6px;
+}
+
+.tlog-create-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tlog-create-actions .btn {
   flex: none;
-  max-height: 55%;
+  padding: 4px 10px;
+  font-size: 13px;
+}
+
+/* Der Verlauf */
+.tlog-list {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding: 8px 10px 10px 14px;
+}
+
+.tlog-empty {
+  padding: 26px 22px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-3);
+}
+
+.tlog-empty-title {
+  margin: 8px 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.tlog-empty p {
+  max-width: 44ch;
+  margin: 0 auto;
+}
+
+.tlog-recent {
+  padding: 10px 14px 0;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.tlog-day {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 7px 14px 4px;
+  background: var(--bg);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gold);
+}
+
+.tlog-day-date {
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+.tlog-more {
+  display: block;
+  width: 100%;
+  padding: 8px 14px 12px;
+  font-size: 12.5px;
+  text-align: center;
+  color: var(--text-3);
+}
+
+.tlog-more:hover {
+  color: var(--gold);
+}
+
+/* Ein Eintrag – überall gleich */
+.tlog-row {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  padding: 7px 8px 7px 12px;
+}
+
+/* Faden, der die Einträge verbindet */
+.tlog-row::before {
+  content: '';
+  position: absolute;
+  left: 24px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--line);
+}
+
+.tlog-row:first-of-type::before {
+  top: 14px;
+}
+
+.tlog-row:last-of-type::before {
+  bottom: calc(100% - 14px);
+}
+
+.tlog-markcol {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--text-2);
+}
+
+.tlog-row.kind-note .tlog-markcol {
+  color: var(--gold);
+}
+
+.tlog-row.mark-fate .tlog-markcol,
+.tlog-row.mark-fight .tlog-markcol,
+.tlog-row.mark-change .tlog-markcol {
+  color: var(--red);
+}
+
+.tlog-row.mark-promise .tlog-markcol {
+  border-color: var(--gold-line);
+}
+
+.tlog-body {
+  flex: 1;
+  min-width: 0;
+  padding-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.tlog-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.tlog-clock {
+  font-variant-numeric: tabular-nums;
+}
+
+.tlog-link {
+  color: var(--text-2);
+  text-align: left;
+}
+
+.tlog-link:hover {
+  color: var(--gold);
+}
+
+.tlog-headline {
+  margin-top: 1px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.tlog-headline .tlog-link {
+  font-weight: 600;
+  color: inherit;
+}
+
+.tlog-headline .tlog-link:hover {
+  color: var(--gold);
+}
+
+.tlog-headline-soft {
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+.tlog-headline.event {
+  color: var(--gold);
+}
+
+.tlog-text {
+  margin-top: 1px;
+  white-space: pre-wrap;
+  line-height: 1.45;
+  color: var(--text-body);
+}
+
+/* Zeilen, die von selbst entstanden sind, treten zurück – die eigenen tragen. */
+.tlog-row:not(.kind-note) .tlog-text,
+.tlog-row.mark-quote .tlog-text,
+.tlog-row.mark-rumor .tlog-text {
+  color: var(--text-2);
+}
+
+.tlog-row.mark-quote .tlog-text,
+.tlog-row.mark-rumor .tlog-text {
+  font-style: italic;
+}
+
+.tlog-row.mark-writing .tlog-text {
+  padding-left: 10px;
+  border-left: 2px solid var(--line-strong);
+  font-style: italic;
+}
+
+.tlog-row.undone .tlog-text,
+.tlog-row.undone .tlog-headline,
+.tlog-row.mark-promise.status-yes .tlog-text,
+.tlog-row.mark-rumor.status-no .tlog-text {
+  text-decoration: line-through;
+  text-decoration-color: var(--text-3);
+  color: var(--text-3);
+}
+
+.tlog-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  margin-top: 4px;
+}
+
+.tlog-page {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 0 6px;
+  margin-left: -6px;
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--gold);
+}
+
+.tlog-refs .tlog-page + .tlog-page {
+  margin-left: 0;
+}
+
+button.tlog-page:hover,
+.tlog-page.draft {
+  background: var(--gold-soft);
+}
+
+.tlog-page.draft {
+  margin-left: 0;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.tlog-page.draft button {
+  display: inline-flex;
+  color: inherit;
+}
+
+.tlog-ref {
+  color: var(--gold);
+}
+
+.tlog-ref:hover {
+  text-decoration: underline;
+}
+
+/* Abmachung: Haken und Kreuz – zwei Antworten auf dieselbe Frage */
+.tlog-promise {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 5px;
+  font-size: 13px;
+}
+
+.tlog-check {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--gold-line);
+  border-radius: 3px;
+  color: var(--gold);
+}
+
+.tlog-check:hover {
+  border-color: var(--gold);
+}
+
+.tlog-check.fail {
+  border-color: var(--line-strong);
+  color: var(--text-3);
+}
+
+.tlog-check.fail:hover,
+.tlog-check.fail[aria-pressed='true'] {
+  border-color: var(--red);
+  color: var(--red);
+}
+
+.tlog-check + .tlog-check.fail {
+  margin-left: -3px;
+}
+
+.tlog-overdue,
+.tlog-failed {
+  color: var(--red);
+}
+
+/* Gerücht: drei Antworten, die geltende hervorgehoben */
+.tlog-truth {
+  display: inline-flex;
+  margin-top: 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.tlog-truth-btn {
+  padding: 1px 9px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+.tlog-truth-btn + .tlog-truth-btn {
+  border-left: 1px solid var(--line);
+}
+
+.tlog-truth-btn:hover {
+  color: var(--text-2);
+}
+
+.tlog-truth-btn[aria-pressed='true'] {
+  background: var(--gold-soft);
+  color: var(--gold);
+}
+
+.tlog-truth-btn.is-no[aria-pressed='true'] {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.tlog-editbtn {
+  align-self: flex-start;
+  opacity: 0;
+}
+
+.tlog-row:hover .tlog-editbtn,
+.tlog-editbtn:focus-visible {
+  opacity: 1;
+}
+
+.tlog-row.dim {
+  opacity: 0.4;
+}
+
+.tlog-row.dim:hover,
+.tlog-row.dim:focus-within {
+  opacity: 1;
+}
+
+.tlog-row.focus {
+  background: var(--gold-soft);
+}
+
+.tlog-removed {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 14px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.tlog-removed span {
+  flex: 1;
+}
+
+/* Eintrag bearbeiten */
+.tlog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.tlog-form-label {
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.tlog-form-label:first-child {
+  margin-top: 0;
+}
+
+.tlog-form-text {
+  resize: vertical;
+  min-height: 84px;
+  font: inherit;
+  line-height: 1.45;
+}
+
+.tlog-form-hint {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.tlog-form-due {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+}
+
+.tlog-form-due .input {
+  width: 64px;
+}
+
+.tlog-form .tlog-refs {
+  margin-top: 0;
+}
+
+.tlog-form-actions .tlog-form-grow {
+  flex: 1;
+}
+
+/* „Letztes Mal“ */
+.tlog-recap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px 11px 14px;
   border-bottom: 1px solid var(--line);
-  background: var(--bg-left);
+  border-left: 2px solid var(--gold-line);
+  background: var(--gold-soft);
   font-size: 13.5px;
 }
 
 .tlog-recap-head {
   display: flex;
   align-items: center;
-  gap: 4px;
+  justify-content: space-between;
+  gap: 6px;
 }
 
 .tlog-recap-title {
   min-width: 0;
+  margin: 0;
+  font-size: 13.5px;
   font-weight: 600;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
-.tlog-recap-head .icon-btn {
-  margin-left: auto;
+.tlog-recap-none {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-3);
 }
 
-.tlog-recap-lines {
-  margin: 4px 0 0;
+.tlog-recap-lines,
+.tlog-recap-ahead {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.tlog-recap-lines li {
-  padding: 2px 0;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
+.tlog-recap-lines li,
+.tlog-recap-facts {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 3px 8px;
+  align-items: baseline;
 }
 
-.tlog-recap-kind {
-  margin-right: 7px;
+.tlog-recap-kind,
+.tlog-recap-facts dt {
   font-size: 12px;
+  line-height: 1.3;
   color: var(--text-3);
 }
 
-.tlog-recap-none {
-  margin: 4px 0 0;
-  font-size: 12.5px;
+.tlog-recap-text {
+  line-height: 1.4;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  color: var(--text-2);
+}
+
+.tlog-recap-more {
+  align-self: flex-start;
+  font-size: 13px;
   color: var(--text-3);
+}
+
+.tlog-recap-more:hover {
+  color: var(--gold);
 }
 
 .tlog-recap-facts {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 3px 12px;
-  margin: 8px 0 0;
-  font-size: 13px;
-}
-
-.tlog-recap-facts dt {
-  font-size: 12px;
-  color: var(--text-3);
-  padding-top: 1px;
+  margin: 2px 0 0;
+  padding-top: 7px;
+  border-top: 1px solid var(--line);
 }
 
 .tlog-recap-facts dd {
   margin: 0;
   min-width: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.tlog-recap-when {
+  color: var(--gold);
+}
+
+/* Session in der Kopfleiste beim Leiten – still am rechten Rand */
+/* Wird es eng (etwa ohne Kalender, mit dem langen Hinweis), gibt die erste Zelle nach – nie der Knopf rechts. */
+.playbar > .play-cell:first-child {
+  flex-shrink: 1;
+  overflow: hidden;
+}
+
+/* Schmale Fenster (1280 breit): Zellen rücken zusammen, der Ort gibt zuerst nach – Datum und Uhr bleiben ganz lesbar. */
+@media (max-width: 1400px) {
+  .playbar > .play-cell {
+    padding: 0 12px;
+    gap: 10px;
+  }
+
+  .playbar > .play-cell-grow {
+    min-width: 96px;
+    gap: 4px;
+  }
+
+  .playbar > .play-cell-session {
+    padding: 0 4px;
+  }
+}
+
+.play-cell-session {
+  padding: 0 6px;
+  border-right: 0;
+  border-left: 1px solid var(--line);
+}
+
+.play-session {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--text-3);
+}
+
+.play-session.running {
   color: var(--text-2);
 }
 
-.tlog-recap-facts .tlog-page {
-  padding-left: 0;
-}
-
-.tlog-recap-open {
-  display: block;
-  overflow-wrap: anywhere;
+.play-session:hover {
+  background: var(--hover);
+  color: var(--text);
 }
 
 .menu {
@@ -6665,43 +6942,245 @@ textarea.tlog-input {
   overflow-y: auto;
 }
 
-/* ---------- Chronik ---------- */
+/* ---------- Chronik (aufgebaut wie in Wayfarer 1): Kopf mit Reitern, Verlauf, Sessions ---------- */
 
 .chron {
   height: 100%;
-  display: grid;
-  grid-template-columns: 290px minmax(0, 1fr);
-  min-height: 0;
-}
-
-.chron-empty {
-  display: block;
-  padding: 48px 56px;
-  max-width: 640px;
-  color: var(--text-2);
-  line-height: 1.55;
-}
-
-.chron-empty h1 {
-  margin: 0 0 8px;
-  font-size: 26px;
-  color: var(--text);
-}
-
-.chron-side {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border-right: 1px solid var(--line);
-  background: var(--bg-left);
+  min-width: 0;
+  container: chron / inline-size;
 }
 
-.chron-search {
+.chron-grow {
+  flex: 1;
+}
+
+.chron-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 24px 10px;
+  min-width: 0;
+}
+
+.chron-heading {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.chron-tabs {
+  display: flex;
+  gap: 2px;
+}
+
+.chron-tab {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 6px;
+  font-size: 13.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.chron-tab:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.chron-tab.active {
+  background: var(--gold-soft);
+  color: var(--gold);
+}
+
+.chron-tab-count {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+
+.chron-tab.active .chron-tab-count {
+  color: inherit;
+  opacity: 0.75;
+}
+
+.chron-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+}
+
+.chron > .tlog-removed {
+  padding-left: 24px;
+}
+
+/* Flächen: Kopfzeile, darunter der Inhalt – ohne Kasten */
+.chron-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.chron-panel-head {
   flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 12px 12px 8px;
+  min-height: 34px;
+  padding: 4px 12px 4px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.chron-panel-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.chron-panel-count {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+
+.chron-panel-body {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.chron-fill {
+  flex: 1;
+}
+
+.chron-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.chron-blank {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 40px 24px;
+  text-align: center;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-3);
+}
+
+.chron-blank.small {
+  padding: 20px 16px;
+  font-size: 13px;
+}
+
+.chron-blank-title {
+  margin-top: 6px;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.chron-blank p {
+  max-width: 52ch;
+  margin: 0 0 10px;
+}
+
+.chron-blank.small p {
+  margin-bottom: 0;
+}
+
+.chron-blank-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* Verlauf */
+.chron-verlauf {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 290px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.chron-maincol {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.chron-sidecol {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--line);
+  background: var(--bg-left);
+}
+
+.chron-sidecol > .chron-panel {
+  flex: 0 1 auto;
+  min-height: 120px;
+}
+
+.chron-sidecol > .chron-promises {
+  max-height: 58%;
+}
+
+.chron-sidecol > .chron-panel + .chron-panel {
+  border-top: 1px solid var(--line);
+}
+
+/* Filter */
+.chron-filter {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.chron-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.chron-filter-row > * {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.chron-filter-row > .chron-search {
+  flex: 2 1 200px;
+}
+
+.chron-filter-row > .chron-chip {
+  flex: none;
+}
+
+.chron-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 0 4px 0 10px;
   border: 1px solid var(--line-strong);
   border-radius: 6px;
@@ -6716,178 +7195,532 @@ textarea.tlog-input {
 .chron-search input {
   flex: 1;
   min-width: 0;
-  padding: 6px 0;
+  padding: 5px 0;
   border: none;
   outline: none;
   background: none;
-  font-size: 13.5px;
+  font-size: 13px;
   color: var(--text);
 }
 
-.chron-chips {
-  flex: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  max-height: 104px;
-  overflow-y: auto;
-  padding: 0 12px 8px;
+.chron-search .icon-btn {
+  width: 22px;
+  height: 22px;
 }
 
-.chron-chip {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 5px;
-  padding: 1px 8px;
-  border-radius: 4px;
-  background: var(--hover);
-  font-size: 12.5px;
-  color: var(--text-2);
-}
-
-.chron-chip span {
-  font-size: 11.5px;
-  color: var(--text-3);
-}
-
-.chron-chip:hover {
-  background: var(--active);
-}
-
-.chron-chip.on {
-  background: var(--gold-soft);
+/* Gesetzte Filter tragen Gold, damit man sie auf einen Blick sieht. */
+.chron-select.on {
+  border-color: var(--gold-line);
+  background-color: var(--gold-soft);
   color: var(--gold);
 }
 
-.chron-found {
-  flex: none;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 10px;
-  padding: 0 12px 8px;
-  font-size: 12.5px;
-  color: var(--text-2);
+.chron-pick {
+  position: relative;
 }
 
-.chron-found label {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  cursor: pointer;
-}
-
-.chron-open {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  max-height: 30%;
-  overflow-y: auto;
-  padding: 0 8px 6px;
-}
-
-.chron-open-head {
+button.chron-pick.on {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 6px;
-  border-radius: 5px;
-  font-size: 12.5px;
-  color: var(--text-2);
-  text-align: left;
-}
-
-.chron-open-head:hover,
-.chron-open-item:hover {
-  background: var(--hover);
-}
-
-.chron-open-head svg.open {
-  transform: rotate(90deg);
-}
-
-.chron-open-item {
-  padding: 3px 6px 3px 26px;
-  border-radius: 5px;
-  font-size: 13px;
-  color: var(--text-2);
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-
-.chron-evenings {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 4px 8px 12px;
-  border-top: 1px solid var(--line);
-}
-
-.chron-evening {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 6px 8px;
+  padding: 5px 8px;
+  border: 1px solid var(--gold-line);
   border-radius: 6px;
+  background: var(--gold-soft);
+  font-size: 13px;
+  color: var(--gold);
   text-align: left;
 }
 
-.chron-evening:hover {
-  background: var(--hover);
-}
-
-.chron-evening.active {
-  background: var(--gold-soft);
-}
-
-.chron-evening.active .chron-evening-name {
-  color: var(--gold);
-}
-
-.chron-evening.quiet {
-  opacity: 0.5;
-}
-
-.chron-evening-name {
-  font-size: 13.5px;
+button.chron-pick.on > span {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.chron-evening-meta {
+button.chron-pick.on > svg {
+  flex: none;
+}
+
+.chron-pick-list {
+  position: absolute;
+  left: 0;
+  top: 100%;
+  z-index: 20;
+  min-width: 100%;
+  width: max-content;
+  max-width: 320px;
+  margin-top: 4px;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.chron-pick-list button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  font-size: 13.5px;
+  text-align: left;
+}
+
+.chron-pick-list button > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.chron-pick-list button.active {
+  background: var(--hover);
+}
+
+.chron-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 5px;
+  background: var(--hover);
+  font-size: 12.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.chron-chip > svg {
+  flex: none;
+  color: var(--text-3);
+}
+
+.chron-chip:hover {
+  background: var(--active);
+  color: var(--text);
+}
+
+.chron-chip[aria-pressed='true'] {
+  background: var(--gold-soft);
+  color: var(--gold);
+}
+
+.chron-chip[aria-pressed='true'] > svg {
+  color: inherit;
+}
+
+/* Zeitstrahl */
+.chron-timeline {
+  padding-bottom: 28px;
+}
+
+.chron-day {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 16px 6px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.chron-timeline > .chron-day:not(:first-child) {
+  border-top: 1px solid var(--line);
+}
+
+.chron-timeline[data-sticky] .chron-day {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.chron-day-date {
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.chron-day-weekday {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.chron-day-moons {
+  display: inline-flex;
+  gap: 4px;
+  align-self: center;
+}
+
+.chron-day-rel,
+.chron-day-count {
+  font-size: 12px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.chron-day[data-today] .chron-day-rel {
+  color: var(--gold);
+}
+
+.chron-day-count {
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--hover);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.chron-run {
+  padding: 2px 8px 2px 4px;
+}
+
+/* Session-Grenze */
+.chron-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 16px;
+  color: var(--gold);
+}
+
+.chron-marker::before,
+.chron-marker::after {
+  content: '';
+  flex: 1 1 0;
+  min-width: 20px;
+  height: 1px;
+  background: var(--gold-line);
+  opacity: 0.6;
+}
+
+.chron-marker-label {
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Titel und Datum: eine Zeile, lange Titel werden gekürzt. */
+.chron-marker-detail {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-3);
+}
+
+.chron-marker[data-edge='end'] {
+  color: var(--text-3);
+}
+
+.chron-marker[data-edge='end']::before,
+.chron-marker[data-edge='end']::after {
+  background: var(--line-strong);
+  opacity: 1;
+}
+
+button.chron-marker:hover .chron-marker-label {
+  text-decoration: underline;
+}
+
+.chron-more {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  padding: 10px 0 0;
+}
+
+/* Unsichtbare Schwelle: löst das Nachladen aus, kurz bevor man das Ende erreicht. */
+.chron-more-sentinel {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 600px;
+  pointer-events: none;
+}
+
+/* Offene Abmachungen */
+.chron-promise {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.chron-promise > .tlog-check {
+  margin-top: 2px;
+}
+
+.chron-promise-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  text-align: left;
+}
+
+.chron-promise-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 13.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.chron-promise-body:hover .chron-promise-text {
+  color: var(--gold);
+}
+
+.chron-promise-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
   font-size: 12px;
   color: var(--text-3);
 }
 
-.chron-main {
+.chron-promise-who {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.chron-promise.late .chron-promise-due {
+  color: var(--red);
+}
+
+/* Häufig genannt */
+.chron-mention {
+  width: 100%;
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px 5px 16px;
+  font-size: 13.5px;
+  color: var(--text-2);
+  text-align: left;
+}
+
+.chron-mention > svg {
+  flex: none;
+  color: var(--text-3);
+}
+
+.chron-mention:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.chron-mention[aria-pressed='true'] {
+  background: var(--gold-soft);
+  color: var(--gold);
+}
+
+.chron-mention[aria-pressed='true'] > svg {
+  color: inherit;
+}
+
+.chron-mention-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.chron-mention-count {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+
+/* Sessions */
+.chron-sessions {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
 }
 
-.chron-head {
-  flex: none;
-  padding: 22px 40px 12px;
-  max-width: 900px;
+.chron-sessions.empty {
+  display: block;
+  max-width: 720px;
 }
 
-.chron-eyebrow {
+.chron-list {
+  border-right: 1px solid var(--line);
+  background: var(--bg-left);
+}
+
+/* Session beginnen oder beenden: breite Fläche über der Liste. */
+.chron-list-action {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.chron-list-action > .btn {
+  flex: 1 1 auto;
+  font-size: 13px;
+}
+
+.chron-list > .chron-panel-body {
+  flex: 1;
+}
+
+.chron-session {
+  width: 100%;
+  display: flex;
+  gap: 11px;
+  padding: 10px 12px 10px 14px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+.chron-session:hover {
+  background: var(--hover);
+}
+
+.chron-session[aria-current='true'] {
+  background: var(--gold-soft);
+  box-shadow: inset 2px 0 0 var(--gold);
+}
+
+.chron-session-no {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--bg);
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+
+.chron-session.running .chron-session-no {
+  border-color: var(--gold-line);
+  color: var(--gold);
+}
+
+.chron-session-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.chron-session-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.chron-session-title .muted {
+  font-weight: 400;
+}
+
+.chron-session-real {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.chron-session-world {
+  font-size: 12px;
+  color: var(--text-3);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.chron-running {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--gold);
+  white-space: nowrap;
+}
+
+.chron-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gold);
+}
+
+/* Die gewählte Session */
+.chron-detail-head {
+  padding: 16px 24px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.chron-detail-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.chron-detail-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   font-size: 12.5px;
   color: var(--text-3);
 }
 
-.chron-title {
+.btn.small {
+  padding: 4px 10px;
+  font-size: 13px;
+}
+
+.icon-btn.chron-danger:hover {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+textarea.chron-title {
+  display: block;
   width: 100%;
-  margin: 2px 0 4px;
+  margin: 6px 0 0;
   padding: 0;
   border: none;
   outline: none;
   background: none;
+  resize: none;
+  overflow: hidden;
+  font: inherit;
   font-size: 26px;
   font-weight: 700;
+  line-height: 1.25;
   color: var(--text);
 }
 
@@ -6896,39 +7729,140 @@ textarea.tlog-input {
   font-weight: 600;
 }
 
-.chron-note {
-  margin: 4px 0;
-  color: var(--text-2);
+.chron-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 28px;
+  margin: 10px 0 0;
 }
 
-.chron-facts {
-  font-size: 12.5px;
+.chron-facts dt {
+  font-size: 12px;
   color: var(--text-3);
 }
 
-.chron-lines {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 0 32px 40px 40px;
+.chron-facts dd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  margin: 0;
+  font-size: 13.5px;
 }
 
-.chron-lines > * {
-  max-width: 860px;
+input.chron-facts-date {
+  width: 104px;
+  padding: 3px 8px;
 }
 
-.chron-lines .tlog-row {
-  padding-top: 4px;
-  padding-bottom: 4px;
+.chron-detail-sechead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 6px 12px 4px 24px;
+}
+
+.chron-detail .chron-day,
+.chron-detail .chron-marker {
+  padding-left: 24px;
+}
+
+.chron-detail .chron-run {
+  padding-left: 12px;
+}
+
+.chron-summary {
+  min-height: 300px;
+  resize: vertical;
+  font: inherit;
+  font-size: 13px;
   line-height: 1.5;
+  white-space: pre;
 }
 
-.chron-more {
-  margin-top: 14px;
+/* Fenster: Session nachtragen, Eintrag nachtragen */
+.chron-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  margin-bottom: 6px;
+  padding: 2px;
+  overflow-y: auto;
 }
 
-.chron-main .tlog-removed {
-  padding-left: 40px;
+.chron-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 12px;
+}
+
+.chron-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.chron-field.wide {
+  grid-column: 1 / -1;
+}
+
+.chron-field > span:first-child {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.chron-field-hint {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.chron-form-section {
+  margin-top: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.chron-time {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) 96px 132px;
+  gap: 8px 10px;
+}
+
+.chron-time.plain {
+  grid-template-columns: 110px 132px;
+}
+
+.chron-time-clock {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.chron-form-actions {
+  flex: none;
+  align-items: center;
+}
+
+.chron-form-problem {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--red);
+}
+
+/* Schmaler Platz: die Spalte daneben rückt unter den Verlauf bzw. wird schmaler. */
+@container chron (max-width: 860px) {
+  .chron-verlauf {
+    grid-template-columns: minmax(0, 1fr) 230px;
+  }
+
+  .chron-sessions {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
 }
 
 /* „In der Mitschrift“ unter einer Seite */
@@ -6970,28 +7904,8 @@ textarea.tlog-input {
   overflow-wrap: anywhere;
 }
 
-/* Art, Text, Stand und Seite fließen in einer Zeile – so bricht langer Text nicht als Block unter die Art. */
-.tlog-row > .tlog-main {
-  display: block;
-}
-
-.tlog-row > .tlog-main > * {
-  margin-right: 8px;
-  vertical-align: baseline;
-}
-
-.tlog-row > .tlog-main > :last-child {
-  margin-right: 0;
-}
-
-.tlog-row > .tlog-main > .tlog-edit {
-  display: block;
-  width: 100%;
-  margin: 0;
-}
-
-.tlog-row > .tlog-main > .tlog-page.bare {
-  vertical-align: middle;
+.page-log-kind {
+  color: var(--text-3);
 }
 
 /* Leere Seite: Vorlage wählen */

@@ -1,5 +1,9 @@
 /**
- * Mitschrift: die fortlaufende Liste eines Spielabends. Reine Daten und Rechnung.
+ * Mitschrift: ein einziges Buch, in dem alles steht, was am Tisch festgehalten wird. Reine Daten und Rechnung.
+ *
+ * Dazu gehören die Sessions (Spielabende): jede hat Nummer, Titel, echtes Datum, Beginn und Ende in Weltzeit.
+ * Läuft eine Session, trägt jede neue Zeile ihre Kennung; ohne laufende Session lässt sich trotzdem alles
+ * festhalten. Die Handgriffe für Sessions stehen in `sessions.ts`.
  *
  * Zeilen entstehen von selbst, wenn am Tisch Zeit vergeht, die Gruppe reist, ihr Ort wechselt oder
  * eine Uhr voll wird – dazu schreibt der Spielleiter eigene. Jede Zeile trägt die Weltzeit, zu der
@@ -10,7 +14,7 @@ import type { IdMaker } from './pages';
 import { isLogMark, statusFor, type LogMark, type LogStatus } from './logMarks';
 import { formatDuration } from './travel';
 
-export type LogKind = 'note' | 'time' | 'travel' | 'place' | 'clock' | 'event' | 'evening';
+export type LogKind = 'note' | 'time' | 'travel' | 'place' | 'clock' | 'event';
 
 /** Eine Seite, die in einer Zeile mit „@“ genannt ist – unter dem Namen, der im Text steht. */
 export interface LogRef {
@@ -48,13 +52,37 @@ export interface LogEntry {
   refs: LogRef[];
   /** Weitere Seiten, die die Zeile als Marke trägt, ohne dass ihr Name im Text steht. */
   pages: string[];
+  /** Session, in der die Zeile entstand; null = ohne Session. */
+  sessionId: string | null;
+  /** Ort der Gruppe, als die Zeile entstand (nur ein Vermerk an der Zeile); null = unbekannt oder kein Ort. */
+  placeId: string | null;
+  /** Frist einer Abmachung in Weltzeit (Minuten); null = ohne Frist. */
+  due: number | null;
+}
+
+/** Eine Session: ein Spielabend. */
+export interface Session {
+  id: string;
+  number: number;
+  title: string;
+  /** Echtes Datum des Spielabends (JJJJ-MM-TT) oder leer. */
+  realDate: string;
+  /** Beginn in Weltzeit (Minuten). */
+  startAt: number;
+  /** Ende in Weltzeit; null, solange sie nie beendet wurde. */
+  endAt: number | null;
 }
 
 export interface SessionLog {
   entries: LogEntry[];
+  sessions: Session[];
+  /** Die laufende Session; null, wenn keine läuft. */
+  runningId: string | null;
+  /** Session, für die „Letztes Mal“ ausgeblendet wurde. */
+  recapHidden: string | null;
 }
 
-export const EMPTY_LOG: SessionLog = { entries: [] };
+export const EMPTY_LOG: SessionLog = { entries: [], sessions: [], runningId: null, recapHidden: null };
 
 const entry = (input: Pick<LogEntry, 'id' | 'kind' | 'text' | 'time' | 'at'> & Partial<LogEntry>): LogEntry => ({
   pageId: null,
@@ -68,10 +96,15 @@ const entry = (input: Pick<LogEntry, 'id' | 'kind' | 'text' | 'time' | 'at'> & P
   status: null,
   refs: [],
   pages: [],
+  sessionId: null,
+  due: null,
   ...input,
+  placeId: input.placeId ?? null,
 });
 
-const append = (log: SessionLog, ...entries: LogEntry[]): SessionLog => (entries.length === 0 ? log : { entries: [...log.entries, ...entries] });
+/** Neue Zeilen kommen ans Ende und tragen die laufende Session. */
+const append = (log: SessionLog, ...entries: LogEntry[]): SessionLog =>
+  entries.length === 0 ? log : { ...log, entries: [...log.entries, ...entries.map((e) => (e.sessionId === null && log.runningId !== null ? { ...e, sessionId: log.runningId } : e))] };
 
 /** Wann und von wem eine Zeile kommt. */
 export interface LogStamp {
@@ -80,6 +113,8 @@ export interface LogStamp {
   time: number;
   /** Echte Zeit. */
   at: number;
+  /** Ort der Gruppe in diesem Augenblick. */
+  placeId?: string | null;
 }
 
 // ── Texte ──────────────────────────────────────────────────────────────────
@@ -100,8 +135,8 @@ export const clockText = (name: string): string => `Uhr „${name.trim() || 'Uhr
 
 export const eventStartText = (title: string): string => `Ereignis beginnt: ${title.trim() || 'Ohne Titel'}`;
 
-/** Trennzeile eines neuen Abends mit dem echten Datum: „Abend vom 5. März 2031“. */
-export function eveningText(at: number): string {
+/** Text der früheren Trennzeile „Neuer Abend“ – nur noch gebraucht, um alte Spielstände zu lesen. */
+function eveningText(at: number): string {
   return `Abend vom ${new Date(at).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })}`;
 }
 
@@ -162,6 +197,28 @@ export function addNote(
   return append(log, entry({ ...stamp, kind: 'note', text: clean, pageId, mark, status: statusFor(mark, null), refs: keepRefs(clean, more.refs ?? []) }));
 }
 
+/**
+ * Etwas Vergangenes nachtragen: eine eigene Zeile mit frei gewählter Weltzeit (`stamp.time`). Sie steht im Buch
+ * hinter der letzten Zeile, die nicht später liegt – so bleibt die Reihenfolge die der Welt. `sessionId` nennt die
+ * Session ausdrücklich (null = keine); die laufende wird hier nie von selbst gestempelt.
+ */
+export function addPastNote(log: SessionLog, stamp: LogStamp, text: string, more: { mark?: LogMark | null; refs?: readonly LogRef[]; sessionId: string | null }): SessionLog {
+  const clean = text.trim();
+  if (!clean || log.entries.some((e) => e.id === stamp.id)) return log;
+  const mark = more.mark ?? null;
+  const sessionId = more.sessionId !== null && log.sessions.some((s) => s.id === more.sessionId) ? more.sessionId : null;
+  const time = Math.max(0, Math.round(stamp.time));
+  const line = entry({ ...stamp, time, kind: 'note', text: clean, mark, status: statusFor(mark, null), refs: keepRefs(clean, more.refs ?? []), sessionId });
+  let at = 0;
+  for (let i = log.entries.length - 1; i >= 0; i--) {
+    if ((log.entries[i] as LogEntry).time <= time) {
+      at = i + 1;
+      break;
+    }
+  }
+  return { ...log, entries: [...log.entries.slice(0, at), line, ...log.entries.slice(at)] };
+}
+
 /** Zeit ist vergangen (`stamp.time`: die Weltzeit danach). */
 export function addTime(log: SessionLog, stamp: LogStamp, minutes: number, label = ''): SessionLog {
   return minutes > 0 ? append(log, entry({ ...stamp, kind: 'time', text: timeText(minutes, label), minutes, auto: true })) : log;
@@ -213,12 +270,7 @@ export function takeBackEvents(log: SessionLog, from: number, to: number): Sessi
   if (!(to < from)) return log;
   const hit = (e: LogEntry) => e.kind === 'event' && e.auto && !e.undone && e.time > to && e.time <= from;
   if (!log.entries.some(hit)) return log;
-  return { entries: log.entries.flatMap((e) => (hit(e) ? (e.edited ? [{ ...e, undone: true }] : []) : [e])) };
-}
-
-/** „Neuer Abend“: Trennzeile mit dem echten Datum. */
-export function newEvening(log: SessionLog, stamp: LogStamp): SessionLog {
-  return append(log, entry({ ...stamp, kind: 'evening', text: eveningText(stamp.at) }));
+  return { ...log, entries: log.entries.flatMap((e) => (hit(e) ? (e.edited ? [{ ...e, undone: true }] : []) : [e])) };
 }
 
 // ── Zeilen ändern ──────────────────────────────────────────────────────────
@@ -228,21 +280,21 @@ export function editEntry(log: SessionLog, id: string, text: string): SessionLog
   const clean = text.trim();
   const cur = log.entries.find((e) => e.id === id);
   if (!cur || !clean || cur.text === clean) return log;
-  return { entries: log.entries.map((e) => (e.id === id ? { ...e, text: clean, edited: true, refs: keepRefs(clean, e.refs) } : e)) };
+  return { ...log, entries: log.entries.map((e) => (e.id === id ? { ...e, text: clean, edited: true, refs: keepRefs(clean, e.refs) } : e)) };
 }
 
 /** Art einer eigenen Zeile setzen oder nehmen (null = Notiz). Zeilen, die von selbst entstanden sind, haben keine Art. */
 export function setEntryMark(log: SessionLog, id: string, mark: LogMark | null): SessionLog {
   const cur = log.entries.find((e) => e.id === id);
   if (!cur || cur.kind !== 'note' || cur.mark === mark) return log;
-  return { entries: log.entries.map((e) => (e.id === id ? { ...e, mark, status: statusFor(mark, e.status) } : e)) };
+  return { ...log, entries: log.entries.map((e) => (e.id === id ? { ...e, mark, status: statusFor(mark, e.status), due: mark === 'promise' ? e.due : null } : e)) };
 }
 
 /** Stand einer Zeile setzen (Abmachung gehalten, Gerücht stimmt …); ohne passende Art bleibt alles, wie es ist. */
 export function setEntryStatus(log: SessionLog, id: string, status: LogStatus): SessionLog {
   const cur = log.entries.find((e) => e.id === id);
   if (!cur || cur.status === null || cur.status === status) return log;
-  return { entries: log.entries.map((e) => (e.id === id ? { ...e, status } : e)) };
+  return { ...log, entries: log.entries.map((e) => (e.id === id ? { ...e, status } : e)) };
 }
 
 /**
@@ -256,9 +308,9 @@ export function linkEntryPage(log: SessionLog, id: string, page: { pageId: strin
   if (!cur || entryPageIds(cur).includes(page.pageId)) return log;
   const label = page.names.map((n) => n.trim()).find((n) => n !== '' && findLabel(cur.text, n) >= 0);
   if (label !== undefined && !cur.refs.some((r) => r.label === label))
-    return { entries: log.entries.map((e) => (e.id === id ? { ...e, refs: [...e.refs, { pageId: page.pageId, label }] } : e)) };
+    return { ...log, entries: log.entries.map((e) => (e.id === id ? { ...e, refs: [...e.refs, { pageId: page.pageId, label }] } : e)) };
   if (cur.kind === 'note' && cur.pageId === null) return setEntryPage(log, id, page.pageId);
-  return { entries: log.entries.map((e) => (e.id === id ? { ...e, pages: [...e.pages, page.pageId] } : e)) };
+  return { ...log, entries: log.entries.map((e) => (e.id === id ? { ...e, pages: [...e.pages, page.pageId] } : e)) };
 }
 
 /** Den Verweis auf eine Seite aus einer Zeile lösen – der Text bleibt, wie er ist. */
@@ -266,6 +318,7 @@ export function unlinkEntryPage(log: SessionLog, id: string, pageId: string): Se
   const cur = log.entries.find((e) => e.id === id);
   if (!cur || !entryPageIds(cur).includes(pageId)) return log;
   return {
+    ...log,
     entries: log.entries.map((e) =>
       e.id === id ? { ...e, pageId: e.pageId === pageId ? null : e.pageId, refs: e.refs.filter((r) => r.pageId !== pageId), pages: e.pages.filter((p) => p !== pageId) } : e,
     ),
@@ -284,12 +337,12 @@ export function entryPageIds(e: Pick<LogEntry, 'pageId' | 'refs' | 'pages'>): st
 export const entryNamesPage = (e: Pick<LogEntry, 'pageId' | 'refs' | 'pages'>, pageId: string): boolean =>
   e.pageId === pageId || e.pages.includes(pageId) || e.refs.some((r) => r.pageId === pageId);
 
-/** Zeilen, die eine Seite nennen – neueste zuerst. Trennzeilen der Abende zählen nicht. */
+/** Zeilen, die eine Seite nennen – neueste zuerst. */
 export function linesOfPage(log: SessionLog, pageId: string): LogEntry[] {
   const out: LogEntry[] = [];
   for (let i = log.entries.length - 1; i >= 0; i--) {
     const e = log.entries[i] as LogEntry;
-    if (e.kind !== 'evening' && entryNamesPage(e, pageId)) out.push(e);
+    if (entryNamesPage(e, pageId)) out.push(e);
   }
   return out;
 }
@@ -323,37 +376,34 @@ export function textParts(text: string, refs: readonly LogRef[]): TextPart[] {
   return parts;
 }
 
-/** Titel eines Abends: der vom Spielleiter gesetzte Text seiner Trennzeile; ohne eigenen Titel leer. */
-export function eveningTitle(head: LogEntry | null): string {
-  return head !== null && head.kind === 'evening' && head.edited && head.text !== eveningText(head.at) ? head.text : '';
-}
-
-/** Einem Abend einen Titel geben; ein leerer Titel nimmt ihn wieder. */
-export function setEveningTitle(log: SessionLog, id: string, title: string): SessionLog {
+/** Frist einer Abmachung setzen oder nehmen (null). Andere Zeilen haben keine Frist. */
+export function setEntryDue(log: SessionLog, id: string, due: number | null): SessionLog {
   const cur = log.entries.find((e) => e.id === id);
-  if (!cur || cur.kind !== 'evening') return log;
-  const clean = title.trim().replace(/\s+/g, ' ');
-  if (clean === eveningTitle(cur)) return log;
-  const next = clean === '' ? { ...cur, text: eveningText(cur.at), edited: false } : { ...cur, text: clean, edited: true };
-  return { entries: log.entries.map((e) => (e.id === id ? next : e)) };
+  const next = due === null || !Number.isFinite(due) ? null : Math.max(0, Math.round(due));
+  if (!cur || cur.mark !== 'promise' || cur.due === next) return log;
+  return { ...log, entries: log.entries.map((e) => (e.id === id ? { ...e, due: next } : e)) };
 }
 
 /** Seite einer Zeile setzen oder lösen (null). */
 export function setEntryPage(log: SessionLog, id: string, pageId: string | null): SessionLog {
   const cur = log.entries.find((e) => e.id === id);
   if (!cur || cur.pageId === pageId) return log;
-  return { entries: log.entries.map((e) => (e.id === id ? { ...e, pageId } : e)) };
+  return { ...log, entries: log.entries.map((e) => (e.id === id ? { ...e, pageId } : e)) };
 }
 
 export function removeEntry(log: SessionLog, id: string): SessionLog {
-  return log.entries.some((e) => e.id === id) ? { entries: log.entries.filter((e) => e.id !== id) } : log;
+  return log.entries.some((e) => e.id === id) ? { ...log, entries: log.entries.filter((e) => e.id !== id) } : log;
 }
 
-/** Eine eben gelöschte Zeile zurückholen – an ihre alte Stelle (oder ans Ende, wenn die Liste kürzer wurde). */
+/**
+ * Eine eben gelöschte Zeile zurückholen – an ihre alte Stelle (oder ans Ende, wenn die Liste kürzer wurde).
+ * Gibt es ihre Session inzwischen nicht mehr, kommt sie ohne Session zurück.
+ */
 export function restoreEntry(log: SessionLog, removed: LogEntry, index: number): SessionLog {
   if (log.entries.some((e) => e.id === removed.id)) return log;
   const at = Math.min(log.entries.length, Math.max(0, Math.round(index)));
-  return { entries: [...log.entries.slice(0, at), removed, ...log.entries.slice(at)] };
+  const entry = removed.sessionId !== null && !log.sessions.some((s) => s.id === removed.sessionId) ? { ...removed, sessionId: null } : removed;
+  return { ...log, entries: [...log.entries.slice(0, at), entry, ...log.entries.slice(at)] };
 }
 
 export interface TakeBackOptions {
@@ -431,7 +481,7 @@ export function takeBackTime(log: SessionLog, from: number, to: number, opts: Ta
       if (e.edited) entries.push({ ...moved, undone: true });
     } else entries.push(moved);
   });
-  return { entries };
+  return { ...log, entries };
 }
 
 /**
@@ -445,7 +495,7 @@ export function takeBackPlace(log: SessionLog, placeId: string | null): SessionL
     const e = log.entries[i] as LogEntry;
     if (e.kind !== 'place' || e.undone) continue;
     if (e.pageId !== placeId) return log;
-    return { entries: e.edited ? log.entries.map((x) => (x === e ? { ...e, undone: true } : x)) : log.entries.filter((x) => x !== e) };
+    return { ...log, entries: e.edited ? log.entries.map((x) => (x === e ? { ...e, undone: true } : x)) : log.entries.filter((x) => x !== e) };
   }
   return log;
 }
@@ -526,36 +576,9 @@ export function logWorldChange(current: SessionLog, before: World, after: World,
   return moved ? addPlace(log, stamp, place) : log;
 }
 
-// ── Nachsehen ──────────────────────────────────────────────────────────────
-
-/** Die Zeilen des laufenden Abends: alles seit der letzten Trennzeile (diese eingeschlossen). */
-export function currentEvening(log: SessionLog): LogEntry[] {
-  for (let i = log.entries.length - 1; i >= 0; i--) if ((log.entries[i] as LogEntry).kind === 'evening') return log.entries.slice(i);
-  return log.entries;
-}
-
-export interface Evening {
-  /** Trennzeile des Abends; null für Zeilen vor dem ersten „Neuer Abend“. */
-  head: LogEntry | null;
-  entries: LogEntry[];
-}
-
-/** Die Mitschrift nach Abenden, ältester zuerst. */
-export function evenings(log: SessionLog): Evening[] {
-  const out: Evening[] = [];
-  for (const e of log.entries) {
-    if (e.kind === 'evening') out.push({ head: e, entries: [] });
-    else {
-      if (out.length === 0) out.push({ head: null, entries: [] });
-      (out[out.length - 1] as Evening).entries.push(e);
-    }
-  }
-  return out;
-}
-
 // ── Gespeichertes lesen ────────────────────────────────────────────────────
 
-const KINDS: readonly LogKind[] = ['note', 'time', 'travel', 'place', 'clock', 'event', 'evening'];
+const KINDS: readonly LogKind[] = ['note', 'time', 'travel', 'place', 'clock', 'event'];
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
@@ -582,10 +605,54 @@ function reviveRefs(raw: unknown): LogRef[] {
   return out;
 }
 
-/** Mitschrift aus gespeicherten Daten lesen; Unlesbares fällt weg, nie scheitert das Öffnen. */
+/** Echtes Datum aus einem Zeitstempel: „2031-03-05“ (Ortszeit); leer ohne Zeitstempel. */
+export function realDateOf(at: number): string {
+  if (!(at > 0)) return '';
+  const d = new Date(at);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}
+
+const REAL_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function reviveSessions(raw: unknown): Session[] {
+  if (!Array.isArray(raw)) return [];
+  const out: Session[] = [];
+  for (const r of raw) {
+    if (!isRecord(r)) continue;
+    const id = str(r.id);
+    const number = num(r.number);
+    if (id === null || number === null || out.some((s) => s.id === id)) continue;
+    const startAt = Math.max(0, Math.round(num(r.startAt) ?? 0));
+    const endAt = num(r.endAt);
+    out.push({
+      id,
+      number: Math.max(0, Math.round(number)),
+      title: typeof r.title === 'string' ? r.title : '',
+      realDate: typeof r.realDate === 'string' && REAL_DATE.test(r.realDate) ? r.realDate : '',
+      startAt,
+      endAt: endAt === null ? null : Math.max(startAt, Math.round(endAt)),
+    });
+  }
+  return out;
+}
+
+/**
+ * Mitschrift aus gespeicherten Daten lesen; Unlesbares fällt weg, nie scheitert das Öffnen.
+ *
+ * Spielstände der früheren Fassung kannten statt Sessions die Trennzeile „Neuer Abend“. Jede solche Trennzeile
+ * wird hier zu einer beendeten Session (Nummer fortlaufend, Titel und echtes Datum der Trennzeile, Beginn ihre
+ * Weltzeit, Ende die Weltzeit ihrer letzten Zeile); die Zeilen danach gehören ihr. Zeilen vor der ersten
+ * Trennzeile bleiben ohne Session. Keine Zeile geht dabei verloren.
+ */
 export function reviveLog(raw: unknown): SessionLog {
   const list = isRecord(raw) && Array.isArray(raw.entries) ? raw.entries : Array.isArray(raw) ? raw : null;
   if (!list) return EMPTY_LOG;
+  const sessions = isRecord(raw) ? reviveSessions(raw.sessions) : [];
+  const known = new Set(sessions.map((s) => s.id));
+  let nextNumber = Math.max(0, ...sessions.map((s) => s.number)) + 1;
+  /** Session aus einer alten Trennzeile, der die folgenden Zeilen gehören. */
+  let converted: Session | null = null;
   const seen = new Set<string>();
   const entries: LogEntry[] = [];
   for (const r of list) {
@@ -593,15 +660,32 @@ export function reviveLog(raw: unknown): SessionLog {
     const id = str(r.id);
     if (id === null || seen.has(id) || typeof r.text !== 'string') continue;
     seen.add(id);
+    const time = Math.max(0, Math.round(num(r.time) ?? 0));
+    const at = num(r.at) ?? 0;
+    if (r.kind === 'evening') {
+      if (known.has(id)) continue;
+      const title = r.edited === true && r.text !== eveningText(at) ? r.text.trim().replace(/\s+/g, ' ') : '';
+      converted = { id, number: nextNumber++, title, realDate: realDateOf(at), startAt: time, endAt: time };
+      sessions.push(converted);
+      known.add(id);
+      continue;
+    }
     const kind = KINDS.find((k) => k === r.kind) ?? 'note';
     const minutes = num(r.minutes);
     const mark = kind === 'note' && isLogMark(r.mark) ? r.mark : null;
+    const stored = str(r.sessionId);
+    const sessionId: string | null = stored !== null && known.has(stored) ? stored : converted !== null && !('sessionId' in r) ? converted.id : null;
+    if (converted !== null && sessionId === converted.id) {
+      converted.startAt = Math.min(converted.startAt, time);
+      converted.endAt = Math.max(converted.endAt ?? time, time);
+    }
+    const due = num(r.due);
     entries.push({
       id,
       kind,
       text: r.text,
-      time: Math.max(0, Math.round(num(r.time) ?? 0)),
-      at: num(r.at) ?? 0,
+      time,
+      at,
       pageId: str(r.pageId),
       minutes: minutes === null ? null : Math.max(0, Math.round(minutes)),
       clockId: str(r.clockId),
@@ -613,7 +697,18 @@ export function reviveLog(raw: unknown): SessionLog {
       status: statusFor(mark, r.status),
       refs: keepRefs(r.text, reviveRefs(r.refs)),
       pages: revivePages(r.pages, str(r.pageId)),
+      sessionId,
+      placeId: str(r.placeId),
+      due: mark === 'promise' && due !== null ? Math.max(0, Math.round(due)) : null,
     });
   }
-  return entries.length === 0 ? EMPTY_LOG : { entries };
+  if (entries.length === 0 && sessions.length === 0) return EMPTY_LOG;
+  const running = isRecord(raw) ? str(raw.runningId) : null;
+  const hidden = isRecord(raw) ? str(raw.recapHidden) : null;
+  return {
+    entries,
+    sessions,
+    runningId: running !== null && known.has(running) ? running : null,
+    recapHidden: hidden !== null && known.has(hidden) ? hidden : null,
+  };
 }

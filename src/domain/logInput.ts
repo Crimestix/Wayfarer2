@@ -2,6 +2,8 @@
  * Tippen in der Mitschrift: „/“ wählt die Art, „@“ nennt eine Seite. Reine Rechnung am Text des Eingabefelds.
  */
 import { markForWord, type LogMark } from './logMarks';
+import { displayTitle } from './pages';
+import { normalize } from './search';
 import type { TreeIndex } from './tree';
 import type { Page } from './types';
 
@@ -57,6 +59,32 @@ export function parseSlash(text: string): { mark: LogMark; text: string } | null
   if (!m) return null;
   const mark = markForWord(m[1] as string);
   return mark === null ? null : { mark, text: (m[2] as string).trim() };
+}
+
+/** Kürzel für den Ortswechsel der Gruppe – wie in Wayfarer 1. */
+const PLACE_WORDS: readonly string[] = ['ort', 'ortswechsel', 'reise', 'weiter', 'gehen'];
+
+/**
+ * „/ort Name“ (auch „/reise“, „/weiter“, „/gehen“): die Gruppe ist jetzt woanders. Gibt den Namen zurück (leer,
+ * wenn noch keiner dasteht); null, wenn die Zeile kein solches Kürzel ist. Daraus wird nie eine Zeile mit „/“.
+ */
+export function parsePlaceCommand(text: string): string | null {
+  const m = /^\/([^\s/]+)(?:\s+([\s\S]*))?$/.exec(text);
+  if (!m || !PLACE_WORDS.includes((m[1] as string).toLocaleLowerCase('de'))) return null;
+  return (m[2] ?? '').replace(/\s+/g, ' ').trim();
+}
+
+/** Passt das nach „/“ Getippte zum Ortswechsel? Dann steht er in der Auswahl. */
+export function matchesPlaceCommand(query: string): boolean {
+  const q = query.trim().toLocaleLowerCase('de');
+  return q !== '' && PLACE_WORDS.some((w) => w.startsWith(q));
+}
+
+/** Seiten, die genau so heißen (Titel oder Zweitname) – ohne Vorlagen und Gelöschtes. */
+export function pagesNamed(pages: readonly Page[], name: string): Page[] {
+  const q = normalize(name.trim());
+  if (q === '') return [];
+  return pages.filter((p) => p.deletedAt === null && !p.isTemplate && (normalize(displayTitle(p)) === q || p.aliases.some((a) => normalize(a) === q)));
 }
 
 /** Vorschläge für ein leeres „@“: der Ort der Gruppe, dann die Seiten darunter – was hier am Ort liegt. */

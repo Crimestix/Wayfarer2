@@ -6,7 +6,8 @@ import type { World } from '../domain/calendar';
 import { eventAtPlace, eventTitle, getEvent, occurrenceStart, startedEvents } from '../domain/events';
 import { displayTitle, makeId } from '../domain/pages';
 import { flushEditors } from '../editor/flush';
-import { addClockFull, logWorldChange, removeEntry, type LogStamp, type StartedEvent } from '../domain/sessionLog';
+import { addClockFull, logWorldChange, realDateOf, removeEntry, type LogStamp, type Session, type StartedEvent } from '../domain/sessionLog';
+import { endSession, resumeSession, runningSession, startSession } from '../domain/sessions';
 import { isInside } from '../domain/tree';
 import {
   addClock, clickClock, clockName, clockRef, isClockFull, justFilled, loadSetup, MIN_PANEL_PX, newClock, openPanel, pruneTable, setupOffer, tickClocks,
@@ -51,8 +52,37 @@ export function loadSetupOnTable(ws: Workspace, setupId: string): void {
   changeTable(ws, (t) => loadSetup(t, setupId, (id) => ws.get(id)));
 }
 
-/** Stempel einer neuen Zeile der Mitschrift: Weltzeit und echte Zeit von jetzt. */
-export const logStamp = (ws: Workspace): LogStamp => ({ id: makeId(), time: ws.world.now, at: Date.now() });
+/** Stempel einer neuen Zeile der Mitschrift: Weltzeit, echte Zeit und Ort der Gruppe von jetzt. */
+export const logStamp = (ws: Workspace): LogStamp => ({ id: makeId(), time: ws.world.now, at: Date.now(), placeId: ws.world.placeId });
+
+// ── Sessions ───────────────────────────────────────────────────────────────
+
+/** Eine Session beginnen (eine laufende endet vorher); geschrieben wird sofort. Gibt die neue zurück. */
+export function beginSession(ws: Workspace): Session | null {
+  ws.setLog(startSession(ws.log, { id: makeId(), now: ws.world.now, realDate: realDateOf(Date.now()) }));
+  return runningSession(ws.log);
+}
+
+/**
+ * Die laufende Session beenden. Gibt sie zurück – mit `undo`, das sie fortsetzt, solange inzwischen keine
+ * andere läuft. Null, wenn keine lief.
+ */
+export function finishSession(ws: Workspace): { session: Session; undo: () => void } | null {
+  const session = runningSession(ws.log);
+  if (!session) return null;
+  ws.setLog(endSession(ws.log, ws.world.now));
+  return {
+    session,
+    undo: () => {
+      if (ws.log.runningId === null) ws.setLog(resumeSession(ws.log, session.id, ws.world.now));
+    },
+  };
+}
+
+/** Eine beendete Session fortsetzen (eine andere laufende endet vorher). */
+export function continueSession(ws: Workspace, sessionId: string): void {
+  ws.setLog(resumeSession(ws.log, sessionId, ws.world.now));
+}
 
 // ── Die Welt ändert sich ───────────────────────────────────────────────────
 

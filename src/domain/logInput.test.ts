@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { insertMention, mentionAt, pagesAtPlace, parseSlash, slashQuery } from './logInput';
+import { insertMention, matchesPlaceCommand, mentionAt, pagesAtPlace, pagesNamed, parsePlaceCommand, parseSlash, slashQuery } from './logInput';
 import { newPage } from './pages';
 import { buildTree } from './tree';
 
@@ -60,5 +60,48 @@ describe('Hier am Ort', () => {
   it('ohne Ort oder ohne Seite nichts', () => {
     expect(pagesAtPlace(tree, null)).toEqual([]);
     expect(pagesAtPlace(tree, 'fehlt')).toEqual([]);
+  });
+});
+
+describe('„/ort Name“ wechselt den Ort der Gruppe', () => {
+  it('erkennt das Kürzel und gibt den Namen zurück', () => {
+    expect(parsePlaceCommand('/ort Alte Mühle')).toBe('Alte Mühle');
+    expect(parsePlaceCommand('/Ort   Alte   Mühle ')).toBe('Alte Mühle');
+    expect(parsePlaceCommand('/reise Furt')).toBe('Furt');
+    expect(parsePlaceCommand('/weiter Furt')).toBe('Furt');
+    expect(parsePlaceCommand('/gehen Furt')).toBe('Furt');
+    expect(parsePlaceCommand('/ort')).toBe('');
+    expect(parsePlaceCommand('/ort ')).toBe('');
+    // Kein Ortswechsel: andere Kürzel, gewöhnlicher Text, „/“ mitten in der Zeile.
+    expect(parsePlaceCommand('/orte Furt')).toBeNull();
+    expect(parsePlaceCommand('/kampf Furt')).toBeNull();
+    expect(parsePlaceCommand('Am Ort ist es still')).toBeNull();
+    expect(parsePlaceCommand(' /ort Furt')).toBeNull();
+    // Das Kürzel wird nie als Art gelesen – sonst stünde „/ort …“ als Notiz im Buch.
+    expect(parseSlash('/ort Furt')).toBeNull();
+  });
+
+  it('steht in der Auswahl, sobald das Getippte dazu passt', () => {
+    expect(matchesPlaceCommand('o')).toBe(true);
+    expect(matchesPlaceCommand('ORT')).toBe(true);
+    expect(matchesPlaceCommand('rei')).toBe(true);
+    expect(matchesPlaceCommand('')).toBe(false);
+    expect(matchesPlaceCommand('orte')).toBe(false);
+    expect(matchesPlaceCommand('kampf')).toBe(false);
+  });
+
+  it('findet die Seite nur beim genauen Namen oder Zweitnamen', () => {
+    const named = (id: string, title: string) => newPage({ id, parentId: null, order: 0, now: 0, title });
+    const mill = { ...named('m', 'Alte Mühle'), aliases: ['Mühlhof'] };
+    const ford = named('f', 'Furt');
+    const gone = { ...named('g', 'Furt'), deletedAt: 5 };
+    const template = { ...named('t', 'Furt'), isTemplate: true };
+    const pages = [mill, ford, gone, template];
+    expect(pagesNamed(pages, 'alte mühle').map((p) => p.id)).toEqual(['m']);
+    expect(pagesNamed(pages, ' Mühlhof ').map((p) => p.id)).toEqual(['m']);
+    expect(pagesNamed(pages, 'Furt').map((p) => p.id)).toEqual(['f']);
+    expect(pagesNamed(pages, 'Mühle')).toEqual([]);
+    expect(pagesNamed(pages, '')).toEqual([]);
+    expect(pagesNamed([...pages, named('f2', 'furt')], 'Furt').map((p) => p.id)).toEqual(['f', 'f2']);
   });
 });

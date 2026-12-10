@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { advanceTo, EMPTY_WORLD, undoAdvance, type World } from './calendar';
 import {
-  addClockFull, addEventStart, addNote, addPlace, addTime, addTravel, clockText, currentEvening, editEntry, EMPTY_LOG, entryPageIds, evenings, eveningText, eveningTitle, findLabel,
-  keepRefs, linesOfPage, linkEntryPage, logWorldChange, newEvening, placeText, removeEntry, restoreEntry, reviveLog, setEntryMark, setEntryPage, setEntryStatus,
-  setEveningTitle, takeBackEvents, takeBackPlace, takeBackTime, textParts, timeText, travelText, unlinkEntryPage, type SessionLog,
+  addClockFull, addEventStart, addNote, addPlace, addTime, addTravel, clockText, editEntry, EMPTY_LOG, entryPageIds, findLabel,
+  keepRefs, linesOfPage, linkEntryPage, logWorldChange, placeText, realDateOf, removeEntry, restoreEntry, reviveLog, setEntryMark, setEntryPage, setEntryStatus,
+  setEntryDue, takeBackEvents, takeBackPlace, takeBackTime, textParts, timeText, travelText, unlinkEntryPage, type SessionLog,
 } from './sessionLog';
+import { deleteSession, endSession, startSession } from './sessions';
 import { journeyRecord, startJourney, takeBackJourney } from './travel';
 
 // Erfundene Welt: Orte heißen „Ort a“, „Ort b“.
@@ -26,7 +27,6 @@ describe('Texte', () => {
     expect(placeText(null)).toBe('Aufenthaltsort offen');
     expect(clockText(' Alarm ')).toBe('Uhr „Alarm“ ist voll');
     expect(clockText('')).toBe('Uhr „Uhr“ ist voll');
-    expect(eveningText(new Date(2031, 2, 5, 12).getTime())).toBe('Abend vom 5. März 2031');
   });
 });
 
@@ -34,14 +34,14 @@ describe('Zeilen', () => {
   it('eigene Zeile mit Weltzeit, echter Zeit und Seite', () => {
     const log = addNote(EMPTY_LOG, { id: 'a', time: 1000, at: 5 }, '  Die Wache schläft  ', 'p1');
     expect(log.entries).toEqual([
-      { id: 'a', kind: 'note', text: 'Die Wache schläft', time: 1000, at: 5, pageId: 'p1', minutes: null, clockId: null, eventId: null, auto: false, edited: false, undone: false, mark: null, status: null, refs: [], pages: [] },
+      { id: 'a', kind: 'note', text: 'Die Wache schläft', time: 1000, at: 5, pageId: 'p1', minutes: null, clockId: null, eventId: null, auto: false, edited: false, undone: false, mark: null, status: null, refs: [], pages: [], sessionId: null, placeId: null, due: null },
     ]);
     expect(addNote(log, stamp(1), '   ')).toBe(log);
     expect(EMPTY_LOG.entries).toEqual([]);
   });
 
-  it('Zeit, Reise, Ort, Uhr und neuer Abend', () => {
-    let log = newEvening(EMPTY_LOG, stamp(1000, new Date(2031, 2, 5, 19).getTime()));
+  it('Zeit, Reise, Ort und Uhr', () => {
+    let log = addNote(EMPTY_LOG, stamp(1000), 'Beginn');
     log = addTime(log, stamp(1020), 20);
     log = addTravel(log, stamp(1140), 120, { pageId: 'a', title: 'Ort a' });
     log = addTravel(log, stamp(1200), 60, null);
@@ -49,9 +49,9 @@ describe('Zeilen', () => {
     log = addPlace(log, stamp(1200), null);
     log = addClockFull(log, stamp(1200), { id: 'u', name: 'Alarm' }, true);
     expect(texts(log)).toEqual([
-      'Abend vom 5. März 2031', '20 Min. vergangen', 'Reise nach Ort a, 2 Std.', 'Reise, 1 Std.', 'Ort der Gruppe: Ort b', 'Aufenthaltsort offen', 'Uhr „Alarm“ ist voll',
+      'Beginn', '20 Min. vergangen', 'Reise nach Ort a, 2 Std.', 'Reise, 1 Std.', 'Ort der Gruppe: Ort b', 'Aufenthaltsort offen', 'Uhr „Alarm“ ist voll',
     ]);
-    expect(log.entries.map((e) => e.kind)).toEqual(['evening', 'time', 'travel', 'travel', 'place', 'place', 'clock']);
+    expect(log.entries.map((e) => e.kind)).toEqual(['note', 'time', 'travel', 'travel', 'place', 'place', 'clock']);
     expect(log.entries[1]).toMatchObject({ minutes: 20, auto: true, time: 1020 });
     expect(log.entries[2]).toMatchObject({ minutes: 120, pageId: 'a', auto: true });
     expect(log.entries[4]).toMatchObject({ pageId: 'b', auto: false });
@@ -74,18 +74,31 @@ describe('Zeilen', () => {
     expect(removeEntry(log, 'x')).toBe(log);
   });
 
-  it('kennt den laufenden Abend und alle Abende', () => {
+  it('stempelt neue Zeilen mit der laufenden Session und dem Ort der Gruppe', () => {
     let log = addNote(EMPTY_LOG, stamp(1), 'davor');
-    expect(currentEvening(log).map((e) => e.text)).toEqual(['davor']);
-    log = newEvening(log, { id: 'e1', time: 2, at: new Date(2031, 2, 5, 19).getTime() });
-    log = addNote(log, stamp(3), 'erster');
-    log = newEvening(log, { id: 'e2', time: 4, at: new Date(2031, 2, 12, 19).getTime() });
-    log = addNote(addNote(log, stamp(5), 'zweiter'), stamp(6), 'dritter');
-    expect(currentEvening(log).map((e) => e.text)).toEqual(['Abend vom 12. März 2031', 'zweiter', 'dritter']);
-    const list = evenings(log);
-    expect(list.map((e) => e.head?.id ?? null)).toEqual([null, 'e1', 'e2']);
-    expect(list.map((e) => e.entries.map((x) => x.text))).toEqual([['davor'], ['erster'], ['zweiter', 'dritter']]);
-    expect(evenings(EMPTY_LOG)).toEqual([]);
+    log = startSession(log, { id: 's1', now: 2, realDate: '2031-03-05' });
+    log = addNote(log, { ...stamp(3), placeId: 'a' }, 'erster');
+    log = addTime(log, stamp(13), 10);
+    log = endSession(log, 13);
+    log = addNote(log, stamp(14), 'danach');
+    expect(log.entries.map((e) => e.sessionId)).toEqual([null, 's1', 's1', null]);
+    expect(log.entries.map((e) => e.placeId)).toEqual([null, 'a', null, null]);
+    // Ändern lässt Session und Ort stehen.
+    expect(editEntry(log, log.entries[1]!.id, 'anders').entries[1]).toMatchObject({ sessionId: 's1', placeId: 'a' });
+    expect(removeEntry(log, log.entries[0]!.id).sessions).toBe(log.sessions);
+  });
+
+  it('eine Abmachung bekommt eine Frist – andere Zeilen nicht', () => {
+    let log = addNote(EMPTY_LOG, { id: 'p', time: 1, at: 0 }, 'Zusage', null, { mark: 'promise' });
+    log = addNote(log, { id: 'n', time: 2, at: 0 }, 'Notiz');
+    expect(log.entries[0]?.due).toBeNull();
+    const due = setEntryDue(log, 'p', 5000.4);
+    expect(due.entries[0]?.due).toBe(5000);
+    expect(setEntryDue(due, 'p', 5000)).toBe(due);
+    expect(setEntryDue(due, 'n', 5000)).toBe(due);
+    expect(setEntryDue(due, 'p', null).entries[0]?.due).toBeNull();
+    // Wird aus der Abmachung eine andere Art, geht die Frist mit.
+    expect(setEntryMark(due, 'p', 'rumor').entries[0]?.due).toBeNull();
   });
 });
 
@@ -289,11 +302,61 @@ describe('Reise zurücknehmen, nachdem mehr geschah', () => {
 
 describe('reviveLog', () => {
   it('liest eine gespeicherte Mitschrift unverändert', () => {
-    let log = newEvening(EMPTY_LOG, stamp(1000, 99));
-    log = addTravel(log, stamp(1120), 120, { pageId: 'a', title: 'Ort a' });
+    let log = startSession(addNote(EMPTY_LOG, stamp(900, 98), 'davor'), { id: 's1', now: 1000, realDate: '2031-03-05', title: 'Das Boot' });
+    log = addTravel(log, { ...stamp(1120), placeId: 'a' }, 120, { pageId: 'a', title: 'Ort a' });
     log = addClockFull(log, stamp(1120), { id: 'u', name: 'Alarm' }, true);
     log = editEntry(addNote(log, { id: 'n', time: 1120, at: 100 }, 'eins', 'p'), 'n', 'zwei');
+    log = setEntryDue(addNote(log, { id: 'p', time: 1130, at: 101 }, 'Zusage', null, { mark: 'promise' }), 'p', 9000);
+    log = { ...log, recapHidden: 's1' };
     expect(reviveLog(JSON.parse(JSON.stringify(log)))).toEqual(log);
+    const ended = startSession(endSession(log, 1200), { id: 's2', now: 1300, realDate: '' });
+    expect(reviveLog(JSON.parse(JSON.stringify(ended)))).toEqual(ended);
+    expect(ended.runningId).toBe('s2');
+  });
+
+  it('macht aus den Trennzeilen „Neuer Abend“ der früheren Fassung Sessions – keine Zeile geht verloren', () => {
+    const real = (day: number) => new Date(2031, 2, day, 19).getTime();
+    const old = {
+      entries: [
+        { id: 'a', kind: 'note', text: 'vor dem ersten Abend', time: 100, at: real(1) },
+        { id: 'e1', kind: 'evening', text: 'Abend vom 5. März 2031', time: 200, at: real(5) },
+        { id: 'b', kind: 'note', text: 'am ersten Abend', time: 210, at: real(5) },
+        { id: 'c', kind: 'time', text: '1 Std. vergangen', time: 270, at: real(5), minutes: 60, auto: true },
+        { id: 'e2', kind: 'evening', text: 'Die Nacht am Fluss', time: 1700, at: real(12), edited: true },
+        { id: 'd', kind: 'note', text: 'am zweiten Abend', time: 1650, at: real(12), mark: 'promise', status: 'open' },
+        { id: 'e3', kind: 'evening', text: 'Abend vom 19. März 2031', time: 3000, at: 0 },
+      ],
+    };
+    const log = reviveLog(old);
+    expect(log.entries.map((e) => [e.id, e.sessionId])).toEqual([['a', null], ['b', 'e1'], ['c', 'e1'], ['d', 'e2']]);
+    expect(log.sessions).toEqual([
+      { id: 'e1', number: 1, title: '', realDate: '2031-03-05', startAt: 200, endAt: 270 },
+      { id: 'e2', number: 2, title: 'Die Nacht am Fluss', realDate: '2031-03-12', startAt: 1650, endAt: 1700 },
+      { id: 'e3', number: 3, title: '', realDate: '', startAt: 3000, endAt: 3000 },
+    ]);
+    // Keine läuft: der Spielleiter beginnt eine neue oder setzt die letzte fort.
+    expect(log.runningId).toBeNull();
+    expect(log.recapHidden).toBeNull();
+    // Einmal umgewandelt, bleibt es dabei.
+    expect(reviveLog(JSON.parse(JSON.stringify(log)))).toEqual(log);
+    // Nur Trennzeilen: auch dann bleiben die Abende als Sessions erhalten.
+    expect(reviveLog({ entries: [old.entries[1]] }).sessions).toHaveLength(1);
+  });
+
+  it('liest Sessions vorsichtig: Unbekanntes und Unpassendes fällt weg', () => {
+    const log = reviveLog({
+      entries: [{ id: 'a', text: 'Zeile', sessionId: 'fehlt' }, { id: 'b', text: 'Zeile', sessionId: 's1', due: 5 }, { id: 'c', text: 'ohne', sessionId: null }],
+      sessions: [{ id: 's1', number: 2.4, title: 7, realDate: 'gestern', startAt: 50, endAt: 10 }, { id: 's1', number: 9 }, { number: 3 }, null],
+      runningId: 'fehlt',
+      recapHidden: 's1',
+    });
+    expect(log.sessions).toEqual([{ id: 's1', number: 2, title: '', realDate: '', startAt: 50, endAt: 50 }]);
+    expect(log.entries.map((e) => e.sessionId)).toEqual([null, 's1', null]);
+    expect(log.entries[1]?.due).toBeNull();
+    expect(log.runningId).toBeNull();
+    expect(log.recapHidden).toBe('s1');
+    expect(realDateOf(new Date(2031, 2, 5, 12).getTime())).toBe('2031-03-05');
+    expect(realDateOf(0)).toBe('');
   });
 
   it('gibt bei Unlesbarem eine leere Mitschrift', () => {
@@ -313,9 +376,9 @@ describe('reviveLog', () => {
       ],
     });
     expect(log.entries).toEqual([
-      { id: 'a', kind: 'note', text: 'ohne alles', time: 0, at: 0, pageId: null, minutes: null, clockId: null, eventId: null, auto: false, edited: false, undone: false, mark: null, status: null, refs: [], pages: [] },
-      { id: 'c', kind: 'time', text: '1 Std. vergangen', time: 60, at: 0, pageId: null, minutes: 0, clockId: null, eventId: null, auto: true, edited: false, undone: true, mark: null, status: null, refs: [], pages: [] },
-      { id: 'd', kind: 'note', text: 'unbekannte Art', time: 0, at: 0, pageId: null, minutes: null, clockId: 'u', eventId: null, auto: true, edited: true, undone: false, mark: null, status: null, refs: [], pages: [] },
+      { id: 'a', kind: 'note', text: 'ohne alles', time: 0, at: 0, pageId: null, minutes: null, clockId: null, eventId: null, auto: false, edited: false, undone: false, mark: null, status: null, refs: [], pages: [], sessionId: null, placeId: null, due: null },
+      { id: 'c', kind: 'time', text: '1 Std. vergangen', time: 60, at: 0, pageId: null, minutes: 0, clockId: null, eventId: null, auto: true, edited: false, undone: true, mark: null, status: null, refs: [], pages: [], sessionId: null, placeId: null, due: null },
+      { id: 'd', kind: 'note', text: 'unbekannte Art', time: 0, at: 0, pageId: null, minutes: null, clockId: 'u', eventId: null, auto: true, edited: true, undone: false, mark: null, status: null, refs: [], pages: [], sessionId: null, placeId: null, due: null },
     ]);
     // Auch eine bloße Liste wird gelesen.
     expect(reviveLog([{ id: 'x', text: 'Zeile' }]).entries).toHaveLength(1);
@@ -334,6 +397,19 @@ describe('Gelöschtes zurückholen', () => {
     expect(restoreEntry(log, gone, 1)).toBe(log);
     expect(texts(restoreEntry(less, gone, 99))).toEqual(['eins', 'drei', 'zwei']);
     expect(texts(restoreEntry(less, gone, -3))).toEqual(['zwei', 'eins', 'drei']);
+  });
+
+  it('kommt ohne Session zurück, wenn es ihre Session nicht mehr gibt', () => {
+    let log = startSession(EMPTY_LOG, { id: 's', now: 1, realDate: '' });
+    log = addNote(log, { id: 'a', time: 1, at: 0 }, 'eins');
+    log = addNote(log, { id: 'b', time: 2, at: 0 }, 'zwei');
+    const gone = log.entries[1]!;
+    expect(gone.sessionId).toBe('s');
+    const less = removeEntry(log, 'b');
+    // Die Session gibt es noch: die Zeile behält sie.
+    expect(restoreEntry(less, gone, 1).entries[1]?.sessionId).toBe('s');
+    const back = restoreEntry(deleteSession(less, 's'), gone, 1);
+    expect(back.entries.map((e) => [e.text, e.sessionId])).toEqual([['eins', null], ['zwei', null]]);
   });
 });
 
@@ -403,7 +479,7 @@ describe('Ereignisse des Kalenders', () => {
     const third = logWorldChange(second, w1, w2, { ...ctx(), started: [started('e', 1100)] });
     expect(third.entries.filter((e) => e.eventId === 'e').map((e) => e.time)).toEqual([1030, 1100]);
     // Eine zurückgenommene (umgeschriebene) Zeile zählt nicht als vorhanden.
-    const undone = { entries: first.entries.map((e) => (e.kind === 'event' ? { ...e, edited: true, undone: true } : e)) };
+    const undone = { ...first, entries: first.entries.map((e) => (e.kind === 'event' ? { ...e, edited: true, undone: true } : e)) };
     expect(logWorldChange(undone, w0, w1, { ...ctx(), started: [started('e', 1030)] }).entries.filter((e) => e.kind === 'event')).toHaveLength(2);
   });
 
@@ -567,7 +643,6 @@ describe('Arten, Stand und genannte Seiten', () => {
     let log = addNote(EMPTY_LOG, stamp(1), 'Person b am Tor', null, { refs: [refB] });
     log = addNote(log, stamp(2), 'Etwas anderes');
     log = addTravel(log, stamp(3), 60, { pageId: 'b', title: 'Person b' });
-    log = newEvening(log, stamp(4));
     expect(linesOfPage(log, 'b').map((e) => e.time)).toEqual([3, 1]);
     expect(linesOfPage(log, 'fehlt')).toEqual([]);
   });
@@ -581,22 +656,6 @@ describe('Arten, Stand und genannte Seiten', () => {
     ]);
     expect(textParts('Nichts genannt', [])).toEqual([{ text: 'Nichts genannt', pageId: null }]);
     expect(textParts('', [refB])).toEqual([]);
-  });
-
-  it('ein Abend bekommt einen Titel und verliert ihn wieder', () => {
-    const real = new Date(2031, 2, 5, 19).getTime();
-    const log = newEvening(EMPTY_LOG, { id: 'abend', time: 0, at: real });
-    expect(eveningTitle(log.entries[0]!)).toBe('');
-    const titled = setEveningTitle(log, 'abend', '  Das   Boot ');
-    expect(titled.entries[0]).toMatchObject({ text: 'Das Boot', edited: true });
-    expect(eveningTitle(titled.entries[0]!)).toBe('Das Boot');
-    expect(setEveningTitle(titled, 'abend', 'Das Boot')).toBe(titled);
-    const cleared = setEveningTitle(titled, 'abend', ' ');
-    expect(cleared.entries[0]).toMatchObject({ text: 'Abend vom 5. März 2031', edited: false });
-    expect(eveningTitle(cleared.entries[0]!)).toBe('');
-    // Eine früher von Hand umgeschriebene Trennzeile gilt als Titel.
-    expect(eveningTitle(editEntry(log, 'abend', 'Die Nacht am Fluss').entries[0]!)).toBe('Die Nacht am Fluss');
-    expect(setEveningTitle(log, 'fehlt', 'x')).toBe(log);
   });
 
   it('liest alte Mitschriften ohne die neuen Felder und wirft Unpassendes weg', () => {

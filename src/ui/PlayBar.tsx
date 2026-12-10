@@ -1,4 +1,4 @@
-/** Kopfleiste beim Leiten (wie in Wayfarer 1): Datum, Uhrzeit, Monde, Zeit vergehen lassen, Ort der Gruppe. */
+/** Kopfleiste beim Leiten (wie in Wayfarer 1): Datum, Uhrzeit, Monde, Zeit vergehen lassen, Ort der Gruppe, Session. */
 import { ArrowLeftRight, ChevronDown, Hourglass, MapPin, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import {
@@ -12,12 +12,13 @@ import {
   undoAdvance,
 } from '../domain/calendar';
 import { displayTitle } from '../domain/pages';
+import { getSession, resumableSessionId, runningSession } from '../domain/sessions';
 import { ancestors } from '../domain/tree';
 import { useApp, useWorkspace, type Point } from './context';
 import { PageSearch } from './Home';
 import { Dialog, Menu, type MenuEntry } from './Menu';
 import { MoonGlyph } from './MoonGlyph';
-import { passWorld } from './tableOps';
+import { beginSession, continueSession, finishSession, passWorld } from './tableOps';
 
 export function PlayBar() {
   const ws = useWorkspace();
@@ -28,6 +29,30 @@ export function PlayBar() {
   const [timeMenu, setTimeMenu] = useState<Point | null>(null);
   const [durationOpen, setDurationOpen] = useState(false);
   const [placeOpen, setPlaceOpen] = useState(false);
+  const [sessionMenu, setSessionMenu] = useState<Point | null>(null);
+
+  // Session: beginnen, beenden, fortsetzen – wie der Knopf in der Kopfleiste von Wayfarer 1.
+  const session = runningSession(ws.log);
+  const resumable = getSession(ws.log, resumableSessionId(ws.log));
+  const startSessionNow = () => {
+    const started = beginSession(ws);
+    if (started) app.notify({ text: `Session ${started.number} hat begonnen. Die Mitschrift beginnt neu.` });
+    // Ist die Mitschrift offen, kann gleich weitergetippt werden (das Menü ist dann schon zu).
+    window.setTimeout(() => document.querySelector<HTMLTextAreaElement>('.tlog-input')?.focus(), 0);
+  };
+  const sessionEntries: MenuEntry[] = [
+    ...(session
+      ? [{
+          label: `Session ${session.number} beenden`,
+          onSelect: () => {
+            const ended = finishSession(ws);
+            if (ended) app.notify({ text: `Session ${ended.session.number} beendet.`, undo: ended.undo });
+          },
+        }]
+      : []),
+    { label: 'Neue Session beginnen', onSelect: startSessionNow },
+    ...(resumable ? [{ label: `Session ${resumable.number} fortsetzen`, onSelect: () => continueSession(ws, resumable.id) }] : []),
+  ];
 
   // Die Mitschrift und die Uhren des Tisches hören auf die Welt (siehe `watchWorld`); hier wird nur der Anlass genannt.
   const go = (to: number, label?: string) => passWorld(ws, advanceTo(ws.world, to), label);
@@ -74,9 +99,10 @@ export function PlayBar() {
             )}
           </>
         ) : (
-          <div>
+          <div title="Noch kein Kalender – beim Vorbereiten unter „Kalender“ anlegen">
             <div className="play-clock">{formatClock(now)}</div>
-            <div className="play-sub">Noch kein Kalender – beim Vorbereiten unter „Kalender“ anlegen</div>
+            {/* Kurz gehalten: der lange Satz nähme bei 1280 Breite dem Ort der Gruppe den Platz. */}
+            <div className="play-sub">Noch kein Kalender</div>
           </div>
         )}
       </div>
@@ -132,6 +158,21 @@ export function PlayBar() {
         )}
       </div>
 
+      <div className="play-cell play-cell-session">
+        <button
+          type="button"
+          className={`play-session${session ? ' running' : ''}`}
+          title={session ? `Session ${session.number} läuft` : 'Keine Session läuft'}
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            setSessionMenu({ x: Math.max(8, r.right - 220), y: r.bottom + 4 });
+          }}
+        >
+          {session ? `Session ${session.number}` : 'Keine Session'} <ChevronDown size={14} />
+        </button>
+      </div>
+
+      {sessionMenu && <Menu at={sessionMenu} entries={sessionEntries} onClose={() => setSessionMenu(null)} />}
       {timeMenu && <Menu at={timeMenu} entries={timeEntries} onClose={() => setTimeMenu(null)} />}
       {durationOpen && <DurationDialog onPass={(minutes) => pass(minutes)} onClose={() => setDurationOpen(false)} />}
       {placeOpen && (

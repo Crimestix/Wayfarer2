@@ -1,84 +1,99 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BEFORE_FIRST, eveningInfos, eveningIsStale, eveningLines, eveningName, eveningOfEntry, filterActive, filterCounts, filterKey, filterLabel, lineHaystack, lineMatches,
-  lineWeight, lookBack, memoryFacts, openPromises, pageMemory, realDateText, searchWords, tableWindow,
+  filterKey, filterLabel, hasOwnLine, infoName, infoOfEntry, lineHaystack, lineWeight, memoryFacts, NO_SESSION, openPromises, pageMemory,
+  recap, recapLines, searchWords, sessionInfos, shownFilterKeys, tableRecap,
 } from './chronicle';
-import { addNote, addTime, addTravel, EMPTY_LOG, newEvening, setEntryStatus, setEveningTitle, type LogEntry, type SessionLog } from './sessionLog';
+import { addNote, addTime, addTravel, EMPTY_LOG, setEntryStatus, type LogEntry, type SessionLog } from './sessionLog';
+import { endSession, hideRecap, retitleSession, startSession } from './sessions';
 
 // Erfundene Welt: Seiten heißen „Ort a“, „Person b“.
 let n = 0;
 const stamp = (time: number, at = 0) => ({ id: `c${++n}`, time, at });
-const at = (day: number) => new Date(2031, 2, day, 19).getTime();
 const last = (log: SessionLog): LogEntry => log.entries[log.entries.length - 1] as LogEntry;
 
+/** Eine Zeile ohne Session, Session 1 mit fünf Zeilen (beendet), Session 2 läuft und ist noch leer. */
 function sample(): SessionLog {
   let log = addNote(EMPTY_LOG, stamp(100), 'Zeile vor allem');
-  log = newEvening(log, { id: 'abend1', time: 200, at: at(5) });
+  log = startSession(log, { id: 's1', now: 200, realDate: '2031-03-05' });
   log = addNote(log, stamp(210), 'Die Gruppe trifft Person b', null, { mark: 'meeting', refs: [{ pageId: 'b', label: 'Person b' }] });
   log = addTime(log, stamp(270), 60);
   log = addNote(log, stamp(280), 'Person b verspricht ein Boot', null, { mark: 'promise', refs: [{ pageId: 'b', label: 'Person b' }] });
   log = addNote(log, stamp(300), 'Es regnet');
   log = addTravel(log, stamp(1700), 1400, { pageId: 'a', title: 'Ort a' });
-  log = newEvening(log, { id: 'abend2', time: 1700, at: at(12) });
+  log = startSession(log, { id: 's2', now: 1700, realDate: '2031-03-12' });
   return log;
 }
 
-describe('Abende', () => {
-  it('teilt die Mitschrift an den Trennzeilen und zählt mit', () => {
-    const log = sample();
-    const infos = eveningInfos(log);
-    expect(infos.map((v) => [v.id, v.number, v.to - v.from, v.own])).toEqual([
-      [BEFORE_FIRST, 0, 1, 1],
-      ['abend1', 1, 5, 3],
-      ['abend2', 2, 0, 0],
-    ]);
-    expect(infos[1]).toMatchObject({ start: 210, end: 1700, realAt: at(5), title: '' });
+describe('Sessions der Chronik', () => {
+  it('ordnet die Zeilen ihren Sessions zu und zählt mit', () => {
+    const infos = sessionInfos(sample());
+    expect(infos.map((v) => [v.id, v.lines.length, v.own, v.running])).toEqual([[NO_SESSION, 1, 1, false], ['s1', 5, 3, false], ['s2', 0, 0, true]]);
+    expect(infos[1]).toMatchObject({ start: 210, end: 1700 });
     expect(infos[2]).toMatchObject({ start: null, end: null });
-    expect(eveningLines(log, infos[1]!).map((e) => e.time)).toEqual([210, 270, 280, 300, 1700]);
-    expect(eveningInfos(EMPTY_LOG)).toEqual([]);
+    expect(sessionInfos(EMPTY_LOG)).toEqual([]);
+    // Ohne lose Zeilen gibt es keinen Abschnitt „Ohne Session“.
+    expect(sessionInfos(startSession(EMPTY_LOG, { id: 's', now: 1, realDate: '' })).map((v) => v.id)).toEqual(['s']);
   });
 
-  it('nennt Abende beim Namen und findet den Abend einer Zeile', () => {
-    const log = setEveningTitle(sample(), 'abend1', 'Das Boot');
-    const infos = eveningInfos(log);
-    expect(infos.map(eveningName)).toEqual(['Vor dem ersten Abend', 'Abend 1 – Das Boot', 'Abend 2']);
-    expect(eveningOfEntry(infos, log, log.entries[0]!.id)?.id).toBe(BEFORE_FIRST);
-    expect(eveningOfEntry(infos, log, log.entries[3]!.id)?.id).toBe('abend1');
-    expect(eveningOfEntry(infos, log, 'abend2')?.id).toBe('abend2');
-    expect(eveningOfEntry(infos, log, 'fehlt')).toBeNull();
-    expect(realDateText(at(5))).toBe('5. 3. 2031');
-    expect(realDateText(null)).toBe('');
-    expect(realDateText(0)).toBe('');
+  it('nennt Sessions beim Namen und findet den Abschnitt einer Zeile', () => {
+    const log = retitleSession(sample(), 's1', 'Das Boot');
+    const infos = sessionInfos(log);
+    expect(infos.map(infoName)).toEqual(['Ohne Session', 'Session 1 – Das Boot', 'Session 2']);
+    expect(infoOfEntry(infos, log.entries[0]!.id)?.id).toBe(NO_SESSION);
+    expect(infoOfEntry(infos, log.entries[3]!.id)?.id).toBe('s1');
+    expect(infoOfEntry(infos, 'fehlt')).toBeNull();
   });
 });
 
-describe('Rückblick', () => {
-  it('wählt die gewichtigsten Zeilen des vorigen Abends, in seiner Reihenfolge', () => {
-    const back = lookBack(sample(), 3)!;
-    expect(back.evening.id).toBe('abend1');
-    expect(back.due).toBe(true);
+describe('Rückblick „Letztes Mal“', () => {
+  it('wählt die gewichtigsten Zeilen der vorigen Session, in ihrer Reihenfolge', () => {
+    const back = tableRecap(sample(), 3)!;
+    expect(back.session.id).toBe('s1');
+    // Abmachung (5), Reise (4), dann von den Dreien die spätere: „Es regnet“.
     expect(back.lines.map((e) => e.text)).toEqual(['Person b verspricht ein Boot', 'Es regnet', 'Reise nach Ort a, 23 Std. 20 Min.']);
-    expect(back.more).toBe(2);
+    // Vier Zeilen der Session wiegen etwas (die vergangene Stunde nicht) – eine steht nur in der Chronik.
+    expect(back.more).toBe(1);
+    expect(recapLines(sample(), 's1', 0)).toEqual({ lines: [], more: 4 });
   });
 
-  it('drängt sich nicht mehr auf, sobald der Abend eine eigene Zeile hat – von selbst Entstandenes zählt nicht', () => {
-    let log = addTime(sample(), stamp(1760), 60);
-    expect(lookBack(log)!.due).toBe(true);
-    log = addNote(log, stamp(1770), 'Es geht los');
-    expect(lookBack(log)!.due).toBe(false);
-    expect(lookBack(log)!.evening.id).toBe('abend1');
+  it('steht nur, solange eine Session läuft und der Spielleiter in ihr noch nichts selbst festgehalten hat', () => {
+    let log = sample();
+    expect(tableRecap(log)).not.toBeNull();
+    // Von selbst Entstandenes beendet den Rückblick nicht.
+    log = addTime(log, stamp(1760), 60);
+    expect(hasOwnLine(log, 's2')).toBe(false);
+    expect(tableRecap(log)).not.toBeNull();
+    const written = addNote(log, stamp(1770), 'Erste eigene Zeile');
+    expect(hasOwnLine(written, 's2')).toBe(true);
+    expect(tableRecap(written)).toBeNull();
+    // Läuft keine Session, gibt es am Tisch keinen Rückblick.
+    expect(tableRecap(endSession(log, 1800))).toBeNull();
   });
 
-  it('gibt es keinen früheren Abend mit Zeilen, gibt es keinen Rückblick', () => {
-    expect(lookBack(EMPTY_LOG)).toBeNull();
-    expect(lookBack(addNote(EMPTY_LOG, stamp(1), 'Nur eine Zeile'))).toBeNull();
-    const empty = newEvening(newEvening(EMPTY_LOG, stamp(1)), stamp(2));
-    expect(lookBack(empty)).toBeNull();
+  it('lässt sich für die laufende Session ausblenden und zurückholen', () => {
+    const log = sample();
+    const hidden = hideRecap(log);
+    expect(hidden.recapHidden).toBe('s2');
+    expect(tableRecap(hidden)).toBeNull();
+    expect(hideRecap(hidden)).toBe(hidden);
+    expect(tableRecap(hideRecap(hidden, true))).not.toBeNull();
+    // Die nächste Session zeigt ihn wieder von selbst.
+    const next = startSession(addNote(hidden, stamp(1800), 'Etwas'), { id: 's3', now: 1900, realDate: '' });
+    expect(tableRecap(next)?.session.id).toBe('s2');
+  });
+
+  it('gibt es keine frühere Session, gibt es keinen Rückblick', () => {
+    expect(tableRecap(EMPTY_LOG)).toBeNull();
+    expect(tableRecap(startSession(addNote(EMPTY_LOG, stamp(1), 'Nur eine Zeile'), { id: 's', now: 2, realDate: '' }))).toBeNull();
+    expect(recap(sample(), 1)).toBeNull();
+    // Eine leere frühere Session gibt einen Rückblick ohne Zeilen.
+    const empty = startSession(startSession(EMPTY_LOG, { id: 'x', now: 1, realDate: '' }), { id: 'y', now: 2, realDate: '' });
+    expect(tableRecap(empty)).toMatchObject({ lines: [], more: 0 });
   });
 
   it('gewichtet nach Art; Zeit, Uhren und Zurückgenommenes bleiben draußen', () => {
     const log = sample();
-    const [before, meeting, time, promise, note, travel] = log.entries.filter((e) => e.kind !== 'evening');
+    const [before, meeting, time, promise, note, travel] = log.entries;
     expect([before, meeting, time, promise, note, travel].map((e) => lineWeight(e!))).toEqual([3, 3, 0, 5, 3, 4]);
     expect(lineWeight({ ...promise!, undone: true })).toBe(0);
     expect(lineWeight({ ...note!, mark: 'rest' })).toBe(0);
@@ -90,109 +105,84 @@ describe('Rückblick', () => {
     expect(open.map((e) => e.text)).toEqual(['Person b verspricht ein Boot']);
     expect(openPromises(setEntryStatus(log, open[0]!.id, 'yes'))).toEqual([]);
   });
-
-  it('merkt, wenn die letzte Zeile lange her ist', () => {
-    const log = addNote(EMPTY_LOG, stamp(1, at(5)), 'Zeile');
-    expect(eveningIsStale(log, at(5) + 2 * 3_600_000)).toBe(false);
-    expect(eveningIsStale(log, at(6))).toBe(true);
-    expect(eveningIsStale(newEvening(log, stamp(2, at(5))), at(9))).toBe(false);
-    expect(eveningIsStale(EMPTY_LOG, at(9))).toBe(false);
-    expect(eveningIsStale(addNote(EMPTY_LOG, stamp(1, 0), 'Ohne Datum'), at(9))).toBe(false);
-  });
 });
 
 describe('Gedächtnis über eine Seite', () => {
   it('liest aus den Zeilen, wann sie zuletzt vorkam und was offen ist', () => {
     const log = sample();
     const mem = pageMemory(log, 'b');
-    expect(mem).toMatchObject({ eveningsAgo: 1, open: 1, fate: null });
+    expect(mem).toMatchObject({ sessionsAgo: 1, open: 1, fate: null });
     expect(mem.last?.text).toBe('Person b verspricht ein Boot');
-    expect(memoryFacts(mem)).toEqual(['zuletzt am vorigen Abend', '1 offene Abmachung', '„Person b verspricht ein Boot“']);
-    expect(pageMemory(log, 'a')).toMatchObject({ eveningsAgo: 1, open: 0 });
+    expect(memoryFacts(mem)).toEqual(['zuletzt in der vorigen Session', '1 offene Abmachung', '„Person b verspricht ein Boot“']);
+    expect(pageMemory(log, 'a')).toMatchObject({ sessionsAgo: 1, open: 0 });
+    // Läuft keine Session, liegt die jüngste eine zurück.
+    expect(pageMemory(endSession(addNote(log, stamp(1750), 'Person b winkt', 'b'), 1800), 'b').sessionsAgo).toBe(1);
   });
 
   it('nennt ein Schicksal zuerst und erfindet nichts', () => {
     let log = addNote(sample(), stamp(1800), 'Person b ist verschollen', null, { mark: 'fate', refs: [{ pageId: 'b', label: 'Person b' }] });
     log = addNote(log, stamp(1810), 'Niemand vermisst Person b', null, { refs: [{ pageId: 'b', label: 'Person b' }] });
     const facts = memoryFacts(pageMemory(log, 'b'));
-    expect(facts).toEqual(['Schicksal: Person b ist verschollen', 'heute Abend schon genannt', '1 offene Abmachung']);
+    expect(facts).toEqual(['Schicksal: Person b ist verschollen', 'in dieser Session schon genannt', '1 offene Abmachung']);
     const none = pageMemory(log, 'fehlt');
-    expect(none).toEqual({ last: null, eveningsAgo: null, open: 0, fate: null });
+    expect(none).toEqual({ last: null, sessionsAgo: null, open: 0, fate: null });
     expect(memoryFacts(none)).toEqual([]);
+    // Eine Zeile ohne Session sagt nichts über „wann“.
+    const loose = addNote(EMPTY_LOG, stamp(1), 'Person b', 'b');
+    expect(pageMemory(loose, 'b')).toMatchObject({ sessionsAgo: null });
   });
 });
 
 describe('Suchen und Filtern', () => {
   const titleOf = (id: string) => (id === 'a' ? 'Ort a Hafenstadt' : id === 'b' ? 'Person b' : null);
 
-  it('ordnet Zeilen einer Art, „Notiz“ oder „von selbst“ zu', () => {
+  it('ordnet Zeilen einer Art, „Notiz“ oder dem zu, was von selbst entsteht', () => {
     const log = sample();
-    expect(log.entries.map(filterKey)).toEqual(['note', 'auto', 'meeting', 'auto', 'promise', 'note', 'auto', 'auto']);
-    expect(filterCounts(log.entries)).toEqual([
-      { key: 'note', count: 2 },
-      { key: 'auto', count: 2 },
-      { key: 'promise', count: 1 },
-      { key: 'meeting', count: 1 },
-    ]);
-    expect(filterLabel('auto')).toBe('Von selbst');
+    expect(log.entries.map(filterKey)).toEqual(['note', 'meeting', 'time', 'promise', 'note', 'move']);
+    expect(filterLabel('move')).toBe('Ortswechsel');
+    expect(filterLabel('time')).toBe('Zeit');
+    expect(filterLabel('note')).toBe('Notiz');
     expect(filterLabel('promise')).toBe('Abmachung');
   });
 
-  it('sucht im Text, in der Art, im Stand und in den Titeln genannter Seiten', () => {
+  it('zeigt als Marken die festen Arten, was vorkommt und was gewählt ist – in fester Reihenfolge', () => {
+    expect(shownFilterKeys([])).toEqual(['note', 'meeting', 'change', 'promise', 'move', 'event']);
     const log = sample();
-    const promise = log.entries[4]!;
-    const travel = log.entries[6]!;
+    expect(shownFilterKeys(log.entries)).toEqual(['note', 'meeting', 'change', 'promise', 'move', 'time', 'event']);
+    expect(shownFilterKeys([], ['rumor', 'clock'])).toEqual(['note', 'meeting', 'change', 'rumor', 'promise', 'move', 'clock', 'event']);
+  });
+
+  it('baut den Suchtext aus Text, Art, Stand, Ort und den Titeln genannter Seiten', () => {
+    const log = sample();
+    const promise = log.entries[3]!;
+    const travel = log.entries[5]!;
     const hay = lineHaystack(promise, titleOf);
-    const f = (query: string, keys: string[] = []) => ({ words: searchWords(query), keys: new Set(keys) as never });
-    expect(lineMatches(promise, hay, f('boot'))).toBe(true);
-    expect(lineMatches(promise, hay, f('BOOT verspricht'))).toBe(true);
-    expect(lineMatches(promise, hay, f('abmachung offen'))).toBe(true);
-    expect(lineMatches(promise, hay, f('boot pferd'))).toBe(false);
-    expect(lineMatches(promise, hay, f('', ['promise']))).toBe(true);
-    expect(lineMatches(promise, hay, f('boot', ['meeting']))).toBe(false);
-    expect(lineMatches(travel, lineHaystack(travel, titleOf), f('hafenstadt'))).toBe(true);
-    expect(lineMatches(log.entries[1]!, lineHaystack(log.entries[1]!, titleOf), f('abend'))).toBe(false);
-    expect(filterActive(f(''))).toBe(false);
-    expect(filterActive(f('x'))).toBe(true);
-    expect(filterActive(f('', ['auto']))).toBe(true);
+    for (const word of searchWords('BOOT verspricht abmachung offen person')) expect(hay).toContain(word);
+    expect(hay).not.toContain('pferd');
+    expect(lineHaystack(travel, titleOf)).toContain('hafenstadt');
+    expect(lineHaystack(travel, titleOf)).toContain('ortswechsel');
+    // Der Ort, an dem die Zeile entstand, zählt mit.
+    expect(lineHaystack({ ...promise, placeId: 'a' }, titleOf)).toContain('hafenstadt');
     expect(searchWords('  Zwei   Wörter ')).toEqual(['zwei', 'worter']);
-  });
-});
-
-describe('Ausschnitt am Spieltisch', () => {
-  it('zeigt den laufenden Abend ab seiner Trennzeile', () => {
-    const log = sample();
-    expect(tableWindow(log)).toBe(7);
-    expect(tableWindow(addNote(log, stamp(1800), 'Neu'))).toBe(7);
-    expect(tableWindow(EMPTY_LOG)).toBe(0);
-  });
-
-  it('begrenzt sehr lange Abende und holt Früheres auf Wunsch dazu', () => {
-    let log = EMPTY_LOG;
-    for (let i = 0; i < 500; i++) log = addNote(log, stamp(i), `Zeile ${i}`);
-    expect(tableWindow(log)).toBe(300);
-    expect(tableWindow(log, 200, 200)).toBe(100);
-    expect(tableWindow(log, 200, 9999)).toBe(0);
-    expect(tableWindow(sample(), 200, 3)).toBe(4);
   });
 
   it('bleibt mit Tausenden Zeilen schnell', () => {
-    let entries: LogEntry[] = [];
     let log = EMPTY_LOG;
     for (let i = 0; i < 40; i++) {
-      log = newEvening(log, stamp(i * 1000, at(1) + i));
-      for (let k = 0; k < 150; k++) log = addNote(log, stamp(i * 1000 + k), `Zeile ${k} von Abend ${i}`);
+      log = startSession(log, { id: `s${i}`, now: i * 1000, realDate: '' });
+      for (let k = 0; k < 150; k++) log = addNote(log, stamp(i * 1000 + k), `Zeile ${k} von Session ${i}`);
     }
-    entries = log.entries;
+    const entries = log.entries;
     const t0 = performance.now();
-    const infos = eveningInfos(log);
+    const infos = sessionInfos(log);
     const hay = entries.map((e) => lineHaystack(e, () => null));
-    const f = { words: searchWords('zeile 149'), keys: new Set<never>() };
-    const hits = entries.filter((e, i) => lineMatches(e, hay[i]!, f)).length;
+    const words = searchWords('zeile 149');
+    const hits = hay.filter((h) => words.every((w) => h.includes(w))).length;
     const ms = performance.now() - t0;
     expect(infos).toHaveLength(40);
+    expect(infos.every((v) => v.lines.length === 150)).toBe(true);
     expect(hits).toBe(40);
-    expect(last(log).text).toBe('Zeile 149 von Abend 39');
+    expect(last(log).text).toBe('Zeile 149 von Session 39');
     expect(ms).toBeLessThan(500);
   });
 });

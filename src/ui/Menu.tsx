@@ -109,24 +109,58 @@ export function Menu({ at, entries, onClose }: { at: Point; entries: MenuEntry[]
   );
 }
 
-/** Ruhiges Fenster in der Mitte (Suche, Papierkorb, Verschieben). */
-export function Dialog({ title, onClose, children, width = 520 }: { title?: string; onClose: () => void; children: ReactNode; width?: number }) {
+/**
+ * Ruhiges Fenster in der Mitte (Suche, Papierkorb, Verschieben).
+ *
+ * `dirty`: im Fenster steht etwas Getipptes, das noch nicht gespeichert ist. Dann schließen Esc und ein Klick
+ * daneben nicht sofort, sondern fragen erst „Eingaben verwerfen?“ – so geht nichts Geschriebenes still verloren.
+ */
+export function Dialog({ title, onClose, children, width = 520, dirty = false }: { title?: string; onClose: () => void; children: ReactNode; width?: number; dirty?: boolean }) {
+  const [asking, setAsking] = useState(false);
+  const keep = useRef<HTMLButtonElement>(null);
+  /** Was vor der Rückfrage den Fokus hatte – dorthin geht es bei „Weiter schreiben“ zurück. */
+  const before = useRef<HTMLElement | null>(null);
+  const ask = () => {
+    before.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setAsking(true);
+  };
+  const resume = () => {
+    setAsking(false);
+    before.current?.focus();
+  };
+  const leave = () => (dirty ? ask() : onClose());
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      // Esc in der Rückfrage heißt: doch weiter schreiben.
+      if (asking) resume();
+      else leave();
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [onClose]);
+  });
+  useEffect(() => {
+    if (asking) keep.current?.focus();
+  }, [asking]);
   return createPortal(
-    <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !asking && leave()}>
       <div className="dialog" style={{ width }} role="dialog" aria-label={title}>
         {title && <div className="dialog-title">{title}</div>}
         {children}
       </div>
+      {asking && (
+        <div className="dialog-ask" role="alertdialog" aria-label="Eingaben verwerfen?">
+          <div className="dialog-ask-box">
+            <div className="dialog-title">Eingaben verwerfen?</div>
+            <p className="dialog-text">In diesem Fenster steht etwas, das noch nicht gespeichert ist.</p>
+            <div className="dialog-actions">
+              <button type="button" className="btn danger" onClick={onClose}>Verwerfen</button>
+              <button ref={keep} type="button" className="btn primary" onClick={resume}>Weiter schreiben</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>,
     document.body,
   );

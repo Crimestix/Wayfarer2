@@ -1,158 +1,118 @@
 /**
- * Mitschrift am Spieltisch: die fortlaufende Liste des Abends mit Weltzeit je Zeile. Zeilen entstehen
- * von selbst (siehe `watchWorld`), dazu tippt der Spielleiter eigene – mit Art („/“) und Verweisen („@“).
- * Zu Beginn eines Abends steht oben der Rückblick auf den letzten. Gespeichert wird sofort.
+ * Mitschrift am Spieltisch – aufgebaut wie in Wayfarer 1: oben die Zeile zum Festhalten, darunter der Verlauf der
+ * laufenden Session, das Neueste zuerst, nach Welttagen geordnet. Läuft keine Session, lässt sich eine beginnen;
+ * festhalten kann man trotzdem. Zeilen entstehen auch von selbst (siehe `watchWorld`). Zu Beginn einer Session
+ * steht oben „Letztes Mal“. Gespeichert wird sofort.
  */
-import { History, Pencil, Trash, X } from 'lucide-react';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { dayIndexOf, formatLongDate } from '../domain/calendar';
-import { eveningInfos, eveningIsStale, eveningName, lookBack, openPromises, realDateText, tableWindow, type EveningInfo, type LookBack } from '../domain/chronicle';
+import { Feather, Play, X } from 'lucide-react';
+import { useEffect, useMemo, useRef } from 'react';
+import { dayIndexOf, formatLongDate, MINUTES_PER_DAY } from '../domain/calendar';
+import { openPromises, tableRecap, type Recap } from '../domain/chronicle';
 import { eventTitle, occurrenceStart, relativeDay, upcomingEvents } from '../domain/events';
-import { markLabel } from '../domain/logMarks';
+import { entryKindLabel, entryPlainLine } from '../domain/logLine';
 import { displayTitle } from '../domain/pages';
-import { newEvening, setEveningTitle, type LogEntry } from '../domain/sessionLog';
+import { groupByDay, hideRecap, journal, sessionLabel } from '../domain/sessions';
+import { worldDayMonth } from '../domain/timeline';
 import { isInside } from '../domain/tree';
-import type { Workspace } from '../storage/workspace';
 import { useApp, useWorkspace } from './context';
-import { PageIcon } from './icons';
 import { LogInput } from './LogInput';
-import { EditLine, LogLine, LogText, useLineRemoval } from './LogLine';
-import { logStamp } from './tableOps';
+import { LogLine, useLineRemoval } from './LogLine';
+import { beginSession } from './tableOps';
 
-/** Rückblick von Hand auf- oder zugeklappt, je Kampagne und Abend – gilt, solange das Programm läuft. */
-const recapChoice = new WeakMap<Workspace, { eveningId: string; open: boolean }>();
-
-const OLDER_STEP = 200;
+/** So viele Einträge zeigt die Mitschrift; ältere stehen in der Chronik. */
+const SHOWN = 60;
 
 export function TableLog() {
   const ws = useWorkspace();
+  const app = useApp();
   const log = ws.log;
-  const entries = log.entries;
   const cal = ws.world.calendar;
-  const [older, setOlder] = useState(0);
-  const [titleFor, setTitleFor] = useState<string | null>(null);
-  const [, setTick] = useState(0);
+  const now = ws.world.now;
   const removal = useLineRemoval();
   const list = useRef<HTMLDivElement>(null);
-  const count = useRef(-1);
+  const root = useRef<HTMLDivElement>(null);
 
-  const infos = useMemo(() => eveningInfos(log), [log]);
-  const byHead = useMemo(() => new Map(infos.map((v) => [v.id, v])), [infos]);
-  const current = infos[infos.length - 1];
-  const back = useMemo(() => lookBack(log, 5, infos), [log, infos]);
-  const from = tableWindow(log, 200, older);
-  const shown = useMemo(() => entries.slice(from), [entries, from]);
+  const view = useMemo(() => journal(log, SHOWN), [log]);
+  const groups = useMemo(() => groupByDay(view.entries, now), [view.entries, now]);
+  const recap = useMemo(() => tableRecap(log), [log]);
 
-  // Neue Zeilen stehen unten – dorthin rollt die Liste, sobald eine dazukommt (und beim Öffnen).
-  useLayoutEffect(() => {
-    const el = list.current;
-    if (el && entries.length > count.current) el.scrollTop = el.scrollHeight;
-    count.current = entries.length;
-  }, [entries.length]);
+  // Kommt oben etwas Neues dazu, rollt der Verlauf dorthin – sonst bliebe es ungesehen.
+  const newestId = view.entries[0]?.id;
+  useEffect(() => {
+    if (list.current) list.current.scrollTop = 0;
+  }, [newestId]);
 
-  const choice = recapChoice.get(ws);
-  const recapOpen = back !== null && current !== undefined && (choice && choice.eveningId === current.id ? choice.open : back.due);
-  const setRecap = (open: boolean) => {
-    if (!current) return;
-    recapChoice.set(ws, { eveningId: current.id, open });
-    setTick((n) => n + 1);
-  };
-  const startEvening = () => {
-    ws.setLog(newEvening(ws.log, logStamp(ws)));
+  const start = () => {
+    const session = beginSession(ws);
     removal.clear();
+    if (session) app.notify({ text: `Session ${session.number} hat begonnen. Die Mitschrift beginnt neu.` });
+    // Der Knopf verschwindet mit dem Hinweis – die Schreibmarke gehört danach ins Feld, nicht ins Leere.
+    window.setTimeout(() => root.current?.querySelector<HTMLTextAreaElement>('.tlog-input')?.focus(), 0);
   };
-  const stale = eveningIsStale(log, Date.now());
-  const last = entries[entries.length - 1];
-  let lastDay: number | null = null;
+  const older = view.total - view.entries.length;
 
   return (
-    <div className="tlog">
+    <div className="tlog" ref={root}>
       <div className="tlog-head">
-        <span className="tlog-head-name">{current ? eveningName(current) : 'Mitschrift'}</span>
-        {back !== null && (
-          <button type="button" className={`ghost-btn${recapOpen ? ' on' : ''}`} title="Was am letzten Abend geschah" aria-pressed={recapOpen} onClick={() => setRecap(!recapOpen)}>
-            <History size={13} /> Letztes Mal
-          </button>
-        )}
-        <button type="button" className="ghost-btn" title="Trennzeile mit dem heutigen Datum setzen – ab hier zählt ein neuer Abend" onClick={startEvening}>
-          Neuer Abend
-        </button>
+        <span className="tlog-head-name">Mitschrift</span>
+        {view.session && <span className="tlog-head-session" title={sessionLabel(view.session)}>Session {view.session.number}</span>}
+        <span className="tlog-head-grow" />
+        <button type="button" className="ghost-btn" title="Die ganze Chronik öffnen" onClick={() => app.openChronicle()}>Chronik</button>
       </div>
-      {recapOpen && back !== null && <LookBackBox back={back} onClose={() => setRecap(false)} />}
+      {!view.session && (
+        <div className="tlog-nosession">
+          <span>Es läuft keine Session. Was du festhältst, steht trotzdem in der Chronik.</span>
+          <button type="button" className="btn" onClick={start}><Play size={13} /> Session beginnen</button>
+        </div>
+      )}
+      <LogInput onWritten={removal.clear} />
       <div className="tlog-list" ref={list}>
-        {entries.length === 0 && (
-          <p className="tp-hint">
-            Noch nichts mitgeschrieben. Zeilen entstehen von selbst, wenn am Tisch Zeit vergeht, die Gruppe reist oder eine Uhr voll wird – eigene tippst du unten:
-            Enter schreibt, „/“ am Anfang wählt die Art (Begegnung, Abmachung, Gerücht …), „@“ nennt eine Seite.
-          </p>
-        )}
-        {from > 0 && (
-          <div className="tlog-older">
-            <span title="Alle Abende stehen beim Vorbereiten in der Chronik.">{from === 1 ? '1 frühere Zeile' : `${from} frühere Zeilen`}</span>
-            <button type="button" className="ghost-btn" title="Alle Abende stehen beim Vorbereiten in der Chronik." onClick={() => setOlder(older + OLDER_STEP)}>zeigen</button>
+        {recap && <RecapBox recap={recap} />}
+        {groups.length === 0 ? (
+          <div className="tlog-empty">
+            <Feather size={20} />
+            <div className="tlog-empty-title">{view.session ? 'Die Seite ist noch leer' : 'Noch nichts festgehalten'}</div>
+            <p>
+              Schreib oben in einem Satz auf, was gerade geschieht. Mit „/“ am Anfang wählst du die Art – Begegnung, Abmachung, Gerücht und alle anderen.
+              Vergeht Zeit, reist die Gruppe oder wird eine Uhr voll, steht das von selbst hier.
+            </p>
           </div>
-        )}
-        {shown.map((e) => {
-          if (e.kind === 'evening') {
-            lastDay = null;
-            const info = byHead.get(e.id);
-            return (
-              <div key={e.id} className="tlog-evening">
-                {titleFor === e.id ? (
-                  <EditLine
-                    initial={info?.title ?? ''}
-                    placeholder="Titel des Abends"
-                    onDone={(text) => {
-                      if (text !== null) ws.setLog(setEveningTitle(ws.log, e.id, text));
-                      setTitleFor(null);
-                    }}
-                  />
-                ) : (
-                  <span className="tlog-evening-text" onDoubleClick={() => setTitleFor(e.id)} title="Doppelklick gibt dem Abend einen Titel">
-                    {info ? eveningName(info) : e.text}
-                    {info && info.realAt !== null && <span className="tlog-evening-date">{realDateText(info.realAt)}</span>}
-                  </span>
-                )}
-                <span className="tlog-tools">
-                  <button type="button" title="Titel des Abends" onClick={() => setTitleFor(e.id)}><Pencil size={13} /></button>
-                  <button type="button" title="Trennzeile löschen" onClick={() => removal.remove(e)}><Trash size={13} /></button>
-                </span>
-              </div>
-            );
-          }
-          const day = dayIndexOf(e.time);
-          const newDay = day !== lastDay;
-          lastDay = day;
-          return (
-            <div key={e.id} className="tlog-item">
-              {newDay && <div className="tlog-day">{cal ? formatLongDate(cal, day) : `Tag ${day + 1}`}</div>}
-              <LogLine entry={e} onRemove={removal.remove} />
-            </div>
-          );
-        })}
-        {stale && last && (
-          <div className="tlog-older">
-            <span>Die letzte Zeile ist vom {realDateText(last.at)}.</span>
-            <button type="button" className="ghost-btn" onClick={startEvening}>Neuen Abend beginnen</button>
-          </div>
+        ) : (
+          <>
+            {!view.session && <div className="tlog-recent">Zuletzt festgehalten</div>}
+            {groups.map((group, i) => (
+              <section key={`${group.day}:${i}`}>
+                <h4 className="tlog-day">
+                  <span>{group.label}</span>
+                  <span className="tlog-day-date" title={cal ? formatLongDate(cal, group.day) : undefined}>{cal ? worldDayMonth(cal, group.day * MINUTES_PER_DAY) : `Tag ${group.day + 1}`}</span>
+                </h4>
+                {group.entries.map((e) => <LogLine key={e.id} entry={e} hidePlaceId={ws.world.placeId} onRemove={removal.remove} />)}
+              </section>
+            ))}
+            {older > 0 && (
+              <button type="button" className="tlog-more" onClick={() => app.openChronicle()}>
+                {older === 1 ? '1 älterer Eintrag steht in der Chronik' : `${older} ältere Einträge stehen in der Chronik`}
+              </button>
+            )}
+          </>
         )}
       </div>
       {removal.bar}
-      <LogInput onWritten={removal.clear} />
     </div>
   );
 }
 
 /**
- * „Letztes Mal“: die gewichtigsten Zeilen des vorigen Abends und was jetzt gilt – alles aus Gespeichertem
- * ausgewählt, nichts neu geschrieben.
+ * „Letztes Mal“: die gewichtigsten Einträge der vorigen Session und was jetzt gilt – alles aus Gespeichertem
+ * ausgewählt, nichts neu geschrieben. Steht da, bis in der neuen Session etwas festgehalten ist oder der
+ * Spielleiter es wegklickt.
  */
-function LookBackBox({ back, onClose }: { back: LookBack; onClose: () => void }) {
+function RecapBox({ recap }: { recap: Recap }) {
   const ws = useWorkspace();
   const app = useApp();
   const cal = ws.world.calendar;
   const place = ws.world.placeId !== null ? ws.get(ws.world.placeId) : undefined;
-  const open = useMemo(() => openPromises(ws.log), [ws.log]);
+  const open = useMemo(() => openPromises(ws.log).length, [ws.log]);
   const tree = ws.tree();
   const next = useMemo(() => {
     if (!cal) return [];
@@ -160,59 +120,62 @@ function LookBackBox({ back, onClose }: { back: LookBack; onClose: () => void })
     const today = dayIndexOf(ws.world.now);
     return [...up.running.map((o) => ({ o, when: 'läuft' })), ...up.upcoming.map((o) => ({ o, when: relativeDay(dayIndexOf(occurrenceStart(o)) - today) }))].slice(0, 5);
   }, [cal, ws.events, ws.world.now, ws.world.placeId, tree]);
-  const info: EveningInfo = back.evening;
+  const titleOf = (id: string): string | null => {
+    const p = ws.get(id);
+    return p && p.deletedAt === null ? displayTitle(p) : null;
+  };
+  const label = sessionLabel(recap.session);
+  const lines = recap.lines.map((e) => ({ id: e.id, kind: entryKindLabel(e) || 'Notiz', line: entryPlainLine(e, titleOf) })).filter((l) => l.line !== '');
+  const dismiss = () => {
+    ws.setLog(hideRecap(ws.log));
+    app.notify({ text: '„Letztes Mal“ ausgeblendet – für diese Session.', undo: () => ws.setLog(hideRecap(ws.log, true)) });
+  };
   return (
-    <section className="tlog-recap" aria-label="Rückblick auf den letzten Abend">
-      <div className="tlog-recap-head">
-        <span className="tlog-recap-title">Letztes Mal – {eveningName(info)}</span>
-        {info.realAt !== null && <span className="tlog-evening-date">{realDateText(info.realAt)}</span>}
-        <button type="button" className="icon-btn" title="Rückblick zuklappen" onClick={onClose}><X size={14} /></button>
-      </div>
-      {back.lines.length === 0 ? (
-        <p className="tlog-recap-none">Zu diesem Abend steht nichts Gewichtiges in der Mitschrift.</p>
+    <section className="tlog-recap" aria-label="Letztes Mal">
+      <header className="tlog-recap-head">
+        <h3 className="tlog-recap-title">Letztes Mal – {label}</h3>
+        <button type="button" className="icon-btn" title="Für diese Session ausblenden" aria-label="Für diese Session ausblenden" onClick={dismiss}><X size={14} /></button>
+      </header>
+      {lines.length === 0 ? (
+        <p className="tlog-recap-none">Zu {label} steht nichts in der Chronik.</p>
       ) : (
         <ul className="tlog-recap-lines">
-          {back.lines.map((e: LogEntry) => (
-            <li key={e.id}>
-              {e.mark !== null && <span className="tlog-recap-kind">{markLabel(e.mark)}</span>}
-              <LogText text={e.text} refs={e.refs} onOpen={(id) => app.openPage(id)} />
+          {lines.map((l) => (
+            <li key={l.id}>
+              <span className="tlog-recap-kind">{l.kind}</span>
+              <span className="tlog-recap-text">{l.line}</span>
             </li>
           ))}
         </ul>
       )}
-      {back.more > 0 && <p className="tlog-recap-none">{back.more === 1 ? '1 weitere Zeile steht' : `${back.more} weitere Zeilen stehen`} in der Chronik.</p>}
+      {recap.more > 0 && (
+        <button type="button" className="tlog-recap-more" onClick={() => app.openChronicle()}>
+          {recap.more === 1 ? 'Ein weiterer Eintrag steht in der Chronik.' : `${recap.more} weitere Einträge stehen in der Chronik.`}
+        </button>
+      )}
       <dl className="tlog-recap-facts">
-        {place && place.deletedAt === null && (
-          <>
-            <dt>Jetzt</dt>
-            <dd>
-              <button type="button" className="tlog-page" onClick={() => app.openPage(place.id)}>
-                <PageIcon name={place.icon} size={13} /> {displayTitle(place)}
-              </button>
-            </dd>
-          </>
-        )}
-        {open.length > 0 && (
-          <>
-            <dt>Noch offen</dt>
-            <dd>
-              {open.length === 1 ? '1 Abmachung' : `${open.length} Abmachungen`}
-              {open.slice(-3).map((e) => (
-                <span key={e.id} className="tlog-recap-open"><LogText text={e.text} refs={e.refs} onOpen={(id) => app.openPage(id)} /></span>
-              ))}
-            </dd>
-          </>
-        )}
-        {next.length > 0 && (
-          <>
-            <dt>Als Nächstes</dt>
-            <dd>
+        <dt>Jetzt</dt>
+        <dd>
+          {place && place.deletedAt === null ? (
+            <button type="button" className="tlog-link" onClick={() => app.openPage(place.id)}>{displayTitle(place)}</button>
+          ) : (
+            <span className="muted">Die Gruppe ist an keinem Ort.</span>
+          )}
+        </dd>
+        <dt>Noch offen</dt>
+        <dd>{open > 0 ? (open === 1 ? '1 Abmachung' : `${open} Abmachungen`) : <span className="muted">Nichts hängt offen.</span>}</dd>
+        <dt>Als Nächstes</dt>
+        <dd>
+          {next.length === 0 ? (
+            <span className="muted">In den nächsten Tagen steht nichts an.</span>
+          ) : (
+            <ul className="tlog-recap-ahead">
               {next.map(({ o, when }) => (
-                <span key={`${o.event.id}:${o.start}`} className="tlog-recap-open">{eventTitle(o.event)} <span className="muted">{when}</span></span>
+                <li key={`${o.event.id}:${o.start}`}><span className="tlog-recap-when">{when}</span> {eventTitle(o.event)}</li>
               ))}
-            </dd>
-          </>
-        )}
+            </ul>
+          )}
+        </dd>
       </dl>
     </section>
   );
