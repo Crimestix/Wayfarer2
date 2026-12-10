@@ -13,14 +13,48 @@ import { Menu, type MenuEntry } from './Menu';
 import { PageTabs } from './PageTabs';
 import { Sidebar } from './Sidebar';
 import { TemplateSyncButton } from './TemplateSync';
+import { MapView } from './MapView';
+import { MapSide } from './MapSide';
+import { firstMapTab } from '../domain/map';
+import { flushEditors } from '../editor/flush';
 
 export function PageView({ page }: { page: Page }) {
   const app = useApp();
   const ws = useWorkspace();
   const [iconAt, setIconAt] = useState<Point | null>(null);
   const [kindAt, setKindAt] = useState<Point | null>(null);
-  const [tabState, setTab] = useState<string | null>(null);
+  // Eine Seite mit Karte öffnet auf ihrer Karte; der Text steht dann rechts daneben.
+  const [tabState, setTabState] = useState<string | null>(() => firstMapTab(page));
+  const [pinId, setPinId] = useState<string | null>(null);
+  const setTab = (id: string | null) => {
+    setPinId(null);
+    setTabState(id);
+  };
   const tab = validTab(page, tabState);
+  const mapTab = page.tabs.find((t) => t.id === tab && t.map !== undefined);
+  const [mapSideOpen, setMapSideOpen] = useState(() => readLocal<boolean>('wf2:map-side-open', true));
+  const [mapSideWidth, setMapSideWidth] = useState(() => readLocal<number>('wf2:map-side-width', 420));
+  const openFromMap = (id: string) => {
+    flushEditors();
+    app.openPage(id);
+  };
+  const startResize = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = mapSideWidth;
+    let w = startW;
+    const move = (ev: PointerEvent) => {
+      w = Math.min(Math.max(280, startW + startX - ev.clientX), Math.max(280, window.innerWidth - 560));
+      setMapSideWidth(w);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      writeLocal('wf2:map-side-width', w);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
   const kind = kindOf(page, (id) => ws.get(id));
   const openKindMenu = (e: React.MouseEvent) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -29,9 +63,15 @@ export function PageView({ page }: { page: Page }) {
   const path = ancestors(ws.tree(), page.id).reverse();
   const [sideOpen, setSideOpen] = useState(() => readLocal<boolean>('wf2:side-open', true));
   const toggleSide = () => {
+    if (mapTab) {
+      writeLocal('wf2:map-side-open', !mapSideOpen);
+      setMapSideOpen(!mapSideOpen);
+      return;
+    }
     writeLocal('wf2:side-open', !sideOpen);
     setSideOpen(!sideOpen);
   };
+  const sideShown = mapTab ? mapSideOpen : sideOpen;
 
   const addBanner = async () => {
     const f = await pickImageFile();
@@ -41,9 +81,9 @@ export function PageView({ page }: { page: Page }) {
   };
 
   return (
-    <div className="page-scroll">
-      {page.banner && <BannerView page={page} onReplace={addBanner} />}
-      <header className={`page-head${page.banner ? ' has-banner' : ''}`}>
+    <div className={`page-scroll${mapTab ? ' map-mode' : ''}`}>
+      {page.banner && !mapTab && <BannerView page={page} onReplace={addBanner} />}
+      <header className={`page-head${page.banner && !mapTab ? ' has-banner' : ''}`}>
         <div className="page-top">
           <Crumbs path={path} />
           {page.isTemplate && <span className="badge">Vorlage</span>}
@@ -65,7 +105,7 @@ export function PageView({ page }: { page: Page }) {
               </button>
             )}
           </div>
-          <button type="button" className={`icon-btn side-toggle${sideOpen ? ' on' : ''}`} title={sideOpen ? 'Seitenleiste ausblenden' : 'Seitenleiste zeigen'} onClick={toggleSide}>
+          <button type="button" className={`icon-btn side-toggle${sideShown ? ' on' : ''}`} title={mapTab ? (sideShown ? 'Text ausblenden' : 'Text zeigen') : sideShown ? 'Seitenleiste ausblenden' : 'Seitenleiste zeigen'} onClick={toggleSide}>
             <PanelRight size={16} />
           </button>
         </div>
@@ -85,18 +125,34 @@ export function PageView({ page }: { page: Page }) {
         </div>
         <PageTabs page={page} current={tab} onSelect={setTab} />
       </header>
-      <div className="page-layout">
-        <article className="page-main">
-          <PageEditor key={`${page.id}:${tab ?? 'main'}`} page={page} tabId={tab} />
-          <MentionedIn page={page} />
-        </article>
-        {sideOpen && (
-          <aside className="page-side">
-            <Sidebar page={page} />
-          </aside>
-        )}
-      </div>
-      <Outline key={`${page.id}:${tab ?? 'main'}`} />
+      {mapTab?.map ? (
+        <div className="map-layout">
+          <MapView key={mapTab.id} page={page} tabId={mapTab.id} map={mapTab.map} selected={pinId} onSelect={setPinId} onOpen={openFromMap} />
+          {mapSideOpen && (
+            <>
+              <div className="map-resizer" title="Breite ziehen" onPointerDown={startResize} />
+              <aside className="map-side" style={{ width: mapSideWidth }}>
+                <MapSide page={page} tabId={mapTab.id} map={mapTab.map} pinId={pinId} onSelect={setPinId} onOpen={openFromMap} />
+              </aside>
+            </>
+          )}
+        </div>
+      ) : (
+        <>
+          <div className="page-layout">
+            <article className="page-main">
+              <PageEditor key={`${page.id}:${tab ?? 'main'}`} page={page} tabId={tab} />
+              <MentionedIn page={page} />
+            </article>
+            {sideOpen && (
+              <aside className="page-side">
+                <Sidebar page={page} />
+              </aside>
+            )}
+          </div>
+          <Outline key={`${page.id}:${tab ?? 'main'}`} />
+        </>
+      )}
       {kindAt && <Menu at={kindAt} entries={kindEntries(page, ws.all(), (kindId) => ws.update(page.id, (p) => ({ ...p, kindId }), { immediate: true }))} onClose={() => setKindAt(null)} />}
       {iconAt && (
         <IconPicker at={iconAt} current={page.icon} onPick={(icon) => ws.update(page.id, (p) => ({ ...p, icon }), { immediate: true })} onClose={() => setIconAt(null)} />

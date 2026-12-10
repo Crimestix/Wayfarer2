@@ -1,3 +1,4 @@
+import { reviveMap } from '../domain/map';
 import type { Page } from '../domain/types';
 
 /** Ablage einer geöffneten Kampagne. */
@@ -56,7 +57,12 @@ export function revivePage(raw: unknown): Page | null {
     content: r.content && typeof r.content === 'object' ? r.content : { type: 'doc', content: [{ type: 'paragraph' }] },
     tabs: Array.isArray(r.tabs)
       ? r.tabs.filter((t) => t && typeof t.id === 'string' && t.content && typeof t.content === 'object')
-        .map((t) => ({ id: t.id, name: typeof t.name === 'string' ? t.name : 'Reiter', content: t.content }))
+        .map((t) => ({
+          id: t.id,
+          name: typeof t.name === 'string' ? t.name : 'Reiter',
+          content: t.content,
+          ...(t.map !== undefined ? { map: reviveMap(t.map) } : {}),
+        }))
       : [],
     kindId: typeof r.kindId === 'string' ? r.kindId : null,
     banner: r.banner && typeof r.banner.file === 'string' ? { file: r.banner.file, offsetY: Number(r.banner.offsetY) || 50 } : null,

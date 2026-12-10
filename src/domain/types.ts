@@ -1,3 +1,4 @@
+import type { PageMap } from './map';
 import type { ScaleData } from './scale';
 /** Ein Knoten im Text einer Seite (Aufbau wie bei TipTap/ProseMirror). */
 export interface DocNode {
@@ -36,6 +37,8 @@ export interface PageTab {
   id: string;
   name: string;
   content: DocNode;
+  /** Kartenreiter: Kartenbild mit Pins. Fehlt bei Textreitern. */
+  map?: PageMap;
 }
 
 export interface Page {

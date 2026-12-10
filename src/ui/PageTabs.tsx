@@ -1,4 +1,5 @@
-import { ArrowLeft, ArrowRight, FileText, Pencil, Plus, Trash } from 'lucide-react';
+import { ArrowLeft, ArrowRight, FileText, Map as MapIcon, Pencil, Plus, Trash } from 'lucide-react';
+import { addMapTab } from '../domain/map';
 import { useEffect, useRef, useState } from 'react';
 import { flushEditors } from '../editor/flush';
 import { addTab, isEmptyDoc, MAIN_TAB_NAME, makeId, moveTab, nextTabName, removeTab, renameTab } from '../domain/pages';
@@ -39,7 +40,8 @@ export function PageTabs({ page, current, onSelect, renameFirst = null }: Props)
   const askRemove = (tabId: string) => {
     flushEditors();
     const tab = ws.get(page.id)?.tabs.find((t) => t.id === tabId);
-    if (!tab || isEmptyDoc(tab.content)) remove(tabId);
+    const mapUsed = tab?.map !== undefined && (tab.map.file !== null || tab.map.pins.length > 0);
+    if (!tab || (isEmptyDoc(tab.content) && !mapUsed)) remove(tabId);
     else setConfirmDelete(tabId);
   };
 
@@ -76,7 +78,7 @@ export function PageTabs({ page, current, onSelect, renameFirst = null }: Props)
             }}
             title="Doppelklick zum Umbenennen, Rechtsklick für mehr"
           >
-            <FileText size={15} /> {t.name || 'Ohne Namen'}
+            {t.map ? <MapIcon size={15} /> : <FileText size={15} />} {t.name || 'Ohne Namen'}
           </button>
         ),
       )}
@@ -97,7 +99,7 @@ export function PageTabs({ page, current, onSelect, renameFirst = null }: Props)
       {toDelete && (
         <Dialog title="Reiter löschen?" onClose={() => setConfirmDelete(null)} width={420}>
           <p className="dialog-text">
-            Im Reiter „{toDelete.name}“ steht Text. Gelöschte Reiter kommen nicht in den Papierkorb.
+            {toDelete.map ? `Der Reiter „${toDelete.name}“ enthält eine Karte mit ${toDelete.map.pins.length} Pins.` : `Im Reiter „${toDelete.name}“ steht Text.`} Gelöschte Reiter kommen nicht in den Papierkorb.
           </p>
           <div className="dialog-actions">
             <button type="button" className="btn" onClick={() => setConfirmDelete(null)}>Behalten</button>
@@ -112,20 +114,37 @@ export function PageTabs({ page, current, onSelect, renameFirst = null }: Props)
 /** „+“ am Ende der Reiterleiste: neuer Reiter, gleich zum Benennen offen. */
 function AddTabButton({ page, onAdded }: { page: Page; onAdded: (tabId: string) => void }) {
   const ws = useWorkspace();
+  const [at, setAt] = useState<Point | null>(null);
+  const add = (kind: 'text' | 'map') => {
+    flushEditors();
+    const id = makeId();
+    ws.update(page.id, (p) => (kind === 'map' ? addMapTab(p, id, nextTabName(p, 'Karte')) : addTab(p, id, nextTabName(p))), { immediate: true });
+    onAdded(id);
+  };
   return (
-    <button
-      type="button"
-      className="page-tab-add"
-      title="Neuer Reiter"
-      onClick={() => {
-        flushEditors();
-        const id = makeId();
-        ws.update(page.id, (p) => addTab(p, id, nextTabName(p)), { immediate: true });
-        onAdded(id);
-      }}
-    >
-      <Plus size={15} />
-    </button>
+    <>
+      <button
+        type="button"
+        className="page-tab-add"
+        title="Neuer Reiter"
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          setAt({ x: r.left, y: r.bottom + 4 });
+        }}
+      >
+        <Plus size={15} />
+      </button>
+      {at && (
+        <Menu
+          at={at}
+          onClose={() => setAt(null)}
+          entries={[
+            { label: 'Text', icon: <FileText size={14} />, onSelect: () => add('text') },
+            { label: 'Karte', icon: <MapIcon size={14} />, onSelect: () => add('map') },
+          ]}
+        />
+      )}
+    </>
   );
 }
 
