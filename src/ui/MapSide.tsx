@@ -1,26 +1,48 @@
 /**
- * Rechte Fläche neben der Karte: ohne Auswahl der Text der Seite, mit gewähltem Pin dessen
- * Angaben und die Vorschau der verknüpften Seite (wie „Peek“ in LegendKeeper).
+ * Rechte Fläche neben der Karte, je nach Auswahl:
+ * nichts gewählt = der Text der Seite; ein Pin, eine Form oder eine Beschriftung = dessen Angaben
+ * und die Vorschau der verknüpften Seite (wie „Peek“ in LegendKeeper); mehrere = gemeinsame Angaben.
  */
-import { ArrowUpRight, FilePlus, Link2Off, Trash, X } from 'lucide-react';
-import { useState } from 'react';
+import { ArrowUpRight, Copy, FilePlus, Link2Off, Pentagon, Spline, Trash, Type, X } from 'lucide-react';
+import { useRef, useState, type ReactNode } from 'react';
 import { PageEditor } from '../editor/Editor';
 import { flushEditors } from '../editor/flush';
-import { changePin, PIN_COLORS, pinView, removePin, updateMap, type LabelVisibility, type MapPin, type PageMap, type PinShape } from '../domain/map';
-import { displayTitle } from '../domain/pages';
+import {
+  addGroup, changeLabel, changePin, changeShape, duplicateObjects, formatMeasure, objectById, pathLength, PIN_COLORS, pinView, regionArea,
+  regionPerimeter, removeObjects, setObjectsColor, setObjectsGroup, setObjectsZoom, unlinkObjects, zoomSpan,
+  type LabelSize, type LabelVisibility, type MapLabel, type MapObject, type MapPin, type MapShape, type PageMap, type PinShape, type ZoomRange,
+} from '../domain/map';
+import { displayTitle, makeId } from '../domain/pages';
 import type { Page } from '../domain/types';
 import { useApp, useWorkspace, type Point } from './context';
+import type { MapCommit } from './useMapHistory';
 import { PageSearch } from './Home';
 import { IconPicker } from './IconPicker';
 import { PageIcon } from './icons';
+import { groupName } from './MapList';
 
 interface Props {
   page: Page;
   tabId: string;
   map: PageMap;
-  pinId: string | null;
-  onSelect: (pinId: string | null) => void;
+  /** Gewählte Objekte der Karte (Pins, Formen, Beschriftungen). */
+  selection: string[];
+  onSelect: (ids: string[]) => void;
   onOpen: (pageId: string) => void;
+  /** Einzige Stelle, über die die Karte geändert wird (sofort gespeichert, rückgängig machbar). */
+  commit: MapCommit;
+  /** Jetzige Zoomstufe der Karte als Anteil 0 bis 1 (für „ab jetziger Zoomstufe“). */
+  zoomFraction: number;
+}
+
+/** Was jede Fläche für ein einzelnes Objekt braucht. */
+interface PanelProps {
+  page: Page;
+  map: PageMap;
+  onSelect: Props['onSelect'];
+  onOpen: Props['onOpen'];
+  commit: MapCommit;
+  zoomFraction: number;
 }
 
 const SHAPES: { id: PinShape; label: string }[] = [
@@ -33,78 +55,280 @@ const LABELS: { id: LabelVisibility; label: string }[] = [
   { id: 'always', label: 'Immer' },
   { id: 'never', label: 'Nie' },
 ];
+const SIZES: { id: LabelSize; label: string }[] = [
+  { id: 'small', label: 'Klein' },
+  { id: 'medium', label: 'Mittel' },
+  { id: 'large', label: 'Groß' },
+];
 
-export function MapSide({ page, tabId, map, pinId, onSelect, onOpen }: Props) {
-  const pin = map.pins.find((p) => p.id === pinId);
-  if (!pin) {
+export function MapSide({ page, map, selection, onSelect, onOpen, commit, zoomFraction }: Props) {
+  const shared: PanelProps = { page, map, onSelect, onOpen, commit, zoomFraction };
+  if (selection.length > 1) return <ManyPanel {...shared} ids={selection} />;
+  const ref = selection.length === 1 ? objectById(map, selection[0] as string) : null;
+  if (!ref) {
     return (
       <div className="map-side-body">
         <PageEditor key={`${page.id}:main`} page={page} tabId={null} />
       </div>
     );
   }
-  return <PinPanel key={pin.id} page={page} tabId={tabId} pin={pin} onSelect={onSelect} onOpen={onOpen} />;
+  if (ref.type === 'pin') return <PinPanel key={ref.object.id} {...shared} pin={ref.object} />;
+  if (ref.type === 'shape') return <ShapePanel key={ref.object.id} {...shared} shape={ref.object} />;
+  return <LabelPanel key={ref.object.id} {...shared} label={ref.object} />;
 }
 
-function PinPanel({ page, tabId, pin, onSelect, onOpen }: { page: Page; tabId: string; pin: MapPin; onSelect: Props['onSelect']; onOpen: Props['onOpen'] }) {
+// ---------------------------------------------------------------- Gemeinsame Bausteine
+
+const linkedPageOf = (pageId: string | null, get: (id: string) => Page | undefined): Page | null => {
+  const p = pageId ? get(pageId) : undefined;
+  return p && p.deletedAt === null ? p : null;
+};
+
+/** Neue Unterseite der Kartenseite anlegen (für „Neue Seite dafür anlegen“). */
+function useCreateLinked(page: Page): (title: string) => Page {
   const app = useApp();
+  return (title) => app.createPage({ parentId: page.id, section: page.isTemplate ? 'templates' : 'world', title: title.trim(), open: false });
+}
+
+/** Verknüpfung mit einer Seite: suchen, neu anlegen, öffnen, lösen. */
+function LinkSection({
+  linked,
+  what,
+  onLink,
+  onCreate,
+  onUnlink,
+  onOpen,
+  children,
+}: {
+  linked: Page | null;
+  /** Wovon die Rede ist, für die Hinweise: „den Pin“, „die Fläche“ … */
+  what: string;
+  onLink: (target: Page) => void;
+  onCreate: () => void;
+  onUnlink: () => void;
+  onOpen: (pageId: string) => void;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="pin-section">
+      <span className="pin-label">Seite</span>
+      {linked ? (
+        <>
+          <div className="pin-link">
+            <button type="button" className="pin-link-page" title={`Seite öffnen (auch: Doppelklick auf ${what})`} onClick={() => onOpen(linked.id)}>
+              <PageIcon name={linked.icon} size={14} />
+              <span>{displayTitle(linked)}</span>
+              <ArrowUpRight size={13} />
+            </button>
+            <button type="button" className="icon-btn" title="Verknüpfung lösen" onClick={onUnlink}>
+              <Link2Off size={15} />
+            </button>
+          </div>
+          {children}
+        </>
+      ) : (
+        <>
+          <PageSearch
+            placeholder="Mit einer Seite verknüpfen …"
+            onPick={(target) => {
+              flushEditors();
+              onLink(target);
+            }}
+          />
+          <button
+            type="button"
+            className="ghost-btn"
+            onClick={() => {
+              flushEditors();
+              onCreate();
+            }}
+          >
+            <FilePlus size={14} /> Neue Seite dafür anlegen
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Farbwahl: feste Farben und eine eigene. `value` null = die gewählten Objekte haben verschiedene Farben. */
+function ColorRow({ value, onPick }: { value: string | null; onPick: (color: string, typing: boolean) => void }) {
+  return (
+    <div className="pin-swatches">
+      {PIN_COLORS.map((c) => (
+        <button key={c} type="button" className={`pin-swatch${value === c ? ' on' : ''}`} style={{ background: c }} title="Farbe" onClick={() => onPick(c, false)} />
+      ))}
+      <input type="color" className="pin-color" value={value ?? '#888888'} title="Eigene Farbe" onChange={(e) => onPick(e.target.value, true)} />
+    </div>
+  );
+}
+
+const percent = (v: number) => Math.round(v * 100);
+
+/**
+ * Sichtbarkeit nach Zoomstufe: zwei Regler von 0 % (ganz weit weg) bis 100 % (ganz nah).
+ * `mixed`: die gewählten Objekte haben verschiedene Bereiche (gezeigt wird der erste).
+ */
+function ZoomSection({ zoom, current, mixed = false, onChange }: { zoom: ZoomRange; current: number; mixed?: boolean; onChange: (zoom: ZoomRange, typing: boolean) => void }) {
+  const [from, to] = zoom;
+  // Der andere Regler weicht mit aus, damit „ab“ nie über „bis“ liegt.
+  const setFrom = (v: number, typing: boolean) => onChange([v, Math.max(v, to)], typing);
+  const setTo = (v: number, typing: boolean) => onChange([Math.min(from, v), v], typing);
+  const full = from <= 0 && to >= 1;
+  const row = (label: string, value: number, set: (v: number, typing: boolean) => void) => (
+    <div className="zoom-row">
+      <span className="zoom-name">{label}</span>
+      <input type="range" min={0} max={100} step={1} value={percent(value)} aria-label={label} onChange={(e) => set(Number(e.target.value) / 100, true)} />
+      <span className="zoom-value">{percent(value)} %</span>
+      <button type="button" className="ghost-btn zoom-now" title={`Auf die jetzige Zoomstufe der Karte setzen (${percent(current)} %)`} onClick={() => set(current, false)}>
+        jetzige Zoomstufe
+      </button>
+    </div>
+  );
+  return (
+    <div className="pin-section">
+      <span className="pin-label">Sichtbar nach Zoomstufe</span>
+      {row('Sichtbar ab', from, setFrom)}
+      {row('Sichtbar bis', to, setTo)}
+      <p className="pin-help">
+        Nur in diesem Zoombereich ist das Objekt auf der Karte zu sehen (0 % = ganz weit weg, 100 % = ganz nah); Gewähltes bleibt beim Bearbeiten sichtbar.
+        {mixed ? ' Die gewählten Objekte haben bisher verschiedene Bereiche.' : ''}
+      </p>
+      {!full && (
+        <button type="button" className="ghost-btn" onClick={() => onChange([0, 1], false)}>
+          Immer sichtbar
+        </button>
+      )}
+    </div>
+  );
+}
+
+const NEW_GROUP = '\u0000new';
+const MIXED_GROUP = '\u0000mixed';
+
+/** Gruppenwahl für ein oder mehrere Objekte; eine neue Gruppe lässt sich gleich hier anlegen. */
+function GroupSection({ map, ids, value, commit }: { map: PageMap; ids: string[]; /** undefined = verschiedene Gruppen */ value: string | null | undefined; commit: MapCommit }) {
+  const [naming, setNaming] = useState<string | null>(null);
+  // Esc verwirft – das Verlassen des Feldes danach soll dann nichts mehr anlegen.
+  const cancelled = useRef(false);
+  const create = () => {
+    const name = (naming ?? '').trim();
+    const skip = cancelled.current || naming === null;
+    cancelled.current = false;
+    setNaming(null);
+    if (skip || !name) return;
+    const id = makeId();
+    commit((m) => setObjectsGroup(addGroup(m, id, name), ids, id));
+  };
+  return (
+    <div className="pin-section">
+      <span className="pin-label">Gruppe</span>
+      {naming === null ? (
+        <select
+          className="input small"
+          value={value === undefined ? MIXED_GROUP : (value ?? '')}
+          onChange={(e) => {
+            const v = e.target.value;
+            if (v === NEW_GROUP) {
+              cancelled.current = false;
+              setNaming('');
+            }
+            else if (v !== MIXED_GROUP) commit((m) => setObjectsGroup(m, ids, v === '' ? null : v));
+          }}
+        >
+          {value === undefined && <option value={MIXED_GROUP}>Verschiedene Gruppen</option>}
+          <option value="">Ohne Gruppe</option>
+          {map.groups.map((g) => (
+            <option key={g.id} value={g.id}>{groupName(g)}{g.hidden ? ' (ausgeblendet)' : ''}</option>
+          ))}
+          <option value={NEW_GROUP}>Neue Gruppe …</option>
+        </select>
+      ) : (
+        <input
+          className="input small"
+          placeholder="Name der neuen Gruppe, dann Enter"
+          value={naming}
+          autoFocus
+          onChange={(e) => setNaming(e.target.value)}
+          onBlur={create}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              e.currentTarget.blur();
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              cancelled.current = true;
+              setNaming(null);
+            }
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Zoom und Gruppe – für jedes einzelne Objekt gleich. */
+function ZoomAndGroup({ map, object, commit, zoomFraction }: { map: PageMap; object: MapObject; commit: MapCommit; zoomFraction: number }) {
+  const ids = [object.id];
+  return (
+    <>
+      <ZoomSection zoom={object.zoom} current={zoomFraction} onChange={(z, typing) => commit((m) => setObjectsZoom(m, ids, z), typing ? { coalesce: `zoom:${object.id}` } : undefined)} />
+      <GroupSection map={map} ids={ids} value={object.groupId} commit={commit} />
+    </>
+  );
+}
+
+/** Mit verknüpfter Seite klappen die Einstellungen ein, damit die Vorschau gleich zu sehen ist. */
+function Settings({ folded, title, children }: { folded: boolean; title: string; children: ReactNode }) {
+  if (!folded) return <>{children}</>;
+  return (
+    <details className="pin-more">
+      <summary>{title}</summary>
+      {children}
+    </details>
+  );
+}
+
+function Preview({ linked }: { linked: Page | null }) {
+  if (!linked) return null;
+  return (
+    <div className="pin-preview">
+      <PageEditor key={`${linked.id}:main`} page={linked} tabId={null} />
+    </div>
+  );
+}
+
+function DeleteButton({ label, onDelete }: { label: string; onDelete: () => void }) {
+  return (
+    <button type="button" className="ghost-btn pin-delete" onClick={onDelete}>
+      <Trash size={14} /> {label}
+    </button>
+  );
+}
+
+const CloseButton = ({ onSelect }: { onSelect: Props['onSelect'] }) => (
+  <button type="button" className="icon-btn" title="Auswahl aufheben (Esc)" onClick={() => onSelect([])}>
+    <X size={16} />
+  </button>
+);
+
+// ---------------------------------------------------------------- Pin
+
+function PinPanel({ page, map, pin, onSelect, onOpen, commit, zoomFraction }: PanelProps & { pin: MapPin }) {
   const ws = useWorkspace();
+  const createLinked = useCreateLinked(page);
   const [iconAt, setIconAt] = useState<Point | null>(null);
   const view = pinView(pin, (id) => ws.get(id));
   const linked = view.page;
   const synced = linked !== null && pin.sync;
-  const set = (patch: Partial<MapPin>) => ws.update(page.id, (p) => updateMap(p, tabId, (m) => changePin(m, pin.id, patch)), { immediate: true });
-
-  const link = (target: Page) => {
-    flushEditors();
-    set({ pageId: target.id, sync: true });
-  };
-  const createLinked = () => {
-    const made = app.createPage({ parentId: page.id, section: page.isTemplate ? 'templates' : 'world', title: pin.name.trim(), open: false });
-    link(made);
-  };
+  /** `field`: Tipp-Feld – schnelles Tippen zählt als ein Schritt für „Rückgängig“. */
+  const set = (patch: Partial<MapPin>, field?: string) => commit((m) => changePin(m, pin.id, patch), field ? { coalesce: `${field}:${pin.id}` } : undefined);
+  const link = (target: Page) => set({ pageId: target.id, sync: true });
   const remove = () => {
-    ws.update(page.id, (p) => updateMap(p, tabId, (m) => removePin(m, pin.id)), { immediate: true });
-    onSelect(null);
+    onSelect([]);
+    commit((m) => removeObjects(m, [pin.id]));
   };
-
-  const settings = (
-    <>
-        <div className="pin-section">
-          <span className="pin-label">Aussehen</span>
-          <div className="pin-swatches">
-            {PIN_COLORS.map((c) => (
-              <button key={c} type="button" className={`pin-swatch${pin.color === c ? ' on' : ''}`} style={{ background: c }} title="Farbe" onClick={() => set({ color: c })} />
-            ))}
-            <input type="color" className="pin-color" value={pin.color} title="Eigene Farbe" onChange={(e) => set({ color: e.target.value })} />
-          </div>
-          <div className="btn-group">
-            {SHAPES.map((s) => (
-              <button key={s.id} type="button" className={`btn${pin.shape === s.id ? ' on' : ''}`} onClick={() => set({ shape: s.id })}>
-                {s.label}
-              </button>
-            ))}
-          </div>
-          <label className="pin-row">
-            <span>Beschriftung</span>
-            <select className="input small" value={pin.label} onChange={(e) => set({ label: e.target.value as LabelVisibility })}>
-              {LABELS.map((l) => (
-                <option key={l.id} value={l.id}>{l.label}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-
-        <div className="pin-section">
-          <span className="pin-label">Notiz</span>
-          <textarea className="input pin-note" rows={2} placeholder="Kurze Notiz zum Pin" value={pin.note} onChange={(e) => set({ note: e.target.value })} />
-        </div>
-
-        <button type="button" className="ghost-btn pin-delete" onClick={remove}>
-          <Trash size={14} /> Pin löschen
-        </button>
-    </>
-  );
 
   return (
     <div className="map-side-body">
@@ -127,57 +351,274 @@ function PinPanel({ page, tabId, pin, onSelect, onOpen }: { page: Page; tabId: s
             {view.name}
           </button>
         ) : (
-          <input className="pin-name" placeholder="Name des Pins" value={pin.name} autoFocus={pin.name === '' && !linked} onChange={(e) => set({ name: e.target.value })} />
+          <input className="pin-name" placeholder="Name des Pins" value={pin.name} autoFocus={pin.name === '' && !linked} onChange={(e) => set({ name: e.target.value }, 'name')} />
         )}
-        <button type="button" className="icon-btn" title="Auswahl aufheben (Esc)" onClick={() => onSelect(null)}>
-          <X size={16} />
-        </button>
+        <CloseButton onSelect={onSelect} />
       </div>
 
-      <div className="pin-section">
-        <span className="pin-label">Seite</span>
-        {linked ? (
-          <>
-            <div className="pin-link">
-              <button type="button" className="pin-link-page" title="Seite öffnen (auch: Doppelklick auf den Pin)" onClick={() => onOpen(linked.id)}>
-                <PageIcon name={linked.icon} size={14} />
-                <span>{displayTitle(linked)}</span>
-                <ArrowUpRight size={13} />
-              </button>
-              <button type="button" className="icon-btn" title="Verknüpfung lösen" onClick={() => set({ pageId: null, sync: false, name: pin.name || displayTitle(linked) })}>
-                <Link2Off size={15} />
-              </button>
-            </div>
-            <label className="pin-check">
-              <input type="checkbox" checked={pin.sync} onChange={(e) => set({ sync: e.target.checked, ...(e.target.checked ? {} : { name: pin.name || displayTitle(linked), icon: linked.icon }) })} />
-              Name und Symbol von der Seite übernehmen
-            </label>
-          </>
-        ) : (
-          <>
-            <PageSearch placeholder="Mit einer Seite verknüpfen …" onPick={link} />
-            <button type="button" className="ghost-btn" onClick={createLinked}>
-              <FilePlus size={14} /> Neue Seite dafür anlegen
-            </button>
-          </>
+      <LinkSection
+        linked={linked}
+        what="den Pin"
+        onLink={link}
+        onCreate={() => link(createLinked(pin.name))}
+        onUnlink={() => commit((m) => unlinkObjects(m, [pin.id], (id) => ws.get(id)))}
+        onOpen={onOpen}
+      >
+        {linked && (
+          <label className="pin-check">
+            <input type="checkbox" checked={pin.sync} onChange={(e) => set({ sync: e.target.checked, ...(e.target.checked ? {} : { name: pin.name || displayTitle(linked), icon: linked.icon }) })} />
+            Name und Symbol von der Seite übernehmen
+          </label>
         )}
+      </LinkSection>
+
+      <Settings folded={linked !== null} title="Pin bearbeiten">
+        <div className="pin-section">
+          <span className="pin-label">Aussehen</span>
+          <ColorRow value={pin.color} onPick={(color, typing) => set({ color }, typing ? 'color' : undefined)} />
+          <div className="btn-group">
+            {SHAPES.map((s) => (
+              <button key={s.id} type="button" className={`btn${pin.shape === s.id ? ' on' : ''}`} onClick={() => set({ shape: s.id })}>
+                {s.label}
+              </button>
+            ))}
+          </div>
+          <label className="pin-row">
+            <span>Beschriftung</span>
+            <select className="input small" value={pin.label} onChange={(e) => set({ label: e.target.value as LabelVisibility })}>
+              {LABELS.map((l) => (
+                <option key={l.id} value={l.id}>{l.label}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <div className="pin-section">
+          <span className="pin-label">Notiz</span>
+          <textarea className="input pin-note" rows={2} placeholder="Kurze Notiz zum Pin" value={pin.note} onChange={(e) => set({ note: e.target.value }, 'note')} />
+        </div>
+
+        <ZoomAndGroup map={map} object={pin} commit={commit} zoomFraction={zoomFraction} />
+        <DeleteButton label="Pin löschen" onDelete={remove} />
+      </Settings>
+
+      <Preview linked={linked} />
+      {iconAt && <IconPicker at={iconAt} current={pin.icon} onPick={(icon) => set({ icon })} onClose={() => setIconAt(null)} />}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Weg und Fläche
+
+function ShapePanel({ page, map, shape, onSelect, onOpen, commit, zoomFraction }: PanelProps & { shape: MapShape }) {
+  const ws = useWorkspace();
+  const createLinked = useCreateLinked(page);
+  const linked = linkedPageOf(shape.pageId, (id) => ws.get(id));
+  const region = shape.kind === 'region';
+  const noun = region ? 'Fläche' : 'Weg';
+  const set = (patch: Partial<MapShape>, field?: string) => commit((m) => changeShape(m, shape.id, patch), field ? { coalesce: `${field}:${shape.id}` } : undefined);
+  const remove = () => {
+    onSelect([]);
+    commit((m) => removeObjects(m, [shape.id]));
+  };
+  const measures: { label: string; value: string | null }[] = region
+    ? [
+        { label: 'Fläche', value: formatMeasure(regionArea(shape.points), map.scale, 'area') },
+        { label: 'Umfang', value: formatMeasure(regionPerimeter(shape.points), map.scale, 'length') },
+      ]
+    : [{ label: 'Länge', value: formatMeasure(pathLength(shape.points), map.scale, 'length') }];
+  const shown = measures.filter((m): m is { label: string; value: string } => m.value !== null);
+
+  return (
+    <div className="map-side-body">
+      <div className="pin-head">
+        <span className="pin-icon-btn" style={{ color: shape.color }} title={noun}>
+          {region ? <Pentagon size={20} strokeWidth={2.1} /> : <Spline size={20} strokeWidth={2.1} />}
+        </span>
+        <input
+          className="pin-name"
+          placeholder={linked ? displayTitle(linked) : region ? 'Name der Fläche' : 'Name des Wegs'}
+          value={shape.name}
+          autoFocus={shape.name === '' && !linked}
+          onChange={(e) => set({ name: e.target.value }, 'name')}
+        />
+        <CloseButton onSelect={onSelect} />
       </div>
 
-      {linked ? (
-        <details className="pin-more">
-          <summary>Pin bearbeiten</summary>
-          {settings}
-        </details>
-      ) : (
-        settings
-      )}
-
-      {linked && (
-        <div className="pin-preview">
-          <PageEditor key={`${linked.id}:main`} page={linked} tabId={null} />
+      {shown.length > 0 && (
+        <div className="pin-measures">
+          {shown.map((m) => (
+            <span key={m.label} className="pin-measure">
+              <span className="pin-label">{m.label}</span> {m.value}
+            </span>
+          ))}
         </div>
       )}
-      {iconAt && <IconPicker at={iconAt} current={pin.icon} onPick={(icon) => set({ icon })} onClose={() => setIconAt(null)} />}
+
+      <LinkSection
+        linked={linked}
+        what={region ? 'die Fläche' : 'den Weg'}
+        onLink={(target) => set({ pageId: target.id })}
+        onCreate={() => set({ pageId: createLinked(shape.name).id })}
+        onUnlink={() => commit((m) => unlinkObjects(m, [shape.id], (id) => ws.get(id)))}
+        onOpen={onOpen}
+      />
+
+      <Settings folded={linked !== null} title={`${noun} bearbeiten`}>
+        <div className="pin-section">
+          <span className="pin-label">Aussehen</span>
+          <ColorRow value={shape.color} onPick={(color, typing) => set({ color }, typing ? 'color' : undefined)} />
+          <label className="pin-row wide">
+            <span>Strichstärke</span>
+            <input type="range" min={1} max={20} step={1} value={shape.width} onChange={(e) => set({ width: Number(e.target.value) }, 'width')} />
+            <span className="zoom-value">{shape.width}</span>
+          </label>
+          <label className="pin-check">
+            <input type="checkbox" checked={shape.dashed} onChange={(e) => set({ dashed: e.target.checked })} />
+            gestrichelt
+          </label>
+          {region && (
+            <label className="pin-row wide">
+              <span>Füllung</span>
+              <input type="range" min={0} max={100} step={1} value={percent(shape.fill)} onChange={(e) => set({ fill: Number(e.target.value) / 100 }, 'fill')} />
+              <span className="zoom-value">{percent(shape.fill)} %</span>
+            </label>
+          )}
+          <label className="pin-row">
+            <span>Beschriftung</span>
+            <select className="input small" value={shape.label} onChange={(e) => set({ label: e.target.value as LabelVisibility })}>
+              {LABELS.map((l) => (
+                <option key={l.id} value={l.id}>{l.label}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <ZoomAndGroup map={map} object={shape} commit={commit} zoomFraction={zoomFraction} />
+        <DeleteButton label={`${noun} löschen`} onDelete={remove} />
+      </Settings>
+
+      <Preview linked={linked} />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Beschriftung
+
+function LabelPanel({ page, map, label, onSelect, onOpen, commit, zoomFraction }: PanelProps & { label: MapLabel }) {
+  const ws = useWorkspace();
+  const createLinked = useCreateLinked(page);
+  const linked = linkedPageOf(label.pageId, (id) => ws.get(id));
+  const set = (patch: Partial<MapLabel>, field?: string) => commit((m) => changeLabel(m, label.id, patch), field ? { coalesce: `${field}:${label.id}` } : undefined);
+  const remove = () => {
+    onSelect([]);
+    commit((m) => removeObjects(m, [label.id]));
+  };
+
+  return (
+    <div className="map-side-body">
+      <div className="pin-head">
+        <span className="pin-icon-btn" style={{ color: label.color }} title="Beschriftung">
+          <Type size={20} strokeWidth={2.1} />
+        </span>
+        <input
+          className="pin-name"
+          placeholder={linked ? displayTitle(linked) : 'Text der Beschriftung'}
+          value={label.text}
+          autoFocus={label.text === '' && !linked}
+          onChange={(e) => set({ text: e.target.value }, 'text')}
+        />
+        <CloseButton onSelect={onSelect} />
+      </div>
+
+      <LinkSection
+        linked={linked}
+        what="die Beschriftung"
+        onLink={(target) => set({ pageId: target.id })}
+        onCreate={() => set({ pageId: createLinked(label.text).id })}
+        onUnlink={() => commit((m) => unlinkObjects(m, [label.id], (id) => ws.get(id)))}
+        onOpen={onOpen}
+      />
+
+      <Settings folded={linked !== null} title="Beschriftung bearbeiten">
+        <div className="pin-section">
+          <span className="pin-label">Aussehen</span>
+          <div className="btn-group">
+            {SIZES.map((s) => (
+              <button key={s.id} type="button" className={`btn${label.size === s.id ? ' on' : ''}`} onClick={() => set({ size: s.id })}>
+                {s.label}
+              </button>
+            ))}
+          </div>
+          <ColorRow value={label.color} onPick={(color, typing) => set({ color }, typing ? 'color' : undefined)} />
+        </div>
+
+        <ZoomAndGroup map={map} object={label} commit={commit} zoomFraction={zoomFraction} />
+        <DeleteButton label="Beschriftung löschen" onDelete={remove} />
+      </Settings>
+
+      <Preview linked={linked} />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Mehrere Objekte
+
+const sameZoom = (a: ZoomRange, b: ZoomRange) => a[0] === b[0] && a[1] === b[1];
+
+function ManyPanel({ map, ids, onSelect, commit, zoomFraction }: PanelProps & { ids: string[] }) {
+  const objects = ids.flatMap((id) => objectById(map, id)?.object ?? []);
+  const first = objects[0];
+  if (!first) return null;
+  const key = ids.join(',');
+  const color = objects.every((o) => o.color === first.color) ? first.color : null;
+  const group = objects.every((o) => o.groupId === first.groupId) ? first.groupId : undefined;
+  const zoomMixed = !objects.every((o) => sameZoom(o.zoom, first.zoom));
+
+  const duplicate = () => {
+    // Versatz von 16 Bildschirmpixeln bei der jetzigen Zoomstufe, damit die Kopien erkennbar daneben liegen.
+    const [min, max] = zoomSpan(map);
+    const offset = 16 / Math.pow(2, min + zoomFraction * (max - min));
+    let made: string[] = [];
+    commit((m) => {
+      const r = duplicateObjects(m, ids, makeId, offset);
+      made = r.ids;
+      return r.map;
+    });
+    if (made.length > 0) onSelect(made);
+  };
+  const remove = () => {
+    onSelect([]);
+    commit((m) => removeObjects(m, ids));
+  };
+
+  return (
+    <div className="map-side-body">
+      <div className="pin-head">
+        <span className="pin-title plain">{objects.length} Objekte gewählt</span>
+        <CloseButton onSelect={onSelect} />
+      </div>
+      <p className="pin-help">Was du hier änderst, gilt für alle gewählten Objekte.</p>
+
+      <div className="pin-section">
+        <span className="pin-label">Farbe für alle</span>
+        <ColorRow value={color} onPick={(c, typing) => commit((m) => setObjectsColor(m, ids, c), typing ? { coalesce: `color:${key}` } : undefined)} />
+      </div>
+
+      <GroupSection map={map} ids={ids} value={group} commit={commit} />
+      <ZoomSection
+        zoom={first.zoom}
+        current={zoomFraction}
+        mixed={zoomMixed}
+        onChange={(z, typing) => commit((m) => setObjectsZoom(m, ids, z), typing ? { coalesce: `zoom:${key}` } : undefined)}
+      />
+
+      <div className="pin-section">
+        <button type="button" className="ghost-btn" title="Strg+D" onClick={duplicate}>
+          <Copy size={14} /> Duplizieren
+        </button>
+      </div>
+      <DeleteButton label={`${objects.length} Objekte löschen`} onDelete={remove} />
     </div>
   );
 }

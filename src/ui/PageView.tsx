@@ -13,9 +13,11 @@ import { Menu, type MenuEntry } from './Menu';
 import { PageTabs } from './PageTabs';
 import { Sidebar } from './Sidebar';
 import { TemplateSyncButton } from './TemplateSync';
-import { MapView } from './MapView';
+import { MapView, type MapFocusRequest } from './MapView';
+import { MapList } from './MapList';
 import { MapSide } from './MapSide';
-import { firstMapTab } from '../domain/map';
+import { firstMapTab, objectById } from '../domain/map';
+import { useMapHistory } from './useMapHistory';
 import { flushEditors } from '../editor/flush';
 
 export function PageView({ page }: { page: Page }) {
@@ -25,13 +27,35 @@ export function PageView({ page }: { page: Page }) {
   const [kindAt, setKindAt] = useState<Point | null>(null);
   // Eine Seite mit Karte öffnet auf ihrer Karte; der Text steht dann rechts daneben.
   const [tabState, setTabState] = useState<string | null>(() => firstMapTab(page));
-  const [pinId, setPinId] = useState<string | null>(null);
+  // Auswahl auf der Karte: Kennungen von Pins, Formen und Beschriftungen.
+  const [mapSelection, setMapSelection] = useState<string[]>([]);
+  const [mapZoom, setMapZoom] = useState(0);
+  const [mapListOpen, setMapListOpen] = useState(() => readLocal<boolean>('wf2:map-list-open', false));
+  const [mapFocus, setMapFocus] = useState<MapFocusRequest | null>(null);
+  const toggleMapList = () => {
+    writeLocal('wf2:map-list-open', !mapListOpen);
+    setMapListOpen(!mapListOpen);
+  };
+  /** Aus der Liste: Objekt wählen und die Karte dorthin bewegen. */
+  const focusOnMap = (id: string) => {
+    setMapSelection([id]);
+    setMapFocus((cur) => ({ id, n: (cur?.n ?? 0) + 1 }));
+  };
   const setTab = (id: string | null) => {
-    setPinId(null);
+    setMapSelection([]);
     setTabState(id);
   };
   const tab = validTab(page, tabState);
   const mapTab = page.tabs.find((t) => t.id === tab && t.map !== undefined);
+  // Alle Kartenänderungen laufen hierdurch (sofort gespeichert, mit Rückgängig für diesen Besuch).
+  const mapHistory = useMapHistory(ws, page.id, mapTab?.id ?? null);
+  const currentMap = mapTab?.map;
+  // Was es nicht mehr gibt (gelöscht, rückgängig gemacht), ist auch nicht mehr gewählt.
+  const selection = useMemo(() => {
+    if (!currentMap) return mapSelection;
+    const kept = mapSelection.filter((id) => objectById(currentMap, id) !== null);
+    return kept.length === mapSelection.length ? mapSelection : kept;
+  }, [mapSelection, currentMap]);
   const [mapSideOpen, setMapSideOpen] = useState(() => readLocal<boolean>('wf2:map-side-open', true));
   const [mapSideWidth, setMapSideWidth] = useState(() => readLocal<number>('wf2:map-side-width', 420));
   const openFromMap = (id: string) => {
@@ -127,12 +151,28 @@ export function PageView({ page }: { page: Page }) {
       </header>
       {mapTab?.map ? (
         <div className="map-layout">
-          <MapView key={mapTab.id} page={page} tabId={mapTab.id} map={mapTab.map} selected={pinId} onSelect={setPinId} onOpen={openFromMap} />
+          {mapListOpen && mapTab.map.file !== null && (
+            <MapList key={`list:${mapTab.id}`} map={mapTab.map} selection={selection} onSelect={setMapSelection} onFocus={focusOnMap} commit={mapHistory.commit} onClose={toggleMapList} />
+          )}
+          <MapView
+            key={mapTab.id}
+            map={mapTab.map}
+            selection={selection}
+            onSelect={setMapSelection}
+            onOpen={openFromMap}
+            commit={mapHistory.commit}
+            onUndo={mapHistory.undo}
+            onRedo={mapHistory.redo}
+            onZoomFraction={setMapZoom}
+            listOpen={mapListOpen}
+            onToggleList={toggleMapList}
+            focusRequest={mapFocus}
+          />
           {mapSideOpen && (
             <>
               <div className="map-resizer" title="Breite ziehen" onPointerDown={startResize} />
               <aside className="map-side" style={{ width: mapSideWidth }}>
-                <MapSide page={page} tabId={mapTab.id} map={mapTab.map} pinId={pinId} onSelect={setPinId} onOpen={openFromMap} />
+                <MapSide page={page} tabId={mapTab.id} map={mapTab.map} selection={selection} onSelect={setMapSelection} onOpen={openFromMap} commit={mapHistory.commit} zoomFraction={mapZoom} />
               </aside>
             </>
           )}

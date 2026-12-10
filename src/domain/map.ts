@@ -7,6 +7,10 @@ import type { Page, PageTab } from './types';
 export type PinShape = 'pin' | 'circle' | 'square';
 export type LabelVisibility = 'always' | 'hover' | 'never';
 
+/** Sichtbarer Zoombereich als Anteile 0 bis 1 der Zoomspanne der Karte (0 = ganz weit weg, 1 = ganz nah). */
+export type ZoomRange = [number, number];
+export const FULL_ZOOM: ZoomRange = [0, 1];
+
 export interface MapPin {
   id: string;
   x: number;
@@ -22,6 +26,8 @@ export interface MapPin {
   shape: PinShape;
   label: LabelVisibility;
   note: string;
+  zoom: ZoomRange;
+  groupId: string | null;
 }
 
 /** Weg (offene Linie) oder Fläche (geschlossen) auf der Karte. */
@@ -38,7 +44,38 @@ export interface MapShape {
   /** Deckkraft der Füllung (nur Flächen), 0 bis 1. */
   fill: number;
   label: LabelVisibility;
+  zoom: ZoomRange;
+  groupId: string | null;
 }
+
+export type LabelSize = 'small' | 'medium' | 'large';
+
+/** Freie Beschriftung auf der Karte. */
+export interface MapLabel {
+  id: string;
+  x: number;
+  y: number;
+  text: string;
+  size: LabelSize;
+  color: string;
+  pageId: string | null;
+  zoom: ZoomRange;
+  groupId: string | null;
+}
+
+/** Gruppe von Kartenobjekten (für die Kartenleiste): ausblenden oder allein zeigen. */
+export interface MapGroup {
+  id: string;
+  name: string;
+  hidden: boolean;
+}
+
+export type MapObject = MapPin | MapShape | MapLabel;
+export type MapObjectType = 'pin' | 'shape' | 'label';
+export type MapObjectRef =
+  | { type: 'pin'; object: MapPin }
+  | { type: 'shape'; object: MapShape }
+  | { type: 'label'; object: MapLabel };
 
 /** Maßstab: so viele Einheiten liegen in einem Bildpixel. */
 export interface MapScale {
@@ -53,6 +90,8 @@ export interface PageMap {
   height: number;
   pins: MapPin[];
   shapes: MapShape[];
+  labels: MapLabel[];
+  groups: MapGroup[];
   scale: MapScale | null;
   /** Herkunft bei einer Übernahme (damit dieselbe Karte nicht doppelt ankommt). */
   sourceId: string | null;
@@ -61,7 +100,9 @@ export interface PageMap {
 export const PIN_COLORS = ['#d9a441', '#c0564b', '#7fa863', '#5b8fd6', '#a678d6', '#d9d6cf', '#3a3a3a'];
 export const DEFAULT_PIN_COLOR = PIN_COLORS[0] as string;
 
-export const EMPTY_MAP: PageMap = { file: null, width: 0, height: 0, pins: [], shapes: [], scale: null, sourceId: null };
+export const DEFAULT_LABEL_COLOR = '#d9d6cf';
+
+export const EMPTY_MAP: PageMap = { file: null, width: 0, height: 0, pins: [], shapes: [], labels: [], groups: [], scale: null, sourceId: null };
 
 export const isMapTab = (t: PageTab): t is PageTab & { map: PageMap } => t.map !== undefined;
 
@@ -92,6 +133,8 @@ export function newPin(input: { id: string; x: number; y: number; name?: string;
     shape: 'pin',
     label: 'hover',
     note: '',
+    zoom: FULL_ZOOM,
+    groupId: null,
   };
 }
 
@@ -121,9 +164,470 @@ export function shapeName(shape: MapShape, get: (id: string) => Page | undefined
   return shape.name.trim() || (linked && linked.deletedAt === null ? linked.title.trim() : '');
 }
 
-/** Pins dieser Karte, die auf eine Seite zeigen (für „Wird erwähnt in“ und Ähnliches). */
+/** Text einer Beschriftung: der eigene, sonst der Titel der verknüpften Seite. */
+export function labelText(label: MapLabel, get: (id: string) => Page | undefined): string {
+  const linked = label.pageId ? get(label.pageId) : undefined;
+  return label.text.trim() || (linked && linked.deletedAt === null ? linked.title.trim() : '') || 'Beschriftung';
+}
+
+/** Seiten, auf die Objekte dieser Karte zeigen (für „Wird erwähnt in“ und Ähnliches). */
 export function linkedPageIds(m: PageMap): string[] {
-  return [...new Set(m.pins.map((p) => p.pageId).filter((x): x is string => x !== null))];
+  return [...new Set([...m.pins, ...m.shapes, ...m.labels].map((p) => p.pageId).filter((x): x is string => x !== null))];
+}
+
+/** Liegt etwas auf der Karte (Bild oder Eingezeichnetes), das beim Löschen verloren ginge? */
+export function isMapUsed(m: PageMap): boolean {
+  return m.file !== null || m.pins.length > 0 || m.shapes.length > 0 || m.labels.length > 0 || m.groups.length > 0;
+}
+
+/** Was auf der Karte eingezeichnet ist, als Aufzählung („3 Pins, 2 Flächen, 1 Weg“) – leer, wenn nichts. */
+export function mapInventory(m: PageMap): string {
+  const count = (n: number, one: string, many: string) => (n > 0 ? [`${n} ${n === 1 ? one : many}`] : []);
+  return [
+    ...count(m.pins.length, 'Pin', 'Pins'),
+    ...count(m.shapes.filter((s) => s.kind === 'region').length, 'Fläche', 'Flächen'),
+    ...count(m.shapes.filter((s) => s.kind === 'path').length, 'Weg', 'Wege'),
+    ...count(m.labels.length, 'Beschriftung', 'Beschriftungen'),
+  ].join(', ');
+}
+
+/**
+ * Verknüpfung mit der Seite lösen. Name und Symbol bleiben stehen, wie sie zuletzt zu sehen waren
+ * (abgeglichene Pins behalten Titel und Symbol der Seite) – Platzhalter wie „Ohne Titel“ werden nie zum Namen.
+ */
+export function unlinkObjects(m: PageMap, ids: Ids, get: (id: string) => Page | undefined): PageMap {
+  const set = idSet(ids);
+  const title = (pageId: string | null): string => {
+    const p = pageId ? get(pageId) : undefined;
+    return p && p.deletedAt === null ? p.title.trim() : '';
+  };
+  const hit = (o: MapObject) => set.has(o.id) && o.pageId !== null;
+  if (![...m.pins, ...m.shapes, ...m.labels].some(hit)) return m;
+  return {
+    ...m,
+    pins: m.pins.map((p) => {
+      if (!hit(p)) return p;
+      const page = pinView(p, get).page;
+      if (page && p.sync) return { ...p, pageId: null, sync: false, name: page.title.trim(), icon: page.icon };
+      return { ...p, pageId: null, sync: false, name: p.name.trim() ? p.name : title(p.pageId) };
+    }),
+    shapes: m.shapes.map((s) => (hit(s) ? { ...s, pageId: null, name: s.name.trim() ? s.name : title(s.pageId) } : s)),
+    labels: m.labels.map((l) => (hit(l) ? { ...l, pageId: null, text: l.text.trim() ? l.text : title(l.pageId) } : l)),
+  };
+}
+
+// ---------------------------------------------------------------- Formen und Beschriftungen
+
+export function newShape(input: { id: string; kind: 'path' | 'region'; points: [number, number][]; name?: string; pageId?: string | null; color?: string }): MapShape {
+  return {
+    id: input.id,
+    kind: input.kind,
+    points: input.points.map(([x, y]): [number, number] => [x, y]),
+    name: input.name ?? '',
+    pageId: input.pageId ?? null,
+    color: input.color ?? DEFAULT_PIN_COLOR,
+    width: 2,
+    dashed: false,
+    fill: 0.3,
+    label: 'hover',
+    zoom: FULL_ZOOM,
+    groupId: null,
+  };
+}
+
+export function newLabel(input: { id: string; x: number; y: number; text?: string; size?: LabelSize; pageId?: string | null; color?: string }): MapLabel {
+  return {
+    id: input.id,
+    x: input.x,
+    y: input.y,
+    text: input.text ?? '',
+    size: input.size ?? 'medium',
+    color: input.color ?? DEFAULT_LABEL_COLOR,
+    pageId: input.pageId ?? null,
+    zoom: FULL_ZOOM,
+    groupId: null,
+  };
+}
+
+export const addShape = (m: PageMap, shape: MapShape): PageMap => ({ ...m, shapes: [...m.shapes, shape] });
+export const changeShape = (m: PageMap, id: string, patch: Partial<MapShape>): PageMap => ({
+  ...m,
+  shapes: m.shapes.map((s) => (s.id === id ? { ...s, ...patch, id } : s)),
+});
+export const addLabel = (m: PageMap, label: MapLabel): PageMap => ({ ...m, labels: [...m.labels, label] });
+export const changeLabel = (m: PageMap, id: string, patch: Partial<MapLabel>): PageMap => ({
+  ...m,
+  labels: m.labels.map((l) => (l.id === id ? { ...l, ...patch, id } : l)),
+});
+
+// ---------------------------------------------------------------- Objekte allgemein (Pins, Formen, Beschriftungen)
+
+export function objectById(m: PageMap, id: string): MapObjectRef | null {
+  const pin = m.pins.find((p) => p.id === id);
+  if (pin) return { type: 'pin', object: pin };
+  const shape = m.shapes.find((s) => s.id === id);
+  if (shape) return { type: 'shape', object: shape };
+  const label = m.labels.find((l) => l.id === id);
+  return label ? { type: 'label', object: label } : null;
+}
+
+/** Alle Objekte der Karte in fester Reihenfolge: Pins, Formen, Beschriftungen. */
+export function allObjects(m: PageMap): MapObjectRef[] {
+  return [
+    ...m.pins.map((object): MapObjectRef => ({ type: 'pin', object })),
+    ...m.shapes.map((object): MapObjectRef => ({ type: 'shape', object })),
+    ...m.labels.map((object): MapObjectRef => ({ type: 'label', object })),
+  ];
+}
+
+type Ids = readonly string[] | ReadonlySet<string>;
+const idSet = (ids: Ids): ReadonlySet<string> => (Array.isArray(ids) ? new Set(ids as readonly string[]) : (ids as ReadonlySet<string>));
+
+/** Dieselbe Änderung auf alle gewählten Objekte; Unberührtes bleibt dasselbe Objekt. */
+function mapObjects(
+  m: PageMap,
+  ids: Ids,
+  f: { pin: (p: MapPin) => MapPin; shape: (s: MapShape) => MapShape; label: (l: MapLabel) => MapLabel },
+): PageMap {
+  const set = idSet(ids);
+  if (set.size === 0) return m;
+  return {
+    ...m,
+    pins: m.pins.map((p) => (set.has(p.id) ? f.pin(p) : p)),
+    shapes: m.shapes.map((s) => (set.has(s.id) ? f.shape(s) : s)),
+    labels: m.labels.map((l) => (set.has(l.id) ? f.label(l) : l)),
+  };
+}
+
+export function removeObjects(m: PageMap, ids: Ids): PageMap {
+  const set = idSet(ids);
+  if (set.size === 0) return m;
+  return {
+    ...m,
+    pins: m.pins.filter((p) => !set.has(p.id)),
+    shapes: m.shapes.filter((s) => !set.has(s.id)),
+    labels: m.labels.filter((l) => !set.has(l.id)),
+  };
+}
+
+/** Verschiebung so kürzen, dass der Bereich [min, max] im Bild [0, size] bleibt (ohne Bild: frei). */
+function clampDelta(d: number, min: number, max: number, size: number): number {
+  if (size <= 0) return d;
+  return Math.min(Math.max(d, Math.min(0, -min)), Math.max(0, size - max));
+}
+
+const movePoint = <T extends { x: number; y: number }>(m: PageMap, o: T, dx: number, dy: number): T => ({
+  ...o,
+  x: o.x + clampDelta(dx, o.x, o.x, m.width),
+  y: o.y + clampDelta(dy, o.y, o.y, m.height),
+});
+
+function moveShape(m: PageMap, s: MapShape, dx: number, dy: number): MapShape {
+  const xs = s.points.map((p) => p[0]);
+  const ys = s.points.map((p) => p[1]);
+  const ex = clampDelta(dx, Math.min(...xs), Math.max(...xs), m.width);
+  const ey = clampDelta(dy, Math.min(...ys), Math.max(...ys), m.height);
+  return { ...s, points: s.points.map(([x, y]): [number, number] => [x + ex, y + ey]) };
+}
+
+/**
+ * Verschiebung, die für die gewählten Objekte gemeinsam gilt: einmal für die ganze Auswahl so gekürzt,
+ * dass alles auf dem Bild bleibt – die Anordnung der Objekte zueinander bleibt dabei erhalten.
+ */
+export function moveDelta(m: PageMap, ids: Ids, dx: number, dy: number): { dx: number; dy: number } {
+  const set = idSet(ids);
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (const o of [...m.pins, ...m.labels]) {
+    if (!set.has(o.id)) continue;
+    xs.push(o.x);
+    ys.push(o.y);
+  }
+  for (const s of m.shapes) {
+    if (!set.has(s.id)) continue;
+    for (const [x, y] of s.points) {
+      xs.push(x);
+      ys.push(y);
+    }
+  }
+  if (xs.length === 0) return { dx: 0, dy: 0 };
+  return {
+    dx: clampDelta(dx, Math.min(...xs), Math.max(...xs), m.width),
+    dy: clampDelta(dy, Math.min(...ys), Math.max(...ys), m.height),
+  };
+}
+
+/** Objekte gemeinsam verschieben. Die Auswahl bleibt als Ganzes auf dem Bild und behält ihre Anordnung. */
+export function moveObjects(m: PageMap, ids: Ids, dx: number, dy: number): PageMap {
+  const d = moveDelta(m, ids, dx, dy);
+  if (d.dx === 0 && d.dy === 0) return m;
+  return mapObjects(m, ids, {
+    pin: (p) => ({ ...p, x: p.x + d.dx, y: p.y + d.dy }),
+    shape: (s) => ({ ...s, points: s.points.map(([x, y]): [number, number] => [x + d.dx, y + d.dy]) }),
+    label: (l) => ({ ...l, x: l.x + d.dx, y: l.y + d.dy }),
+  });
+}
+
+/** Objekte verdoppeln (leicht versetzt). Liefert die Karte und die Kennungen der Kopien. */
+export function duplicateObjects(m: PageMap, ids: Ids, makeId: () => string, offset = 16): { map: PageMap; ids: string[] } {
+  const set = idSet(ids);
+  const made: string[] = [];
+  const id = () => {
+    const n = makeId();
+    made.push(n);
+    return n;
+  };
+  const pins = m.pins.filter((p) => set.has(p.id)).map((p) => movePoint(m, { ...p, id: id() }, offset, offset));
+  const shapes = m.shapes.filter((s) => set.has(s.id)).map((s) => moveShape(m, { ...s, id: id() }, offset, offset));
+  const labels = m.labels.filter((l) => set.has(l.id)).map((l) => movePoint(m, { ...l, id: id() }, offset, offset));
+  if (made.length === 0) return { map: m, ids: [] };
+  return { map: { ...m, pins: [...m.pins, ...pins], shapes: [...m.shapes, ...shapes], labels: [...m.labels, ...labels] }, ids: made };
+}
+
+export function setObjectsColor(m: PageMap, ids: Ids, color: string): PageMap {
+  return mapObjects(m, ids, { pin: (p) => ({ ...p, color }), shape: (s) => ({ ...s, color }), label: (l) => ({ ...l, color }) });
+}
+
+/** Objekte einer Gruppe zuordnen (null oder unbekannte Gruppe = ohne Gruppe). */
+export function setObjectsGroup(m: PageMap, ids: Ids, groupId: string | null): PageMap {
+  const g = groupId !== null && m.groups.some((x) => x.id === groupId) ? groupId : null;
+  return mapObjects(m, ids, { pin: (p) => ({ ...p, groupId: g }), shape: (s) => ({ ...s, groupId: g }), label: (l) => ({ ...l, groupId: g }) });
+}
+
+const clamp01 = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
+
+/** Zoombereich in Ordnung bringen: innerhalb 0 bis 1, kleinerer Wert zuerst. */
+export function normalizeZoom(zoom: readonly [number, number]): ZoomRange {
+  const a = clamp01(zoom[0]);
+  const b = clamp01(zoom[1]);
+  return a <= b ? [a, b] : [b, a];
+}
+
+export function setObjectsZoom(m: PageMap, ids: Ids, zoom: readonly [number, number]): PageMap {
+  const z = normalizeZoom(zoom);
+  return mapObjects(m, ids, { pin: (p) => ({ ...p, zoom: z }), shape: (s) => ({ ...s, zoom: z }), label: (l) => ({ ...l, zoom: z }) });
+}
+
+// ---------------------------------------------------------------- Gruppen
+
+export const addGroup = (m: PageMap, id: string, name: string): PageMap => ({ ...m, groups: [...m.groups, { id, name, hidden: false }] });
+export const renameGroup = (m: PageMap, id: string, name: string): PageMap => ({
+  ...m,
+  groups: m.groups.map((g) => (g.id === id ? { ...g, name } : g)),
+});
+
+/** Gruppe auflösen: die Objekte bleiben, nur ohne Gruppe. */
+export function removeGroup(m: PageMap, id: string): PageMap {
+  const free = <T extends { groupId: string | null }>(o: T): T => (o.groupId === id ? { ...o, groupId: null } : o);
+  return { ...m, groups: m.groups.filter((g) => g.id !== id), pins: m.pins.map(free), shapes: m.shapes.map(free), labels: m.labels.map(free) };
+}
+
+export const toggleGroupHidden = (m: PageMap, id: string): PageMap => ({
+  ...m,
+  groups: m.groups.map((g) => (g.id === id ? { ...g, hidden: !g.hidden } : g)),
+});
+
+/** Ist genau diese Gruppe allein zu sehen (alle anderen ausgeblendet)? */
+export function isSoloGroup(m: PageMap, id: string): boolean {
+  return m.groups.length > 1 && m.groups.every((g) => (g.id === id ? !g.hidden : g.hidden));
+}
+
+/** „Nur diese Gruppe“: blendet alle anderen Gruppen aus; ein zweites Mal zeigt wieder alle. */
+export function soloGroup(m: PageMap, id: string): PageMap {
+  if (!m.groups.some((g) => g.id === id)) return m;
+  const solo = isSoloGroup(m, id);
+  return { ...m, groups: m.groups.map((g) => ({ ...g, hidden: solo ? false : g.id !== id })) };
+}
+
+// ---------------------------------------------------------------- Sichtbarkeit
+
+/** Zoomstufe als Anteil 0 bis 1 der Zoomspanne der Karte. */
+export function zoomFraction(zoom: number, minZoom: number, maxZoom: number): number {
+  return maxZoom > minZoom ? clamp01((zoom - minZoom) / (maxZoom - minZoom)) : 0;
+}
+
+/** Nächste Zoomstufe der Kartenansicht (16-fache Vergrößerung). */
+export const MAX_MAP_ZOOM = 4;
+
+/**
+ * Zoomspanne einer Karte in Zoomstufen der Ansicht (Stufe 0 = ein Bildpixel je Bildschirmpixel):
+ * „ganz weit weg“ ist, wenn die längere Bildseite 512 Bildschirmpixel misst, „ganz nah“ MAX_MAP_ZOOM.
+ * Hängt nur vom Bild ab, nicht vom Fenster – so gilt eine Sichtbarkeit an jedem Bildschirm gleich.
+ */
+export function zoomSpan(m: Pick<PageMap, 'width' | 'height'>): [number, number] {
+  const side = Math.max(m.width, m.height);
+  const min = side > 0 ? Math.log2(512 / side) : 0;
+  return [Math.min(min, MAX_MAP_ZOOM - 1), MAX_MAP_ZOOM];
+}
+
+/**
+ * Ist das Objekt gerade zu sehen? Zählt die Gruppe (ausgeblendet) und den Zoombereich.
+ * `ignoreZoom` für Listen und fürs Bearbeiten, wo nur die Gruppe zählen soll.
+ */
+export function isObjectVisible(
+  m: Pick<PageMap, 'groups'>,
+  obj: Pick<MapObject, 'zoom' | 'groupId'>,
+  fraction: number,
+  opts: { ignoreZoom?: boolean; ignoreGroups?: boolean } = {},
+): boolean {
+  if (!opts.ignoreGroups && obj.groupId !== null && m.groups.some((g) => g.id === obj.groupId && g.hidden)) return false;
+  if (opts.ignoreZoom) return true;
+  const eps = 1e-9;
+  return fraction >= obj.zoom[0] - eps && fraction <= obj.zoom[1] + eps;
+}
+
+// ---------------------------------------------------------------- Geometrie
+
+type Pt = readonly [number, number];
+
+/** Länge eines Linienzugs in Bildpixeln. */
+export function pathLength(points: readonly Pt[]): number {
+  let sum = 0;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1] as Pt;
+    const b = points[i] as Pt;
+    sum += Math.hypot(b[0] - a[0], b[1] - a[1]);
+  }
+  return sum;
+}
+
+/** Fläche eines Vielecks in Quadratpixeln (Gaußsche Trapezformel). */
+export function regionArea(points: readonly Pt[]): number {
+  if (points.length < 3) return 0;
+  let sum = 0;
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i] as Pt;
+    const b = points[(i + 1) % points.length] as Pt;
+    sum += a[0] * b[1] - b[0] * a[1];
+  }
+  return Math.abs(sum) / 2;
+}
+
+/** Umfang eines Vielecks in Bildpixeln (geschlossen). */
+export function regionPerimeter(points: readonly Pt[]): number {
+  if (points.length < 2) return 0;
+  return pathLength([...points, points[0] as Pt]);
+}
+
+/** Deutsche Schreibweise; kleine Werte bekommen so viele Nachkommastellen, dass zwei Ziffern Aussage bleiben. */
+function germanNumber(v: number): string {
+  const abs = Math.abs(v);
+  const digits = abs >= 100 ? 0 : abs >= 1 || abs === 0 ? 1 : Math.min(6, Math.ceil(-Math.log10(abs)) + 1);
+  const fixed = v.toFixed(digits);
+  // Auf null Gerundetes trägt kein Vorzeichen („-0“).
+  const [int = '0', rawFrac = ''] = (Number(fixed) === 0 ? fixed.replace('-', '') : fixed).split('.');
+  const frac = rawFrac.replace(/0+$/, '');
+  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return frac ? `${grouped},${frac}` : grouped;
+}
+
+/**
+ * Maß in Welteinheiten als Text: Länge aus Pixeln („12,4 km“), Fläche aus Quadratpixeln („3,1 km²“).
+ * Ohne Maßstab gibt es nichts zu sagen (null).
+ */
+export function formatMeasure(pixels: number, scale: MapScale | null, kind: 'length' | 'area'): string | null {
+  if (!scale || !(scale.perPixel > 0) || !Number.isFinite(pixels)) return null;
+  const value = kind === 'area' ? pixels * scale.perPixel * scale.perPixel : pixels * scale.perPixel;
+  const unit = scale.unit.trim();
+  return `${germanNumber(value)}${unit ? ` ${unit}${kind === 'area' ? '²' : ''}` : ''}`;
+}
+
+/** Rechteck aus zwei beliebigen Ecken (in Bildpixeln). */
+export interface MapRect {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+export function pointInRect(x: number, y: number, r: MapRect): boolean {
+  return x >= Math.min(r.x1, r.x2) && x <= Math.max(r.x1, r.x2) && y >= Math.min(r.y1, r.y2) && y <= Math.max(r.y1, r.y2);
+}
+
+/** Objekte im Auswahlrahmen: Pins und Beschriftungen nach ihrem Punkt, Formen, sobald ein Eckpunkt darin liegt. */
+export function objectsInRect(m: PageMap, r: MapRect): string[] {
+  return [
+    ...m.pins.filter((p) => pointInRect(p.x, p.y, r)).map((p) => p.id),
+    ...m.shapes.filter((s) => s.points.some(([x, y]) => pointInRect(x, y, r))).map((s) => s.id),
+    ...m.labels.filter((l) => pointInRect(l.x, l.y, r)).map((l) => l.id),
+  ];
+}
+
+export interface SnapResult {
+  x: number;
+  y: number;
+  /** Woran der Punkt eingerastet ist – oder gar nicht. */
+  snapped: 'vertex' | 'edge' | null;
+  shapeId: string | null;
+}
+
+/**
+ * Einrasten an anderen Formen: zuerst am nächsten Eckpunkt, sonst am nächsten Punkt einer Kante,
+ * sonst bleibt der Punkt, wie er ist. `tolerance` in Bildpixeln.
+ */
+export function snapPoint(m: Pick<PageMap, 'shapes'>, x: number, y: number, tolerance: number, excludeShapeId?: string | null): SnapResult {
+  const shapes = m.shapes.filter((s) => s.id !== excludeShapeId);
+  let best: SnapResult = { x, y, snapped: null, shapeId: null };
+  let bestD = tolerance;
+  for (const s of shapes) {
+    for (const [px, py] of s.points) {
+      const d = Math.hypot(px - x, py - y);
+      if (d <= bestD) {
+        bestD = d;
+        best = { x: px, y: py, snapped: 'vertex', shapeId: s.id };
+      }
+    }
+  }
+  if (best.snapped) return best;
+  for (const s of shapes) {
+    const n = s.points.length;
+    const edges = s.kind === 'region' && n > 2 ? n : n - 1;
+    for (let i = 0; i < edges; i++) {
+      const a = s.points[i] as Pt;
+      const b = s.points[(i + 1) % n] as Pt;
+      const vx = b[0] - a[0];
+      const vy = b[1] - a[1];
+      const len2 = vx * vx + vy * vy;
+      if (len2 === 0) continue;
+      const t = Math.min(1, Math.max(0, ((x - a[0]) * vx + (y - a[1]) * vy) / len2));
+      const qx = a[0] + t * vx;
+      const qy = a[1] + t * vy;
+      const d = Math.hypot(qx - x, qy - y);
+      if (d <= bestD) {
+        bestD = d;
+        best = { x: qx, y: qy, snapped: 'edge', shapeId: s.id };
+      }
+    }
+  }
+  return best;
+}
+
+// ---------------------------------------------------------------- Rückgängig
+
+/** Kleiner Verlauf für Rückgängig und Wiederholen: frühere Stände und wieder herstellbare. */
+export interface History<T> {
+  past: T[];
+  future: T[];
+}
+
+export const emptyHistory = <T>(): History<T> => ({ past: [], future: [] });
+
+/** Den Stand vor einer Änderung merken. Wiederholbares verfällt, Ältestes fällt bei `limit` heraus. */
+export function pushHistory<T>(h: History<T>, value: T, limit = 100): History<T> {
+  const past = [...h.past, value];
+  return { past: past.length > limit ? past.slice(past.length - limit) : past, future: [] };
+}
+
+export function undo<T>(h: History<T>, current: T): { history: History<T>; value: T } | null {
+  if (h.past.length === 0) return null;
+  const value = h.past[h.past.length - 1] as T;
+  return { history: { past: h.past.slice(0, -1), future: [...h.future, current] }, value };
+}
+
+export function redo<T>(h: History<T>, current: T): { history: History<T>; value: T } | null {
+  if (h.future.length === 0) return null;
+  const value = h.future[h.future.length - 1] as T;
+  return { history: { past: [...h.past, current], future: h.future.slice(0, -1) }, value };
 }
 
 // ---------------------------------------------------------------- Lesen
@@ -132,8 +636,25 @@ const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) 
 const str = (v: unknown, d = '') => (typeof v === 'string' ? v : d);
 const oneOf = <T extends string>(v: unknown, all: readonly T[], d: T): T => (all.includes(v as T) ? (v as T) : d);
 
+const LABEL_VIS = ['always', 'hover', 'never'] as const;
+
+function reviveZoom(v: unknown): ZoomRange {
+  return Array.isArray(v) && typeof v[0] === 'number' && typeof v[1] === 'number' && Number.isFinite(v[0]) && Number.isFinite(v[1])
+    ? normalizeZoom([v[0], v[1]])
+    : FULL_ZOOM;
+}
+
 export function reviveMap(raw: unknown): PageMap {
   const r = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
+  const groups = Array.isArray(r['groups'])
+    ? r['groups'].flatMap((g): MapGroup[] => {
+        if (typeof g !== 'object' || g === null) return [];
+        const q = g as Record<string, unknown>;
+        return typeof q['id'] === 'string' ? [{ id: q['id'], name: str(q['name']), hidden: q['hidden'] === true }] : [];
+      })
+    : [];
+  const groupIds = new Set(groups.map((g) => g.id));
+  const group = (v: unknown): string | null => (typeof v === 'string' && groupIds.has(v) ? v : null);
   const pins = Array.isArray(r['pins'])
     ? r['pins'].flatMap((p): MapPin[] => {
         if (typeof p !== 'object' || p === null) return [];
@@ -151,6 +672,8 @@ export function reviveMap(raw: unknown): PageMap {
           shape: oneOf(q['shape'], ['pin', 'circle', 'square'] as const, 'pin'),
           label: oneOf(q['label'], ['always', 'hover', 'never'] as const, 'hover'),
           note: str(q['note']),
+          zoom: reviveZoom(q['zoom']),
+          groupId: group(q['groupId']),
         }];
       })
     : [];
@@ -172,7 +695,27 @@ export function reviveMap(raw: unknown): PageMap {
           width: Math.min(20, Math.max(1, num(q['width'], 2))),
           dashed: q['dashed'] === true,
           fill: Math.min(1, Math.max(0, num(q['fill'], 0.3))),
-          label: oneOf(q['label'], ['always', 'hover', 'never'] as const, 'hover'),
+          label: oneOf(q['label'], LABEL_VIS, 'hover'),
+          zoom: reviveZoom(q['zoom']),
+          groupId: group(q['groupId']),
+        }];
+      })
+    : [];
+  const labels = Array.isArray(r['labels'])
+    ? r['labels'].flatMap((p): MapLabel[] => {
+        if (typeof p !== 'object' || p === null) return [];
+        const q = p as Record<string, unknown>;
+        if (typeof q['id'] !== 'string') return [];
+        return [{
+          id: q['id'],
+          x: num(q['x']),
+          y: num(q['y']),
+          text: str(q['text']),
+          size: oneOf(q['size'], ['small', 'medium', 'large'] as const, 'medium'),
+          color: str(q['color'], DEFAULT_LABEL_COLOR),
+          pageId: typeof q['pageId'] === 'string' ? q['pageId'] : null,
+          zoom: reviveZoom(q['zoom']),
+          groupId: group(q['groupId']),
         }];
       })
     : [];
@@ -184,6 +727,8 @@ export function reviveMap(raw: unknown): PageMap {
     height: Math.max(0, num(r['height'])),
     pins,
     shapes,
+    labels,
+    groups,
     scale,
     sourceId: typeof r['sourceId'] === 'string' ? r['sourceId'] : null,
   };

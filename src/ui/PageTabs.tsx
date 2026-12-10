@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, FileText, Map as MapIcon, Pencil, Plus, Trash } from 'lucide-react';
-import { addMapTab } from '../domain/map';
+import { addMapTab, isMapUsed, mapInventory } from '../domain/map';
 import { useEffect, useRef, useState } from 'react';
 import { flushEditors } from '../editor/flush';
 import { addTab, isEmptyDoc, MAIN_TAB_NAME, makeId, moveTab, nextTabName, removeTab, renameTab } from '../domain/pages';
@@ -40,7 +40,7 @@ export function PageTabs({ page, current, onSelect, renameFirst = null }: Props)
   const askRemove = (tabId: string) => {
     flushEditors();
     const tab = ws.get(page.id)?.tabs.find((t) => t.id === tabId);
-    const mapUsed = tab?.map !== undefined && (tab.map.file !== null || tab.map.pins.length > 0);
+    const mapUsed = tab?.map !== undefined && isMapUsed(tab.map);
     if (!tab || (isEmptyDoc(tab.content) && !mapUsed)) remove(tabId);
     else setConfirmDelete(tabId);
   };
@@ -99,7 +99,7 @@ export function PageTabs({ page, current, onSelect, renameFirst = null }: Props)
       {toDelete && (
         <Dialog title="Reiter löschen?" onClose={() => setConfirmDelete(null)} width={420}>
           <p className="dialog-text">
-            {toDelete.map ? `Der Reiter „${toDelete.name}“ enthält eine Karte mit ${toDelete.map.pins.length} Pins.` : `Im Reiter „${toDelete.name}“ steht Text.`} Gelöschte Reiter kommen nicht in den Papierkorb.
+            {toDelete.map ? `Der Reiter „${toDelete.name}“ enthält eine Karte${mapInventory(toDelete.map) ? `: ${mapInventory(toDelete.map)}` : ''}.` : `Im Reiter „${toDelete.name}“ steht Text.`} Gelöschte Reiter kommen nicht in den Papierkorb.
           </p>
           <div className="dialog-actions">
             <button type="button" className="btn" onClick={() => setConfirmDelete(null)}>Behalten</button>

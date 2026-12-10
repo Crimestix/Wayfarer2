@@ -18,6 +18,9 @@ const backup = () => parseLkExport({
             { id: 'p2', name: 'Frei', pos: [-10, 20], uri: 'p2', isSynced: false },
             { id: 'p3', name: 'Straße', type: 'path', polyline: [[-1, 2], [-3, 4]], color: '#EF4444', strokeWidth: 3, strokeStyle: 'dashed' },
             { id: 'p4', name: 'Reich', type: 'region', polygon: [[0, 0], [-10, 0], [-10, 10]], fillOpacity: 0.5 },
+            { id: 'p5', name: 'Dorf', pos: [-20, 30], visibilityRange: [0.5, 1] },
+            { id: 'p6', name: 'Pfad', type: 'path', polyline: [[-1, 1], [-2, 2]], visibilityRange: [0.9, 0.25] },
+            { id: 'p7', name: 'Hof', pos: [-5, 5], visibilityRange: ['x', 2] },
           ] },
         },
         { id: 'd3', name: 'Leer', type: 'map', pos: 'c', content: { pins: [] } },
@@ -40,12 +43,24 @@ describe('Karten aus LegendKeeper', () => {
     expect(map?.shapes[1]).toMatchObject({ kind: 'region', fill: 0.5 });
   });
 
+  it('übernimmt den sichtbaren Zoombereich und füllt Neues mit Vorgaben', () => {
+    let n = 0;
+    const map = convertLkExport(backup(), { now: 1, makeId: () => `n${++n}` }).pages[0]?.tabs.find((t) => t.map)?.map;
+    expect(map?.labels).toEqual([]);
+    expect(map?.groups).toEqual([]);
+    expect(map?.pins[0]).toMatchObject({ zoom: [0, 1], groupId: null });
+    expect(map?.pins[2]).toMatchObject({ name: 'Dorf', zoom: [0.5, 1], groupId: null });
+    expect(map?.pins[3]).toMatchObject({ name: 'Hof', zoom: [0, 1] });
+    expect(map?.shapes[0]).toMatchObject({ zoom: [0, 1], groupId: null });
+    expect(map?.shapes[2]).toMatchObject({ name: 'Pfad', zoom: [0.25, 0.9] });
+  });
+
   it('holt Karten nach, ohne sie zu verdoppeln, und setzt die Bilder ein', () => {
     let n = 0;
     const opts = { now: 5, makeId: () => `m${++n}` };
     const current = [newPage({ id: 'land', parentId: null, order: 1, now: 1, title: 'Land' })];
     const first = addLkMaps(current, backup(), opts);
-    expect(first).toMatchObject({ maps: 1, pins: 2 });
+    expect(first).toMatchObject({ maps: 1, pins: 4 });
     // „stadt“ gibt es hier nicht (mehr): der Pin bleibt, aber ohne Verweis.
     expect(first.pages[0]?.tabs[0]?.map?.pins[0]).toMatchObject({ pageId: null, sync: false });
     expect(collectMapUrls(first.pages)).toEqual(['https://assets.legendkeeper.com/bild.png']);

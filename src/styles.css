@@ -3596,8 +3596,9 @@ body.resizing {
   outline: none;
 }
 
-.map-stage.tool-pin .map-canvas,
-.map-stage.tool-pin .leaflet-interactive {
+.map-stage:not(.tool-select) .map-canvas,
+.map-stage:not(.tool-select) .leaflet-interactive,
+.map-stage:not(.tool-select) .leaflet-marker-icon {
   cursor: crosshair;
 }
 
@@ -3942,4 +3943,379 @@ body.resizing {
 
 .pin-more > summary:hover {
   color: var(--text);
+}
+
+/* Karten: Beschriftungen, Auswahl, Zeichnen */
+
+/* Leaflets Ebenen bleiben unter sich – Menüs und Fenster liegen so immer darüber. */
+.map-canvas {
+  isolation: isolate;
+}
+
+.map-label-wrap {
+  background: none;
+  border: none;
+  overflow: visible;
+}
+
+.map-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+  padding: 1px 6px;
+  white-space: nowrap;
+  font: 600 18px/1.25 'Inter Variable', Inter, sans-serif;
+  color: var(--label);
+  border-radius: 4px;
+  text-shadow:
+    0 0 2px rgba(0, 0, 0, 0.95),
+    1px 1px 1px rgba(0, 0, 0, 0.9),
+    -1px -1px 1px rgba(0, 0, 0, 0.9),
+    1px -1px 1px rgba(0, 0, 0, 0.9),
+    -1px 1px 1px rgba(0, 0, 0, 0.9),
+    0 0 6px rgba(0, 0, 0, 0.7);
+  cursor: pointer;
+  user-select: none;
+}
+
+.map-label.size-small {
+  font-size: 13px;
+}
+
+.map-label.size-large {
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.map-label.active {
+  outline: 1.5px solid var(--gold);
+  outline-offset: 1px;
+  cursor: move;
+}
+
+.map-shape-halo {
+  stroke: var(--gold);
+}
+
+.map-vertex,
+.map-midpoint {
+  box-sizing: border-box;
+  border-radius: 50%;
+}
+
+.map-vertex {
+  background: #fff;
+  border: 2px solid var(--gold);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+  cursor: move;
+}
+
+.map-midpoint {
+  background: var(--gold);
+  border: 1px solid rgba(0, 0, 0, 0.55);
+  opacity: 0.55;
+  cursor: copy;
+}
+
+.map-midpoint:hover {
+  opacity: 1;
+}
+
+.map-box {
+  position: absolute;
+  z-index: 450;
+  border: 1px solid var(--gold);
+  background: var(--gold-soft);
+  pointer-events: none;
+}
+
+.map-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 64px;
+  transform: translateX(-50%);
+  z-index: 500;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 4px 10px;
+  font-size: 12px;
+  color: var(--text-2);
+  text-align: center;
+  background: var(--surface);
+  border-radius: 6px;
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
+
+.menu-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.4);
+}
+
+/* Karten: Liste der Kartenobjekte (links) */
+
+.map-list {
+  flex: none;
+  width: 250px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.map-list-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 8px 6px 14px;
+}
+
+.map-list-title {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.map-list-filter {
+  flex: none;
+  width: auto;
+  margin: 0 10px 8px;
+}
+
+.map-list-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 6px 24px;
+}
+
+.map-list-group {
+  margin-bottom: 4px;
+  border-radius: 6px;
+}
+
+.map-list-group.drop {
+  background: var(--gold-soft);
+}
+
+.map-list-group-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 4px 0 2px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.map-list-group-head.plain {
+  padding-left: 8px;
+}
+
+.map-list-chevron,
+.map-list-eye {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  color: var(--text-3);
+}
+
+.map-list-chevron:hover,
+.map-list-eye:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.map-list-eye {
+  opacity: 0;
+}
+
+.map-list-group-head:hover .map-list-eye,
+.map-list-group-head.dim .map-list-eye {
+  opacity: 1;
+}
+
+.map-list-group-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: default;
+  user-select: none;
+}
+
+.map-list-group-name.unnamed {
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+.map-list-rename {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+}
+
+.map-list-count {
+  flex: none;
+  min-width: 16px;
+  font-size: 11.5px;
+  text-align: right;
+  color: var(--text-3);
+}
+
+.map-list-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 13.5px;
+  text-align: left;
+  color: var(--text);
+  border-radius: 5px;
+}
+
+.map-list-group-head:not(.plain) ~ .map-list-row {
+  padding-left: 26px;
+}
+
+.map-list-row:hover {
+  background: var(--hover);
+}
+
+.map-list-row.on {
+  color: var(--gold);
+  background: var(--gold-soft);
+}
+
+.map-list-row.dim,
+.map-list-group-head.dim .map-list-group-name {
+  opacity: 0.5;
+}
+
+.map-list-icon {
+  flex: none;
+  width: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.map-list-icon > span {
+  display: inline-flex;
+}
+
+.map-list-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.map-list-kind {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.map-list-empty {
+  margin: 14px 10px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+.map-list-empty.inner {
+  margin: 2px 8px 6px 26px;
+  font-size: 12.5px;
+}
+
+/* Karten: rechte Fläche für Formen, Beschriftungen und mehrere Objekte */
+
+span.pin-icon-btn {
+  cursor: default;
+}
+
+.pin-title.plain {
+  cursor: default;
+}
+
+.pin-title.plain:hover {
+  color: var(--text);
+}
+
+.pin-help {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-3);
+}
+
+.pin-head + .pin-help {
+  margin-top: 10px;
+}
+
+.pin-measures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin-top: 12px;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.pin-row.wide,
+.zoom-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.pin-row.wide input[type='range'],
+.zoom-row input[type='range'] {
+  flex: 1;
+  min-width: 60px;
+  accent-color: var(--text-2);
+}
+
+.zoom-name {
+  flex: none;
+  width: 78px;
+}
+
+.zoom-value {
+  flex: none;
+  width: 42px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+
+.zoom-now {
+  flex: none;
+  padding: 2px 6px;
+  font-size: 12px;
+}
+
+/* Karten-Ebenen bleiben unter Menüs und Dialogen. */
+.map-layout {
+  isolation: isolate;
 }

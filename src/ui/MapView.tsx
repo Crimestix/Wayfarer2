@@ -1,31 +1,59 @@
 /**
- * Karte eines Kartenreiters (wie in LegendKeeper): Bild zum Ziehen und Zoomen, Pins darauf.
- * Klick auf einen Pin wählt ihn (Vorschau rechts), Doppelklick oder Umschalt-Klick öffnet seine Seite.
- * Gewählte Pins lassen sich ziehen; Seiten aus dem Baum lassen sich auf die Karte ziehen.
+ * Karte eines Kartenreiters (wie in LegendKeeper): Bild zum Ziehen und Zoomen, darauf Pins, Flächen,
+ * Wege und Beschriftungen.
+ * - Klick wählt ein Objekt (Vorschau rechts), Doppelklick oder Umschalt-Klick öffnet seine Seite.
+ * - Umschalt-Ziehen zieht einen Rahmen und wählt alles darin.
+ * - Gewählte Pins und Beschriftungen lassen sich ziehen (mehrere gemeinsam); eine einzeln gewählte
+ *   Form zeigt ihre Eckpunkte zum Ziehen.
+ * - Seiten aus dem Baum lassen sich auf die Karte ziehen.
+ * Jede Änderung läuft über `commit` (sofort gespeichert, rückgängig machbar).
  */
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { ImagePlus, Lock, MapPin as MapPinIcon, Maximize, MousePointer2, Replace } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { ArrowUpRight, Copy, ImagePlus, Link2Off, List, Lock, MapPin as MapPinIcon, Maximize, MousePointer2, Pentagon, Replace, Spline, Trash, Type } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { pickImageFile } from '../editor/commands';
-import { addPin, changePin, clampToMap, newPin, pinView, removePin, shapeName, updateMap, type MapPin, type PageMap } from '../domain/map';
+import {
+  addLabel, addPin, addShape, allObjects, changeShape, clampToMap, DEFAULT_PIN_COLOR, duplicateObjects, isObjectVisible, labelText,
+  linkedPageIds, MAX_MAP_ZOOM, moveDelta, moveObjects, newLabel, newPin, newShape, objectById, objectsInRect, PIN_COLORS, pinView, removeObjects,
+  setObjectsColor, shapeName, snapPoint, unlinkObjects, zoomFraction, zoomSpan,
+  type MapLabel, type MapObject, type MapPin, type PageMap,
+} from '../domain/map';
 import { makeId } from '../domain/pages';
 import type { Page } from '../domain/types';
-import { useApp, useWorkspace } from './context';
+import { useApp, useWorkspace, type Point } from './context';
 import { PAGE_DRAG_TYPE } from './Home';
 import { PageIcon } from './icons';
+import { Menu, type MenuEntry } from './Menu';
+import type { MapCommit } from './useMapHistory';
 
-type Tool = 'select' | 'pin';
+type Tool = 'select' | 'pin' | 'label' | 'region' | 'path';
+type XY = [number, number];
 
 interface Props {
-  page: Page;
-  tabId: string;
   map: PageMap;
-  selected: string | null;
-  onSelect: (pinId: string | null) => void;
-  /** Doppelklick / Umschalt-Klick auf einen verknüpften Pin. */
+  /** Gewählte Objekte (Pins, Formen, Beschriftungen) – nur Kennungen, die es auf der Karte gibt. */
+  selection: string[];
+  onSelect: (ids: string[]) => void;
+  /** Doppelklick / Umschalt-Klick auf ein verknüpftes Objekt. */
   onOpen: (pageId: string) => void;
+  /** Einzige Stelle, über die die Karte geändert wird. */
+  commit: MapCommit;
+  onUndo: () => void;
+  onRedo: () => void;
+  /** Meldet die Zoomstufe als Anteil 0 bis 1 (siehe `zoomSpan`), sobald sie sich ändert. */
+  onZoomFraction?: (fraction: number) => void;
+  /** Ist die Liste der Kartenobjekte (links) offen? Der Knopf dafür sitzt in der Werkzeugleiste. */
+  listOpen?: boolean;
+  onToggleList?: () => void;
+  /** Zu diesem Objekt fliegen; `n` zählt hoch, damit dieselbe Bitte erneut gilt. */
+  focusRequest?: MapFocusRequest | null;
+}
+
+export interface MapFocusRequest {
+  id: string;
+  n: number;
 }
 
 /** Bildgröße eines gespeicherten Bildes lesen. */
@@ -41,31 +69,122 @@ function imageSize(url: string): Promise<{ width: number; height: number }> {
 /** Übernommene Karten können (in der Vorschau) noch eine Netzadresse tragen. */
 const isUrl = (file: string) => /^https?:\/\//i.test(file);
 
-const toLatLng = (x: number, y: number): L.LatLngExpression => [-y, x];
+const toLatLng = (x: number, y: number): L.LatLngTuple => [-y, x];
+
+const HTML_ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => HTML_ESCAPES[c] ?? c);
 
 function pinHtml(pin: MapPin, icon: string, active: boolean): string {
   const glyph = renderToStaticMarkup(<PageIcon name={icon} size={pin.shape === 'pin' ? 14 : 15} strokeWidth={2.2} />);
-  return `<div class="map-pin shape-${pin.shape}${active ? ' active' : ''}" style="--pin:${pin.color}"><span class="map-pin-body">${glyph}</span></div>`;
+  return `<div class="map-pin shape-${pin.shape}${active ? ' active' : ''}" style="--pin:${esc(pin.color)}"><span class="map-pin-body">${glyph}</span></div>`;
 }
 
-export function MapView({ page, tabId, map, selected, onSelect, onOpen }: Props) {
+function labelHtml(label: MapLabel, text: string, active: boolean): string {
+  return `<span class="map-label size-${label.size}${active ? ' active' : ''}" style="--label:${esc(label.color)}">${esc(text)}</span>`;
+}
+
+const COLOR_NAMES = ['Gold', 'Rot', 'Grün', 'Blau', 'Violett', 'Hell', 'Dunkel'];
+
+/** Abstände in Bildschirmpixeln. */
+const SNAP_PX = 10;
+const CLOSE_PX = 10;
+const SAME_POINT_PX = 3;
+const BOX_START_PX = 4;
+/** Ab so vielen Eckpunkten gibt es keine Einfüge-Griffe mehr (sonst wird es zäh). */
+const MIDPOINT_LIMIT = 300;
+
+/**
+ * Am Mac ist Strg-Klick ein Rechtsklick (kein Klick) – dort rastet die Befehlstaste (⌘) ein,
+ * und ein Strg-Klick nimmt nichts zurück.
+ */
+const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.userAgent);
+const SNAP_KEY = IS_MAC ? '⌘' : 'Strg';
+const snapHeld = (e: MouseEvent | undefined): boolean => e !== undefined && (IS_MAC ? e.metaKey : e.ctrlKey);
+/** Der Rechtsklick, den ein Mac aus Strg-Klick macht. */
+const isCtrlClickMenu = (e: MouseEvent | undefined): boolean => IS_MAC && e !== undefined && e.ctrlKey && e.button === 0;
+
+const HINTS: Partial<Record<Tool, string>> = {
+  region: `Klick: Punkt · Rechtsklick oder Rücktaste: zurück · erster Punkt oder Enter: schließen · ${SNAP_KEY}: einrasten · Esc: abbrechen`,
+  path: `Klick: Punkt · Rechtsklick oder Rücktaste: zurück · Doppelklick oder Enter: fertig · ${SNAP_KEY}: einrasten · Esc: abbrechen`,
+};
+
+/** Felder, in denen Tasten Text schreiben – dort gehören alle Tasten dem Feld. */
+const NON_TEXT_INPUTS = new Set(['range', 'checkbox', 'radio', 'color', 'button', 'submit', 'reset', 'file']);
+function keyTarget(t: HTMLElement | null): 'text' | 'control' | 'select' | null {
+  if (!t) return null;
+  if (t.tagName === 'TEXTAREA' || t.isContentEditable) return 'text';
+  if (t.tagName === 'SELECT') return 'select';
+  if (t instanceof HTMLInputElement) return NON_TEXT_INPUTS.has(t.type) ? 'control' : 'text';
+  return null;
+}
+
+type Line = L.Polyline | L.Polygon;
+
+type Registered =
+  | { kind: 'point'; marker: L.Marker; x: number; y: number }
+  | { kind: 'shape'; lines: Line[]; points: XY[] };
+
+/** Alles, was Leaflet-Ereignisse aufrufen – bei jedem Zeichnen neu gesetzt, damit nichts veraltet. */
+interface Actions {
+  mapClick(e: MouseEvent): void;
+  mapDblClick(): void;
+  mapContext(e: MouseEvent): void;
+  mapMove(e: MouseEvent): void;
+  zoomed(): void;
+  boxDown(e: MouseEvent): void;
+  key(e: KeyboardEvent): void;
+  objectClick(id: string, e: MouseEvent): boolean;
+  objectDblClick(id: string): boolean;
+  objectContext(id: string, e: MouseEvent): boolean;
+  previewMove(exceptId: string, dx: number, dy: number): void;
+  /** Verschiebung, wie sie für die ganze Auswahl gilt (alles bleibt auf dem Bild). */
+  moveDelta(dx: number, dy: number): XY;
+  commitMove(dx: number, dy: number): void;
+  vertexPoint(shapeId: string, x: number, y: number, snap: boolean): XY;
+  setVertex(shapeId: string, index: number, at: XY): void;
+  removeVertex(shapeId: string, index: number, e?: MouseEvent): void;
+  insertVertex(shapeId: string, index: number, at: XY): void;
+}
+
+export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRedo, onZoomFraction, listOpen = false, onToggleList, focusRequest = null }: Props) {
   const app = useApp();
   const ws = useWorkspace();
+  const stage = useRef<HTMLDivElement>(null);
   const el = useRef<HTMLDivElement>(null);
+  const boxEl = useRef<HTMLDivElement>(null);
   const lmap = useRef<L.Map | null>(null);
   const overlay = useRef<L.ImageOverlay | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
+  const handleLayer = useRef<L.LayerGroup | null>(null);
+  const draftLayer = useRef<L.LayerGroup | null>(null);
+  const registry = useRef(new Map<string, Registered>());
+  /** Form, die gerade gezeichnet wird, und die Stelle der Maus (beides in Bildpixeln). */
+  const draft = useRef<XY[]>([]);
+  const cursor = useRef<{ at: XY; snapped: boolean } | null>(null);
+  /** Zoomstufe als Anteil 0 bis 1. */
+  const fraction = useRef(0);
+  /** Nach einem Auswahlrahmen folgt noch ein Klick – der soll die Auswahl nicht wieder aufheben. */
+  const swallowClick = useRef(false);
   const [tool, setTool] = useState<Tool>('select');
   const [locked, setLocked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Aktuelle Werte für Leaflet-Ereignisse, die nur einmal angemeldet werden.
-  const live = useRef({ tool, locked, map, onSelect, onOpen, selected });
-  live.current = { tool, locked, map, onSelect, onOpen, selected };
+  const [menu, setMenu] = useState<{ at: Point; id: string } | null>(null);
+  /** Welche Objekte die Zoomstufe beim letzten Zeichnen ausgeblendet hat – ändert sich das, wird neu gezeichnet. */
+  const drawnHidden = useRef('');
+  const [redraw, setRedraw] = useState(0);
+  /** Während ein Pin, eine Beschriftung oder ein Eckpunkt gezogen wird, wird nicht neu gezeichnet. */
+  const dragging = useRef(false);
+  const redrawPending = useRef(false);
+  /** Zuletzt erledigte Flug-Bitte – eine alte gilt beim Wiederkommen auf den Reiter nicht erneut. */
+  const handledFocus = useRef(focusRequest?.n ?? 0);
 
-  const change = (fn: (m: PageMap) => PageMap) => ws.update(page.id, (p) => updateMap(p, tabId, fn), { immediate: true });
-  const changeRef = useRef(change);
-  changeRef.current = change;
+  const getPage = (id: string) => ws.get(id);
+  const linkedPage = (id: string): Page | null => {
+    const pid = objectById(map, id)?.object.pageId;
+    const p = pid ? ws.get(pid) : undefined;
+    return p && p.deletedAt === null ? p : null;
+  };
 
   const chooseImage = async () => {
     const f = await pickImageFile();
@@ -76,7 +195,7 @@ export function MapView({ page, tabId, map, selected, onSelect, onOpen }: Props)
       const file = await app.saveImageFile(f);
       const size = await imageSize(app.imageUrl(file));
       // Gleich großes Bild: Maßstab bleibt; sonst passt er nicht mehr.
-      change((m) => ({ ...m, file, width: size.width, height: size.height, scale: m.width === size.width && m.height === size.height ? m.scale : null }));
+      commit((m) => ({ ...m, file, width: size.width, height: size.height, scale: m.width === size.width && m.height === size.height ? m.scale : null }));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -87,13 +206,341 @@ export function MapView({ page, tabId, map, selected, onSelect, onOpen }: Props)
   const bounds = (): L.LatLngBoundsExpression => [[-map.height, 0], [0, map.width]];
   const fit = () => lmap.current?.fitBounds(bounds(), { animate: false, padding: [24, 24] });
 
+  /** Bildschirmpixel je Bildpixel bei der jetzigen Zoomstufe. */
+  const pixelScale = () => Math.pow(2, lmap.current?.getZoom() ?? 0);
+  const screenDistance = (a: XY, b: XY) => Math.hypot(a[0] - b[0], a[1] - b[1]) * pixelScale();
+  const toImage = (e: MouseEvent): XY => {
+    const m = lmap.current;
+    if (!m) return [0, 0];
+    const ll = m.mouseEventToLatLng(e);
+    return [ll.lng, -ll.lat];
+  };
+  /** Stelle der Maus auf dem Bild; mit Strg rastet sie an anderen Formen ein. */
+  const pointAt = (x: number, y: number, snap: boolean, excludeShapeId?: string): { at: XY; snapped: boolean } => {
+    const c = clampToMap(map, x, y);
+    if (!snap) return { at: [c.x, c.y], snapped: false };
+    // Nur an dem, was zu sehen ist (nicht an ausgeblendeten Gruppen oder außerhalb des Zoombereichs).
+    const visible = { shapes: map.shapes.filter((sh) => isShown(sh, selection.includes(sh.id))) };
+    const s = snapPoint(visible, c.x, c.y, SNAP_PX / pixelScale(), excludeShapeId);
+    return { at: [s.x, s.y], snapped: s.snapped !== null };
+  };
+
+  const hiddenByZoom = (f: number) =>
+    allObjects(map)
+      .filter((o) => !isObjectVisible(map, o.object, f, { ignoreGroups: true }))
+      .map((o) => o.object.id)
+      .join(',');
+  /** Gewähltes bleibt beim Bearbeiten sichtbar, auch außerhalb seines Zoombereichs. */
+  const isShown = (o: MapObject, selected: boolean) => isObjectVisible(map, o, fraction.current, { ignoreZoom: selected });
+
+  // ---------------------------------------------------------------- Zeichnen einer Form
+
+  const drawing = tool === 'region' || tool === 'path';
+
+  const drawDraft = () => {
+    const g = draftLayer.current;
+    if (!g) return;
+    g.clearLayers();
+    if (!drawing) return;
+    const d = draft.current;
+    const c = cursor.current;
+    const style: L.PolylineOptions = { color: DEFAULT_PIN_COLOR, weight: 2, interactive: false };
+    const pts = d.map(([x, y]) => toLatLng(x, y));
+    const first = pts[0];
+    if (first && c) {
+      const here = toLatLng(c.at[0], c.at[1]);
+      g.addLayer(L.polyline([...pts, here], style));
+      if (tool === 'region' && pts.length >= 2) g.addLayer(L.polyline([here, first], { ...style, dashArray: '4 6', opacity: 0.6 }));
+    } else if (pts.length > 1) g.addLayer(L.polyline(pts, style));
+    pts.forEach((p, i) => {
+      g.addLayer(L.circleMarker(p, { radius: i === 0 && tool === 'region' ? 6 : 3.5, color: '#141416', weight: 1, fillColor: DEFAULT_PIN_COLOR, fillOpacity: 1, interactive: false }));
+    });
+    if (c?.snapped) g.addLayer(L.circleMarker(toLatLng(c.at[0], c.at[1]), { radius: 8, color: DEFAULT_PIN_COLOR, weight: 2, fill: false, interactive: false }));
+  };
+
+  const discardDraft = () => {
+    draft.current = [];
+    drawDraft();
+  };
+
+  const finishDraft = () => {
+    if (!drawing) return;
+    const kind = tool === 'region' ? 'region' : 'path';
+    const points = draft.current;
+    if (points.length < (kind === 'region' ? 3 : 2)) return;
+    const shape = newShape({ id: makeId(), kind, points });
+    draft.current = [];
+    drawDraft();
+    commit((m) => addShape(m, shape));
+    onSelect([shape.id]);
+    if (!locked) setTool('select');
+  };
+
+  // ---------------------------------------------------------------- Änderungen an gewählten Objekten
+
+  const removeSelected = (ids: string[]) => {
+    if (ids.length === 0) return;
+    onSelect([]);
+    commit((m) => removeObjects(m, ids));
+  };
+
+  const duplicate = (ids: string[]) => {
+    if (ids.length === 0) return;
+    let made: string[] = [];
+    commit((m) => {
+      // Versatz in Bildschirmpixeln, damit die Kopie bei jeder Zoomstufe erkennbar daneben liegt.
+      const r = duplicateObjects(m, ids, makeId, 16 / pixelScale());
+      made = r.ids;
+      return r.map;
+    });
+    if (made.length > 0) onSelect(made);
+  };
+
+  /** Verknüpfung lösen; Name und Symbol bleiben stehen, wie sie zuletzt zu sehen waren. */
+  const unlink = (ids: string[]) => commit((m) => unlinkObjects(m, ids, getPage));
+
+  const shapePoints = (m: PageMap, id: string): XY[] | null => m.shapes.find((s) => s.id === id)?.points ?? null;
+
+  // ---------------------------------------------------------------- Ereignisse
+
+  const actions: Actions = {
+    mapClick(e) {
+      if (swallowClick.current) return;
+      // Der zweite Klick eines Doppelklicks setzt kein zweites Objekt und wählt das eben gesetzte nicht ab.
+      if (!drawing && e.detail > 1) return;
+      if (tool === 'select') {
+        onSelect([]);
+        return;
+      }
+      const [x, y] = toImage(e);
+      const p = pointAt(x, y, snapHeld(e) && drawing);
+      if (tool === 'pin') {
+        const pin = newPin({ id: makeId(), x: p.at[0], y: p.at[1] });
+        commit((m) => addPin(m, pin));
+        onSelect([pin.id]);
+        if (!locked) setTool('select');
+        return;
+      }
+      if (tool === 'label') {
+        const label = newLabel({ id: makeId(), x: p.at[0], y: p.at[1] });
+        commit((m) => addLabel(m, label));
+        onSelect([label.id]);
+        if (!locked) setTool('select');
+        return;
+      }
+      const d = draft.current;
+      const first = d[0];
+      if (tool === 'region' && d.length >= 3 && first && screenDistance(first, [x, y]) <= CLOSE_PX) {
+        finishDraft();
+        return;
+      }
+      const last = d[d.length - 1];
+      // Der zweite Klick eines Doppelklicks setzt keinen zweiten Punkt auf dieselbe Stelle.
+      if (last && screenDistance(last, p.at) < SAME_POINT_PX) return;
+      d.push(p.at);
+      cursor.current = p;
+      drawDraft();
+    },
+    mapDblClick() {
+      if (drawing) finishDraft();
+    },
+    mapContext(e) {
+      if (isCtrlClickMenu(e)) return;
+      if (!drawing || draft.current.length === 0) return;
+      draft.current.pop();
+      drawDraft();
+    },
+    mapMove(e) {
+      if (!drawing) return;
+      const [x, y] = toImage(e);
+      cursor.current = pointAt(x, y, snapHeld(e));
+      drawDraft();
+    },
+    zoomed() {
+      const m = lmap.current;
+      if (!m) return;
+      const [min, max] = zoomSpan(map);
+      const f = zoomFraction(m.getZoom(), min, max);
+      fraction.current = f;
+      if (hiddenByZoom(f) !== drawnHidden.current) setRedraw((n) => n + 1);
+      onZoomFraction?.(Math.round(f * 1000) / 1000);
+    },
+    boxDown(e) {
+      const m = lmap.current;
+      const node = el.current;
+      const box = boxEl.current;
+      if (!m || !node || !box || !e.shiftKey || e.button !== 0 || tool !== 'select') return;
+      // Umschalt-Klick auf einen Pin oder eine Beschriftung öffnet die Seite – kein Rahmen.
+      if (e.target instanceof Element && e.target.closest('.leaflet-marker-icon')) return;
+      e.stopPropagation();
+      e.preventDefault();
+      const rect = node.getBoundingClientRect();
+      const from = toImage(e);
+      let moved = false;
+      const move = (ev: MouseEvent) => {
+        if (!moved && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < BOX_START_PX) return;
+        moved = true;
+        box.hidden = false;
+        box.style.left = `${Math.min(e.clientX, ev.clientX) - rect.left}px`;
+        box.style.top = `${Math.min(e.clientY, ev.clientY) - rect.top}px`;
+        box.style.width = `${Math.abs(ev.clientX - e.clientX)}px`;
+        box.style.height = `${Math.abs(ev.clientY - e.clientY)}px`;
+      };
+      const up = (ev: MouseEvent) => {
+        window.removeEventListener('mousemove', move);
+        window.removeEventListener('mouseup', up);
+        box.hidden = true;
+        if (!moved) return;
+        swallowClick.current = true;
+        window.setTimeout(() => {
+          swallowClick.current = false;
+        }, 0);
+        const to = toImage(ev);
+        const cur = live.current.map;
+        const inside = objectsInRect(cur, { x1: from[0], y1: from[1], x2: to[0], y2: to[1] });
+        live.current.onSelect(inside.filter((id) => {
+          const o = objectById(cur, id);
+          return o !== null && isObjectVisible(cur, o.object, fraction.current);
+        }));
+      };
+      window.addEventListener('mousemove', move);
+      window.addEventListener('mouseup', up);
+    },
+    key(e) {
+      if (e.defaultPrevented || menu) return;
+      const t = e.target instanceof HTMLElement ? e.target : null;
+      const where = keyTarget(t);
+      const mod = e.ctrlKey || e.metaKey;
+      const k = e.key.toLowerCase();
+      const undoKey = mod && (k === 'z' || k === 'y');
+      // In Textfeldern gehören alle Tasten dem Feld. Regler, Häkchen und Farbfelder kennen kein eigenes
+      // Rückgängig und brauchen nur ihre Pfeil- und Leertaste; eine Auswahlliste behält außer
+      // Strg+Z / Strg+Y alles für sich (Esc schließt sie).
+      if (where === 'text' || (where === 'select' && !undoKey)) return;
+      // Nur, wenn die Karte (oder ihre rechte Fläche) gemeint ist – nicht etwa der Seitenbaum.
+      const scope = stage.current?.closest('.map-layout') ?? stage.current;
+      if (t && t !== document.body && !scope?.contains(t)) return;
+      if (undoKey) {
+        e.preventDefault();
+        if (k === 'z' && !e.shiftKey && drawing && draft.current.length > 0) {
+          draft.current.pop();
+          drawDraft();
+        } else if (k === 'y' || e.shiftKey) onRedo();
+        else onUndo();
+        return;
+      }
+      if (mod && k === 'd') {
+        e.preventDefault();
+        duplicate(selection);
+        return;
+      }
+      if (mod || e.altKey) return;
+      if (e.key === 'Escape') {
+        if (drawing && draft.current.length > 0) discardDraft();
+        else {
+          setTool('select');
+          onSelect([]);
+        }
+      } else if (e.key === 'Enter') {
+        if (drawing && draft.current.length > 0) {
+          e.preventDefault();
+          finishDraft();
+        }
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (drawing) {
+          // Beim Zeichnen nimmt die Taste den letzten Punkt zurück – nie ein (noch) gewähltes Objekt.
+          if (draft.current.length > 0) {
+            e.preventDefault();
+            draft.current.pop();
+            drawDraft();
+          }
+        } else if (selection.length > 0) {
+          e.preventDefault();
+          removeSelected(selection);
+        }
+      }
+    },
+    objectClick(id, e) {
+      if (tool !== 'select') return false;
+      if (swallowClick.current) return true;
+      const linked = linkedPage(id);
+      if (e.shiftKey && linked) onOpen(linked.id);
+      else onSelect([id]);
+      return true;
+    },
+    objectDblClick(id) {
+      if (tool !== 'select') return false;
+      const linked = linkedPage(id);
+      if (linked) onOpen(linked.id);
+      return true;
+    },
+    objectContext(id, e) {
+      if (tool !== 'select') return false;
+      if (!selection.includes(id)) onSelect([id]);
+      setMenu({ at: { x: e.clientX, y: e.clientY }, id });
+      return true;
+    },
+    previewMove(exceptId, dx, dy) {
+      for (const id of selection) {
+        if (id === exceptId) continue;
+        const r = registry.current.get(id);
+        if (!r) continue;
+        if (r.kind === 'point') r.marker.setLatLng(toLatLng(r.x + dx, r.y + dy));
+        else {
+          const pts = r.points.map(([x, y]) => toLatLng(x + dx, y + dy));
+          for (const line of r.lines) line.setLatLngs(pts);
+        }
+      }
+    },
+    moveDelta(dx, dy) {
+      const d = moveDelta(map, selection, dx, dy);
+      return [d.dx, d.dy];
+    },
+    commitMove(dx, dy) {
+      if (dx === 0 && dy === 0) return;
+      commit((m) => moveObjects(m, selection, dx, dy));
+    },
+    vertexPoint(shapeId, x, y, snap) {
+      return pointAt(x, y, snap, shapeId).at;
+    },
+    setVertex(shapeId, index, at) {
+      commit((m) => {
+        const pts = shapePoints(m, shapeId);
+        const old = pts?.[index];
+        if (!pts || !old || (old[0] === at[0] && old[1] === at[1])) return m;
+        return changeShape(m, shapeId, { points: pts.map((p, i) => (i === index ? at : p)) });
+      });
+    },
+    removeVertex(shapeId, index, e) {
+      if (isCtrlClickMenu(e)) return;
+      commit((m) => {
+        const s = m.shapes.find((x) => x.id === shapeId);
+        if (!s || s.points.length <= (s.kind === 'region' ? 3 : 2)) return m;
+        return changeShape(m, shapeId, { points: s.points.filter((_, i) => i !== index) });
+      });
+    },
+    insertVertex(shapeId, index, at) {
+      commit((m) => {
+        const pts = shapePoints(m, shapeId);
+        if (!pts) return m;
+        return changeShape(m, shapeId, { points: [...pts.slice(0, index), at, ...pts.slice(index)] });
+      });
+    },
+  };
+  const act = useRef(actions);
+  act.current = actions;
+  // Für Abläufe, die über mehrere Ereignisse gehen (Auswahlrahmen).
+  const live = useRef({ map, onSelect });
+  live.current = { map, onSelect };
+
   // Karte einmal aufbauen.
   useEffect(() => {
-    if (!el.current || !map.file) return;
-    const m = L.map(el.current, {
+    const node = el.current;
+    if (!node || !map.file) return;
+    const m = L.map(node, {
       crs: L.CRS.Simple,
       minZoom: -6,
-      maxZoom: 4,
+      maxZoom: MAX_MAP_ZOOM,
       zoomSnap: 0,
       zoomDelta: 0.5,
       wheelPxPerZoomLevel: 120,
@@ -104,24 +551,28 @@ export function MapView({ page, tabId, map, selected, onSelect, onOpen }: Props)
     });
     lmap.current = m;
     layer.current = L.layerGroup().addTo(m);
-    m.on('click', (e) => {
-      const cur = live.current;
-      if (cur.tool === 'pin') {
-        const at = clampToMap(cur.map, e.latlng.lng, -e.latlng.lat);
-        const pin = newPin({ id: makeId(), x: at.x, y: at.y });
-        changeRef.current((mm) => addPin(mm, pin));
-        cur.onSelect(pin.id);
-        if (!cur.locked) setTool('select');
-      } else cur.onSelect(null);
-    });
+    handleLayer.current = L.layerGroup().addTo(m);
+    draftLayer.current = L.layerGroup().addTo(m);
+    m.on('click', (e) => act.current.mapClick(e.originalEvent));
+    m.on('dblclick', () => act.current.mapDblClick());
+    m.on('contextmenu', (e) => act.current.mapContext(e.originalEvent));
+    m.on('mousemove', (e) => act.current.mapMove(e.originalEvent));
+    m.on('zoomend', () => act.current.zoomed());
+    // In der Fangphase, damit Leaflet bei Umschalt-Ziehen nicht die Karte verschiebt.
+    const boxDown = (e: MouseEvent) => act.current.boxDown(e);
+    node.addEventListener('mousedown', boxDown, true);
     const ro = new ResizeObserver(() => m.invalidateSize());
-    ro.observe(el.current);
+    ro.observe(node);
     return () => {
       ro.disconnect();
+      node.removeEventListener('mousedown', boxDown, true);
       m.remove();
       lmap.current = null;
       overlay.current = null;
       layer.current = null;
+      handleLayer.current = null;
+      draftLayer.current = null;
+      registry.current.clear();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map.file === null]);
@@ -135,85 +586,221 @@ export function MapView({ page, tabId, map, selected, onSelect, onOpen }: Props)
     overlay.current.bringToBack();
     m.setMaxBounds(L.latLngBounds([[-map.height * 1.5, -map.width * 0.5], [map.height * 0.5, map.width * 1.5]]));
     fit();
+    act.current.zoomed();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map.file, map.width, map.height]);
 
-  // Esc hebt Werkzeug und Auswahl auf, Entf löscht den gewählten Pin – nicht, während man schreibt.
+  // Zu einem Objekt fliegen (Klick in der Liste der Kartenobjekte).
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
-      const cur = live.current;
-      if (e.key === 'Escape') {
-        setTool('select');
-        cur.onSelect(null);
-      } else if ((e.key === 'Delete' || e.key === 'Backspace') && cur.selected) {
-        const id = cur.selected;
-        e.preventDefault();
-        cur.onSelect(null);
-        changeRef.current((mm) => removePin(mm, id));
-      }
-    };
+    const m = lmap.current;
+    if (!focusRequest || focusRequest.n === handledFocus.current) return;
+    handledFocus.current = focusRequest.n;
+    const ref = objectById(map, focusRequest.id);
+    if (!m || !ref) return;
+    if (ref.type === 'shape') {
+      const pts = ref.object.points.map(([x, y]) => toLatLng(x, y));
+      if (pts.length > 0) m.flyToBounds(L.latLngBounds(pts), { padding: [80, 80], maxZoom: Math.max(m.getZoom(), 1), duration: 0.6 });
+      return;
+    }
+    // Liegt die jetzige Zoomstufe außerhalb des sichtbaren Bereichs, geht es an dessen nächsten Rand.
+    const [min, max] = zoomSpan(map);
+    const [from, to] = ref.object.zoom;
+    const f = Math.min(Math.max(fraction.current, from), to);
+    const zoom = f === fraction.current ? m.getZoom() : min + f * (max - min);
+    m.flyTo(toLatLng(ref.object.x, ref.object.y), zoom, { duration: 0.6 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusRequest]);
+
+  // Tasten: Esc, Enter, Entf, Strg+D, Strg+Z, Strg+Umschalt+Z / Strg+Y – nicht, während man schreibt.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => act.current.key(e);
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // Pins zeichnen.
-  const all = ws.all();
+  // Werkzeugwechsel verwirft eine angefangene Form.
+  useEffect(() => {
+    draft.current = [];
+    cursor.current = null;
+    draftLayer.current?.clearLayers();
+  }, [tool]);
+
+  // Was die Karte von verknüpften Seiten zeigt (Titel, Symbol, gelöscht) – nur das löst ein neues Zeichnen aus,
+  // nicht jede Meldung des Speichers.
+  const linkedKey = linkedPageIds(map)
+    .map((id) => {
+      const p = ws.get(id);
+      return p ? `${id}\u0001${p.deletedAt === null ? 1 : 0}\u0001${p.icon}\u0001${p.title}` : id;
+    })
+    .join('\u0002');
+
+  // Objekte zeichnen.
   useEffect(() => {
     const group = layer.current;
-    if (!group) return;
-    group.clearLayers();
-    for (const shape of map.shapes) {
-      const pts = shape.points.map(([x, y]) => toLatLng(x, y));
-      const style: L.PolylineOptions = { color: shape.color, weight: shape.width, ...(shape.dashed ? { dashArray: `${shape.width * 3} ${shape.width * 3}` } : {}) };
-      const line = shape.kind === 'region' ? L.polygon(pts, { ...style, fillColor: shape.color, fillOpacity: shape.fill }) : L.polyline(pts, style);
-      const name = shapeName(shape, (id) => ws.get(id));
-      if (name && shape.label !== 'never') line.bindTooltip(name, { permanent: shape.label === 'always', sticky: shape.label !== 'always', direction: 'center', className: 'map-pin-label' });
-      const target = shape.pageId;
-      if (target && ws.get(target)?.deletedAt === null) {
-        line.on('dblclick', (e) => {
-          L.DomEvent.stopPropagation(e);
-          live.current.onOpen(target);
-        });
-        line.on('click', (e) => {
-          if (!e.originalEvent.shiftKey) return;
-          L.DomEvent.stopPropagation(e);
-          live.current.onOpen(target);
-        });
-      }
-      group.addLayer(line);
+    const handles = handleLayer.current;
+    if (!group || !handles) return;
+    // Mitten im Ziehen nicht neu zeichnen: das nähme den gezogenen Marker weg, und der Zug ginge verloren.
+    if (dragging.current) {
+      redrawPending.current = true;
+      return;
     }
+    group.clearLayers();
+    handles.clearLayers();
+    registry.current.clear();
+    drawnHidden.current = hiddenByZoom(fraction.current);
+    const chosen = new Set(selection);
+
+    const wire = (target: L.Layer, id: string) => {
+      target.on('click', (e) => {
+        if (act.current.objectClick(id, e.originalEvent)) L.DomEvent.stopPropagation(e);
+      });
+      target.on('dblclick', (e) => {
+        if (act.current.objectDblClick(id)) L.DomEvent.stopPropagation(e);
+      });
+      target.on('contextmenu', (e) => {
+        if (act.current.objectContext(id, e.originalEvent)) L.DomEvent.stopPropagation(e);
+      });
+    };
+    /** Gewählte Pins und Beschriftungen ziehen; alle anderen gewählten Objekte gehen mit. */
+    const wireDrag = (marker: L.Marker, id: string, x: number, y: number) => {
+      const delta = (): XY => {
+        const ll = marker.getLatLng();
+        return [ll.lng - x, -ll.lat - y];
+      };
+      marker.on('dragstart', dragStart);
+      marker.on('drag', () => {
+        // Die ganze Auswahl stößt gemeinsam an den Bildrand – was zu sehen ist, wird auch gespeichert.
+        const d = act.current.moveDelta(...delta());
+        marker.setLatLng(toLatLng(x + d[0], y + d[1]));
+        act.current.previewMove(id, ...d);
+      });
+      marker.on('dragend', () => dragEnd(() => act.current.commitMove(...delta())));
+    };
+    const dragStart = () => {
+      dragging.current = true;
+    };
+    /** Nach dem Ziehen nachholen, was währenddessen nicht gezeichnet wurde. */
+    const dragEnd = (save: () => void) => {
+      dragging.current = false;
+      save();
+      if (!redrawPending.current) return;
+      redrawPending.current = false;
+      setRedraw((n) => n + 1);
+    };
+
+    for (const shape of map.shapes) {
+      const active = chosen.has(shape.id);
+      if (!isShown(shape, active)) continue;
+      const pts = shape.points.map(([x, y]) => toLatLng(x, y));
+      const make = (opts: L.PolylineOptions): Line => {
+        if (shape.kind === 'region') return L.polygon(pts, opts);
+        const open: L.Polyline = L.polyline(pts, opts);
+        return open;
+      };
+      const lines: Line[] = [];
+      if (active) {
+        const halo = make({ weight: shape.width + 5, opacity: 0.9, fill: false, interactive: false, className: 'map-shape-halo' });
+        group.addLayer(halo);
+        lines.push(halo);
+      }
+      const line = make({
+        color: shape.color,
+        weight: shape.width,
+        bubblingMouseEvents: true,
+        ...(shape.dashed ? { dashArray: `${shape.width * 3} ${shape.width * 3}` } : {}),
+        ...(shape.kind === 'region' ? { fillColor: shape.color, fillOpacity: shape.fill } : {}),
+      });
+      const name = shapeName(shape, getPage);
+      if (name && shape.label !== 'never') line.bindTooltip(name, { permanent: shape.label === 'always', sticky: shape.label !== 'always', direction: 'center', className: 'map-pin-label' });
+      wire(line, shape.id);
+      group.addLayer(line);
+      lines.push(line);
+      registry.current.set(shape.id, { kind: 'shape', lines, points: shape.points });
+    }
+
+    for (const label of map.labels) {
+      const active = chosen.has(label.id);
+      if (!isShown(label, active)) continue;
+      const marker = L.marker(toLatLng(label.x, label.y), {
+        icon: L.divIcon({ className: 'map-label-wrap', html: labelHtml(label, labelText(label, getPage), active), iconSize: [0, 0], iconAnchor: [0, 0] }),
+        draggable: active,
+        keyboard: false,
+        bubblingMouseEvents: true,
+        zIndexOffset: active ? 1000 : -100,
+      });
+      wire(marker, label.id);
+      wireDrag(marker, label.id, label.x, label.y);
+      group.addLayer(marker);
+      registry.current.set(label.id, { kind: 'point', marker, x: label.x, y: label.y });
+    }
+
     for (const pin of map.pins) {
-      const view = pinView(pin, (id) => ws.get(id));
-      const active = pin.id === selected;
+      const active = chosen.has(pin.id);
+      if (!isShown(pin, active)) continue;
+      const view = pinView(pin, getPage);
       const marker = L.marker(toLatLng(pin.x, pin.y), {
         icon: L.divIcon({ className: 'map-pin-wrap', html: pinHtml(pin, view.icon, active), iconSize: [30, 30], iconAnchor: pin.shape === 'pin' ? [15, 30] : [15, 15] }),
         draggable: active,
         keyboard: false,
+        bubblingMouseEvents: true,
         zIndexOffset: active ? 1000 : 0,
       });
       if (pin.label !== 'never') {
         marker.bindTooltip(view.name, { permanent: pin.label === 'always', direction: 'bottom', offset: pin.shape === 'pin' ? [0, 2] : [0, 14], className: 'map-pin-label' });
       }
-      marker.on('click', (e) => {
-        L.DomEvent.stopPropagation(e);
-        if (e.originalEvent.shiftKey && view.page) live.current.onOpen(view.page.id);
-        else live.current.onSelect(pin.id);
-      });
-      marker.on('dblclick', (e) => {
-        L.DomEvent.stopPropagation(e);
-        if (view.page) live.current.onOpen(view.page.id);
-      });
-      marker.on('dragend', () => {
-        const ll = marker.getLatLng();
-        const at = clampToMap(live.current.map, ll.lng, -ll.lat);
-        changeRef.current((mm) => changePin(mm, pin.id, at));
-      });
+      wire(marker, pin.id);
+      wireDrag(marker, pin.id, pin.x, pin.y);
       group.addLayer(marker);
+      registry.current.set(pin.id, { kind: 'point', marker, x: pin.x, y: pin.y });
+    }
+
+    // Eine einzeln gewählte Form: Eckpunkte zum Ziehen, dazwischen kleine Griffe zum Einfügen.
+    const only = selection.length === 1 && tool === 'select' ? map.shapes.find((s) => s.id === selection[0]) : undefined;
+    const entry = only ? registry.current.get(only.id) : undefined;
+    if (only && entry?.kind === 'shape') {
+      const n = only.points.length;
+      const canRemove = n > (only.kind === 'region' ? 3 : 2);
+      only.points.forEach(([x, y], i) => {
+        const handle = L.marker(toLatLng(x, y), {
+          icon: L.divIcon({ className: 'map-vertex', iconSize: [12, 12], iconAnchor: [6, 6] }),
+          draggable: true,
+          keyboard: false,
+          zIndexOffset: 2000,
+          title: canRemove ? `Ziehen: Punkt verschieben (${SNAP_KEY} rastet ein) · Rechtsklick: Punkt entfernen` : `Ziehen: Punkt verschieben (${SNAP_KEY} rastet ein)`,
+        });
+        let at: XY = [x, y];
+        handle.on('drag', (e) => {
+          const ll = handle.getLatLng();
+          const original = (e as L.LeafletEvent & { originalEvent?: MouseEvent }).originalEvent;
+          at = act.current.vertexPoint(only.id, ll.lng, -ll.lat, snapHeld(original));
+          const pts = only.points.map((p, j) => (j === i ? toLatLng(at[0], at[1]) : toLatLng(p[0], p[1])));
+          for (const line of entry.lines) line.setLatLngs(pts);
+        });
+        handle.on('dragstart', dragStart);
+        handle.on('dragend', () => dragEnd(() => act.current.setVertex(only.id, i, at)));
+        handle.on('contextmenu', (e) => act.current.removeVertex(only.id, i, e.originalEvent));
+        handles.addLayer(handle);
+      });
+      if (n <= MIDPOINT_LIMIT) {
+        const edges = only.kind === 'region' ? n : n - 1;
+        for (let i = 0; i < edges; i++) {
+          const a = only.points[i];
+          const b = only.points[(i + 1) % n];
+          if (!a || !b) continue;
+          const mid: XY = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+          const handle = L.marker(toLatLng(mid[0], mid[1]), {
+            icon: L.divIcon({ className: 'map-midpoint', iconSize: [8, 8], iconAnchor: [4, 4] }),
+            keyboard: false,
+            zIndexOffset: 1900,
+            title: 'Klick: hier einen Punkt einfügen',
+          });
+          handle.on('click', () => act.current.insertVertex(only.id, i + 1, mid));
+          handles.addLayer(handle);
+        }
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map.pins, map.shapes, selected, all, map.file]);
+  }, [map.pins, map.shapes, map.labels, map.groups, selection, linkedKey, map.file, redraw, tool]);
 
   if (!map.file) {
     return (
@@ -228,9 +815,45 @@ export function MapView({ page, tabId, map, selected, onSelect, onOpen }: Props)
     );
   }
 
+  const menuEntries = (): MenuEntry[] => {
+    if (!menu) return [];
+    const ids = selection.includes(menu.id) ? selection : [menu.id];
+    const objects = ids.flatMap((id) => objectById(map, id)?.object ?? []);
+    const single = objects.length === 1 ? objects[0] : undefined;
+    const linked = single ? linkedPage(single.id) : null;
+    const entries: MenuEntry[] = [];
+    if (linked) entries.push({ label: 'Seite öffnen', icon: <ArrowUpRight size={14} />, hint: 'Doppelklick', onSelect: () => onOpen(linked.id) });
+    if (objects.some((o) => o.pageId !== null)) entries.push({ label: 'Verknüpfung lösen', icon: <Link2Off size={14} />, onSelect: () => unlink(ids) });
+    if (entries.length > 0) entries.push('separator');
+    entries.push({ heading: 'Farbe' });
+    PIN_COLORS.forEach((color, i) => {
+      entries.push({
+        label: COLOR_NAMES[i] ?? color,
+        icon: <span className="menu-swatch" style={{ background: color }} />,
+        hint: single?.color === color ? '✓' : undefined,
+        onSelect: () => commit((m) => setObjectsColor(m, ids, color)),
+      });
+    });
+    entries.push(
+      'separator',
+      { label: 'Duplizieren', icon: <Copy size={14} />, hint: 'Strg+D', onSelect: () => duplicate(ids) },
+      { label: ids.length > 1 ? `${ids.length} Objekte löschen` : 'Löschen', icon: <Trash size={14} />, hint: 'Entf', danger: true, onSelect: () => removeSelected(ids) },
+    );
+    return entries;
+  };
+
+  const toolButton = (id: Tool, title: string, icon: ReactNode) => (
+    <button type="button" className={tool === id ? 'on' : ''} title={title} aria-pressed={tool === id} onMouseDown={(e) => e.preventDefault()} onClick={() => setTool(tool === id ? 'select' : id)}>
+      {icon}
+    </button>
+  );
+  const hint = HINTS[tool];
+
   return (
     <div
+      ref={stage}
       className={`map-stage tool-${tool}`}
+      onContextMenu={(e) => e.preventDefault()}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes(PAGE_DRAG_TYPE)) {
           e.preventDefault();
@@ -246,30 +869,40 @@ export function MapView({ page, tabId, map, selected, onSelect, onOpen }: Props)
         const ll = m.mouseEventToLatLng(e.nativeEvent);
         const at = clampToMap(map, ll.lng, -ll.lat);
         const pin = newPin({ id: makeId(), x: at.x, y: at.y, pageId: dropped.id });
-        change((mm) => addPin(mm, pin));
-        onSelect(pin.id);
+        commit((mm) => addPin(mm, pin));
+        onSelect([pin.id]);
       }}
     >
       <div ref={el} className="map-canvas" />
+      <div ref={boxEl} className="map-box" hidden />
+      {hint && <div className="map-hint">{hint}</div>}
       <div className="map-tools" role="toolbar" aria-label="Kartenwerkzeuge">
-        <button type="button" className={tool === 'select' ? 'on' : ''} title="Zeigen und auswählen (Esc)" onClick={() => setTool('select')}>
-          <MousePointer2 size={16} />
-        </button>
-        <button type="button" className={tool === 'pin' ? 'on' : ''} title="Pin setzen – auf die Karte klicken" onClick={() => setTool(tool === 'pin' ? 'select' : 'pin')}>
-          <MapPinIcon size={16} />
-        </button>
-        <button type="button" className={locked ? 'on' : ''} title="Werkzeug festhalten: mehrere Pins hintereinander setzen" onClick={() => setLocked(!locked)}>
+        {onToggleList && (
+          <>
+            <button type="button" className={listOpen ? 'on' : ''} title="Liste der Kartenobjekte" aria-pressed={listOpen} onMouseDown={(e) => e.preventDefault()} onClick={onToggleList}>
+              <List size={16} />
+            </button>
+            <span className="map-tools-sep" />
+          </>
+        )}
+        {toolButton('select', 'Zeigen und auswählen (Esc) – Klick wählt, Umschalt-Ziehen wählt mehrere, Doppelklick öffnet die Seite', <MousePointer2 size={16} />)}
+        {toolButton('pin', 'Pin setzen – auf die Karte klicken', <MapPinIcon size={16} />)}
+        {toolButton('label', 'Beschriftung setzen – auf die Karte klicken, Text rechts eintippen', <Type size={16} />)}
+        {toolButton('region', 'Fläche zeichnen – Klick setzt Punkte, Rechtsklick nimmt den letzten zurück, Klick auf den ersten Punkt oder Enter schließt', <Pentagon size={16} />)}
+        {toolButton('path', 'Weg zeichnen – Klick setzt Punkte, Rechtsklick nimmt den letzten zurück, Doppelklick oder Enter beendet', <Spline size={16} />)}
+        <button type="button" className={locked ? 'on' : ''} title="Werkzeug festhalten: mehrere Objekte hintereinander setzen" aria-pressed={locked} onMouseDown={(e) => e.preventDefault()} onClick={() => setLocked(!locked)}>
           <Lock size={14} />
         </button>
         <span className="map-tools-sep" />
-        <button type="button" title="Alles zeigen" onClick={fit}>
+        <button type="button" title="Alles zeigen" onMouseDown={(e) => e.preventDefault()} onClick={fit}>
           <Maximize size={15} />
         </button>
-        <button type="button" title="Anderes Kartenbild wählen (Pins bleiben)" disabled={busy} onClick={() => void chooseImage()}>
+        <button type="button" title="Anderes Kartenbild wählen (alles Eingezeichnete bleibt)" disabled={busy} onClick={() => void chooseImage()}>
           <Replace size={15} />
         </button>
       </div>
       {error && <p className="map-error danger-text">{error}</p>}
+      {menu && <Menu at={menu.at} entries={menuEntries()} onClose={() => setMenu(null)} />}
     </div>
   );
 }

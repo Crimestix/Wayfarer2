@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { addPin, EMPTY_MAP, newPin } from './map';
 import { newPage, pageFromTemplate } from './pages';
 import { newScale } from './scale';
 import { pagesOfTemplate, syncFromTemplate } from './templateSync';
@@ -56,6 +57,18 @@ describe('Vorlagenänderungen angleichen', () => {
     const fields = r.page.blocks[0];
     expect(fields?.kind === 'fields' && fields.rows.map((x) => [x.name, x.value])).toEqual([['Sitz', 'Hafen'], ['Anführer', '']]);
     expect(r.page.blocks[1]).toMatchObject({ kind: 'scale', key: 'k2', sourceId: 's' });
+    expect(syncFromTemplate(tpl, r.page, id, 9).changes).toBe(0);
+  });
+
+  it('bringt einen neuen Kartenreiter mit seiner Karte mit', () => {
+    const tpl0 = tplBase();
+    const page = pageFromTemplate(tpl0, { id: 'a', parentId: null, order: 1, now: 2 }, id);
+    const map = addPin({ ...EMPTY_MAP, file: 'bild.png', width: 100, height: 50 }, newPin({ id: 'p', x: 1, y: 2 }));
+    const tpl: Page = { ...tpl0, tabs: [{ id: 'k', name: 'Karte', content: doc(), map }] };
+    const r = syncFromTemplate(tpl, page, id, 9);
+    expect(r.changes).toBe(1);
+    expect(r.page.tabs[0]?.map).toEqual(map);
+    expect(r.page.tabs[0]?.map).not.toBe(map);
     expect(syncFromTemplate(tpl, r.page, id, 9).changes).toBe(0);
   });
 

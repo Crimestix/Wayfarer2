@@ -1,4 +1,4 @@
-import { DEFAULT_PIN_COLOR, type LabelVisibility, type MapPin, type MapShape, type PageMap } from '../domain/map';
+import { DEFAULT_PIN_COLOR, FULL_ZOOM, normalizeZoom, type LabelVisibility, type MapPin, type MapShape, type PageMap, type ZoomRange } from '../domain/map';
 import { newPage } from '../domain/pages';
 import { EMPTY_DOC, type DocNode, type FieldRow, type MeterStyle, type Page, type PageTab, type SidebarBlock } from '../domain/types';
 
@@ -518,6 +518,11 @@ export function convertLkMap(d: LkDocument, ids: ReadonlySet<string>, makeId: ()
     Array.isArray(v) && typeof v[0] === 'number' && typeof v[1] === 'number' ? [v[1] * f, -v[0] * f] : null;
   const label = (v: unknown): LabelVisibility => (v === 'always' || v === 'never' ? v : 'hover');
   const color = (v: unknown): string => (typeof v === 'string' && HEX.test(v) ? v : DEFAULT_PIN_COLOR);
+  // „visibilityRange“: sichtbarer Zoombereich als Anteile [von, bis].
+  const zoom = (v: unknown): ZoomRange =>
+    Array.isArray(v) && typeof v[0] === 'number' && typeof v[1] === 'number' && Number.isFinite(v[0]) && Number.isFinite(v[1])
+      ? normalizeZoom([v[0], v[1]])
+      : FULL_ZOOM;
 
   const pins: MapPin[] = [];
   const shapes: MapShape[] = [];
@@ -538,6 +543,8 @@ export function convertLkMap(d: LkDocument, ids: ReadonlySet<string>, makeId: ()
         dashed: raw['strokeStyle'] === 'dashed' || raw['borderStyle'] === 'dashed',
         fill: numOr(raw['fillOpacity'], 0.3),
         label: label(raw['labelVisibility']),
+        zoom: zoom(raw['visibilityRange']),
+        groupId: null,
       });
       continue;
     }
@@ -556,6 +563,8 @@ export function convertLkMap(d: LkDocument, ids: ReadonlySet<string>, makeId: ()
       shape: shape.startsWith('circle') ? 'circle' : shape.startsWith('shield') ? 'square' : 'pin',
       label: label(raw['labelVisibility']),
       note: '',
+      zoom: zoom(raw['visibilityRange']),
+      groupId: null,
     });
   }
 
@@ -567,6 +576,8 @@ export function convertLkMap(d: LkDocument, ids: ReadonlySet<string>, makeId: ()
     height,
     pins,
     shapes,
+    labels: [],
+    groups: [],
     scale: cal && perUnit > 0 ? { perPixel: perUnit / f, unit: str(cal['unit'], 'km') } : null,
     sourceId: d.id || null,
   };

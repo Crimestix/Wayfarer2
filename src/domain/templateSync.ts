@@ -144,7 +144,8 @@ export function syncFromTemplate(tpl: Page, page: Page, makeId: IdMaker, now: nu
   });
   for (const t of tpl.tabs) {
     if (!tabs.some((x) => norm(x.name) === norm(t.name))) {
-      tabs.push({ id: makeId(), name: t.name, content: cloneJson(t.content) });
+      // Ein Kartenreiter kommt mit seiner Karte an (wie bei einer neuen Seite aus der Vorlage).
+      tabs.push({ id: makeId(), name: t.name, content: cloneJson(t.content), ...(t.map ? { map: cloneJson(t.map) } : {}) });
       changes++;
     }
   }
