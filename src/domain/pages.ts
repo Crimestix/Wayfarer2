@@ -137,16 +137,17 @@ export function isEmptyDoc(doc: DocNode): boolean {
 }
 
 /**
- * Ist die Seite komplett leer? Kein Text, keine Reiter, kein Banner, nichts in der Seitenleiste,
- * keine Art. Titel, Symbol und Zweitnamen zählen nicht. Nur dann wird „Vorlage wählen“ angeboten.
+ * Ist die Seite komplett leer? Kein Text (auch in keinem Reiter), kein Banner, nichts in der
+ * Seitenleiste, keine Art. Titel, Symbol, Zweitnamen und Karten zählen nicht – eine Seite mit
+ * Karte, aber ohne Text ist leer. Nur dann wird „Vorlage wählen“ angeboten.
  */
 export function isBlankPage(page: Page): boolean {
-  return !page.isTemplate && page.tabs.length === 0 && page.banner === null && page.blocks.length === 0 && page.kindIds.length === 0 && isEmptyDoc(page.content);
+  return !page.isTemplate && page.banner === null && page.blocks.length === 0 && page.kindIds.length === 0 && isEmptyDoc(page.content) && page.tabs.every((t) => isEmptyDoc(t.content));
 }
 
 /**
  * Füllt eine leere Seite aus einer Vorlage, als wäre sie daraus entstanden. Titel, Stelle im Baum,
- * Zweitnamen und ein selbst gewähltes Symbol bleiben. Eine nicht leere Seite bleibt unverändert.
+ * Zweitnamen, eigene Reiter und ein selbst gewähltes Symbol bleiben. Eine nicht leere Seite bleibt unverändert.
  */
 export function fillFromTemplate(page: Page, template: Page, makeIdFn: IdMaker, now: number): Page {
   if (!isBlankPage(page)) return page;
@@ -154,7 +155,8 @@ export function fillFromTemplate(page: Page, template: Page, makeIdFn: IdMaker, 
     ...page,
     icon: page.icon === DEFAULT_ICON ? template.icon : page.icon,
     content: cloneJson<DocNode>(template.content),
-    tabs: cloneTabs(template.tabs, makeIdFn),
+    // Eigene Reiter (etwa die Karte) bleiben, die der Vorlage kommen dahinter.
+    tabs: [...page.tabs, ...cloneTabs(template.tabs, makeIdFn)],
     kindIds: [template.id],
     banner: template.banner ? { ...template.banner } : null,
     blocks: cloneBlocks(template.blocks, makeIdFn),

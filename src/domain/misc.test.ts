@@ -198,6 +198,17 @@ describe('Leere Seite aus Vorlage füllen', () => {
     expect(isBlankPage(filled)).toBe(false);
   });
 
+  it('eine Seite mit Karte, aber ohne Text ist leer; die Karte bleibt beim Füllen', () => {
+    const empty: DocNode = { type: 'doc', content: [{ type: 'paragraph' }] };
+    const map = { id: 'm', name: 'Karte', content: empty, map: {} } as unknown as Page['tabs'][number];
+    const page = { ...newPage({ id: 'p', parentId: null, order: 1, now: 1 }), tabs: [map] };
+    expect(isBlankPage(page)).toBe(true);
+    expect(isBlankPage({ ...page, tabs: [{ ...map, content: text }] })).toBe(false);
+    const filled = fillFromTemplate(page, template, ids(), 9);
+    expect(filled.tabs[0]).toBe(map);
+    expect(filled.content).toEqual(text);
+  });
+
   it('fasst eine beschriebene Seite nie an', () => {
     const page = { ...newPage({ id: 'p', parentId: null, order: 1, now: 1 }), content: text };
     expect(fillFromTemplate(page, template, ids(), 9)).toBe(page);
