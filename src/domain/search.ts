@@ -16,6 +16,8 @@ export interface SearchHit {
   score: number;
   /** Textstelle, wenn der Treffer im Inhalt liegt. */
   snippet: string | null;
+  /** Der Zweitname, über den die Seite gefunden wurde – null, wenn schon der Titel passt. */
+  alias: string | null;
 }
 
 function titleScore(title: string, q: string): number {
@@ -34,7 +36,7 @@ function snippetAround(text: string, normText: string, q: string): string {
   return `${start > 0 ? '… ' : ''}${text.slice(start, end).replace(/\s+/g, ' ').trim()}${end < text.length ? ' …' : ''}`;
 }
 
-/** Sucht in Titeln und Text. Alle Wörter der Suche müssen vorkommen. */
+/** Sucht in Titeln, Zweitnamen und Text. Alle Wörter der Suche müssen vorkommen. */
 export function searchPages(pages: Iterable<Page>, query: string, limit = 30): SearchHit[] {
   const words = normalize(query).trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return [];
@@ -45,12 +47,24 @@ export function searchPages(pages: Iterable<Page>, query: string, limit = 30): S
     const title = normalize(page.title);
     let score = titleScore(title, full);
     let snippet: string | null = null;
+    let alias: string | null = null;
     const allInTitle = words.every((w) => title.includes(w));
     if (score === 0 && allInTitle) score = 30;
+    // Zweitnamen zählen wie der Titel, knapp dahinter; der Titel gewinnt, wenn beide passen.
+    for (const name of page.aliases) {
+      const n = normalize(name);
+      let s = titleScore(n, full);
+      if (s === 0 && words.every((w) => n.includes(w))) s = 30;
+      if (s - 2 > score) {
+        score = s - 2;
+        alias = name;
+      }
+    }
     if (score === 0) {
+      const names = normalize(page.aliases.join(' '));
       const text = pageDocs(page).map((d) => plainText(d)).join(' ');
       const normText = normalize(text);
-      const haystack = `${title} ${normText}`;
+      const haystack = `${title} ${names} ${normText}`;
       if (words.every((w) => haystack.includes(w))) {
         score = 10;
         const first = words.find((w) => normText.includes(w));
@@ -59,7 +73,7 @@ export function searchPages(pages: Iterable<Page>, query: string, limit = 30): S
     }
     if (score > 0) {
       if (page.isTemplate) score -= 5;
-      hits.push({ page, score, snippet });
+      hits.push({ page, score, snippet, alias });
     }
   }
   hits.sort((a, b) => b.score - a.score || a.page.title.localeCompare(b.page.title, 'de'));

@@ -155,12 +155,12 @@ describe('Reiter und Seitenart', () => {
     const tpl = t.addTab({ ...newPage({ id: 'tpl', parentId: null, order: 1, now: 1, isTemplate: true }), title: 'Stadt' }, 'x', 'Karte');
     let n = 0;
     const page = pageFromTemplate(tpl, { id: 'p', parentId: null, order: 1, now: 2 }, () => `n${++n}`);
-    expect(page.kindId).toBe('tpl');
+    expect(page.kindIds).toEqual(['tpl']);
     expect(page.tabs.map((x) => x.name)).toEqual(['Karte']);
     expect(page.tabs[0]?.id).not.toBe('x');
     const get = (id: string) => (id === 'tpl' ? tpl : undefined);
     expect(t.kindOf(page, get)?.title).toBe('Stadt');
-    expect(t.kindOf({ ...page, kindId: 'weg' }, get)).toBeUndefined();
+    expect(t.kindOf({ ...page, kindIds: ['weg'] }, get)).toBeUndefined();
     expect(t.kindOf(page, () => ({ ...tpl, deletedAt: 5 }))).toBeUndefined();
   });
 

@@ -18,16 +18,43 @@ export interface NewPageRequest {
   open?: boolean;
 }
 
+/** Wohin „Seiten zuweisen …“ zielt: auf eine Art (Vorlage) oder eine Kategorie der Startseite. */
+export type AssignTarget = { kindId: string } | { categoryId: string };
+
+/** Ruhige Meldung am unteren Rand; mit `undo` bleibt sie stehen, bis sie geschlossen wird. */
+export interface Notice {
+  text: string;
+  undo?: () => void;
+}
+
+export interface TabRequest {
+  pageId: string;
+  /** null = die Hauptseite („Übersicht“). */
+  tabId: string | null;
+  /** Fortlaufende Nummer; jede Anfrage bekommt eine neue, auch nach einem Öffnen ohne Reiterwunsch. */
+  n: number;
+}
+
 export interface AppApi {
   ws: Workspace;
   currentId: string | null;
-  openPage(id: string | null): void;
+  /**
+   * `tabId`: gleich diesen Reiter zeigen (Verweis-Eintrag mit Zielreiter); `null` heißt ausdrücklich die
+   * Hauptseite, weggelassen heißt „kein Wunsch“. `reveal: false` lässt den
+   * Baum, wie er ist – sonst klappt er bis zum Zuhause der Seite auf.
+   */
+  openPage(id: string | null, opts?: { tabId?: string | null; reveal?: boolean }): void;
+  /** Reiter, den die gerade geöffnete Seite zeigen soll (nur beim Vorbereiten); `n` zählt die Aufrufe. */
+  tabRequest: TabRequest | null;
   createPage(input: { parentId: string | null; section: Section; templateId?: string | null; title?: string; open?: boolean }): Page;
   /** Fragt „Leere Seite“ oder Vorlage, sofern Vorlagen vorhanden sind. */
   requestNewPage(req: NewPageRequest): void;
   trashPage(id: string): void;
   expand(ids: string[]): void;
   openSearch(): void;
+  /** Öffnet „Seiten zuweisen …“ für eine Art oder eine Kategorie. */
+  assignPages(target: AssignTarget): void;
+  notify(notice: Notice): void;
   /** Wird nach dem Öffnen einer neuen Seite gesetzt, damit der Titel den Fokus bekommt. */
   focusTitleFor: { current: string | null };
   imageUrl(file: string): string;

@@ -73,9 +73,9 @@ describe('Vorlagenänderungen angleichen', () => {
   });
 
   it('findet nur lebende Seiten dieser Vorlage', () => {
-    const a = { ...newPage({ id: 'a', parentId: null, order: 1, now: 1 }), kindId: 'tpl' };
+    const a = { ...newPage({ id: 'a', parentId: null, order: 1, now: 1 }), kindIds: ['tpl'] };
     const b = { ...a, id: 'b', deletedAt: 5 };
-    const c = { ...a, id: 'c', kindId: 'x' };
+    const c = { ...a, id: 'c', kindIds: ['x'] };
     expect(pagesOfTemplate([a, b, c], 'tpl').map((x) => x.id)).toEqual(['a']);
   });
 });

@@ -9,9 +9,10 @@
  * - Seitenleiste: fehlende Blöcke kommen dazu; Skalen und Meter ziehen ihre Einrichtung nach,
  *   Felder bekommen fehlende Feldnamen. Werte der Seite bleiben.
  */
+import { fieldNames, isForeign, matchBlocks } from './blockMatch';
 import { cloneBlocks, cloneJson, type IdMaker } from './pages';
 import { resizeScale, reviveScale, type ScaleData } from './scale';
-import type { DocNode, Page, PageTab, SidebarBlock } from './types';
+import type { DocNode, FieldRow, Page, PageTab, SidebarBlock } from './types';
 
 export interface SyncResult {
   page: Page;
@@ -88,39 +89,48 @@ export function syncDoc(tpl: DocNode, own: DocNode): { doc: DocNode; changes: nu
 
 function syncBlocks(tpl: SidebarBlock[], own: SidebarBlock[], makeId: IdMaker): { blocks: SidebarBlock[]; changes: number } {
   const blocks = [...own];
-  const used = new Set<string>();
   let changes = 0;
   let last = -1;
-  tpl.forEach((t, ti) => {
-    let i = blocks.findIndex((b) => !used.has(b.id) && b.sourceId === t.id);
-    if (i < 0 && t.kind === 'scale' && t.key) i = blocks.findIndex((b) => !used.has(b.id) && b.kind === 'scale' && b.key === t.key);
-    if (i < 0) {
-      // Ältere Seiten ohne Herkunft: gleiche Art an gleicher Stelle (n-ter Block dieser Art).
-      const nth = tpl.slice(0, ti).filter((x) => x.kind === t.kind).length;
-      const candidates = blocks.filter((b) => b.kind === t.kind && !b.sourceId);
-      const c = candidates[nth];
-      if (c && !used.has(c.id)) i = blocks.indexOf(c);
+  // Dieselbe Zuordnung wie beim Zuweisen einer Art: Was dort als vorhanden gilt, gilt auch hier.
+  const matches = matchBlocks(tpl, own);
+  // Feldnamen zählen über die ganze Seite: Ein Feld, das es schon irgendwo gibt, kommt kein zweites Mal.
+  const names = fieldNames(own);
+  const missingRows = (rows: FieldRow[]): FieldRow[] => {
+    const extra: FieldRow[] = [];
+    for (const r of rows) {
+      const key = norm(r.name);
+      if (key === '' || names.has(key)) continue;
+      names.add(key);
+      extra.push({ ...r, id: makeId() });
     }
-    if (i < 0) {
+    return extra;
+  };
+  tpl.forEach((t, ti) => {
+    const b = matches[ti];
+    if (!b) {
       const [copy] = cloneBlocks([t], makeId) as [SidebarBlock];
-      const fresh: SidebarBlock = copy.kind === 'scale' ? { ...copy, value: null } : copy;
+      let fresh: SidebarBlock = copy.kind === 'scale' ? { ...copy, value: null } : copy;
+      if (copy.kind === 'fields' && t.kind === 'fields') {
+        const rows = missingRows(t.rows);
+        // Alle Felder gibt es schon unter gleichem Namen: kein zweiter, leerer Feldblock.
+        if (rows.length === 0 && t.rows.some((r) => r.name.trim() !== '')) return;
+        fresh = { ...copy, rows };
+      }
       blocks.splice(last + 1, 0, fresh);
-      used.add(fresh.id);
       last = last + 1;
       changes++;
       return;
     }
-    const b = blocks[i] as SidebarBlock;
-    used.add(b.id);
+    const i = blocks.findIndex((x) => x.id === b.id);
     last = Math.max(last, i);
+    // Über Namen oder Position gefunden, gehört aber zu einer anderen Art: bleibt, wie er ist.
+    const keyed = b.kind === 'scale' && t.kind === 'scale' && t.key !== '' && b.key === t.key;
+    if (isForeign(b, t) && !keyed) return;
     let next: SidebarBlock = b;
     if (b.kind === 'scale' && t.kind === 'scale') next = { ...b, ...adoptScale(b, t), sourceId: t.id };
     else if (b.kind === 'meter' && t.kind === 'meter') next = { ...b, label: t.label, style: t.style, max: t.max, value: Math.min(b.value, t.max), sourceId: t.id };
-    else if (b.kind === 'fields' && t.kind === 'fields') {
-      const names = new Set(b.rows.map((r) => norm(r.name)));
-      const extra = t.rows.filter((r) => r.name.trim() !== '' && !names.has(norm(r.name))).map((r) => ({ ...r, id: makeId() }));
-      next = { ...b, rows: [...b.rows, ...extra], sourceId: t.id };
-    } else next = { ...b, sourceId: t.id };
+    else if (b.kind === 'fields' && t.kind === 'fields') next = { ...b, rows: [...b.rows, ...missingRows(t.rows)], sourceId: t.id };
+    else next = { ...b, sourceId: t.id };
     if (!same(next, b)) {
       // Nur die Herkunft nachgetragen zählt nicht als Änderung.
       if (!same({ ...next, sourceId: undefined }, { ...b, sourceId: undefined })) changes++;
@@ -156,7 +166,10 @@ export function syncFromTemplate(tpl: Page, page: Page, makeId: IdMaker, now: nu
   return { page: { ...page, content: main.doc, tabs, blocks: side.blocks, updatedAt: changes ? now : page.updatedAt }, changes };
 }
 
-/** Alle Seiten, die aus dieser Vorlage entstanden sind (ohne Papierkorb). */
+/**
+ * Alle Seiten, die genau diese Vorlage als Art haben (ohne Papierkorb). Seiten einer Unterart
+ * gehören nicht dazu – sie richten sich nach ihrer eigenen Vorlage (siehe kinds.pagesOfKind).
+ */
 export function pagesOfTemplate(pages: Iterable<Page>, templateId: string): Page[] {
-  return [...pages].filter((p) => p.kindId === templateId && p.deletedAt === null && !p.isTemplate);
+  return [...pages].filter((p) => p.kindIds.includes(templateId) && p.deletedAt === null && !p.isTemplate);
 }

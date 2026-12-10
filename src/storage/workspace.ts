@@ -1,3 +1,4 @@
+import { buildPlacements, type PlacementIndex } from '../domain/placements';
 import { buildTree, type TreeIndex } from '../domain/tree';
 import { EMPTY_WORLD, type World } from '../domain/calendar';
 import { EMPTY_LAYOUT, type Layout } from '../domain/home';
@@ -26,6 +27,7 @@ export class Workspace {
   private listeners = new Set<() => void>();
   private cachedAll: Page[] | null = null;
   private cachedTree: TreeIndex | null = null;
+  private cachedPlacements: PlacementIndex | null = null;
   version = 0;
   saveState: SaveState = 'saved';
   lastError: string | null = null;
@@ -59,6 +61,7 @@ export class Workspace {
     if (pages) {
       this.cachedAll = null;
       this.cachedTree = null;
+      this.cachedPlacements = null;
     }
     for (const fn of this.listeners) fn();
   }
@@ -75,6 +78,12 @@ export class Workspace {
   tree(): TreeIndex {
     this.cachedTree ??= buildTree(this.pages.values());
     return this.cachedTree;
+  }
+
+  /** Verweis-Einträge („Erscheint auch unter“), die gerade zu sehen sind. */
+  placements(): PlacementIndex {
+    this.cachedPlacements ??= buildPlacements(this.pages.values());
+    return this.cachedPlacements;
   }
 
   /** Neue oder geänderte Seiten übernehmen. `immediate` schreibt ohne Wartezeit. */

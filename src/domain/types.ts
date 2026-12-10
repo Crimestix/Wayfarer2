@@ -41,6 +41,22 @@ export interface PageTab {
   map?: PageMap;
 }
 
+/**
+ * Verweis-Eintrag im Baum: dieselbe Seite erscheint zusätzlich unter einer anderen Seite.
+ * Gespeichert an der Seite, die erscheint – ihr Zuhause (`parentId`) bleibt davon unberührt.
+ */
+export interface Placement {
+  id: string;
+  /** Die Seite, unter der der Eintrag steht. */
+  parentId: string;
+  /** Reihenfolge unter den Einträgen dieser Stelle (gemeinsam mit den echten Unterseiten). */
+  order: number;
+  /** Eigener Anzeigename; leer = Titel der Seite. */
+  label: string;
+  /** Reiter, den ein Klick öffnet; null = Hauptseite. */
+  tabId: string | null;
+}
+
 export interface Page {
   id: string;
   parentId: string | null;
@@ -59,8 +75,15 @@ export interface Page {
   content: DocNode;
   /** Weitere Reiter, in dieser Reihenfolge. */
   tabs: PageTab[];
-  /** Seitenart: die Vorlage, aus der die Seite entstand (oder die später gewählt wurde). */
-  kindId: string | null;
+  /**
+   * Arten der Seite: die Vorlagen, aus denen sie entstand oder die ihr zugewiesen wurden –
+   * keine, eine oder mehrere. Eine Unterseite einer Vorlage ist eine Unterart (siehe domain/kinds).
+   */
+  kindIds: string[];
+  /** Zweitnamen: weitere Namen, unter denen Suche und „@“ die Seite finden. */
+  aliases: string[];
+  /** „Erscheint auch unter“: weitere Stellen im Baum, an denen die Seite als Verweis-Eintrag steht. */
+  placements: Placement[];
   banner: Banner | null;
   blocks: SidebarBlock[];
   createdAt: number;

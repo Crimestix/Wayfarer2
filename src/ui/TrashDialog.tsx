@@ -1,7 +1,8 @@
 import { RotateCcw, Trash } from 'lucide-react';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { displayTitle } from '../domain/pages';
-import { purgeIds, restore, trashEntries } from '../domain/tree';
+import { keepMembersOnPurge } from '../domain/home';
+import { purgeCleanup, purgeIds, purgeKindLoss, restore, trashEntries } from '../domain/tree';
 import { useApp, useWorkspace } from './context';
 import { PageIcon } from './icons';
 import { Dialog } from './Menu';
@@ -16,14 +17,29 @@ export function TrashDialog({ onClose }: { onClose: () => void }) {
   const entries = trashEntries(ws.all());
   const [confirm, setConfirm] = useState<string | null>(null);
 
+  const purge = (id: string) => {
+    const all = ws.all();
+    const ids = purgeIds(all, id);
+    // Erst sichern, was an der verschwindenden Seite hing: Kategorien behalten ihre Seiten als Handliste.
+    const cats = ws.layout.home.categories;
+    const kept = keepMembersOnPurge(cats, all, ids);
+    if (kept !== cats) ws.setLayout({ ...ws.layout, home: { ...ws.layout.home, categories: kept } });
+    ws.put(purgeCleanup(all, ids), { immediate: true });
+    ws.remove(ids);
+    setConfirm(null);
+  };
+
   return (
     <Dialog title="Papierkorb" onClose={onClose} width={560}>
       {entries.length === 0 && <div className="search-empty">Der Papierkorb ist leer.</div>}
       <div className="trash-list">
         {entries.map((p) => {
-          const count = purgeIds(ws.all(), p.id).length;
+          const ids = purgeIds(ws.all(), p.id);
+          const count = ids.length;
+          const loss = confirm === p.id ? purgeKindLoss(ws.all(), ids) : 0;
           return (
-            <div key={p.id} className="trash-row">
+            <Fragment key={p.id}>
+            <div className="trash-row">
               <PageIcon name={p.icon} size={15} />
               <span className="trash-title">
                 {displayTitle(p)}
@@ -33,7 +49,7 @@ export function TrashDialog({ onClose }: { onClose: () => void }) {
               {confirm === p.id ? (
                 <>
                   <span className="danger-text">Endgültig löschen?</span>
-                  <button type="button" className="btn danger" onClick={() => { ws.remove(purgeIds(ws.all(), p.id)); setConfirm(null); }}>Ja, löschen</button>
+                  <button type="button" className="btn danger" onClick={() => purge(p.id)}>Ja, löschen</button>
                   <button type="button" className="btn" onClick={() => setConfirm(null)}>Nein</button>
                 </>
               ) : (
@@ -55,6 +71,12 @@ export function TrashDialog({ onClose }: { onClose: () => void }) {
                 </>
               )}
             </div>
+            {loss > 0 && (
+              <p className="trash-note">
+                {loss} {loss === 1 ? 'Seite verliert' : 'Seiten verlieren'} dadurch diese Art. Die Seiten selbst bleiben, mit Text und Feldern, und stehen weiter in ihren Kategorien.
+              </p>
+            )}
+            </Fragment>
           );
         })}
       </div>

@@ -4,12 +4,13 @@ import { flushEditors } from '../editor/flush';
 import { clampLeftWidth, LEFT_WIDTH } from '../domain/layout';
 import { displayTitle, makeId, newPage, pageFromTemplate } from '../domain/pages';
 import { pushRecent } from '../domain/search';
-import { activePanel, pageRef } from '../domain/table';
+import { activePanel, findByRef, pageRef, setPageTab } from '../domain/table';
 import { ancestors, orderAfterLast, subtree, trash, trashEntries } from '../domain/tree';
 import type { Page } from '../domain/types';
 import { extensionOf } from '../storage/store';
 import type { Workspace } from '../storage/workspace';
-import { AppContext, readLocal, useApp, useWorkspace, writeLocal, type AppApi, type NewPageRequest, type Point } from './context';
+import { AssignDialog, NoticeBar } from './AssignDialog';
+import { AppContext, readLocal, useApp, useWorkspace, writeLocal, type AppApi, type AssignTarget, type NewPageRequest, type Notice, type Point, type TabRequest } from './context';
 import { PageIcon } from './icons';
 import { Menu, type MenuEntry } from './Menu';
 import { CalendarView } from './CalendarView';
@@ -21,7 +22,7 @@ import { Map as MapIcon } from 'lucide-react';
 import { PageView } from './PageView';
 import { PlayBar } from './PlayBar';
 import { SearchDialog } from './SearchDialog';
-import { openOnTable, tableNow, watchWorld } from './tableOps';
+import { changeTable, openOnTable, tableNow, watchWorld } from './tableOps';
 import { SetupOffer } from './TableSetups';
 import { TableTools } from './TableTools';
 import { TableView } from './TableView';
@@ -60,6 +61,8 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
   const [templatesOpen, setTemplatesOpen] = useState(saved.templatesOpen);
   const [searchOpen, setSearchOpen] = useState(false);
   const [trashOpen, setTrashOpen] = useState(false);
+  const [assignTarget, setAssignTarget] = useState<AssignTarget | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
   const [newMenu, setNewMenu] = useState<{ at: Point; entries: MenuEntry[] } | null>(null);
   const focusTitleFor = useRef<string | null>(null);
 
@@ -88,24 +91,42 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
     };
   }, [ws, mode]);
 
-  const openPage = useCallback(
-    (id: string | null) => {
+  const [tabRequest, setTabRequest] = useState<TabRequest | null>(null);
+  const tabSeq = useRef(0);
+  const openPage = useCallback<AppApi['openPage']>(
+    (id, opts = {}) => {
       // Erst alles Geschriebene übernehmen, dann wechseln.
       flushEditors();
       void ws.flush();
+      // Kein Wunsch (weggelassen) ist etwas anderes als „Hauptseite“ (null).
+      const wanted = opts.tabId !== undefined;
+      const tabId = opts.tabId ?? null;
+      const reveal = (pageId: string) => {
+        if (opts.reveal !== false) expand(ancestors(ws.tree(), pageId).map((p) => p.id));
+      };
       if (mode === 'play') {
         // Am Spieltisch ersetzt nichts etwas: die Seite kommt als Fläche daneben (oder nach vorn, wenn sie schon offen ist).
         if (!id) return;
-        openOnTable(ws, pageRef(id), { activate: true });
+        const ref = pageRef(id, tabId);
+        openOnTable(ws, ref, { activate: true });
+        // Ein Verweis-Eintrag mit Zielreiter zeigt ihn auch dann, wenn die Seite schon offen lag.
+        if (wanted) {
+          changeTable(ws, (t) => {
+            const open = findByRef(t, ref);
+            return open ? setPageTab(t, open.panel.id, tabId) : t;
+          });
+        }
         setRecent((r) => pushRecent(r, id));
-        expand(ancestors(ws.tree(), id).map((p) => p.id));
+        reveal(id);
         return;
       }
       setCurrentId(id);
+      // Die Nummer läuft immer weiter, sonst gliche eine spätere Anfrage einer schon gesehenen.
+      setTabRequest(id && wanted ? { pageId: id, tabId, n: ++tabSeq.current } : null);
       setView('world');
       if (id) {
         setRecent((r) => pushRecent(r, id));
-        expand(ancestors(ws.tree(), id).map((p) => p.id));
+        reveal(id);
       }
     },
     [ws, expand, mode],
@@ -173,16 +194,22 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
       ws,
       currentId: mode === 'play' ? tablePageId : currentId,
       openPage,
+      tabRequest,
       createPage,
       requestNewPage,
       trashPage,
       expand,
       openSearch: () => setSearchOpen(true),
+      assignPages: (target) => {
+        flushEditors();
+        setAssignTarget(target);
+      },
+      notify: setNotice,
       focusTitleFor,
       imageUrl: (file) => ws.store.imageUrl(file),
       saveImageFile: async (file) => ws.store.saveImage(new Uint8Array(await file.arrayBuffer()), extensionOf(file)),
     }),
-    [ws, mode, tablePageId, currentId, openPage, createPage, requestNewPage, trashPage, expand],
+    [ws, mode, tablePageId, currentId, openPage, tabRequest, createPage, requestNewPage, trashPage, expand],
   );
 
   // Strg+K öffnet die Suche – überall, auch im Text.
@@ -224,6 +251,8 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
       />
       {searchOpen && <SearchDialog recent={recent} onClose={() => setSearchOpen(false)} />}
       {trashOpen && <TrashDialog onClose={() => setTrashOpen(false)} />}
+      {assignTarget && <AssignDialog target={assignTarget} onClose={() => setAssignTarget(null)} />}
+      {notice && <NoticeBar notice={notice} onClose={() => setNotice(null)} />}
       {newMenu && <Menu at={newMenu.at} entries={newMenu.entries} onClose={() => setNewMenu(null)} />}
     </AppContext.Provider>
   );

@@ -1,9 +1,23 @@
+import { Check } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { Point } from './context';
 
 export type MenuEntry =
-  | { label: string; icon?: ReactNode; hint?: string; danger?: boolean; disabled?: boolean; onSelect: () => void }
+  | {
+      label: string;
+      icon?: ReactNode;
+      hint?: string;
+      danger?: boolean;
+      disabled?: boolean;
+      /** Zum Ankreuzen: zeigt links ein Häkchen (oder den freien Platz dafür). */
+      checked?: boolean;
+      /** Einrückung in Stufen, z. B. für Unterarten. */
+      indent?: number;
+      /** Das Menü bleibt nach der Wahl offen (mehreres ankreuzen). */
+      keepOpen?: boolean;
+      onSelect: () => void;
+    }
   | 'separator'
   | { heading: string };
 
@@ -54,7 +68,7 @@ export function Menu({ at, entries, onClose }: { at: Point; entries: MenuEntry[]
       e.preventDefault();
       const it = items[active];
       if (it && !it.disabled) {
-        onClose();
+        if (!it.keepOpen) onClose();
         it.onSelect();
       }
     }
@@ -72,15 +86,18 @@ export function Menu({ at, entries, onClose }: { at: Point; entries: MenuEntry[]
           <button
             key={i}
             type="button"
-            role="menuitem"
             className={`menu-item${e.danger ? ' danger' : ''}${idx === active ? ' active' : ''}`}
             disabled={e.disabled}
             onMouseEnter={() => setActive(idx)}
+            role={e.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+            aria-checked={e.checked}
+            style={e.indent ? { paddingLeft: 8 + e.indent * 16 } : undefined}
             onClick={() => {
-              onClose();
+              if (!e.keepOpen) onClose();
               e.onSelect();
             }}
           >
+            {e.checked !== undefined && <span className="menu-check">{e.checked && <Check size={14} />}</span>}
             <span className="menu-icon">{e.icon}</span>
             <span className="menu-label">{e.label}</span>
             {e.hint && <span className="menu-hint">{e.hint}</span>}

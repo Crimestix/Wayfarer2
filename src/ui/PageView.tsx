@@ -1,16 +1,20 @@
-import { ImagePlus, MoveVertical, PanelRight, Replace, Shapes, X } from 'lucide-react';
+import { ArrowUpRight, AtSign, ImagePlus, ListChecks, MoveVertical, PanelRight, Replace, Shapes, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { pickImageFile } from '../editor/commands';
 import { PageEditor } from '../editor/Editor';
 import { mentionedIn } from '../domain/links';
-import { displayTitle, kindOf, validTab } from '../domain/pages';
-import { ancestors } from '../domain/tree';
+import { clearLiveKinds, impliedKindIds, kindOptions, removeKind } from '../domain/kinds';
+import { aliasesText, displayTitle, kindsOf, parseAliases, setAliases, validTab } from '../domain/pages';
+import { placesOf, placeText } from '../domain/placements';
+import { ancestors, type TreeIndex } from '../domain/tree';
 import type { Page } from '../domain/types';
+import { assignKind } from './AssignDialog';
 import { readLocal, useApp, useWorkspace, writeLocal, type Point } from './context';
 import { IconPicker } from './IconPicker';
 import { PageIcon } from './icons';
 import { Menu, type MenuEntry } from './Menu';
 import { PageTabs } from './PageTabs';
+import { PlacesDialog } from './PlacesDialog';
 import { Sidebar } from './Sidebar';
 import { TemplateSyncButton } from './TemplateSync';
 import { MapView, type MapFocusRequest } from './MapView';
@@ -56,7 +60,10 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
   const [iconAt, setIconAt] = useState<Point | null>(null);
   const [kindAt, setKindAt] = useState<Point | null>(null);
   // Eine Seite mit Karte öffnet auf ihrer Karte; der Text steht dann rechts daneben.
-  const [tabState, setTabState] = useState<string | null>(() => firstMapTab(page));
+  // Ein Verweis-Eintrag mit Zielreiter öffnet gleich diesen Reiter.
+  const [tabState, setTabState] = useState<string | null>(() => (app.tabRequest?.pageId === page.id ? app.tabRequest.tabId : firstMapTab(page)));
+  const [aliasEdit, setAliasEdit] = useState(false);
+  const [placesOpen, setPlacesOpen] = useState(false);
   // Auswahl auf der Karte: Kennungen von Pins, Formen und Beschriftungen.
   const [mapSelection, setMapSelection] = useState<string[]>([]);
   const [mapZoom, setMapZoom] = useState(0);
@@ -78,6 +85,15 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
     setMapSelection([]);
     setTabState(id);
   };
+  // Dieselbe Seite ist schon offen und ein Verweis-Eintrag zeigt auf einen anderen Reiter.
+  const tabRequest = app.tabRequest;
+  const seenRequest = useRef(tabRequest?.pageId === page.id ? tabRequest.n : 0);
+  useEffect(() => {
+    if (!tabRequest || tabRequest.pageId !== page.id || tabRequest.n === seenRequest.current) return;
+    seenRequest.current = tabRequest.n;
+    setTab(tabRequest.tabId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tabRequest, page.id]);
   const tab = validTab(page, tabState);
   const mapTab = page.tabs.find((t) => t.id === tab && t.map !== undefined);
   // Alle Kartenänderungen laufen hierdurch (sofort gespeichert, mit Rückgängig für diesen Besuch).
@@ -126,12 +142,13 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
   };
-  const kind = kindOf(page, (id) => ws.get(id));
+  const kinds = kindsOf(page, (id) => ws.get(id));
   const openKindMenu = (e: React.MouseEvent) => {
     const r = e.currentTarget.getBoundingClientRect();
     setKindAt({ x: r.left, y: r.bottom + 4 });
   };
   const path = ancestors(ws.tree(), page.id).reverse();
+  const places = placesOf(page, (id) => ws.get(id));
   const [sideOpen, setSideOpen] = useState(() => readLocal<boolean>('wf2:side-open', true));
   const toggleSide = () => {
     if (mapTab) {
@@ -166,16 +183,35 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
         <div className="page-top">
           <Crumbs path={path} />
           {page.isTemplate && <span className="badge">Vorlage</span>}
-          {page.isTemplate && <TemplateSyncButton template={page} />}
-          {kind && (
-            <button type="button" className="kind-chip" title="Seitenart ändern" onClick={openKindMenu}>
-              <PageIcon name={kind.icon} size={13} /> {displayTitle(kind)}
+          {page.isTemplate && (
+            <button type="button" className="ghost-btn" title="Vielen Seiten auf einmal diese Art geben" onClick={() => app.assignPages({ kindId: page.id })}>
+              <ListChecks size={14} /> Seiten zuweisen …
             </button>
           )}
+          {page.isTemplate && <TemplateSyncButton template={page} />}
+          {kinds.length > 0 && (
+            <span className="kind-chips">
+              {kinds.map((k) => (
+                <button key={k.id} type="button" className="kind-chip" title="Arten dieser Seite ändern" onClick={openKindMenu}>
+                  <PageIcon name={k.icon} size={13} /> {displayTitle(k)}
+                </button>
+              ))}
+            </span>
+          )}
           <div className="page-adders">
-            {!page.isTemplate && !kind && (
-              <button type="button" className="ghost-btn" onClick={openKindMenu}>
-                <Shapes size={14} /> Seitenart
+            {!page.isTemplate && kinds.length === 0 && (
+              <button type="button" className="ghost-btn" title="Dieser Seite eine oder mehrere Arten geben" onClick={openKindMenu}>
+                <Shapes size={14} /> Art
+              </button>
+            )}
+            {!page.isTemplate && page.aliases.length === 0 && !aliasEdit && (
+              <button type="button" className="ghost-btn" title="Weitere Namen, unter denen Suche und „@“ diese Seite finden" onClick={() => setAliasEdit(true)}>
+                <AtSign size={14} /> Zweitname
+              </button>
+            )}
+            {!page.isTemplate && places.length === 0 && (
+              <button type="button" className="ghost-btn" title="Diese Seite zusätzlich unter einer anderen Seite im Baum zeigen – dieselbe Seite, keine Kopie" onClick={() => setPlacesOpen(true)}>
+                <ArrowUpRight size={14} /> Auch unter
               </button>
             )}
             {!page.banner && (
@@ -202,6 +238,32 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
           </button>
           <TitleInput page={page} compact={mapTab !== undefined} />
         </div>
+        {!page.isTemplate && (page.aliases.length > 0 || aliasEdit || places.length > 0) && (
+          <div className="page-also">
+            {aliasEdit ? (
+              <AliasInput page={page} onClose={() => setAliasEdit(false)} />
+            ) : (
+              page.aliases.length > 0 && (
+                <button type="button" className="also-item" title="Zweitnamen ändern – Suche und „@“ finden die Seite auch darüber" onClick={() => setAliasEdit(true)}>
+                  <span className="also-label">auch:</span> {aliasesText(page)}
+                </button>
+              )
+            )}
+            {places.length > 0 && (
+              <span className="also-places">
+                <span className="also-label"><ArrowUpRight size={12} /> erscheint auch unter</span>
+                {places.map((e) => (
+                  <button key={e.placement.id} type="button" className="also-item" title={`${displayTitle(e.parent)} öffnen`} onClick={() => app.openPage(e.parent.id)}>
+                    {placeText(e)}
+                  </button>
+                ))}
+                <button type="button" className="also-item also-edit" title="Stellen ändern, hinzufügen oder entfernen" onClick={() => setPlacesOpen(true)}>
+                  ändern
+                </button>
+              </span>
+            )}
+          </div>
+        )}
         <PageTabs page={page} current={tab} onSelect={setTab} />
       </header>
       {mapTab?.map ? (
@@ -250,11 +312,55 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
           {!hidden && <Outline key={`${page.id}:${tab ?? 'main'}`} />}
         </>
       )}
-      {kindAt && <Menu at={kindAt} entries={kindEntries(page, ws.all(), (kindId) => ws.update(page.id, (p) => ({ ...p, kindId }), { immediate: true }))} onClose={() => setKindAt(null)} />}
+      {kindAt && (
+        <Menu
+          at={kindAt}
+          entries={kindEntries(page, ws.tree(), (kindId) => {
+            // Ankreuzen bringt fehlende Felder der Seitenleiste mit (zurücknehmbar); Abwählen lässt alles stehen.
+            if (kindId === null) ws.update(page.id, (p) => clearLiveKinds(p, (id) => ws.get(id)), { immediate: true });
+            else if (page.kindIds.includes(kindId)) ws.update(page.id, (p) => removeKind(p, kindId), { immediate: true });
+            else assignKind(app, kindId, [page.id]);
+          })}
+          onClose={() => setKindAt(null)}
+        />
+      )}
+      {placesOpen && <PlacesDialog pageId={page.id} onClose={() => setPlacesOpen(false)} />}
       {iconAt && (
         <IconPicker at={iconAt} current={page.icon} onPick={(icon) => ws.update(page.id, (p) => ({ ...p, icon }), { immediate: true })} onClose={() => setIconAt(null)} />
       )}
     </div>
+  );
+}
+
+/** Zweitnamen in einer Zeile, durch Komma getrennt; gilt mit Enter oder beim Verlassen, Esc lässt alles, wie es war. */
+function AliasInput({ page, onClose }: { page: Page; onClose: () => void }) {
+  const ws = useWorkspace();
+  const [value, setValue] = useState(() => aliasesText(page));
+  const done = useRef(false);
+  const finish = (save: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    if (save) ws.update(page.id, (p) => setAliases(p, parseAliases(value, p.title)), { immediate: true });
+    onClose();
+  };
+  return (
+    <span className="also-edit-row">
+      <span className="also-label">auch:</span>
+      <input
+        autoFocus
+        className="input small also-input"
+        value={value}
+        placeholder="Zweitnamen, durch Komma getrennt"
+        aria-label="Zweitnamen"
+        spellCheck={false}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') finish(true);
+          if (e.key === 'Escape') finish(false);
+        }}
+        onBlur={() => finish(true)}
+      />
+    </span>
   );
 }
 
@@ -467,18 +573,28 @@ function MentionedIn({ page }: { page: Page }) {
   );
 }
 
-/** Auswahl der Seitenart: alle Vorlagen, dazu „Keine Seitenart“. */
-function kindEntries(page: Page, all: Page[], set: (kindId: string | null) => void): MenuEntry[] {
-  const templates = all
-    .filter((p) => p.isTemplate && p.deletedAt === null)
-    .sort((a, b) => displayTitle(a).localeCompare(displayTitle(b), 'de'));
-  if (templates.length === 0) {
+/** Arten der Seite zum Ankreuzen: alle Vorlagen, Unterarten eingerückt; dazu „Keine Art“. */
+function kindEntries(page: Page, tree: TreeIndex, toggle: (kindId: string | null) => void): MenuEntry[] {
+  const options = kindOptions(tree);
+  if (options.length === 0) {
     return [{ label: 'Noch keine Vorlagen – lege links unter „Vorlagen“ eine an', disabled: true, onSelect: () => undefined }];
   }
-  const entries: MenuEntry[] = [{ heading: 'Seitenart' }];
-  for (const t of templates) {
-    entries.push({ label: displayTitle(t), icon: <PageIcon name={t.icon} size={14} />, hint: t.id === page.kindId ? '✓' : undefined, onSelect: () => set(t.id) });
+  const implied = impliedKindIds(page, (id) => tree.get(id));
+  const entries: MenuEntry[] = [{ heading: 'Arten dieser Seite' }];
+  for (const { kind, depth } of options) {
+    const checked = page.kindIds.includes(kind.id);
+    entries.push({
+      label: displayTitle(kind),
+      icon: <PageIcon name={kind.icon} size={14} />,
+      checked,
+      indent: depth,
+      keepOpen: true,
+      // Über eine Unterart gilt die Seite auch als deren Oberart, ohne dass sie angekreuzt ist.
+      hint: !checked && implied.has(kind.id) ? 'gilt über Unterart' : undefined,
+      onSelect: () => toggle(kind.id),
+    });
   }
-  if (page.kindId) entries.push('separator', { label: 'Keine Seitenart', onSelect: () => set(null) });
+  // Nur sichtbare Arten zählen: Arten, deren Vorlage im Papierkorb liegt, ruhen und bleiben stehen.
+  if (options.some((o) => page.kindIds.includes(o.kind.id))) entries.push('separator', { label: 'Keine Art', checked: false, onSelect: () => toggle(null) });
   return entries;
 }

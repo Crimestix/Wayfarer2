@@ -8,7 +8,7 @@ import { useApp, useWorkspace } from './context';
 import { PageIcon } from './icons';
 import { Dialog } from './Menu';
 
-type Entry = { kind: 'page'; page: Page; snippet: string | null } | { kind: 'create'; title: string };
+type Entry = { kind: 'page'; page: Page; snippet: string | null; alias: string | null } | { kind: 'create'; title: string };
 
 /** Strg+K: Seiten finden, zuletzt Besuchtes, neu anlegen. */
 export function SearchDialog({ recent, onClose }: { recent: string[]; onClose: () => void }) {
@@ -24,9 +24,9 @@ export function SearchDialog({ recent, onClose }: { recent: string[]; onClose: (
       return recent
         .map((id) => ws.get(id))
         .filter((p): p is Page => p !== undefined && p.deletedAt === null)
-        .map((page) => ({ kind: 'page', page, snippet: null }));
+        .map((page) => ({ kind: 'page', page, snippet: null, alias: null }));
     }
-    const hits: Entry[] = searchPages(ws.all(), query, 40).map((h) => ({ kind: 'page', page: h.page, snippet: h.snippet }));
+    const hits: Entry[] = searchPages(ws.all(), query, 40).map((h) => ({ kind: 'page', page: h.page, snippet: h.snippet, alias: h.alias }));
     return [...hits, { kind: 'create', title: query }];
   }, [q, recent, ws]);
 
@@ -85,7 +85,13 @@ export function SearchDialog({ recent, onClose }: { recent: string[]; onClose: (
                 <PageIcon name={e.page.icon} size={16} className="search-icon" />
                 <span className="search-main">
                   <span className="search-title">
-                    {displayTitle(e.page)}
+                    {e.alias !== null ? (
+                      <>
+                        {e.alias} <span className="alias-of" title={`„${e.alias}“ ist ein Zweitname von „${displayTitle(e.page)}“`}>→ {displayTitle(e.page)}</span>
+                      </>
+                    ) : (
+                      displayTitle(e.page)
+                    )}
                     {e.page.isTemplate && <span className="badge small">Vorlage</span>}
                   </span>
                   {e.snippet ? (

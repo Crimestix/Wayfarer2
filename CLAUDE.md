@@ -40,6 +40,22 @@ Erste Version = nur der Kern, sonst nichts:
 Alles Weitere (Übernahme aus LegendKeeper, Chronik, Mitschrift, Zeit, Karten …) kommt erst, wenn
 der Spielleiter es ausdrücklich will – Stück für Stück.
 
+## Vorbereiten und Leiten (Entscheidung 10. 12. 2026)
+
+„Vorbereiten ist der Wiki-Teil, Leiten ist der VTT-Teil“ – leicht, schnell, unaufdringlich.
+
+- **Am Spieltisch wird nichts zweimal gebaut:** er zeigt dieselben Seiten, Karten und Bausteine
+  wie das Wiki. Verlangt eine Idee eigene Pflege neben den Seiten, ist sie falsch.
+- **Spieltisch** (Modus Leiten): startet leer, Flächen rasten ein wie Fenster (Hälften, Viertel,
+  Vollbild, Reiter): Seite, Karte mit Route und „Zeit verstreichen lassen“, einzelner Baustein,
+  Mitschrift, Uhr. Aufstellungen lassen sich je Ort merken und werden nur angeboten, nie geladen.
+- **Ordnung ohne Schachteln:** der Baum bleibt frei. Arten sind eigene Vorlagen (keine, eine oder
+  mehrere je Seite; Unterarten = Unterseiten der Vorlage), viele Seiten auf einmal zuweisbar –
+  dabei wird nie Text verändert. Zweitnamen; „Erscheint auch unter“ zeigt dieselbe Seite an
+  weiteren Stellen im Baum.
+- Gemerkt für später, nur auf Wunsch: mitdenkende Bausteine (`/laden`, Zufallstabelle, Musik am
+  Ort), Ereignisse mit Datum, Fäden über Verweise an Hinweisen, Nebel und Spielerfenster, Kampf.
+
 ## Grundsätze (gelten weiter)
 
 - **Geschichte und Welt schreibt der Spielleiter** – nie eine KI, nie Weltwerk. Keine

@@ -1,17 +1,19 @@
 import {
-  ChevronRight, ChevronsDownUp, ChevronsUpDown, Copy, Ellipsis, EyeOff, Eye, FolderInput, LayoutTemplate, Pencil, Pin, PinOff, Plus, Shapes, Tags, Trash,
+  ArrowUpRight, ChevronRight, ChevronsDownUp, ChevronsUpDown, Copy, Ellipsis, EyeOff, Eye, FolderInput, House, LayoutTemplate, ListChecks, Pencil, Pin, PinOff, Plus, Shapes, Tags, Trash, Unlink,
 } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { toggleQuickLink } from '../domain/home';
-import { displayTitle, makeId } from '../domain/pages';
-import { applyMove, duplicate, planMove, subtree, visibleRows } from '../domain/tree';
-import type { DropPosition, Page, Section } from '../domain/types';
+import { displayTitle, MAIN_TAB_NAME, makeId } from '../domain/pages';
+import { dropSlot, movePlacement, placementLabel, placementTab, placementTabName, renamePlacement } from '../domain/placements';
+import { ancestors, applyMove, duplicate, isInside, planMove, rowKey, subtree, visibleRows, type VisibleRow } from '../domain/tree';
+import type { DropPosition, Page, Placement, Section } from '../domain/types';
 import { useApp, useWorkspace, type Point } from './context';
 import { CategoryAssign, PAGE_DRAG_TYPE } from './Home';
 import { IconPicker } from './IconPicker';
 import { PageIcon } from './icons';
 import { Menu, type MenuEntry } from './Menu';
 import { MoveDialog } from './MoveDialog';
+import { PlacesDialog, removeRefEntry, retargetRefEntry } from './PlacesDialog';
 
 interface Props {
   section: Section;
@@ -21,25 +23,34 @@ interface Props {
   rootId?: string | null;
 }
 
+/** `key`: Schlüssel der Zeile (siehe `rowKey`) – eine Seite kann als Verweis-Eintrag mehrfach im Baum stehen. */
 interface DropTarget {
-  id: string | null;
+  key: string | null;
   position: DropPosition;
 }
+
+/** Eine Zeile, auf die sich Menü, Ziehen oder Umbenennen beziehen: die Seite, bei einem Verweis-Eintrag samt Eintrag. */
+type RowRef = Pick<VisibleRow, 'page' | 'placement'>;
 
 /** Ein Bereich des Seitenbaums (Welt oder Vorlagen). */
 export function Tree({ section, expanded, setExpanded, rootId = null }: Props) {
   const app = useApp();
   const ws = useWorkspace();
   const tree = ws.tree();
-  const rows = useMemo(() => visibleRows(tree, section, expanded, rootId), [tree, section, expanded, rootId]);
+  const placed = ws.placements();
+  const rows = useMemo(() => visibleRows(tree, section, expanded, rootId, placed), [tree, section, expanded, rootId, placed]);
+  // Zeiger, Umbenennen und Ablegeziel merken sich den Schlüssel der Zeile, nicht die Seite.
   const [cursor, setCursor] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [menu, setMenu] = useState<{ at: Point; page: Page } | null>(null);
+  const [menu, setMenu] = useState<({ at: Point } & RowRef) | null>(null);
+  // Der zuletzt angeklickte Verweis-Eintrag: er ist „gewählt“, solange seine Seite offen ist.
+  const [activeRef, setActiveRef] = useState<string | null>(null);
+  const [placing, setPlacing] = useState<string | null>(null);
   const [iconFor, setIconFor] = useState<{ at: Point; page: Page } | null>(null);
   const [moving, setMoving] = useState<Page | null>(null);
   const [assigning, setAssigning] = useState<string | null>(null);
   const [drop, setDrop] = useState<DropTarget | null>(null);
-  const dragId = useRef<string | null>(null);
+  const dragRow = useRef<{ pageId: string; placementId?: string } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
   const toggle = useCallback(
@@ -72,6 +83,24 @@ export function Tree({ section, expanded, setExpanded, rootId = null }: Props) {
     listRef.current?.focus();
   };
 
+  const commitLabel = (page: Page, placement: Placement, label: string) => {
+    setRenaming(null);
+    ws.update(page.id, (p) => renamePlacement(p, placement.id, label), { immediate: true });
+    listRef.current?.focus();
+  };
+
+  /** Öffnet, was die Zeile zeigt; ein Verweis-Eintrag lässt den Baum dabei stehen, wie er ist. */
+  const openRow = (row: RowRef) => {
+    setCursor(rowKey(row));
+    if (row.placement) {
+      setActiveRef(rowKey(row));
+      app.openPage(row.page.id, { tabId: placementTab(row.page, row.placement), reveal: false });
+    } else {
+      setActiveRef(null);
+      app.openPage(row.page.id);
+    }
+  };
+
   const newChild = (page: Page, at: Point) => {
     toggle(page.id, true);
     app.requestNewPage({ parentId: page.id, section, at });
@@ -87,12 +116,13 @@ export function Tree({ section, expanded, setExpanded, rootId = null }: Props) {
       { label: 'Verschieben …', icon: <FolderInput size={15} />, onSelect: () => setMoving(page) },
       ...(section === 'world'
         ? [
+            { label: 'Erscheint auch unter …', icon: <ArrowUpRight size={15} />, onSelect: () => setPlacing(page.id) },
             ws.layout.quickLinks.includes(page.id)
               ? { label: 'Aus den Schnelllinks nehmen', icon: <PinOff size={15} />, onSelect: () => ws.setLayout({ ...ws.layout, quickLinks: toggleQuickLink(ws.layout.quickLinks, page.id) }) }
               : { label: 'Als Schnelllink anheften', icon: <Pin size={15} />, onSelect: () => ws.setLayout({ ...ws.layout, quickLinks: toggleQuickLink(ws.layout.quickLinks, page.id) }) },
             { label: 'Kategorien …', icon: <Tags size={15} />, onSelect: () => setAssigning(page.id) },
           ]
-        : []),
+        : [{ label: 'Seiten zuweisen …', icon: <ListChecks size={15} />, onSelect: () => app.assignPages({ kindId: page.id }) }]),
       page.hidden
         ? { label: 'Wieder zeigen', icon: <Eye size={15} />, onSelect: () => ws.update(page.id, (p) => ({ ...p, hidden: false }), { immediate: true }) }
         : { label: 'Verbergen', icon: <EyeOff size={15} />, onSelect: () => ws.update(page.id, (p) => ({ ...p, hidden: true }), { immediate: true }) },
@@ -107,34 +137,90 @@ export function Tree({ section, expanded, setExpanded, rootId = null }: Props) {
     ];
   };
 
+  /** Menü eines Verweis-Eintrags: alles gilt dem Eintrag, nichts davon ändert oder entfernt die Seite. */
+  const refEntries = (page: Page, placement: Placement): MenuEntry[] => {
+    const entry = { page, placement };
+    const tab = placementTab(page, placement);
+    return [
+      { heading: `Verweis auf „${displayTitle(page)}“` },
+      { label: 'Anzeigename ändern', icon: <Pencil size={15} />, hint: 'F2', onSelect: () => setRenaming(rowKey(entry)) },
+      {
+        label: 'Zuhause im Baum zeigen',
+        icon: <House size={15} />,
+        onSelect: () => {
+          setActiveRef(null);
+          setCursor(page.id);
+          app.openPage(page.id);
+        },
+      },
+      { label: 'Erscheint auch unter …', icon: <ArrowUpRight size={15} />, onSelect: () => setPlacing(page.id) },
+      ...(page.tabs.length > 0
+        ? [
+            'separator' as const,
+            { heading: 'Ein Klick öffnet' },
+            { label: MAIN_TAB_NAME, checked: tab === null, onSelect: () => retargetRefEntry(app, entry, null) },
+            ...page.tabs.map((t) => ({ label: t.name || 'Ohne Namen', checked: tab === t.id, onSelect: () => retargetRefEntry(app, entry, t.id) })),
+          ]
+        : []),
+      'separator',
+      { label: 'Verweis entfernen', icon: <Unlink size={15} />, hint: 'Entf', onSelect: () => removeRefEntry(app, entry) },
+    ];
+  };
+
   // ---------- Ziehen ----------
-  const positionFor = (e: React.DragEvent, el: HTMLElement): DropPosition => {
+  /** Auf einem Verweis-Eintrag gibt es kein „hinein“: er hat keine Unterseiten. */
+  const positionFor = (e: React.DragEvent, el: HTMLElement, isRef: boolean): DropPosition => {
     const r = el.getBoundingClientRect();
     const y = (e.clientY - r.top) / r.height;
+    if (isRef) return y < 0.5 ? 'before' : 'after';
     if (y < 0.28) return 'before';
     if (y > 0.72) return 'after';
     return 'inside';
   };
 
-  const onDrop = (target: DropTarget) => {
-    const id = dragId.current;
-    dragId.current = null;
+  const worldKids = (parentId: string) => tree.children(parentId, 'world');
+
+  /** `row`: die Zeile, auf der abgelegt wird; null = freie Fläche unter dem Baum. */
+  const onDrop = (row: RowRef | null, position: DropPosition) => {
+    const drag = dragRow.current;
+    dragRow.current = null;
     setDrop(null);
-    if (!id) return;
-    const plan = planMove(tree, id, target.id, target.position, section);
+    if (!drag) return;
+    const rootPage = rootId ? tree.get(rootId) : undefined;
+    if (drag.placementId !== undefined) {
+      // Ein Verweis-Eintrag wandert: nur der Eintrag, die Seite bleibt an ihrem Zuhause.
+      const placementId = drag.placementId;
+      const slot = row ? dropSlot(worldKids, placed, row, position) : rootPage ? dropSlot(worldKids, placed, { page: rootPage }, 'inside') : null;
+      if (!slot) return;
+      ws.update(drag.pageId, (p) => movePlacement(p, placementId, slot.parentId, slot.order, (id) => ws.get(id)), { immediate: true });
+      if (row && !row.placement && position === 'inside') toggle(slot.parentId, true);
+      return;
+    }
+    if (row?.placement) {
+      // Eine echte Seite neben einen Verweis-Eintrag: sie zieht unter dessen Ort, an genau diese Stelle.
+      const slot = dropSlot(worldKids, placed, row, position);
+      if (!slot || !tree.get(drag.pageId) || isInside(tree, slot.parentId, drag.pageId)) return;
+      ws.put(applyMove(tree, drag.pageId, { parentId: slot.parentId, order: slot.order, isTemplate: false }, Date.now()), { immediate: true });
+      return;
+    }
+    const targetId = row ? row.page.id : rootId;
+    const plan = planMove(tree, drag.pageId, targetId, row ? position : rootId ? 'inside' : 'after', section);
     if (!plan) return;
-    ws.put(applyMove(tree, id, plan, Date.now()), { immediate: true });
-    if (target.position === 'inside' && target.id) toggle(target.id, true);
+    ws.put(applyMove(tree, drag.pageId, plan, Date.now()), { immediate: true });
+    if (row && position === 'inside') toggle(row.page.id, true);
   };
 
   // ---------- Tastatur ----------
+  const currentKey = activeRef !== null && rows.some((r) => rowKey(r) === activeRef && r.page.id === app.currentId) ? activeRef : app.currentId;
+  const focusKey = cursor ?? currentKey;
+
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (renaming) return;
-    const idx = rows.findIndex((r) => r.page.id === (cursor ?? app.currentId));
+    const idx = rows.findIndex((r) => rowKey(r) === focusKey);
     const row = rows[idx];
     const go = (i: number) => {
       const r = rows[Math.max(0, Math.min(rows.length - 1, i))];
-      if (r) setCursor(r.page.id);
+      if (r) setCursor(rowKey(r));
     };
     switch (e.key) {
       case 'ArrowDown':
@@ -152,36 +238,38 @@ export function Tree({ section, expanded, setExpanded, rootId = null }: Props) {
         break;
       case 'ArrowLeft':
         e.preventDefault();
-        if (row?.expanded) toggle(row.page.id, false);
+        // Von einem Verweis-Eintrag geht es zu der Seite, unter der er steht – nicht zum Zuhause der Seite.
+        if (row?.placement) setCursor(row.placement.parentId);
+        else if (row?.expanded) toggle(row.page.id, false);
         else if (row?.page.parentId) setCursor(row.page.parentId);
         break;
       case 'Enter':
         e.preventDefault();
-        if (row) app.openPage(row.page.id);
+        if (row) openRow(row);
         break;
       case 'F2':
         e.preventDefault();
-        if (row) setRenaming(row.page.id);
+        if (row) setRenaming(rowKey(row));
         break;
       case 'Delete':
         e.preventDefault();
         if (row) {
           go(idx + 1 < rows.length ? idx + 1 : idx - 1);
-          app.trashPage(row.page.id);
+          // Auf einem Verweis-Eintrag entfernt Entf nur den Eintrag, nie die Seite.
+          if (row.placement) removeRefEntry(app, { page: row.page, placement: row.placement });
+          else app.trashPage(row.page.id);
         }
         break;
       case 'ContextMenu':
         if (row) {
           e.preventDefault();
-          const el = listRef.current?.querySelector<HTMLElement>(`[data-id="${row.page.id}"]`);
+          const el = listRef.current?.querySelector<HTMLElement>(`[data-key="${rowKey(row)}"]`);
           const r = el?.getBoundingClientRect();
-          setMenu({ at: { x: (r?.left ?? 0) + 24, y: r?.bottom ?? 0 }, page: row.page });
+          setMenu({ at: { x: (r?.left ?? 0) + 24, y: r?.bottom ?? 0 }, page: row.page, placement: row.placement });
         }
         break;
     }
   };
-
-  const focusId = cursor ?? app.currentId;
 
   return (
     <div
@@ -192,68 +280,75 @@ export function Tree({ section, expanded, setExpanded, rootId = null }: Props) {
       onKeyDown={onKeyDown}
       onBlur={() => setCursor(null)}
       onDragOver={(e) => {
-        if (!dragId.current || e.target !== e.currentTarget) return;
+        if (!dragRow.current || e.target !== e.currentTarget) return;
+        // Verweis-Einträge stehen nur unter einer Seite, nie auf oberster Ebene.
+        if (dragRow.current.placementId !== undefined && !rootId) return;
         e.preventDefault();
-        setDrop({ id: null, position: 'after' });
+        setDrop({ key: null, position: 'after' });
       }}
       onDrop={(e) => {
         if (e.target !== e.currentTarget) return;
         e.preventDefault();
-        onDrop(rootId ? { id: rootId, position: 'inside' } : { id: null, position: 'after' });
+        onDrop(null, 'after');
       }}
     >
       {rows.length === 0 && <div className="tree-empty">{rootId ? 'Noch keine Unterseiten.' : section === 'world' ? 'Noch keine Seiten.' : 'Noch keine Vorlagen.'}</div>}
-      {rows.map(({ page, depth, hasChildren, expanded: isOpen }) => {
-        const isDrop = drop?.id === page.id ? drop.position : null;
+      {rows.map((row) => {
+        const { page, depth, hasChildren, expanded: isOpen, placement } = row;
+        const key = rowKey(row);
+        const isDrop = drop?.key === key ? drop.position : null;
+        const isCurrent = page.id === app.currentId && (!placement || key === currentKey);
+        const tabName = placement ? placementTabName(page, placement) : null;
         return (
           <div
-            key={page.id}
-            data-id={page.id}
+            key={key}
+            data-key={key}
             role="treeitem"
             aria-expanded={hasChildren ? isOpen : undefined}
-            aria-selected={page.id === app.currentId}
+            aria-selected={isCurrent}
+            title={placement ? refTitle(page, tabName, ancestors(tree, page.id)) : undefined}
             className={[
               'tree-row',
-              page.id === app.currentId ? 'current' : '',
-              page.id === focusId && page.id !== app.currentId ? 'cursor' : '',
+              placement ? 'is-ref' : '',
+              isCurrent ? 'current' : '',
+              key === focusKey && !isCurrent ? 'cursor' : '',
               page.hidden ? 'is-hidden' : '',
               isDrop ? `drop-${isDrop}` : '',
             ].join(' ')}
             style={{ paddingLeft: 6 + depth * 16 }}
-            draggable={renaming !== page.id}
+            draggable={renaming !== key}
             onDragStart={(e) => {
-              dragId.current = page.id;
+              dragRow.current = { pageId: page.id, placementId: placement?.id };
               e.dataTransfer.effectAllowed = 'copyMove';
               e.dataTransfer.setData('text/plain', displayTitle(page));
               e.dataTransfer.setData(PAGE_DRAG_TYPE, page.id);
             }}
             onDragEnd={() => {
-              dragId.current = null;
+              dragRow.current = null;
               setDrop(null);
             }}
             onDragOver={(e) => {
-              if (!dragId.current) return;
+              if (!dragRow.current) return;
+              const position = positionFor(e, e.currentTarget, placement !== undefined);
+              // Ein Verweis-Eintrag kann nicht auf die oberste Ebene: dort gibt es kein Ablegezeichen.
+              if (dragRow.current.placementId !== undefined && dropSlot(worldKids, placed, row, position) === null) return;
               e.preventDefault();
-              const position = positionFor(e, e.currentTarget);
-              if (drop?.id !== page.id || drop.position !== position) setDrop({ id: page.id, position });
+              if (drop?.key !== key || drop.position !== position) setDrop({ key, position });
             }}
             onDragLeave={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop((d) => (d?.id === page.id ? null : d));
+              if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop((d) => (d?.key === key ? null : d));
             }}
             onDrop={(e) => {
               e.preventDefault();
               e.stopPropagation();
-              onDrop({ id: page.id, position: positionFor(e, e.currentTarget) });
+              onDrop(row, positionFor(e, e.currentTarget, placement !== undefined));
             }}
-            onClick={() => {
-              setCursor(page.id);
-              app.openPage(page.id);
-            }}
-            onDoubleClick={() => setRenaming(page.id)}
+            onClick={() => openRow(row)}
+            onDoubleClick={() => setRenaming(key)}
             onContextMenu={(e) => {
               e.preventDefault();
-              setCursor(page.id);
-              setMenu({ at: { x: e.clientX, y: e.clientY }, page });
+              setCursor(key);
+              setMenu({ at: { x: e.clientX, y: e.clientY }, page, placement });
             }}
           >
             <button
@@ -269,11 +364,21 @@ export function Tree({ section, expanded, setExpanded, rootId = null }: Props) {
               <ChevronRight size={14} />
             </button>
             <PageIcon name={page.icon} size={15} className="tree-icon" />
-            {renaming === page.id ? (
-              <RenameInput page={page} onDone={(t) => commitRename(page, t)} onCancel={() => setRenaming(null)} />
+            {renaming === key ? (
+              placement ? (
+                <RenameInput initial={placement.label} placeholder={displayTitle(page)} onDone={(t) => commitLabel(page, placement, t)} onCancel={() => setRenaming(null)} />
+              ) : (
+                <RenameInput initial={page.title} placeholder="Ohne Titel" onDone={(t) => commitRename(page, t)} onCancel={() => setRenaming(null)} />
+              )
+            ) : placement ? (
+              <span className="tree-title">
+                {placementLabel(page, placement)}
+                {tabName !== null && <span className="tree-ref-tab"> · {tabName || 'Ohne Namen'}</span>}
+              </span>
             ) : (
               <span className={`tree-title${page.title.trim() === '' ? ' untitled' : ''}`}>{displayTitle(page)}</span>
             )}
+            {placement && <ArrowUpRight size={13} className="tree-ref-mark" aria-label="Verweis-Eintrag" />}
             {page.hidden && <EyeOff size={13} className="tree-hidden-mark" aria-label="verborgen" />}
             <span className="tree-actions">
               <button
@@ -283,29 +388,32 @@ export function Tree({ section, expanded, setExpanded, rootId = null }: Props) {
                 onClick={(e) => {
                   e.stopPropagation();
                   const r = e.currentTarget.getBoundingClientRect();
-                  setMenu({ at: { x: r.left, y: r.bottom + 4 }, page });
+                  setMenu({ at: { x: r.left, y: r.bottom + 4 }, page, placement });
                 }}
               >
                 <Ellipsis size={14} />
               </button>
-              <button
-                type="button"
-                tabIndex={-1}
-                title="Unterseite anlegen"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  const r = e.currentTarget.getBoundingClientRect();
-                  newChild(page, { x: r.left, y: r.bottom + 4 });
-                }}
-              >
-                <Plus size={14} />
-              </button>
+              {!placement && (
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  title="Unterseite anlegen"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const r = e.currentTarget.getBoundingClientRect();
+                    newChild(page, { x: r.left, y: r.bottom + 4 });
+                  }}
+                >
+                  <Plus size={14} />
+                </button>
+              )}
             </span>
           </div>
         );
       })}
-      {drop?.id === null && <div className="tree-drop-end" />}
-      {menu && <Menu at={menu.at} entries={menuEntries(menu.page)} onClose={() => setMenu(null)} />}
+      {drop?.key === null && <div className="tree-drop-end" />}
+      {menu && <Menu at={menu.at} entries={menu.placement ? refEntries(menu.page, menu.placement) : menuEntries(menu.page)} onClose={() => setMenu(null)} />}
+      {placing && <PlacesDialog pageId={placing} onClose={() => setPlacing(null)} />}
       {iconFor && (
         <IconPicker
           at={iconFor.at}
@@ -331,8 +439,15 @@ export function Tree({ section, expanded, setExpanded, rootId = null }: Props) {
   );
 }
 
-function RenameInput({ page, onDone, onCancel }: { page: Page; onDone: (title: string) => void; onCancel: () => void }) {
-  const [value, setValue] = useState(page.title);
+/** Tooltip eines Verweis-Eintrags: welche Seite es ist und wo sie zu Hause ist. */
+function refTitle(page: Page, tabName: string | null, path: Page[]): string {
+  const home = [...path].reverse().map(displayTitle).join(' › ');
+  return `Verweis auf „${displayTitle(page)}“${tabName !== null ? `, öffnet den Reiter „${tabName || 'Ohne Namen'}“` : ''}\nZuhause: ${home === '' ? 'oberste Ebene' : home}`;
+}
+
+/** Namensfeld in der Zeile: Titel einer Seite oder Anzeigename eines Verweis-Eintrags. */
+function RenameInput({ initial, placeholder, onDone, onCancel }: { initial: string; placeholder: string; onDone: (title: string) => void; onCancel: () => void }) {
+  const [value, setValue] = useState(initial);
   const done = useRef(false);
   const finish = (fn: () => void) => {
     if (done.current) return;
@@ -344,7 +459,7 @@ function RenameInput({ page, onDone, onCancel }: { page: Page; onDone: (title: s
       className="tree-rename"
       autoFocus
       value={value}
-      placeholder="Ohne Titel"
+      placeholder={placeholder}
       onFocus={(e) => e.currentTarget.select()}
       onChange={(e) => setValue(e.target.value)}
       onClick={(e) => e.stopPropagation()}

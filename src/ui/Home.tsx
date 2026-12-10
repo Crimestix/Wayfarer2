@@ -1,23 +1,32 @@
 /** Startseite (Übersicht der Welt) und Schnelllinks unter der Suche. */
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronLeft, Home, Pencil, PinOff, Plus, Settings2, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronLeft, Home, ListChecks, Pencil, PinOff, Plus, Settings2, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { flushEditors } from '../editor/flush';
 import {
   addToCategory,
+  categoriesShowing,
   categoryIcon,
+  categoryMembers,
   categoryName,
-  categoryPages,
   categoryPlace,
   categoryTemplate,
+  changeCategories,
+  categoryEffectLines,
+  leaveCategory,
+  undoCategoryChange,
+  undoLeave,
   moveItem,
   newCategory,
-  removeFromCategory,
   shownQuickLinks,
   toggleQuickLink,
+  type CategoryMember,
   type HomeCategory,
 } from '../domain/home';
+import { kindOptions, kindsWithin } from '../domain/kinds';
 import { displayTitle, makeId } from '../domain/pages';
 import { ancestors, subtree } from '../domain/tree';
 import type { Page } from '../domain/types';
+import { joinPages } from './AssignDialog';
 import { useApp, useWorkspace, type Point } from './context';
 import { IconPicker } from './IconPicker';
 import { PageIcon } from './icons';
@@ -174,7 +183,10 @@ function useCategories() {
   return { cats: ws.layout.home.categories, save };
 }
 
-/** Neue Seite für eine Kategorie: aus ihrer Vorlage (oder nach Wahl), an ihrem Ort, gleich zugeordnet. */
+/**
+ * Neue Seite für eine Kategorie, an ihrem Ort: aus ihrer Vorlage – dann hat sie deren Art und gehört
+ * dadurch dazu –, sonst nach Wahl und von Hand zugeordnet.
+ */
 function useCreateIn() {
   const ws = useWorkspace();
   const app = useApp();
@@ -185,7 +197,7 @@ function useCreateIn() {
     const template = categoryTemplate(cat, get);
     const add = (page: Page) => save((cs) => addToCategory(cs, cat.id, [page.id]));
     if (place) app.expand([place.id, ...ancestors(ws.tree(), place.id).map((a) => a.id)]);
-    if (template) add(app.createPage({ parentId: place?.id ?? null, section: 'world', templateId: template.id }));
+    if (template) app.createPage({ parentId: place?.id ?? null, section: 'world', templateId: template.id });
     else app.requestNewPage({ parentId: place?.id ?? null, section: 'world', at, onCreated: add, open: true });
   };
 }
@@ -201,7 +213,9 @@ type Editing = { what: 'home' } | { what: 'category'; category: HomeCategory | n
 export function HomeView() {
   const ws = useWorkspace();
   const { cats, save } = useCategories();
+  const app = useApp();
   const create = useCreateIn();
+  const all = ws.all();
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [menu, setMenu] = useState<{ at: Point; index: number } | null>(null);
@@ -212,6 +226,7 @@ export function HomeView() {
     const cat = cats[index];
     if (!cat) return [];
     return [
+      { label: 'Seiten zuweisen …', icon: <ListChecks size={15} />, onSelect: () => app.assignPages({ categoryId: cat.id }) },
       { label: 'Bearbeiten …', icon: <Pencil size={15} />, onSelect: () => setEditing({ what: 'category', category: cat }) },
       { label: 'Nach links', icon: <ArrowLeft size={15} />, disabled: index === 0, onSelect: () => save((cs) => moveItem(cs, index, -1)) },
       { label: 'Nach rechts', icon: <ArrowRight size={15} />, disabled: index === cats.length - 1, onSelect: () => save((cs) => moveItem(cs, index, 1)) },
@@ -266,7 +281,7 @@ export function HomeView() {
             >
               <button type="button" className="home-tile-main" title={`${name}: alle Seiten zeigen`} onClick={() => setOpenId(c.id)}>
                 <PageIcon name={categoryIcon(c, get)} size={18} className="home-tile-icon" />
-                <span className="home-tile-count">{categoryPages(c, get).length}</span>
+                <span className="home-tile-count">{categoryMembers(c, all, get).length}</span>
                 <span className="home-tile-label">{name}</span>
               </button>
               <button type="button" className="home-tile-add" title={`Neue Seite in „${name}“`} onClick={(e) => create(c, below(e))}>
@@ -282,8 +297,8 @@ export function HomeView() {
       </div>
       <p className="home-hint muted small">
         {cats.length === 0
-          ? 'Eine Kategorie (z. B. Personen) sammelt die Seiten, die du ihr zuordnest.'
-          : 'Seiten ordnest du in der Kategorie zu oder mit Rechtsklick auf eine Seite im Baum.'}
+          ? 'Eine Kategorie (z. B. Personen) sammelt Seiten. Mit einer Vorlage zeigt sie von selbst alle Seiten dieser Art.'
+          : 'Seiten ordnest du in der Kategorie zu (auch viele auf einmal) oder mit Rechtsklick auf eine Seite im Baum.'}
       </p>
       {menu && <Menu at={menu.at} entries={entries(menu.index)} onClose={() => setMenu(null)} />}
       {editor}
@@ -301,9 +316,46 @@ function CategoryList({ category, onBack, onEdit }: { category: HomeCategory; on
   const [query, setQuery] = useState('');
   const get = (id: string) => ws.get(id);
   const tree = ws.tree();
-  const pages = categoryPages(category, get);
+  const kind = categoryTemplate(category, get);
+  const name = categoryName(category, get);
+  const pages = categoryMembers(category, ws.all(), get);
+  const memberIds = useMemo(() => pages.map((m) => m.page.id), [pages]);
   const q = query.trim().toLowerCase();
-  const shown = q ? pages.filter((p) => displayTitle(p).toLowerCase().includes(q)) : pages;
+  const shown = q ? pages.filter((m) => displayTitle(m.page).toLowerCase().includes(q)) : pages;
+
+  /** Unterart, derentwegen die Seite dazugehört, oder der Hinweis, dass sie nur von Hand dabei ist. */
+  const note = (m: CategoryMember): string => {
+    if (!kind) return '';
+    if (!m.byKind) return 'ohne Art';
+    return kindsWithin(m.page, kind.id, get)
+      .filter((id) => id !== kind.id)
+      .map((id) => get(id))
+      .filter((k): k is Page => k !== undefined)
+      .map(displayTitle)
+      .join(', ');
+  };
+  const removeTitle = (m: CategoryMember): string => {
+    if (!kind || !m.byKind) return 'Aus der Kategorie nehmen (die Seite bleibt)';
+    const kinds = kindsWithin(m.page, kind.id, get).map((id) => get(id)).filter((k): k is Page => k !== undefined).map(displayTitle).join(', ');
+    return `Aus „${name}“ nehmen: Die Art ${kinds} wird abgewählt (Seite, Text und Felder bleiben)`;
+  };
+  const remove = (m: CategoryMember) => {
+    flushEditors();
+    const out = leaveCategory(ws.layout.home.categories, category.id, [m.page.id], get, Date.now());
+    if (out.changed.length > 0) ws.put(out.changed, { immediate: true });
+    save(() => out.categories);
+    // Wurde dabei eine Art abgewählt, lässt es sich zurücknehmen.
+    if (out.changed.length > 0)
+      app.notify({
+        text: `„${displayTitle(m.page)}“ steht nicht mehr in „${name}“.`,
+        undo: () => {
+          flushEditors();
+          const back = undoLeave(ws.layout.home.categories, out.undo, (id) => ws.get(id), Date.now());
+          if (back.changed.length > 0) ws.put(back.changed, { immediate: true });
+          save(() => back.categories);
+        },
+      });
+  };
 
   return (
     <div className="home cat-page">
@@ -312,11 +364,14 @@ function CategoryList({ category, onBack, onEdit }: { category: HomeCategory; on
       </button>
       <div className="cat-head">
         <PageIcon name={categoryIcon(category, get)} size={22} className="home-tile-icon" />
-        <h1 className="cat-title">{categoryName(category, get)}</h1>
+        <h1 className="cat-title">{name}</h1>
         <span className="cat-count">{pages.length}</span>
         <span className="grow" />
         <button type="button" className="btn" onClick={onEdit}>
           <Pencil size={14} /> Bearbeiten
+        </button>
+        <button type="button" className="btn" title={kind ? `Vielen Seiten auf einmal die Art ${displayTitle(kind)} geben` : 'Viele Seiten auf einmal zuordnen'} onClick={() => app.assignPages({ categoryId: category.id })}>
+          <ListChecks size={14} /> Seiten zuweisen …
         </button>
         <button type="button" className="btn primary" onClick={(e) => create(category, below(e))}>
           <Plus size={14} /> Neue Seite
@@ -325,13 +380,16 @@ function CategoryList({ category, onBack, onEdit }: { category: HomeCategory; on
       <div className="cat-tools">
         <PageSearch
           placeholder="Vorhandene Seite hinzufügen …"
-          exclude={category.pageIds}
-          onPick={(p) => save((cs) => addToCategory(cs, category.id, [p.id]))}
+          exclude={memberIds}
+          onPick={(p) => joinPages(app, category.id, [p.id])}
         />
         {pages.length > 6 && <input className="input small" placeholder="Liste filtern …" value={query} onChange={(e) => setQuery(e.target.value)} />}
       </div>
       <div className="cat-list">
-        {shown.map((p) => (
+        {shown.map((m) => {
+          const p = m.page;
+          const tag = note(m);
+          return (
           <div key={p.id} className="cat-row">
             <button
               type="button"
@@ -343,18 +401,20 @@ function CategoryList({ category, onBack, onEdit }: { category: HomeCategory; on
             >
               <PageIcon name={p.icon} size={15} />
               <span className="cat-row-title">{displayTitle(p)}</span>
+              {tag && <span className="cat-row-kind">{tag}</span>}
               <span className="cat-row-path">{pathOf(p)}</span>
             </button>
             <button
               type="button"
               className="icon-btn cat-row-remove"
-              title="Aus der Kategorie nehmen (die Seite bleibt)"
-              onClick={() => save((cs) => removeFromCategory(cs, category.id, [p.id]))}
+              title={removeTitle(m)}
+              onClick={() => remove(m)}
             >
               <X size={13} />
             </button>
           </div>
-        ))}
+          );
+        })}
         {pages.length === 0 && <p className="muted">Noch keine Seiten. Lege oben eine neue an oder füge eine vorhandene hinzu.</p>}
         {pages.length > 0 && shown.length === 0 && <p className="muted">Nichts gefunden.</p>}
       </div>
@@ -373,7 +433,7 @@ export function PageSearch({ placeholder, exclude = [], onPick, autoFocus = fals
     if (!q) return [];
     const skip = new Set(exclude);
     return all
-      .filter((p) => !p.isTemplate && p.deletedAt === null && !skip.has(p.id) && displayTitle(p).toLowerCase().includes(q))
+      .filter((p) => !p.isTemplate && p.deletedAt === null && !skip.has(p.id) && (displayTitle(p).toLowerCase().includes(q) || p.aliases.some((a) => a.toLowerCase().includes(q))))
       .sort((a, b) => displayTitle(a).length - displayTitle(b).length)
       .slice(0, 8);
   }, [all, query, exclude]);
@@ -418,11 +478,8 @@ function CategoryEditor({
   const get = (id: string) => ws.get(id);
   const [cat, setCat] = useState<HomeCategory>(() => category ?? newCategory(makeId()));
   const [iconAt, setIconAt] = useState<Point | null>(null);
-  const all = ws.all();
-  const templates = useMemo(
-    () => all.filter((p) => p.isTemplate && p.deletedAt === null).sort((a, b) => displayTitle(a).localeCompare(displayTitle(b), 'de')),
-    [all],
-  );
+  const tree = ws.tree();
+  const templates = useMemo(() => kindOptions(tree), [tree]);
   const place = categoryPlace(cat, get);
 
   return (
@@ -435,13 +492,16 @@ function CategoryEditor({
           <input className="input" autoFocus placeholder="Name, z. B. Personen" value={cat.name} onChange={(e) => setCat({ ...cat, name: e.target.value })} />
         </div>
         <section>
-          <h3>Vorlage für neue Seiten</h3>
-          <p className="muted small">Freiwillig. „+ anlegen“ nimmt dann gleich diese Vorlage, sonst fragt es.</p>
+          <h3>Art (Vorlage)</h3>
+          <p className="muted small">
+            Freiwillig. Die Kategorie zeigt dann alle Seiten dieser Art samt Unterarten, und „+ anlegen“ nimmt gleich diese Vorlage. Von Hand Zugeordnetes bleibt.
+          </p>
           <select className="input small" value={cat.templateId ?? ''} onChange={(e) => setCat({ ...cat, templateId: e.target.value || null })}>
-            <option value="">Keine – jedes Mal fragen</option>
-            {templates.map((t) => (
-              <option key={t.id} value={t.id}>
-                {displayTitle(t)}
+            <option value="">Keine – nur von Hand zugeordnete Seiten</option>
+            {templates.map(({ kind, depth }) => (
+              <option key={kind.id} value={kind.id}>
+                {'\u00A0\u00A0\u00A0'.repeat(depth)}
+                {displayTitle(kind)}
               </option>
             ))}
           </select>
@@ -501,11 +561,14 @@ function CategoryEditor({
 /** Rechtsklick im Baum: in welchen Kategorien steht diese Seite? */
 export function CategoryAssign({ pageId, onClose }: { pageId: string; onClose: () => void }) {
   const ws = useWorkspace();
+  const app = useApp();
   const { cats, save } = useCategories();
   const get = (id: string) => ws.get(id);
   const page = ws.get(pageId);
   const below = useMemo(() => subtree(ws.tree(), pageId).slice(1).map((p) => p.id), [ws, pageId]);
-  const [on, setOn] = useState<Set<string>>(() => new Set(cats.filter((c) => c.pageIds.includes(pageId)).map((c) => c.id)));
+  // Angekreuzt ist, wo die Seite erscheint – von Hand zugeordnet oder über ihre Art.
+  const [was] = useState<ReadonlySet<string>>(() => new Set(page ? categoriesShowing(cats, page, get).map((c) => c.id) : []));
+  const [on, setOn] = useState<Set<string>>(() => new Set(was));
   const [withChildren, setWithChildren] = useState(false);
   const [fresh, setFresh] = useState<HomeCategory[]>([]);
   const [newName, setNewName] = useState('');
@@ -520,13 +583,27 @@ export function CategoryAssign({ pageId, onClose }: { pageId: string; onClose: (
     setNewName('');
   };
 
+  const plan = (now: number) => changeCategories([...ws.layout.home.categories, ...fresh], pageId, withChildren ? below : [], was, on, get, makeId, now);
+  // Vor dem Übernehmen steht, was sich an den Seiten selbst ändert (Arten und ihre Felder).
+  const lines = categoryEffectLines(plan(0).effects);
+
   const apply = () => {
-    const ids = withChildren ? [pageId, ...below] : [pageId];
-    save((cs) => {
-      let next = [...cs, ...fresh];
-      for (const c of next) next = on.has(c.id) ? addToCategory(next, c.id, ids) : c.pageIds.includes(pageId) ? removeFromCategory(next, c.id, ids) : next;
-      return next;
-    });
+    flushEditors();
+    const change = plan(Date.now());
+    if (change.changed.length > 0) ws.put(change.changed, { immediate: true });
+    save(() => change.categories);
+    const done = categoryEffectLines(change.effects, true);
+    // Ändern sich Seiten (Arten), lässt es sich mit einem Klick zurücknehmen.
+    if (done.length > 0)
+      app.notify({
+        text: done.join(' '),
+        undo: () => {
+          flushEditors();
+          const back = undoCategoryChange(ws.layout.home.categories, change.undo, (id) => ws.get(id), Date.now());
+          if (back.changed.length > 0) ws.put(back.changed, { immediate: true });
+          save(() => back.categories);
+        },
+      });
     onClose();
   };
 
@@ -564,6 +641,15 @@ export function CategoryAssign({ pageId, onClose }: { pageId: string; onClose: (
           </label>
         )}
       </div>
+      {lines.length > 0 && (
+        <p className="assign-summary">
+          {lines.map((l) => (
+            <span key={l} className="cat-assign-effect">
+              {l}
+            </span>
+          ))}
+        </p>
+      )}
       <div className="dialog-actions">
         <button type="button" className="btn" onClick={onClose}>
           Abbrechen

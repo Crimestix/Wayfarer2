@@ -1,5 +1,6 @@
 import { reviveMap } from '../domain/map';
-import type { Page } from '../domain/types';
+import { cleanAliases } from '../domain/pages';
+import type { Page, Placement } from '../domain/types';
 
 /** Ablage einer geöffneten Kampagne. */
 export interface CampaignStore {
@@ -38,6 +39,36 @@ export function extensionOf(file: { name: string; type: string }): string {
   return file.type.split('/')[1] ?? 'png';
 }
 
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+
+/** Arten lesen. Frühere Fassungen kannten genau eine Seitenart (`kindId`) – sie wird zur ersten Art. */
+function reviveKindIds(r: Record<string, unknown>): string[] {
+  const ids = strings(r['kindIds']).filter((id) => id !== '');
+  const legacy = r['kindId'];
+  if (typeof legacy === 'string' && legacy !== '') ids.unshift(legacy);
+  return [...new Set(ids)];
+}
+
+function revivePlacements(raw: unknown): Placement[] {
+  if (!Array.isArray(raw)) return [];
+  const out: Placement[] = [];
+  const seen = new Set<string>();
+  for (const x of raw as unknown[]) {
+    if (typeof x !== 'object' || x === null) continue;
+    const p = x as Partial<Placement>;
+    if (typeof p.id !== 'string' || typeof p.parentId !== 'string' || seen.has(p.id)) continue;
+    seen.add(p.id);
+    out.push({
+      id: p.id,
+      parentId: p.parentId,
+      order: typeof p.order === 'number' && Number.isFinite(p.order) ? p.order : out.length,
+      label: typeof p.label === 'string' ? p.label : '',
+      tabId: typeof p.tabId === 'string' ? p.tabId : null,
+    });
+  }
+  return out;
+}
+
 /** Seite aus gespeichertem JSON lesen; fehlende Felder bekommen Vorgaben, damit alte Daten nie scheitern. */
 export function revivePage(raw: unknown): Page | null {
   if (typeof raw !== 'object' || raw === null) return null;
@@ -64,7 +95,9 @@ export function revivePage(raw: unknown): Page | null {
           ...(t.map !== undefined ? { map: reviveMap(t.map) } : {}),
         }))
       : [],
-    kindId: typeof r.kindId === 'string' ? r.kindId : null,
+    kindIds: reviveKindIds(raw as Record<string, unknown>),
+    aliases: cleanAliases(strings(r.aliases)),
+    placements: revivePlacements(r.placements),
     banner: r.banner && typeof r.banner.file === 'string' ? { file: r.banner.file, offsetY: Number(r.banner.offsetY) || 50 } : null,
     blocks: Array.isArray(r.blocks) ? r.blocks : [],
     createdAt: typeof r.createdAt === 'number' ? r.createdAt : now,

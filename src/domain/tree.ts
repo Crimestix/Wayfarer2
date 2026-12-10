@@ -1,5 +1,6 @@
 import { cloneBlocks, cloneTabs, cloneJson, type IdMaker } from './pages';
-import type { DropPosition, Page, Section } from './types';
+import type { PlacementIndex } from './placements';
+import type { DropPosition, Page, Placement, Section } from './types';
 
 /** Kinder je Eltern-ID (null = oberste Ebene), getrennt nach Bereich, ohne Papierkorb, sortiert. */
 export interface TreeIndex {
@@ -159,22 +160,52 @@ export function applyMove(tree: TreeIndex, dragId: string, plan: MovePlan, now: 
 }
 
 export interface VisibleRow {
+  /** Die Seite der Zeile; bei einem Verweis-Eintrag die Seite, auf die er zeigt. */
   page: Page;
   depth: number;
   hasChildren: boolean;
   expanded: boolean;
+  /** Gesetzt bei einem Verweis-Eintrag („Erscheint auch unter“): keine echte Stelle der Seite. */
+  placement?: Placement;
 }
 
-/** Die sichtbaren Zeilen eines Bereichs in Anzeigereihenfolge (für Anzeige und Tastatur). */
-export function visibleRows(tree: TreeIndex, section: Section, expanded: ReadonlySet<string>, rootId: string | null = null): VisibleRow[] {
+/** Eindeutiger Schlüssel einer Zeile – eine Seite kann als Verweis-Eintrag mehrfach vorkommen. */
+export function rowKey(row: Pick<VisibleRow, 'page' | 'placement'>): string {
+  return row.placement ? `ref:${row.placement.id}` : row.page.id;
+}
+
+/**
+ * Die sichtbaren Zeilen eines Bereichs in Anzeigereihenfolge (für Anzeige und Tastatur).
+ * Mit `placed` kommen die Verweis-Einträge dazu: unter ihrem Ort, eingereiht nach Reihenfolge,
+ * ohne Unterseiten. Ohne `placed` bleibt alles wie bisher – nur echte Seiten.
+ */
+export function visibleRows(
+  tree: TreeIndex,
+  section: Section,
+  expanded: ReadonlySet<string>,
+  rootId: string | null = null,
+  placed?: PlacementIndex,
+): VisibleRow[] {
   const out: VisibleRow[] = [];
+  const refsUnder = (parentId: string | null) => (placed && section === 'world' && parentId !== null ? placed.under(parentId) : []);
   const walk = (parentId: string | null, depth: number) => {
+    const refs = refsUnder(parentId);
+    let r = 0;
+    const pushRefs = (before: number) => {
+      // Bei gleicher Reihenfolge steht die echte Unterseite zuerst.
+      for (; r < refs.length && (refs[r] as (typeof refs)[number]).placement.order < before; r++) {
+        const e = refs[r] as (typeof refs)[number];
+        out.push({ page: e.page, depth, hasChildren: false, expanded: false, placement: e.placement });
+      }
+    };
     for (const page of tree.children(parentId, section)) {
-      const kids = tree.children(page.id, section);
+      pushRefs(page.order);
+      const hasChildren = tree.children(page.id, section).length > 0 || refsUnder(page.id).length > 0;
       const isOpen = expanded.has(page.id);
-      out.push({ page, depth, hasChildren: kids.length > 0, expanded: isOpen });
-      if (isOpen && kids.length > 0) walk(page.id, depth + 1);
+      out.push({ page, depth, hasChildren, expanded: isOpen });
+      if (isOpen && hasChildren) walk(page.id, depth + 1);
     }
+    pushRefs(Infinity);
   };
   walk(rootId, 0);
   return out;
@@ -220,6 +251,37 @@ export function purgeIds(pages: Iterable<Page>, id: string): string[] {
     .map((p) => p.id);
 }
 
+/**
+ * Aufräumen beim endgültigen Löschen: Was auf die verschwindenden Seiten zeigte, geht mit –
+ * Verweis-Einträge unter einem gelöschten Ort und Arten, deren Vorlage gelöscht wird.
+ * Liefert die übrigen Seiten, an denen sich dadurch etwas ändert (vor dem Entfernen speichern).
+ */
+export function purgeCleanup(pages: Iterable<Page>, purgedIds: readonly string[]): Page[] {
+  const gone = new Set(purgedIds);
+  const out: Page[] = [];
+  if (gone.size === 0) return out;
+  for (const p of pages) {
+    if (gone.has(p.id)) continue;
+    const dropPlaced = p.placements.some((x) => gone.has(x.parentId));
+    const dropKind = p.kindIds.some((id) => gone.has(id));
+    if (!dropPlaced && !dropKind) continue;
+    out.push({
+      ...p,
+      placements: dropPlaced ? p.placements.filter((x) => !gone.has(x.parentId)) : p.placements,
+      kindIds: dropKind ? p.kindIds.filter((id) => !gone.has(id)) : p.kindIds,
+    });
+  }
+  return out;
+}
+
+/** Wie viele Seiten beim endgültigen Löschen eine Art verlieren, weil deren Vorlage verschwindet. */
+export function purgeKindLoss(pages: Iterable<Page>, purgedIds: readonly string[]): number {
+  const gone = new Set(purgedIds);
+  let n = 0;
+  for (const p of pages) if (!gone.has(p.id) && !p.isTemplate && p.kindIds.some((id) => gone.has(id))) n++;
+  return n;
+}
+
 /** Kopiert eine Seite samt Unterseiten; die Kopie steht direkt hinter dem Original. */
 export function duplicate(
   tree: TreeIndex,
@@ -253,7 +315,10 @@ export function duplicate(
     isTemplate: toTemplate ? true : p.isTemplate,
     content: cloneJson(p.content),
     tabs: cloneTabs(p.tabs, makeId),
-    kindId: toTemplate ? null : p.kindId,
+    kindIds: toTemplate ? [] : [...p.kindIds],
+    aliases: toTemplate ? [] : [...p.aliases],
+    // Die Kopie ist eine eigene Seite: Sie erscheint nur an ihrem Platz, nicht an den weiteren Stellen des Originals.
+    placements: [],
     blocks: cloneBlocks(p.blocks, makeId),
     banner: p.banner ? { ...p.banner } : null,
     createdAt: now,

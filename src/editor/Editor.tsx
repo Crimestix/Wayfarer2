@@ -26,14 +26,14 @@ import { Callout, createImage, PageLink, Scale, Secret, Shortcuts } from './node
 import { SelectionToolbar } from './SelectionToolbar';
 import { SuggestPopup, SuggestStore } from './suggest';
 
-type LinkItem = { kind: 'page'; page: Page } | { kind: 'create'; title: string };
+type LinkItem = { kind: 'page'; page: Page; alias?: string | null } | { kind: 'create'; title: string };
 
 function linkItems(app: AppApi, query: string, selfId: string): LinkItem[] {
   const q = query.trim();
   const pages: LinkItem[] = q
     ? searchPages(app.ws.all(), q, 8)
         .filter((h) => h.page.id !== selfId && !h.page.isTemplate)
-        .map((h) => ({ kind: 'page', page: h.page }))
+        .map((h) => ({ kind: 'page', page: h.page, alias: h.alias }))
     : app.ws
         .all()
         .filter((p) => p.deletedAt === null && !p.isTemplate && p.id !== selfId)
@@ -249,7 +249,15 @@ export function PageEditor({ page, tabId }: { page: Page; tabId: string | null }
           item.kind === 'page' ? (
             <>
               <PageIcon name={item.page.icon} size={15} className="suggest-icon" />
-              <span className="suggest-title">{displayTitle(item.page)}</span>
+              <span className="suggest-title">
+                {item.alias ? (
+                  <>
+                    {item.alias} <span className="alias-of">→ {displayTitle(item.page)}</span>
+                  </>
+                ) : (
+                  displayTitle(item.page)
+                )}
+              </span>
             </>
           ) : (
             <>

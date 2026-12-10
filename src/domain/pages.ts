@@ -25,7 +25,9 @@ export function newPage(input: {
     deletedRoot: false,
     content: EMPTY_DOC,
     tabs: [],
-    kindId: null,
+    kindIds: [],
+    aliases: [],
+    placements: [],
     banner: null,
     blocks: [],
     createdAt: input.now,
@@ -62,7 +64,7 @@ export function pageFromTemplate(
     ...newPage({ ...input, icon: template.icon }),
     content: cloneJson<DocNode>(template.content),
     tabs: cloneTabs(template.tabs, makeIdFn),
-    kindId: input.isTemplate ? null : template.id,
+    kindIds: input.isTemplate ? [] : [template.id],
     banner: template.banner ? { ...template.banner } : null,
     blocks: cloneBlocks(template.blocks, makeIdFn),
   };
@@ -136,9 +138,62 @@ export function isEmptyDoc(doc: DocNode): boolean {
 
 // ---------------------------------------------------------------- Seitenart
 
-/** Die Seitenart (Vorlage) einer Seite, solange es die Vorlage gibt. */
+/** Die Arten (Vorlagen) einer Seite in gespeicherter Reihenfolge, soweit es die Vorlagen gibt. */
+export function kindsOf(page: Page, get: (id: string) => Page | undefined): Page[] {
+  if (page.isTemplate) return [];
+  const out: Page[] = [];
+  for (const id of page.kindIds) {
+    const kind = get(id);
+    if (kind && kind.isTemplate && kind.deletedAt === null && !out.includes(kind)) out.push(kind);
+  }
+  return out;
+}
+
+/** Die erste Art einer Seite (für Stellen, die nur eine zeigen). */
 export function kindOf(page: Page, get: (id: string) => Page | undefined): Page | undefined {
-  if (page.isTemplate || !page.kindId) return undefined;
-  const kind = get(page.kindId);
-  return kind && kind.isTemplate && kind.deletedAt === null ? kind : undefined;
+  return kindsOf(page, get)[0];
+}
+
+// ---------------------------------------------------------------- Zweitnamen
+
+const aliasKey = (s: string) => s.trim().toLocaleLowerCase('de').replace(/\s+/g, ' ');
+
+/** Zweitnamen aufräumen: ohne Leeres, ohne Doppelte (Groß/Klein egal), ohne den Titel selbst. */
+export function cleanAliases(names: readonly string[], title = ''): string[] {
+  const seen = new Set<string>([aliasKey(title)]);
+  seen.add('');
+  const out: string[] = [];
+  for (const raw of names) {
+    const name = raw.trim().replace(/\s+/g, ' ');
+    const key = aliasKey(name);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(name);
+  }
+  return out;
+}
+
+/** Setzt die Zweitnamen einer Seite; ändert sich nichts, bleibt die Seite dieselbe. */
+export function setAliases(page: Page, names: readonly string[]): Page {
+  const next = cleanAliases(names, page.title);
+  return next.length === page.aliases.length && next.every((n, i) => n === page.aliases[i]) ? page : { ...page, aliases: next };
+}
+
+export function addAlias(page: Page, name: string): Page {
+  return setAliases(page, [...page.aliases, name]);
+}
+
+export function removeAlias(page: Page, name: string): Page {
+  const key = aliasKey(name);
+  return setAliases(page, page.aliases.filter((a) => aliasKey(a) !== key));
+}
+
+/** Zweitnamen als eine Zeile zum Bearbeiten („der Erbauer, Alter Wolf“). */
+export function aliasesText(page: Pick<Page, 'aliases'>): string {
+  return page.aliases.join(', ');
+}
+
+/** Liest eine Zeile mit Zweitnamen; getrennt durch Komma, Strichpunkt oder Zeilenumbruch. */
+export function parseAliases(text: string, title = ''): string[] {
+  return cleanAliases(text.split(/[,;\n]/), title);
 }
