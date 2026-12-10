@@ -15,6 +15,7 @@ import { CalendarView } from './CalendarView';
 import { HomeView, QuickTiles } from './Home';
 import { LkTabRepair } from './LkTabRepair';
 import { LkMapCatchUp } from './LkMapCatchUp';
+import { lacksLkMaps } from '../import/legendkeeper';
 import { Map as MapIcon } from 'lucide-react';
 import { PageView } from './PageView';
 import { PlayBar } from './PlayBar';
@@ -230,7 +231,19 @@ function ShellBody(props: {
   const focusPage = focusId ? ws.get(focusId) : undefined;
   const focus = focusPage && focusPage.deletedAt === null && !focusPage.isTemplate ? focusPage : undefined;
   const [repairing, setRepairing] = useState(false);
-  const [mapCatchUp, setMapCatchUp] = useState(false);
+  const [mapCatchUp, setMapCatchUp] = useState<false | 'menu' | 'auto'>(false);
+  // Aus LegendKeeper übernommen, aber noch ohne Karten: einmal von selbst anbieten.
+  useEffect(() => {
+    let alive = true;
+    if (!lacksLkMaps(ws.all())) return;
+    void ws.store.loadSetting('lk-maps-asked').then((v) => {
+      if (alive && v !== 'never') setMapCatchUp((cur) => cur || 'auto');
+    }).catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ws]);
 
   useEffect(() => {
     document.title = page ? `${displayTitle(page)} – ${ws.store.name}` : `Weltwerk – ${ws.store.name}`;
@@ -329,13 +342,22 @@ ${ws.store.location}`} onClick={props.onLeave}>
           at={moreAt}
           onClose={() => setMoreAt(null)}
           entries={[
-            { label: 'Karten aus LegendKeeper nachholen …', icon: <MapIcon size={15} />, onSelect: () => setMapCatchUp(true) },
+            { label: 'Karten aus LegendKeeper nachholen …', icon: <MapIcon size={15} />, onSelect: () => setMapCatchUp('menu') },
             { label: 'Reiter aus LegendKeeper nachholen …', icon: <FileInput size={15} />, onSelect: () => setRepairing(true) },
           ]}
         />
       )}
       {repairing && <LkTabRepair onClose={() => setRepairing(false)} />}
-      {mapCatchUp && <LkMapCatchUp onClose={() => setMapCatchUp(false)} />}
+      {mapCatchUp && (
+        <LkMapCatchUp
+          auto={mapCatchUp === 'auto'}
+          onClose={() => setMapCatchUp(false)}
+          onNever={() => {
+            void ws.store.saveSetting('lk-maps-asked', 'never');
+            setMapCatchUp(false);
+          }}
+        />
+      )}
     </div>
   );
 }

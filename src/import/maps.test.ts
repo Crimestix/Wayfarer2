@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newPage } from '../domain/pages';
-import { addLkMaps, applyMapFiles, collectMapUrls, convertLkExport, parseLkExport } from './legendkeeper';
+import { lacksLkMaps, addLkMaps, applyMapFiles, collectMapUrls, convertLkExport, parseLkExport } from './legendkeeper';
 
 // Erfundene Sicherung: eine Seite mit Kartenreiter, eine zweite als Ziel eines Pins.
 const backup = () => parseLkExport({
@@ -68,5 +68,14 @@ describe('Karten aus LegendKeeper', () => {
     expect(done[0]?.tabs[0]?.map?.file).toBe('a.png');
     expect(addLkMaps(done, backup(), opts).maps).toBe(0);
     expect(applyMapFiles(first.pages, new Map())[0]?.tabs[0]?.map?.file).toBeNull();
+  });
+
+  it('erkennt übernommene Projekte ohne Karten', () => {
+    const lk = newPage({ id: 'ab12cd34', parentId: null, order: 1, now: 1, title: 'Land' });
+    const own = newPage({ id: '0b0e5a6e-1111-4222-8333-444455556666', parentId: null, order: 2, now: 1, title: 'Eigenes' });
+    expect(lacksLkMaps([own])).toBe(false);
+    expect(lacksLkMaps([lk, own])).toBe(true);
+    const withMap = { ...lk, tabs: [{ id: 't', name: 'Karte', content: lk.content, map: { file: null, width: 0, height: 0, pins: [], shapes: [], labels: [], groups: [], scale: null, sourceId: 'd2' } }] };
+    expect(lacksLkMaps([withMap, own])).toBe(false);
   });
 });

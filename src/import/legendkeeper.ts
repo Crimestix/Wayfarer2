@@ -583,6 +583,15 @@ export function convertLkMap(d: LkDocument, ids: ReadonlySet<string>, makeId: ()
   };
 }
 
+/**
+ * Stammt das Projekt aus LegendKeeper und fehlen ihm die Karten noch? LegendKeeper-Seiten
+ * tragen kurze Kennungen (acht Zeichen), eigene Seiten lange; übernommene Karten kennen ihre Herkunft.
+ */
+export function lacksLkMaps(pages: Page[]): boolean {
+  const fromLk = pages.some((p) => /^[a-z0-9]{8}$/.test(p.id));
+  return fromLk && !pages.some((p) => p.tabs.some((t) => typeof t.map?.sourceId === 'string'));
+}
+
 export interface MapCatchUp {
   /** Geänderte Seiten (noch mit Netzadressen als Kartenbild). */
   pages: Page[];

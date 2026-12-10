@@ -6,7 +6,8 @@ import { loadMapImages, prepareMapCatchUp } from '../import/runImport';
 import { useApp, useWorkspace } from './context';
 import { Dialog } from './Menu';
 
-export function LkMapCatchUp({ onClose }: { onClose: () => void }) {
+/** `auto`: Weltwerk hat beim Öffnen selbst bemerkt, dass die Karten fehlen – dann läuft nach der Dateiwahl alles ohne weitere Frage. */
+export function LkMapCatchUp({ onClose, auto = false, onNever }: { onClose: () => void; auto?: boolean; onNever?: () => void }) {
   const ws = useWorkspace();
   const app = useApp();
   const input = useRef<HTMLInputElement>(null);
@@ -21,7 +22,12 @@ export function LkMapCatchUp({ onClose }: { onClose: () => void }) {
     setError(null);
     try {
       flushEditors();
-      setFound(await prepareMapCatchUp(new Uint8Array(await file.arrayBuffer()), ws.all()));
+      const prepared = await prepareMapCatchUp(new Uint8Array(await file.arrayBuffer()), ws.all());
+      setFound(prepared);
+      if (auto && prepared.maps > 0) {
+        await apply(prepared);
+        return;
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -29,7 +35,8 @@ export function LkMapCatchUp({ onClose }: { onClose: () => void }) {
     }
   };
 
-  const apply = async () => {
+  const apply = async (prepared: MapCatchUp | null = found) => {
+    const found = prepared;
     if (!found) return;
     setBusy(true);
     setError(null);
@@ -73,6 +80,7 @@ export function LkMapCatchUp({ onClose }: { onClose: () => void }) {
           )
         ) : (
           <p className="dialog-text">
+            {auto && 'Dieses Projekt stammt aus LegendKeeper, seine Karten sind aber noch nicht hier. '}
             Wähle deine LegendKeeper-Sicherung (.lk) noch einmal. Weltwerk holt daraus die Karten mit Pins, Wegen, Flächen und Maßstab und hängt sie als Kartenreiter an die
             Seiten, zu denen sie gehören.
           </p>
@@ -92,7 +100,7 @@ export function LkMapCatchUp({ onClose }: { onClose: () => void }) {
       </>
       <div className="dialog-actions">
         {done || (found && found.maps === 0) ? (
-          <button type="button" className="btn primary" onClick={onClose}>
+          <button type="button" className="btn primary" onClick={auto && onNever && found?.maps === 0 ? onNever : onClose}>
             Schließen
           </button>
         ) : found ? (
@@ -100,14 +108,19 @@ export function LkMapCatchUp({ onClose }: { onClose: () => void }) {
             <button type="button" className="btn" disabled={busy} onClick={onClose}>
               Abbrechen
             </button>
-            <button type="button" className="btn primary" disabled={busy} onClick={() => void apply()}>
+            <button type="button" className="btn primary" disabled={busy} onClick={() => void apply(found)}>
               {busy ? 'Lädt …' : 'Karten übernehmen'}
             </button>
           </>
         ) : (
           <>
-            <button type="button" className="btn" onClick={onClose}>
-              Abbrechen
+            {auto && onNever && (
+              <button type="button" className="btn" disabled={busy} onClick={onNever}>
+                Nicht mehr fragen
+              </button>
+            )}
+            <button type="button" className="btn" disabled={busy} onClick={onClose}>
+              {auto ? 'Später' : 'Abbrechen'}
             </button>
             <button type="button" className="btn primary" disabled={busy} onClick={() => input.current?.click()}>
               {busy ? 'Liest …' : 'Sicherung (.lk) wählen …'}
