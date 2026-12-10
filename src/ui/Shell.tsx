@@ -14,6 +14,8 @@ import { Menu, type MenuEntry } from './Menu';
 import { CalendarView } from './CalendarView';
 import { HomeView, QuickTiles } from './Home';
 import { LkTabRepair } from './LkTabRepair';
+import { LkMapCatchUp } from './LkMapCatchUp';
+import { Map as MapIcon } from 'lucide-react';
 import { PageView } from './PageView';
 import { PlayBar } from './PlayBar';
 import { SearchDialog } from './SearchDialog';
@@ -228,6 +230,7 @@ function ShellBody(props: {
   const focusPage = focusId ? ws.get(focusId) : undefined;
   const focus = focusPage && focusPage.deletedAt === null && !focusPage.isTemplate ? focusPage : undefined;
   const [repairing, setRepairing] = useState(false);
+  const [mapCatchUp, setMapCatchUp] = useState(false);
 
   useEffect(() => {
     document.title = page ? `${displayTitle(page)} – ${ws.store.name}` : `Weltwerk – ${ws.store.name}`;
@@ -325,10 +328,14 @@ ${ws.store.location}`} onClick={props.onLeave}>
         <Menu
           at={moreAt}
           onClose={() => setMoreAt(null)}
-          entries={[{ label: 'Reiter aus LegendKeeper nachholen …', icon: <FileInput size={15} />, onSelect: () => setRepairing(true) }]}
+          entries={[
+            { label: 'Karten aus LegendKeeper nachholen …', icon: <MapIcon size={15} />, onSelect: () => setMapCatchUp(true) },
+            { label: 'Reiter aus LegendKeeper nachholen …', icon: <FileInput size={15} />, onSelect: () => setRepairing(true) },
+          ]}
         />
       )}
       {repairing && <LkTabRepair onClose={() => setRepairing(false)} />}
+      {mapCatchUp && <LkMapCatchUp onClose={() => setMapCatchUp(false)} />}
     </div>
   );
 }

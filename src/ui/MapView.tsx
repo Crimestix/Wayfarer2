@@ -9,7 +9,7 @@ import { ImagePlus, Lock, MapPin as MapPinIcon, Maximize, MousePointer2, Replace
 import { useEffect, useRef, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { pickImageFile } from '../editor/commands';
-import { addPin, changePin, clampToMap, newPin, pinView, removePin, updateMap, type MapPin, type PageMap } from '../domain/map';
+import { addPin, changePin, clampToMap, newPin, pinView, removePin, shapeName, updateMap, type MapPin, type PageMap } from '../domain/map';
 import { makeId } from '../domain/pages';
 import type { Page } from '../domain/types';
 import { useApp, useWorkspace } from './context';
@@ -37,6 +37,9 @@ function imageSize(url: string): Promise<{ width: number; height: number }> {
     img.src = url;
   });
 }
+
+/** Übernommene Karten können (in der Vorschau) noch eine Netzadresse tragen. */
+const isUrl = (file: string) => /^https?:\/\//i.test(file);
 
 const toLatLng = (x: number, y: number): L.LatLngExpression => [-y, x];
 
@@ -72,7 +75,8 @@ export function MapView({ page, tabId, map, selected, onSelect, onOpen }: Props)
     try {
       const file = await app.saveImageFile(f);
       const size = await imageSize(app.imageUrl(file));
-      change((m) => ({ ...m, file, width: size.width, height: size.height }));
+      // Gleich großes Bild: Maßstab bleibt; sonst passt er nicht mehr.
+      change((m) => ({ ...m, file, width: size.width, height: size.height, scale: m.width === size.width && m.height === size.height ? m.scale : null }));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -127,7 +131,7 @@ export function MapView({ page, tabId, map, selected, onSelect, onOpen }: Props)
     const m = lmap.current;
     if (!m || !map.file) return;
     overlay.current?.remove();
-    overlay.current = L.imageOverlay(app.imageUrl(map.file), bounds()).addTo(m);
+    overlay.current = L.imageOverlay(isUrl(map.file) ? map.file : app.imageUrl(map.file), bounds()).addTo(m);
     overlay.current.bringToBack();
     m.setMaxBounds(L.latLngBounds([[-map.height * 1.5, -map.width * 0.5], [map.height * 0.5, map.width * 1.5]]));
     fit();
@@ -160,6 +164,26 @@ export function MapView({ page, tabId, map, selected, onSelect, onOpen }: Props)
     const group = layer.current;
     if (!group) return;
     group.clearLayers();
+    for (const shape of map.shapes) {
+      const pts = shape.points.map(([x, y]) => toLatLng(x, y));
+      const style: L.PolylineOptions = { color: shape.color, weight: shape.width, ...(shape.dashed ? { dashArray: `${shape.width * 3} ${shape.width * 3}` } : {}) };
+      const line = shape.kind === 'region' ? L.polygon(pts, { ...style, fillColor: shape.color, fillOpacity: shape.fill }) : L.polyline(pts, style);
+      const name = shapeName(shape, (id) => ws.get(id));
+      if (name && shape.label !== 'never') line.bindTooltip(name, { permanent: shape.label === 'always', sticky: shape.label !== 'always', direction: 'center', className: 'map-pin-label' });
+      const target = shape.pageId;
+      if (target && ws.get(target)?.deletedAt === null) {
+        line.on('dblclick', (e) => {
+          L.DomEvent.stopPropagation(e);
+          live.current.onOpen(target);
+        });
+        line.on('click', (e) => {
+          if (!e.originalEvent.shiftKey) return;
+          L.DomEvent.stopPropagation(e);
+          live.current.onOpen(target);
+        });
+      }
+      group.addLayer(line);
+    }
     for (const pin of map.pins) {
       const view = pinView(pin, (id) => ws.get(id));
       const active = pin.id === selected;
@@ -189,7 +213,7 @@ export function MapView({ page, tabId, map, selected, onSelect, onOpen }: Props)
       group.addLayer(marker);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map.pins, selected, all, map.file]);
+  }, [map.pins, map.shapes, selected, all, map.file]);
 
   if (!map.file) {
     return (

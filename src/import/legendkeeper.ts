@@ -1,3 +1,4 @@
+import { DEFAULT_PIN_COLOR, type LabelVisibility, type MapPin, type MapShape, type PageMap } from '../domain/map';
 import { newPage } from '../domain/pages';
 import { EMPTY_DOC, type DocNode, type FieldRow, type MeterStyle, type Page, type PageTab, type SidebarBlock } from '../domain/types';
 
@@ -10,13 +11,16 @@ import { EMPTY_DOC, type DocNode, type FieldRow, type MeterStyle, type Page, typ
  * durch die heruntergeladenen Dateinamen.
  */
 
-interface LkDocument {
+export interface LkDocument {
   name: string;
   type: string;
   isHidden: boolean;
   isFirst: boolean;
   pos: string;
   content: unknown;
+  id: string;
+  map: unknown;
+  presentation: unknown;
 }
 
 interface LkProperty {
@@ -95,6 +99,9 @@ export function parseLkExport(raw: unknown): LkExport {
         isFirst: d['isFirst'] === true,
         pos: str(d['pos']),
         content: d['content'],
+        id: str(d['id']),
+        map: d['map'],
+        presentation: d['presentation'],
       })),
     });
   }
@@ -443,7 +450,9 @@ export function convertLkExport(exp: LkExport, opts: { now: number; makeId: () =
     let first = true;
     for (const d of docs) {
       if (d.type !== 'page') {
-        if (d.type === 'map' || d.type === 'time' || d.type === 'board') skippedTabs.push({ page: r.name, tab: d.name, kind: d.type });
+        const map = d.type === 'map' ? convertLkMap(d, ids, opts.makeId) : null;
+        if (map) tabs.push({ id: opts.makeId(), name: d.name || 'Karte', content: EMPTY_DOC, map });
+        else if (d.type === 'map' || d.type === 'time' || d.type === 'board') skippedTabs.push({ page: r.name, tab: d.name, kind: d.type });
         continue;
       }
       const inner = isObj(d.content) ? blocksOf(d.content['content'], ctx) : [];
@@ -485,6 +494,134 @@ export function convertLkExport(exp: LkExport, opts: { now: number; makeId: () =
   };
 }
 
+// ---------------------------------------------------------------- Karten
+
+const numOr = (v: unknown, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/** Ziel eines Verweises „lk://resources/<Seite>[/docs/<Reiter>]“, wenn es die Seite in der Sicherung gibt. */
+function lkLinkTarget(uri: unknown, ids: ReadonlySet<string>): string | null {
+  const m = typeof uri === 'string' ? /^lk:\/\/resources\/([^/]+)/.exec(uri) : null;
+  return m?.[1] && ids.has(m[1]) ? m[1] : null;
+}
+
+/**
+ * Kartenreiter aus LegendKeeper. Dort liegen Punkte als [-y, x] in Karteneinheiten;
+ * ein Bildpixel sind 1 / 2^max_zoom Einheiten. Ohne Kartenbild gibt es nichts zu übernehmen.
+ */
+export function convertLkMap(d: LkDocument, ids: ReadonlySet<string>, makeId: () => string): PageMap | null {
+  if (!isObj(d.map) || typeof d.map['mapId'] !== 'string' || !/^https?:\/\//i.test(d.map['mapId'])) return null;
+  const f = 2 ** numOr(d.map['max_zoom'], 0);
+  const width = Math.abs(numOr(d.map['max_x'], 0) - numOr(d.map['min_x'], 0));
+  const height = Math.abs(numOr(d.map['max_y'], 0) - numOr(d.map['min_y'], 0));
+  const point = (v: unknown): [number, number] | null =>
+    Array.isArray(v) && typeof v[0] === 'number' && typeof v[1] === 'number' ? [v[1] * f, -v[0] * f] : null;
+  const label = (v: unknown): LabelVisibility => (v === 'always' || v === 'never' ? v : 'hover');
+  const color = (v: unknown): string => (typeof v === 'string' && HEX.test(v) ? v : DEFAULT_PIN_COLOR);
+
+  const pins: MapPin[] = [];
+  const shapes: MapShape[] = [];
+  for (const raw of isObj(d.content) ? arr(d.content['pins']) : []) {
+    if (!isObj(raw)) continue;
+    const pageId = lkLinkTarget(raw['uri'], ids);
+    if (raw['type'] === 'path' || raw['type'] === 'region') {
+      const points = arr(raw[raw['type'] === 'path' ? 'polyline' : 'polygon']).map(point).filter((p): p is [number, number] => p !== null);
+      if (points.length < 2) continue;
+      shapes.push({
+        id: makeId(),
+        kind: raw['type'],
+        points,
+        name: str(raw['name']),
+        pageId,
+        color: color(raw['color']),
+        width: numOr(raw['strokeWidth'], 2),
+        dashed: raw['strokeStyle'] === 'dashed' || raw['borderStyle'] === 'dashed',
+        fill: numOr(raw['fillOpacity'], 0.3),
+        label: label(raw['labelVisibility']),
+      });
+      continue;
+    }
+    const at = point(raw['pos']);
+    if (!at) continue;
+    const shape = str(raw['iconShape']);
+    pins.push({
+      id: makeId(),
+      x: at[0],
+      y: at[1],
+      name: str(raw['name']),
+      pageId,
+      sync: pageId !== null && raw['isSynced'] !== false,
+      icon: lkIcon(str(raw['iconGlyph'], 'map-pin')),
+      color: color(raw['iconColor']),
+      shape: shape.startsWith('circle') ? 'circle' : shape.startsWith('shield') ? 'square' : 'pin',
+      label: label(raw['labelVisibility']),
+      note: '',
+    });
+  }
+
+  const cal = isObj(d.presentation) && isObj(d.presentation['calibration']) ? d.presentation['calibration'] : null;
+  const perUnit = cal ? numOr(cal['realUnitsPerMapUnit'], 0) : 0;
+  return {
+    file: d.map['mapId'],
+    width,
+    height,
+    pins,
+    shapes,
+    scale: cal && perUnit > 0 ? { perPixel: perUnit / f, unit: str(cal['unit'], 'km') } : null,
+    sourceId: d.id || null,
+  };
+}
+
+export interface MapCatchUp {
+  /** Geänderte Seiten (noch mit Netzadressen als Kartenbild). */
+  pages: Page[];
+  maps: number;
+  pins: number;
+}
+
+/**
+ * Karten nachholen: hängt an schon übernommene Seiten die Kartenreiter aus der Sicherung an.
+ * Karten, die schon da sind (gleiche Herkunft), und Seiten, die es nicht mehr gibt, bleiben unberührt.
+ */
+export function addLkMaps(current: Page[], exp: LkExport, opts: { now: number; makeId: () => string }): MapCatchUp {
+  const byId = new Map(current.map((p) => [p.id, p]));
+  const ids = new Set(current.filter((p) => p.deletedAt === null).map((p) => p.id));
+  const changed: Page[] = [];
+  let maps = 0;
+  let pins = 0;
+  for (const r of exp.resources) {
+    const page = byId.get(r.id);
+    if (!page) continue;
+    const have = new Set(page.tabs.map((t) => t.map?.sourceId).filter((x): x is string => typeof x === 'string'));
+    const added: PageTab[] = [];
+    for (const d of [...r.documents].sort(byPos)) {
+      if (d.type !== 'map' || (d.id && have.has(d.id))) continue;
+      const map = convertLkMap(d, ids, opts.makeId);
+      if (!map) continue;
+      added.push({ id: opts.makeId(), name: d.name || 'Karte', content: EMPTY_DOC, map });
+      maps++;
+      pins += map.pins.length;
+    }
+    if (added.length) changed.push({ ...page, tabs: [...page.tabs, ...added], updatedAt: opts.now });
+  }
+  return { pages: changed, maps, pins };
+}
+
+/** Netzadressen der Kartenbilder (ohne Doppelte). */
+export function collectMapUrls(pages: Page[]): string[] {
+  const urls = new Set<string>();
+  for (const p of pages) for (const t of p.tabs) if (t.map?.file && /^https?:\/\//i.test(t.map.file)) urls.add(t.map.file);
+  return [...urls];
+}
+
+/** Setzt heruntergeladene Kartenbilder ein; was nicht geladen werden konnte, bleibt als Karte ohne Bild (Pins bleiben). */
+export function applyMapFiles(pages: Page[], files: ReadonlyMap<string, string>): Page[] {
+  return pages.map((p) => ({
+    ...p,
+    tabs: p.tabs.map((t) => (t.map?.file && /^https?:\/\//i.test(t.map.file) ? { ...t, map: { ...t.map, file: files.get(t.map.file) ?? null } } : t)),
+  }));
+}
+
 // ---------------------------------------------------------------- Bilder
 
 const isUrl = (v: unknown): v is string => typeof v === 'string' && /^https?:\/\//i.test(v);
@@ -500,6 +637,7 @@ export function collectImageUrls(pages: Page[]): string[] {
   for (const p of pages) {
     if (p.banner && isUrl(p.banner.file)) urls.add(p.banner.file);
     for (const b of p.blocks) if (b.kind === 'image' && isUrl(b.file)) urls.add(b.file);
+    for (const t of p.tabs) if (t.map && isUrl(t.map.file)) urls.add(t.map.file);
     for (const doc of [p.content, ...p.tabs.map((t) => t.content)]) {
       walkImages(doc, (n) => {
         if (isUrl(n.attrs?.['file'])) urls.add(n.attrs['file']);
@@ -531,7 +669,11 @@ export function applyImageFiles(pages: Page[], files: ReadonlyMap<string, string
       return { ...n, attrs: { ...n.attrs, file: file ?? null, src: file ? null : url } };
     };
     const content = walkImages(p.content, swap);
-    const tabs = p.tabs.map((t) => ({ ...t, content: walkImages(t.content, swap) }));
+    const tabs = p.tabs.map((t) => ({
+      ...t,
+      content: walkImages(t.content, swap),
+      ...(t.map && isUrl(t.map.file) ? { map: { ...t.map, file: files.get(t.map.file) ?? null } } : {}),
+    }));
     return { ...p, banner, blocks, content, tabs };
   });
 }

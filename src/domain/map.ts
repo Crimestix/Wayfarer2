@@ -24,18 +24,44 @@ export interface MapPin {
   note: string;
 }
 
+/** Weg (offene Linie) oder Fläche (geschlossen) auf der Karte. */
+export interface MapShape {
+  id: string;
+  kind: 'path' | 'region';
+  points: [number, number][];
+  name: string;
+  pageId: string | null;
+  color: string;
+  /** Strichstärke in Bildschirmpixeln. */
+  width: number;
+  dashed: boolean;
+  /** Deckkraft der Füllung (nur Flächen), 0 bis 1. */
+  fill: number;
+  label: LabelVisibility;
+}
+
+/** Maßstab: so viele Einheiten liegen in einem Bildpixel. */
+export interface MapScale {
+  perPixel: number;
+  unit: string;
+}
+
 export interface PageMap {
   /** Kartenbild (Dateiname im Bilderordner) oder noch keins. */
   file: string | null;
   width: number;
   height: number;
   pins: MapPin[];
+  shapes: MapShape[];
+  scale: MapScale | null;
+  /** Herkunft bei einer Übernahme (damit dieselbe Karte nicht doppelt ankommt). */
+  sourceId: string | null;
 }
 
 export const PIN_COLORS = ['#d9a441', '#c0564b', '#7fa863', '#5b8fd6', '#a678d6', '#d9d6cf', '#3a3a3a'];
 export const DEFAULT_PIN_COLOR = PIN_COLORS[0] as string;
 
-export const EMPTY_MAP: PageMap = { file: null, width: 0, height: 0, pins: [] };
+export const EMPTY_MAP: PageMap = { file: null, width: 0, height: 0, pins: [], shapes: [], scale: null, sourceId: null };
 
 export const isMapTab = (t: PageTab): t is PageTab & { map: PageMap } => t.map !== undefined;
 
@@ -89,6 +115,12 @@ export function pinView(pin: MapPin, get: (id: string) => Page | undefined): { n
   return { name: pin.name.trim() || (page ? page.title.trim() : '') || 'Pin', icon: pin.icon, page };
 }
 
+/** Name einer Form: der eigene, sonst der Titel der verknüpften Seite. */
+export function shapeName(shape: MapShape, get: (id: string) => Page | undefined): string {
+  const linked = shape.pageId ? get(shape.pageId) : undefined;
+  return shape.name.trim() || (linked && linked.deletedAt === null ? linked.title.trim() : '');
+}
+
 /** Pins dieser Karte, die auf eine Seite zeigen (für „Wird erwähnt in“ und Ähnliches). */
 export function linkedPageIds(m: PageMap): string[] {
   return [...new Set(m.pins.map((p) => p.pageId).filter((x): x is string => x !== null))];
@@ -122,5 +154,37 @@ export function reviveMap(raw: unknown): PageMap {
         }];
       })
     : [];
-  return { file: typeof r['file'] === 'string' ? r['file'] : null, width: Math.max(0, num(r['width'])), height: Math.max(0, num(r['height'])), pins };
+  const shapes = Array.isArray(r['shapes'])
+    ? r['shapes'].flatMap((p): MapShape[] => {
+        if (typeof p !== 'object' || p === null) return [];
+        const q = p as Record<string, unknown>;
+        if (typeof q['id'] !== 'string' || !Array.isArray(q['points'])) return [];
+        const points = q['points'].flatMap((pt): [number, number][] =>
+          Array.isArray(pt) && typeof pt[0] === 'number' && typeof pt[1] === 'number' ? [[pt[0], pt[1]]] : []);
+        if (points.length < 2) return [];
+        return [{
+          id: q['id'],
+          kind: q['kind'] === 'region' ? 'region' : 'path',
+          points,
+          name: str(q['name']),
+          pageId: typeof q['pageId'] === 'string' ? q['pageId'] : null,
+          color: str(q['color'], DEFAULT_PIN_COLOR),
+          width: Math.min(20, Math.max(1, num(q['width'], 2))),
+          dashed: q['dashed'] === true,
+          fill: Math.min(1, Math.max(0, num(q['fill'], 0.3))),
+          label: oneOf(q['label'], ['always', 'hover', 'never'] as const, 'hover'),
+        }];
+      })
+    : [];
+  const s = typeof r['scale'] === 'object' && r['scale'] !== null ? (r['scale'] as Record<string, unknown>) : null;
+  const scale = s && num(s['perPixel']) > 0 ? { perPixel: num(s['perPixel']), unit: str(s['unit'], 'km') } : null;
+  return {
+    file: typeof r['file'] === 'string' ? r['file'] : null,
+    width: Math.max(0, num(r['width'])),
+    height: Math.max(0, num(r['height'])),
+    pins,
+    shapes,
+    scale,
+    sourceId: typeof r['sourceId'] === 'string' ? r['sourceId'] : null,
+  };
 }
