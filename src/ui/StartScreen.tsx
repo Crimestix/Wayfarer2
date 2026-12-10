@@ -1,6 +1,7 @@
-import { FileInput, FolderOpen, FolderPlus, MonitorSmartphone } from 'lucide-react';
+import { FileInput, FolderOpen, FolderPlus, MonitorSmartphone, PackageOpen } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { ImportOutcome } from '../import/runImport';
+import { ONLY_IN_APP } from '../storage/projectFile';
 import type { RecentCampaign } from '../storage/store';
 import { isTauri } from '../storage/tauriStore';
 
@@ -15,6 +16,8 @@ interface Props {
   importState: ImportState | null;
   onImportFile: (file: File) => void;
   onImportOpen: (dir: string) => void;
+  /** Projekt aus einer .weltwerk-Datei öffnen. */
+  onOpenProjectFile: () => void;
 }
 
 export type ImportState =
@@ -33,6 +36,7 @@ export async function pickFolder(title: string): Promise<string | null> {
 export function StartScreen(props: Props) {
   const { recent, error, busy, onOpenDir, onCreate, onPreview, onForget, importState } = props;
   const [name, setName] = useState('');
+  const [previewHint, setPreviewHint] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const tauri = isTauri();
   if (importState) return <ImportView state={importState} onOpen={props.onImportOpen} />;
@@ -65,6 +69,9 @@ export function StartScreen(props: Props) {
               onClick={() => void pickFolder('Projektordner wählen').then((d) => d && onOpenDir(d))}
             >
               <FolderOpen size={16} /> Anderes Projekt öffnen …
+            </button>
+            <button type="button" className="btn wide" disabled={busy} onClick={props.onOpenProjectFile}>
+              <PackageOpen size={16} /> Projekt aus Datei öffnen …
             </button>
             <div className="start-new">
               <div className="start-label">Neues Projekt</div>
@@ -108,6 +115,10 @@ export function StartScreen(props: Props) {
             <button type="button" className="btn wide primary" disabled={busy} onClick={onPreview}>
               <MonitorSmartphone size={16} /> Vorschau öffnen
             </button>
+            <button type="button" className="btn wide" onClick={() => setPreviewHint(true)}>
+              <PackageOpen size={16} /> Projekt aus Datei öffnen …
+            </button>
+            {previewHint && <p className="muted small">{ONLY_IN_APP}</p>}
           </>
         )}
         {error && <div className="start-error">{error}</div>}

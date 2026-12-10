@@ -1,5 +1,6 @@
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import type { Page } from '../domain/types';
+import { PROJECT_EXTENSION } from './projectFile';
 import { imageFileName, revivePage, type CampaignStore } from './store';
 
 interface CampaignInfo {
@@ -9,6 +10,28 @@ interface CampaignInfo {
 
 export function isTauri(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+const PROJECT_FILTER = [{ name: 'Weltwerk-Projekt', extensions: [PROJECT_EXTENSION] }];
+
+/** Fragt, wohin das Projekt exportiert werden soll, und schreibt die Datei. Gibt den Pfad zurück oder null bei Abbruch. */
+export async function exportProject(suggestedName: string): Promise<string | null> {
+  const { save } = await import('@tauri-apps/plugin-dialog');
+  const file = await save({ title: 'Projekt exportieren', defaultPath: suggestedName, filters: PROJECT_FILTER });
+  if (!file) return null;
+  return invoke<string>('project_export', { file });
+}
+
+/** Fragt nach einer .weltwerk-Datei. */
+export async function pickProjectFile(): Promise<string | null> {
+  const { open } = await import('@tauri-apps/plugin-dialog');
+  const res = await open({ title: 'Projektdatei wählen', multiple: false, directory: false, filters: PROJECT_FILTER });
+  return typeof res === 'string' ? res : null;
+}
+
+/** Entpackt eine Projektdatei in einen neuen oder leeren Ordner (sonst in einen Unterordner). Gibt den Projektordner zurück. */
+export async function importProject(file: string, dir: string): Promise<string> {
+  return invoke<string>('project_import', { file, dir });
 }
 
 /** Ablage über die Rust-Seite: eine SQLite-Datei je Kampagne, Bilder im Unterordner „bilder“. */

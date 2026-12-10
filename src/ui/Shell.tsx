@@ -1,4 +1,4 @@
-import { BookOpen, ChevronRight, Ellipsis, FileInput, LayoutGrid, Moon, Plus, Search, Sun, Swords, Trash, X } from 'lucide-react';
+import { BookOpen, ChevronRight, Download, Ellipsis, FileInput, LayoutGrid, Moon, Plus, Search, Sun, Swords, Trash, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { flushEditors } from '../editor/flush';
 import { clampLeftWidth, LEFT_WIDTH } from '../domain/layout';
@@ -7,7 +7,9 @@ import { pushRecent } from '../domain/search';
 import { activePanel, findByRef, pageRef, setPageTab } from '../domain/table';
 import { ancestors, orderAfterLast, subtree, trash, trashEntries } from '../domain/tree';
 import type { Page } from '../domain/types';
+import { baseName, exportFileName, ONLY_IN_APP } from '../storage/projectFile';
 import { extensionOf } from '../storage/store';
+import { exportProject, isTauri } from '../storage/tauriStore';
 import type { Workspace } from '../storage/workspace';
 import { AssignDialog, NoticeBar } from './AssignDialog';
 import { AppContext, readLocal, useApp, useWorkspace, writeLocal, type AppApi, type AssignTarget, type NewPageRequest, type Notice, type Point, type TabRequest } from './context';
@@ -311,6 +313,30 @@ function ShellBody(props: {
   const focus = focusPage && focusPage.deletedAt === null && !focusPage.isTemplate ? focusPage : undefined;
   const [repairing, setRepairing] = useState(false);
   const [mapCatchUp, setMapCatchUp] = useState<false | 'menu' | 'auto'>(false);
+  const exporting = useRef(false);
+  /** Ganzes Projekt in eine Datei. Erst alles speichern; die offene Kampagne bleibt unverändert. */
+  const exportNow = async () => {
+    if (!isTauri()) {
+      app.notify({ text: ONLY_IN_APP });
+      return;
+    }
+    if (exporting.current) return;
+    exporting.current = true;
+    try {
+      flushEditors();
+      await ws.flush();
+      if (ws.hasUnsaved() || ws.saveState === 'error') {
+        app.notify({ text: 'Es ist noch nicht alles gespeichert. Bitte gleich noch einmal versuchen.' });
+        return;
+      }
+      const file = await exportProject(exportFileName(ws.store.name, new Date()));
+      if (file) app.notify({ text: `Projekt exportiert: ${baseName(file)}` });
+    } catch (e) {
+      app.notify({ text: `Export gescheitert: ${e instanceof Error ? e.message : String(e)}` });
+    } finally {
+      exporting.current = false;
+    }
+  };
   // Aus LegendKeeper übernommen, aber noch ohne Karten: einmal von selbst anbieten.
   useEffect(() => {
     let alive = true;
@@ -435,6 +461,7 @@ ${ws.store.location}`} onClick={props.onLeave}>
           entries={[
             { label: 'Karten aus LegendKeeper nachholen …', icon: <MapIcon size={15} />, onSelect: () => setMapCatchUp('menu') },
             { label: 'Reiter aus LegendKeeper nachholen …', icon: <FileInput size={15} />, onSelect: () => setRepairing(true) },
+            { label: 'Projekt exportieren …', icon: <Download size={15} />, onSelect: () => void exportNow() },
           ]}
         />
       )}

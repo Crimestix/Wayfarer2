@@ -1,6 +1,6 @@
 //! Eine Kampagne ist ein Ordner mit einer Datenbank-Datei und einem Unterordner für Bilder.
 
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -130,12 +130,38 @@ impl Campaign {
 
     /// Nur einfache Dateinamen im Bilderordner, nie Pfade nach außen.
     pub fn image_path(&self, file: &str) -> Option<PathBuf> {
-        let ok = !file.is_empty()
-            && file.len() < 200
-            && file.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
-            && !file.starts_with('.');
-        ok.then(|| self.dir.join(IMAGE_DIR).join(file))
+        is_plain_image_name(file).then(|| self.dir.join(IMAGE_DIR).join(file))
     }
+
+    /// Schreibt eine stimmige Kopie der Datenbank nach `to` (die Datei darf noch nicht bestehen).
+    /// Die offene Kampagne bleibt unverändert.
+    pub fn snapshot_db(&self, to: &Path) -> Result<(), String> {
+        self.conn
+            .execute("VACUUM INTO ?1", params![to.to_string_lossy()])
+            .map(|_| ())
+            .map_err(|e| format!("Kopie der Projektdatei gescheitert: {e}"))
+    }
+}
+
+/// Einfacher Bildname: nur Buchstaben, Ziffern, „-“, „_“ und „.“, nicht mit „.“ vorn.
+pub fn is_plain_image_name(file: &str) -> bool {
+    !file.is_empty()
+        && file.len() < 200
+        && file.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
+        && !file.starts_with('.')
+}
+
+/// Liest nur den Namen aus einer Projektdatei, ohne sie zu verändern.
+/// Fehler, wenn die Datei keine Weltwerk-Datenbank ist.
+pub fn read_name(db: &Path) -> Result<Option<String>, String> {
+    let not_ours = "Die Datei enthält kein Weltwerk-Projekt.";
+    let conn = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|_| not_ours.to_string())?;
+    let name = conn
+        .query_row("SELECT value FROM meta WHERE key = 'name'", [], |r| r.get::<_, String>(0))
+        .optional()
+        .map_err(|_| not_ours.to_string())?;
+    conn.query_row("SELECT count(*) FROM pages", [], |r| r.get::<_, i64>(0)).map_err(|_| not_ours.to_string())?;
+    Ok(name)
 }
 
 #[cfg(test)]

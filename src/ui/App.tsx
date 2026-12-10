@@ -8,7 +8,7 @@ import { flushEditors } from '../editor/flush';
 import { prepareLkImport, runLkImport } from '../import/runImport';
 import { BrowserStore } from '../storage/browserStore';
 import type { CampaignStore, RecentCampaign } from '../storage/store';
-import { isTauri, TauriStore } from '../storage/tauriStore';
+import { importProject, isTauri, pickProjectFile, TauriStore } from '../storage/tauriStore';
 import { Workspace } from '../storage/workspace';
 import { readLocal, writeLocal } from './context';
 import { Shell, type Theme } from './Shell';
@@ -104,6 +104,20 @@ export function App() {
     }
   }, []);
 
+  /** Projektdatei (.weltwerk) → neuer Projektordner → öffnen wie gewohnt. Ein vorhandenes Projekt wird nie überschrieben. */
+  const openProjectFile = useCallback(async () => {
+    setError(null);
+    try {
+      const file = await pickProjectFile();
+      if (!file) return;
+      const parent = await pickFolder('Wo soll das Projekt liegen? (neuer oder leerer Ordner)');
+      if (!parent) return;
+      await start(async () => TauriStore.open(await importProject(file, parent)));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, [start]);
+
   // Beim Start die zuletzt benutzte Kampagne wieder öffnen.
   useEffect(() => {
     const last = readLocal<RecentCampaign[]>(RECENT_KEY, [])[0];
@@ -165,6 +179,7 @@ export function App() {
       onPreview={() => void start(() => BrowserStore.open())}
       importState={importState}
       onImportFile={(file) => void importLk(file)}
+      onOpenProjectFile={() => void openProjectFile()}
       onImportOpen={(dir) => {
         setImportState(null);
         void start(() => TauriStore.open(dir));

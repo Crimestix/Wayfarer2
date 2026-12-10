@@ -1,7 +1,9 @@
 mod campaign;
+mod project;
+mod zip;
 
-use campaign::{Campaign, CampaignInfo, PageRow};
-use std::path::PathBuf;
+use campaign::{Campaign, CampaignInfo, PageRow, IMAGE_DIR};
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::http::{Response, StatusCode};
 use tauri::ipc::{InvokeBody, Request};
@@ -121,6 +123,37 @@ async fn image_download(app: tauri::AppHandle, url: String, stem: String) -> Res
     Ok(file)
 }
 
+/// Ganzes Projekt in eine Datei (.weltwerk) schreiben. Die offene Kampagne bleibt unverändert:
+/// die Datenbank wird mit „VACUUM INTO“ stimmig kopiert, erst die Kopie wird gepackt.
+/// Gibt den tatsächlichen Pfad der Datei zurück.
+#[tauri::command]
+async fn project_export(app: tauri::AppHandle, file: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
+        let target = project::export_target(Path::new(&file))?;
+        let db_copy = project::temp_path("export");
+        let state = app.state::<AppState>();
+        let image_dir = with_campaign(&state, |c| {
+            c.snapshot_db(&db_copy)?;
+            Ok(c.dir.join(IMAGE_DIR))
+        });
+        let result = image_dir.and_then(|dir| project::pack(&db_copy, &dir, &target));
+        let _ = std::fs::remove_file(&db_copy);
+        result.map(|_| target.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Projekt aus einer .weltwerk-Datei in einen neuen oder leeren Ordner entpacken.
+/// Gibt den Ordner des Projekts zurück; geöffnet wird es danach wie gewohnt.
+#[tauri::command]
+async fn project_import(file: String, dir: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || project::unpack(Path::new(&file), Path::new(&dir)))
+        .await
+        .map_err(|e| e.to_string())?
+        .map(|p| p.to_string_lossy().to_string())
+}
+
 fn ext_for(mime: &str, url: &str) -> &'static str {
     match mime.split(';').next().unwrap_or("").trim() {
         "image/png" => "png",
@@ -187,7 +220,9 @@ pub fn run() {
             setting_load,
             setting_save,
             image_save,
-            image_download
+            image_download,
+            project_export,
+            project_import
         ])
         .run(tauri::generate_context!())
         .expect("Weltwerk konnte nicht starten");
