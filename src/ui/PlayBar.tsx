@@ -17,6 +17,7 @@ import { useApp, useWorkspace, type Point } from './context';
 import { PageSearch } from './Home';
 import { Dialog, Menu, type MenuEntry } from './Menu';
 import { MoonGlyph } from './MoonGlyph';
+import { passWorld } from './tableOps';
 
 export function PlayBar() {
   const ws = useWorkspace();
@@ -28,20 +29,21 @@ export function PlayBar() {
   const [durationOpen, setDurationOpen] = useState(false);
   const [placeOpen, setPlaceOpen] = useState(false);
 
-  const go = (to: number) => ws.setWorld(advanceTo(ws.world, to));
-  const pass = (minutes: number) => go(ws.world.now + minutes);
+  // Die Mitschrift und die Uhren des Tisches hören auf die Welt (siehe `watchWorld`); hier wird nur der Anlass genannt.
+  const go = (to: number, label?: string) => passWorld(ws, advanceTo(ws.world, to), label);
+  const pass = (minutes: number, label?: string) => go(ws.world.now + minutes, label);
 
   const placePage = world.placeId ? ws.get(world.placeId) : undefined;
   const place = placePage && placePage.deletedAt === null ? placePage : undefined;
   const parent = place ? ancestors(ws.tree(), place.id)[0] : undefined;
 
   const timeEntries: MenuEntry[] = [
-    { label: 'Kurze Rast · 1 Stunde', onSelect: () => pass(60) },
-    { label: 'Lange Rast · 8 Stunden', onSelect: () => pass(8 * 60) },
+    { label: 'Kurze Rast · 1 Stunde', onSelect: () => pass(60, 'Kurze Rast') },
+    { label: 'Lange Rast · 8 Stunden', onSelect: () => pass(8 * 60, 'Lange Rast') },
     'separator',
-    { label: 'Bis zum Morgen · 06:00', onSelect: () => go(nextTimeOfDay(ws.world.now, 6)) },
-    { label: 'Bis zum Mittag · 12:00', onSelect: () => go(nextTimeOfDay(ws.world.now, 12)) },
-    { label: 'Bis zum Abend · 18:00', onSelect: () => go(nextTimeOfDay(ws.world.now, 18)) },
+    { label: 'Bis zum Morgen · 06:00', onSelect: () => go(nextTimeOfDay(ws.world.now, 6), 'Bis zum Morgen') },
+    { label: 'Bis zum Mittag · 12:00', onSelect: () => go(nextTimeOfDay(ws.world.now, 12), 'Bis zum Mittag') },
+    { label: 'Bis zum Abend · 18:00', onSelect: () => go(nextTimeOfDay(ws.world.now, 18), 'Bis zum Abend') },
     { label: 'Einen ganzen Tag', onSelect: () => pass(MINUTES_PER_DAY) },
     'separator',
     { label: 'Andere Dauer …', onSelect: () => setDurationOpen(true) },
@@ -131,7 +133,7 @@ export function PlayBar() {
       </div>
 
       {timeMenu && <Menu at={timeMenu} entries={timeEntries} onClose={() => setTimeMenu(null)} />}
-      {durationOpen && <DurationDialog onPass={pass} onClose={() => setDurationOpen(false)} />}
+      {durationOpen && <DurationDialog onPass={(minutes) => pass(minutes)} onClose={() => setDurationOpen(false)} />}
       {placeOpen && (
         <Dialog title="Aufenthaltsort der Gruppe" onClose={() => setPlaceOpen(false)} width={460}>
           <PageSearch

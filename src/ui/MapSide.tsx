@@ -46,6 +46,8 @@ interface PanelProps {
   onOpen: Props['onOpen'];
   commit: MapCommit;
   zoomFraction: number;
+  /** Am Spieltisch: ohne Vorschau der verknüpften Seite – sie öffnet dort als eigene Fläche. */
+  compact: boolean;
 }
 
 const SHAPES: { id: PinShape; label: string }[] = [
@@ -67,10 +69,13 @@ const SIZES: { id: LabelSize; label: string }[] = [
 export function MapSide({ page, map, selection, onSelect, onOpen, commit, zoomFraction, travel }: Props) {
   if (travel?.tool === 'measure') return <MeasurePanel map={map} travel={travel} commit={commit} />;
   if (travel?.tool === 'route') return <RoutePanel map={map} travel={travel} commit={commit} />;
-  const shared: PanelProps = { page, map, onSelect, onOpen, commit, zoomFraction };
+  const compact = travel?.atTable === true;
+  const shared: PanelProps = { page, map, onSelect, onOpen, commit, zoomFraction, compact };
   if (selection.length > 1) return <ManyPanel {...shared} ids={selection} />;
   const ref = selection.length === 1 ? objectById(map, selection[0] as string) : null;
   if (!ref) {
+    // Am Tisch steht der Text der Seite nicht noch einmal neben der Karte.
+    if (compact) return null;
     return (
       <div className="map-side-body">
         <PageEditor key={`${page.id}:main`} page={page} tabId={null} />
@@ -320,7 +325,7 @@ const CloseButton = ({ onSelect }: { onSelect: Props['onSelect'] }) => (
 
 // ---------------------------------------------------------------- Pin
 
-function PinPanel({ page, map, pin, onSelect, onOpen, commit, zoomFraction }: PanelProps & { pin: MapPin }) {
+function PinPanel({ page, map, pin, onSelect, onOpen, commit, zoomFraction, compact }: PanelProps & { pin: MapPin }) {
   const ws = useWorkspace();
   const createLinked = useCreateLinked(page);
   const [iconAt, setIconAt] = useState<Point | null>(null);
@@ -407,7 +412,7 @@ function PinPanel({ page, map, pin, onSelect, onOpen, commit, zoomFraction }: Pa
         <DeleteButton label="Pin löschen" onDelete={remove} />
       </Settings>
 
-      <Preview linked={linked} />
+      {!compact && <Preview linked={linked} />}
       {iconAt && <IconPicker at={iconAt} current={pin.icon} onPick={(icon) => set({ icon })} onClose={() => setIconAt(null)} />}
     </div>
   );
@@ -415,7 +420,7 @@ function PinPanel({ page, map, pin, onSelect, onOpen, commit, zoomFraction }: Pa
 
 // ---------------------------------------------------------------- Weg und Fläche
 
-function ShapePanel({ page, map, shape, onSelect, onOpen, commit, zoomFraction }: PanelProps & { shape: MapShape }) {
+function ShapePanel({ page, map, shape, onSelect, onOpen, commit, zoomFraction, compact }: PanelProps & { shape: MapShape }) {
   const ws = useWorkspace();
   const createLinked = useCreateLinked(page);
   const linked = linkedPageOf(shape.pageId, (id) => ws.get(id));
@@ -503,14 +508,14 @@ function ShapePanel({ page, map, shape, onSelect, onOpen, commit, zoomFraction }
         <DeleteButton label={`${noun} löschen`} onDelete={remove} />
       </Settings>
 
-      <Preview linked={linked} />
+      {!compact && <Preview linked={linked} />}
     </div>
   );
 }
 
 // ---------------------------------------------------------------- Beschriftung
 
-function LabelPanel({ page, map, label, onSelect, onOpen, commit, zoomFraction }: PanelProps & { label: MapLabel }) {
+function LabelPanel({ page, map, label, onSelect, onOpen, commit, zoomFraction, compact }: PanelProps & { label: MapLabel }) {
   const ws = useWorkspace();
   const createLinked = useCreateLinked(page);
   const linked = linkedPageOf(label.pageId, (id) => ws.get(id));
@@ -562,7 +567,7 @@ function LabelPanel({ page, map, label, onSelect, onOpen, commit, zoomFraction }
         <DeleteButton label="Beschriftung löschen" onDelete={remove} />
       </Settings>
 
-      <Preview linked={linked} />
+      {!compact && <Preview linked={linked} />}
     </div>
   );
 }

@@ -1,9 +1,10 @@
 import { BookOpen, ChevronRight, Ellipsis, FileInput, LayoutGrid, Moon, Plus, Search, Sun, Swords, Trash, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { flushEditors } from '../editor/flush';
 import { clampLeftWidth, LEFT_WIDTH } from '../domain/layout';
 import { displayTitle, makeId, newPage, pageFromTemplate } from '../domain/pages';
 import { pushRecent } from '../domain/search';
+import { activePanel, pageRef } from '../domain/table';
 import { ancestors, orderAfterLast, subtree, trash, trashEntries } from '../domain/tree';
 import type { Page } from '../domain/types';
 import { extensionOf } from '../storage/store';
@@ -20,6 +21,10 @@ import { Map as MapIcon } from 'lucide-react';
 import { PageView } from './PageView';
 import { PlayBar } from './PlayBar';
 import { SearchDialog } from './SearchDialog';
+import { openOnTable, tableNow, watchWorld } from './tableOps';
+import { SetupOffer } from './TableSetups';
+import { TableTools } from './TableTools';
+import { TableView } from './TableView';
 import { TrashDialog } from './TrashDialog';
 import { Tree } from './Tree';
 
@@ -66,11 +71,36 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
 
   const expand = useCallback((ids: string[]) => setExpandedState((prev) => (ids.every((i) => prev.has(i)) ? prev : new Set([...prev, ...ids]))), []);
 
+  // Beim Leiten ist „die aktuelle Seite“ die der aktiven Fläche am Tisch (für die Marke im Baum).
+  useSyncExternalStore(ws.subscribe, ws.getVersion);
+  const tablePanel = mode === 'play' ? activePanel(tableNow(ws)) : null;
+  const tablePageId = tablePanel && 'pageId' in tablePanel ? tablePanel.pageId : null;
+
+  // Beim Leiten schreibt die Mitschrift mit, wenn Zeit vergeht oder der Ort wechselt, und die Uhren laufen mit.
+  // Wechselt dabei der Ort der Gruppe, bietet der Tisch die dafür gemerkte Aufstellung an.
+  const [setupOffer, setSetupOffer] = useState<string | null>(null);
+  useEffect(() => {
+    if (mode !== 'play') return undefined;
+    const stop = watchWorld(ws, (setup) => setSetupOffer(setup ? setup.id : null));
+    return () => {
+      stop();
+      setSetupOffer(null);
+    };
+  }, [ws, mode]);
+
   const openPage = useCallback(
     (id: string | null) => {
       // Erst alles Geschriebene übernehmen, dann wechseln.
       flushEditors();
       void ws.flush();
+      if (mode === 'play') {
+        // Am Spieltisch ersetzt nichts etwas: die Seite kommt als Fläche daneben (oder nach vorn, wenn sie schon offen ist).
+        if (!id) return;
+        openOnTable(ws, pageRef(id), { activate: true });
+        setRecent((r) => pushRecent(r, id));
+        expand(ancestors(ws.tree(), id).map((p) => p.id));
+        return;
+      }
       setCurrentId(id);
       setView('world');
       if (id) {
@@ -78,7 +108,7 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
         expand(ancestors(ws.tree(), id).map((p) => p.id));
       }
     },
-    [ws, expand],
+    [ws, expand, mode],
   );
 
   const createPage = useCallback<AppApi['createPage']>(
@@ -141,7 +171,7 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
   const api = useMemo<AppApi>(
     () => ({
       ws,
-      currentId,
+      currentId: mode === 'play' ? tablePageId : currentId,
       openPage,
       createPage,
       requestNewPage,
@@ -152,7 +182,7 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
       imageUrl: (file) => ws.store.imageUrl(file),
       saveImageFile: async (file) => ws.store.saveImage(new Uint8Array(await file.arrayBuffer()), extensionOf(file)),
     }),
-    [ws, currentId, openPage, createPage, requestNewPage, trashPage, expand],
+    [ws, mode, tablePageId, currentId, openPage, createPage, requestNewPage, trashPage, expand],
   );
 
   // Strg+K öffnet die Suche – überall, auch im Text.
@@ -189,6 +219,8 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
           flushEditors();
           setMode((m) => (m === 'prep' ? 'play' : 'prep'));
         }}
+        setupOffer={setupOffer}
+        onSetupOfferDone={() => setSetupOffer(null)}
       />
       {searchOpen && <SearchDialog recent={recent} onClose={() => setSearchOpen(false)} />}
       {trashOpen && <TrashDialog onClose={() => setTrashOpen(false)} />}
@@ -210,6 +242,9 @@ function ShellBody(props: {
   view: PrepView;
   onView: (v: PrepView) => void;
   onToggleMode: () => void;
+  /** Beim Leiten: Aufstellung, die der Tisch nach einem Ortswechsel anbietet. */
+  setupOffer: string | null;
+  onSetupOfferDone: () => void;
 }) {
   const ws = useWorkspace();
   const app = useApp();
@@ -288,7 +323,9 @@ ${ws.store.location}`} onClick={props.onLeave}>
         <button type="button" className="search-trigger" onClick={() => app.openSearch()}>
           <Search size={14} /> <span>Suchen</span> <kbd>Strg K</kbd>
         </button>
-        <QuickTiles homeActive={props.view === 'world' && !page} focusId={focus ? focus.id : null} onFocus={setFocusId} />
+        <QuickTiles homeActive={props.mode === 'prep' && props.view === 'world' && !page} focusId={focus ? focus.id : null} onFocus={setFocusId} />
+        {props.mode === 'play' && <TableTools compact />}
+        {props.mode === 'play' && props.setupOffer !== null && <SetupOffer setupId={props.setupOffer} onDone={props.onSetupOfferDone} />}
         <div className="left-scroll">
           {focus ? (
             <div className="section-head focus-head">
@@ -335,7 +372,15 @@ ${ws.store.location}`} onClick={props.onLeave}>
         </div>
       </nav>
       <main className="center">
-        {props.mode === 'prep' && props.view === 'calendar' ? <CalendarView /> : page ? <PageView key={page.id} page={page} /> : <HomeView />}
+        {props.mode === 'play' && <TableView />}
+        {/* Die Seite des Wikis bleibt beim Leiten ausgeblendet stehen – so steht sie nach dem Abstecher da wie zuvor. */}
+        {props.view === 'calendar' ? (
+          props.mode === 'play' ? null : <CalendarView />
+        ) : page ? (
+          <PageView key={page.id} page={page} hidden={props.mode === 'play'} />
+        ) : props.mode === 'play' ? null : (
+          <HomeView />
+        )}
       </main>
       {moreAt && (
         <Menu

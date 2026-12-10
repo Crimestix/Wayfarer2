@@ -13,7 +13,8 @@ import {
   type JourneyRecord, type MapUnit, type RoadNetwork, type Route, type RouteStep, type TravelMode,
 } from '../domain/travel';
 import { readLocal, useWorkspace, writeLocal } from './context';
-import type { MapCommit } from './useMapHistory';
+import { passWorld, takeBackWorld } from './tableOps';
+import { mapVisit, visitJourney, type MapCommit } from './useMapHistory';
 
 export type MapTool = 'select' | 'pin' | 'label' | 'region' | 'path' | 'measure' | 'route';
 type XY = [number, number];
@@ -48,6 +49,11 @@ export interface JourneyDone {
 }
 
 export interface MapTravelState {
+  /**
+   * Die Karte liegt am Spieltisch: „Route“ ist dort das voreingestellte Werkzeug, die Reise heißt
+   * „Zeit verstreichen lassen“, und die rechte Fläche zeigt keine Seitenvorschau (die Seite öffnet daneben).
+   */
+  atTable: boolean;
   tool: MapTool;
   setTool: (tool: MapTool) => void;
   measure: MeasureState;
@@ -83,10 +89,9 @@ interface Stored {
   tool: MapTool;
   measure: MeasureState;
   ends: RouteEnds;
-  journey: JourneyDone | null;
 }
 
-const fresh = (scope: string): Stored => ({ scope, tool: 'select', measure: NO_MEASURE, ends: NO_ENDS, journey: null });
+const fresh = (scope: string, tool: MapTool = 'select'): Stored => ({ scope, tool, measure: NO_MEASURE, ends: NO_ENDS });
 
 /** Ein Pin oder die Gruppenmarke kann seit dem Klick gewandert oder verschwunden sein. */
 function currentEnd(map: PageMap, end: RouteEnd | null): RouteEnd | null {
@@ -99,13 +104,24 @@ function currentEnd(map: PageMap, end: RouteEnd | null): RouteEnd | null {
 
 /**
  * Stand fürs Messen und Reisen einer Karte. `scope` benennt Seite und Reiter – auf einer anderen
- * Karte beginnt alles neu.
+ * Karte beginnt alles neu. `atTable`: die Karte liegt am Spieltisch (siehe `MapTravelState.atTable`).
+ *
+ * Die letzte Reise gehört der Karte, nicht der Ansicht (`mapVisit`): zeigen zwei Flächen am Tisch
+ * dieselbe Karte, kennen beide sie – Strg+Z in der einen nimmt Zeit und Ort auch dann mit zurück,
+ * wenn die Reise in der anderen angetreten wurde.
  */
-export function useMapTravel(map: PageMap | undefined, scope: string): MapTravelState {
+export function useMapTravel(map: PageMap | undefined, scope: string, opts: { atTable?: boolean } = {}): MapTravelState {
   const ws = useWorkspace();
-  const [stored, setStored] = useState<Stored>(() => fresh(scope));
-  const st = stored.scope === scope ? stored : fresh(scope);
-  const patch = (p: Partial<Stored>) => setStored((cur) => ({ ...(cur.scope === scope ? cur : fresh(scope)), ...p }));
+  const atTable = opts.atTable === true;
+  const first: MapTool = atTable ? 'route' : 'select';
+  const [stored, setStored] = useState<Stored>(() => fresh(scope, first));
+  const st = stored.scope === scope ? stored : fresh(scope, first);
+  const patch = (p: Partial<Stored>) => setStored((cur) => ({ ...(cur.scope === scope ? cur : fresh(scope, first)), ...p }));
+  const [, redraw] = useState(0);
+  const setJourney = (journey: JourneyDone | null) => {
+    mapVisit(ws, scope).journey = journey;
+    redraw((n) => n + 1);
+  };
 
   const shapes = map?.shapes;
   const groups = map?.groups;
@@ -127,6 +143,7 @@ export function useMapTravel(map: PageMap | undefined, scope: string): MapTravel
   );
 
   return {
+    atTable,
     tool: st.tool,
     setTool: (tool) => patch({ tool }),
     measure: st.measure,
@@ -136,23 +153,23 @@ export function useMapTravel(map: PageMap | undefined, scope: string): MapTravel
     network,
     route,
     visible,
-    journey: st.journey,
-    setJourney: (journey) => patch({ journey }),
+    journey: visitJourney(ws, scope),
+    setJourney,
     rest: () => {
       if (st.tool !== 'select' || st.measure.points.length > 0 || st.ends.start || st.ends.end) patch({ tool: 'select', measure: NO_MEASURE, ends: NO_ENDS });
     },
     afterHistoryStep: (before, after) => {
-      const j = st.journey;
+      const j = visitJourney(ws, scope);
       if (!j || samePoint(j.partyBefore, j.partyAfter)) return;
       const world = ws.world;
       if (!j.undone && samePoint(before, j.partyAfter) && samePoint(after, j.partyBefore)) {
         const next = takeBackJourney(world, j.world);
-        if (next !== world) ws.setWorld(next);
-        patch({ journey: { ...j, undone: true } });
+        if (next !== world) takeBackWorld(ws, next);
+        setJourney({ ...j, undone: true });
       } else if (j.undone && samePoint(before, j.partyBefore) && samePoint(after, j.partyAfter)) {
         const next = repeatJourney(world, j.world);
         if (next !== world) ws.setWorld(next);
-        patch({ journey: { ...j, world: journeyRecord(world, next), undone: false } });
+        setJourney({ ...j, world: journeyRecord(world, next), undone: false });
       }
     },
   };
@@ -374,7 +391,8 @@ export function RoutePanel({ map, travel, commit }: { map: PageMap; travel: MapT
     const minutes = hasCalendar ? (time?.elapsedMinutes ?? 0) : 0;
     const before = ws.world;
     const after = startJourney(before, minutes, place?.id ?? null);
-    if (after !== before) ws.setWorld(after);
+    // Am Tisch nennt die Mitschrift den Anlass auch dann, wenn das Ziel keine Seite ist.
+    if (after !== before) passWorld(ws, after, travel.atTable ? 'Reise' : undefined);
     const partyBefore = map.party;
     const partyAfter = setParty(map, end).party;
     commit((m) => setParty(m, end));
@@ -392,7 +410,7 @@ export function RoutePanel({ map, travel, commit }: { map: PageMap; travel: MapT
   const takeBack = () => {
     if (!journey) return;
     const next = takeBackJourney(ws.world, journey.world);
-    if (next !== ws.world) ws.setWorld(next);
+    if (next !== ws.world) takeBackWorld(ws, next);
     // Die Marke geht nur zurück, wenn sie noch dort steht, wo die Reise sie hingestellt hat.
     commit((m) => (samePoint(m.party, journey.partyAfter) ? setParty(m, journey.partyBefore) : m));
     // Gemerkt bleibt sie: nimmt Strg+Z diesen Schritt zurück, gelten Zeit und Ort der Reise wieder.
@@ -400,6 +418,7 @@ export function RoutePanel({ map, travel, commit }: { map: PageMap; travel: MapT
   };
 
   const fromParty = map.party !== null && !ends.start?.party;
+  const departLabel = travel.atTable ? 'Zeit verstreichen lassen' : 'Reise antreten';
 
   return (
     <div className="map-side-body">
@@ -489,7 +508,7 @@ export function RoutePanel({ map, travel, commit }: { map: PageMap; travel: MapT
           {ownUnit !== null && (
             <p className="pin-help">
               {ownUnit ? `Die Einheit „${ownUnit}“ dieser Karte lässt sich nicht in Kilometer umrechnen` : 'Der Maßstab dieser Karte nennt keine Einheit'} – eine Reisedauer gibt es deshalb nicht, und
-              „Reise antreten“ lässt keine Zeit vergehen. Unter Messen lässt sich der Maßstab neu eichen.
+              „{departLabel}“ lässt keine Zeit vergehen. Unter Messen lässt sich der Maßstab neu eichen.
             </p>
           )}
           {time && (
@@ -510,7 +529,7 @@ export function RoutePanel({ map, travel, commit }: { map: PageMap; travel: MapT
               title="Lässt die Zeit vergehen, setzt den Ort der Gruppe auf das Ziel und stellt die Gruppenmarke dorthin"
               onClick={depart}
             >
-              <Flag size={14} /> Reise antreten
+              <Flag size={14} /> {departLabel}
             </button>
           </div>
         </>

@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Diamond, Gauge, Image as ImageIcon, ListPlus, Minus, Plus, Trash, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Diamond, Gauge, Image as ImageIcon, ListPlus, Minus, PictureInPicture2, Plus, Trash, X } from 'lucide-react';
 import { useState } from 'react';
 import { pickImageFile } from '../editor/commands';
 import { clampMeter, METER_STYLES } from '../domain/meter';
@@ -10,8 +10,16 @@ import { MeterView } from './Meter';
 import { ScaleView } from './ScaleView';
 import { newScale } from '../domain/scale';
 
+interface SidebarProps {
+  page: Page;
+  /** Am Spieltisch: nur diesen einen Block zeigen (ohne Umordnen, Entfernen und „Block hinzufügen“). */
+  only?: string;
+  /** Am Spieltisch: Knopf „als eigene Fläche“ je Block. */
+  onPopOut?: (blockId: string) => void;
+}
+
 /** Seitenleiste rechts: Blöcke mit Bild, Feldern und Metern. */
-export function Sidebar({ page }: { page: Page }) {
+export function Sidebar({ page, only, onPopOut }: SidebarProps) {
   const app = useApp();
   const [menu, setMenu] = useState<Point | null>(null);
 
@@ -30,29 +38,34 @@ export function Sidebar({ page }: { page: Page }) {
 
   return (
     <div className="sidebar">
-      {page.blocks.map((b, i) => (
+      {page.blocks.map((b, i) => (only !== undefined && b.id !== only ? null : (
         <section key={b.id} className={`side-block ${b.kind}`}>
-          <div className="side-block-tools">
-            <button type="button" title="Nach oben" disabled={i === 0} onClick={() => move(b.id, -1)}><ArrowUp size={13} /></button>
-            <button type="button" title="Nach unten" disabled={i === page.blocks.length - 1} onClick={() => move(b.id, 1)}><ArrowDown size={13} /></button>
-            <button type="button" title="Block entfernen" onClick={() => setBlocks((bs) => bs.filter((x) => x.id !== b.id))}><Trash size={13} /></button>
-          </div>
+          {only === undefined && (
+            <div className="side-block-tools">
+              {onPopOut && <button type="button" title="Als eigene Fläche auf den Tisch" onClick={() => onPopOut(b.id)}><PictureInPicture2 size={13} /></button>}
+              <button type="button" title="Nach oben" disabled={i === 0} onClick={() => move(b.id, -1)}><ArrowUp size={13} /></button>
+              <button type="button" title="Nach unten" disabled={i === page.blocks.length - 1} onClick={() => move(b.id, 1)}><ArrowDown size={13} /></button>
+              <button type="button" title="Block entfernen" onClick={() => setBlocks((bs) => bs.filter((x) => x.id !== b.id))}><Trash size={13} /></button>
+            </div>
+          )}
           {b.kind === 'image' && <ImageBlock block={b} onChange={(nb) => change(b.id, () => nb)} />}
           {b.kind === 'fields' && <FieldsBlock block={b} onChange={(nb) => change(b.id, () => nb)} />}
           {b.kind === 'meter' && <MeterBlock block={b} onChange={(nb) => change(b.id, () => nb)} />}
           {b.kind === 'scale' && <ScaleView data={b} onChange={(d) => change(b.id, () => ({ ...b, ...d }))} />}
         </section>
-      ))}
-      <button
-        type="button"
-        className="side-add"
-        onClick={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
-          setMenu({ x: r.left, y: r.bottom + 4 });
-        }}
-      >
-        <Plus size={14} /> Block hinzufügen
-      </button>
+      )))}
+      {only === undefined && (
+        <button
+          type="button"
+          className="side-add"
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            setMenu({ x: r.left, y: r.bottom + 4 });
+          }}
+        >
+          <Plus size={14} /> Block hinzufügen
+        </button>
+      )}
       {menu && (
         <Menu
           at={menu}

@@ -50,6 +50,16 @@ export function arcPath(cx: number, cy: number, r: number, fromDeg: number, toDe
   return `M ${fmt(s.x)} ${fmt(s.y)} A ${r} ${r} 0 ${large} 1 ${fmt(e.x)} ${fmt(e.y)}`;
 }
 
+/** SVG-Pfad eines Tortenstücks von `fromDeg` nach `toDeg` (im Uhrzeigersinn) – ein Feld einer Uhr. */
+export function wedgePath(cx: number, cy: number, r: number, fromDeg: number, toDeg: number): string {
+  const sweep = toDeg - fromDeg;
+  if (sweep <= 0) return '';
+  if (sweep >= 360) return `${arcPath(cx, cy, r, fromDeg, toDeg)} Z`;
+  const s = polar(cx, cy, r, fromDeg);
+  const e = polar(cx, cy, r, toDeg);
+  return `M ${cx} ${cy} L ${fmt(s.x)} ${fmt(s.y)} A ${r} ${r} 0 ${sweep > 180 ? 1 : 0} 1 ${fmt(e.x)} ${fmt(e.y)} Z`;
+}
+
 /** Winkelbereich je Form: Kreis 360°, Halbkreis 180°, Anzeige 270°. */
 export function sweepOf(style: MeterStyle): { from: number; to: number } {
   switch (style) {

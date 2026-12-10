@@ -21,9 +21,38 @@ import { firstMapTab, objectById } from '../domain/map';
 import { useMapHistory } from './useMapHistory';
 import { flushEditors } from '../editor/flush';
 
-export function PageView({ page }: { page: Page }) {
+/**
+ * `hidden`: Beim Leiten liegt der Spieltisch in der Mitte; die Seite bleibt dahinter stehen (Reiter, Rollstelle,
+ * Auswahl und Rückgängig der Karte), damit sie nach dem Abstecher unverändert dasteht. Ihre Textfelder
+ * ruhen solange – am Tisch kann dieselbe Seite geschrieben werden, und zurück im Wiki zeigt ein frisches
+ * Textfeld den Stand von dann.
+ */
+export function PageView({ page, hidden = false }: { page: Page; hidden?: boolean }) {
   const app = useApp();
   const ws = useWorkspace();
+  const scroller = useRef<HTMLDivElement>(null);
+  const scrolled = useRef(0);
+  // Zurück aus dem Leiten: die Seite steht wieder an der Stelle, an der sie verlassen wurde.
+  // Das Textfeld füllt sich erst kurz nach dem Einblenden; bis dahin wird die Stelle nachgestellt.
+  const restoring = useRef(false);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    const want = scrolled.current;
+    if (hidden || !el || want <= 0) return undefined;
+    restoring.current = true;
+    let tries = 0;
+    let frame = 0;
+    const apply = () => {
+      el.scrollTop = want;
+      if (Math.abs(el.scrollTop - want) > 1 && tries++ < 30) frame = requestAnimationFrame(apply);
+      else restoring.current = false;
+    };
+    apply();
+    return () => {
+      cancelAnimationFrame(frame);
+      restoring.current = false;
+    };
+  }, [hidden]);
   const [iconAt, setIconAt] = useState<Point | null>(null);
   const [kindAt, setKindAt] = useState<Point | null>(null);
   // Eine Seite mit Karte öffnet auf ihrer Karte; der Text steht dann rechts daneben.
@@ -123,7 +152,15 @@ export function PageView({ page }: { page: Page }) {
   };
 
   return (
-    <div className={`page-scroll${mapTab ? ' map-mode' : ''}`}>
+    <div
+      ref={scroller}
+      className={`page-scroll${mapTab ? ' map-mode' : ''}`}
+      hidden={hidden}
+      onScroll={(e) => {
+        // Ausgeblendet hat die Fläche keine Rollstelle; gemerkt wird nur, was zu sehen war.
+        if (e.target === e.currentTarget && e.currentTarget.clientHeight > 0 && !restoring.current) scrolled.current = e.currentTarget.scrollTop;
+      }}
+    >
       {page.banner && !mapTab && <BannerView page={page} onReplace={addBanner} />}
       <header className={`page-head${page.banner && !mapTab ? ' has-banner' : ''}`}>
         <div className="page-top">
@@ -186,8 +223,9 @@ export function PageView({ page }: { page: Page }) {
             onToggleList={toggleMapList}
             focusRequest={mapFocus}
             travel={travel}
+            keysActive={!hidden}
           />
-          {(mapSideOpen || travelTool) && (
+          {!hidden && (mapSideOpen || travelTool) && (
             <>
               <div className="map-resizer" title="Breite ziehen" onPointerDown={startResize} />
               <aside className="map-side" style={{ width: mapSideWidth }}>
@@ -200,7 +238,7 @@ export function PageView({ page }: { page: Page }) {
         <>
           <div className="page-layout">
             <article className="page-main">
-              <PageEditor key={`${page.id}:${tab ?? 'main'}`} page={page} tabId={tab} />
+              {!hidden && <PageEditor key={`${page.id}:${tab ?? 'main'}`} page={page} tabId={tab} />}
               <MentionedIn page={page} />
             </article>
             {sideOpen && (
@@ -209,7 +247,7 @@ export function PageView({ page }: { page: Page }) {
               </aside>
             )}
           </div>
-          <Outline key={`${page.id}:${tab ?? 'main'}`} />
+          {!hidden && <Outline key={`${page.id}:${tab ?? 'main'}`} />}
         </>
       )}
       {kindAt && <Menu at={kindAt} entries={kindEntries(page, ws.all(), (kindId) => ws.update(page.id, (p) => ({ ...p, kindId }), { immediate: true }))} onClose={() => setKindAt(null)} />}
@@ -332,7 +370,7 @@ function Outline() {
 }
 
 /** `compact`: kleinere Schrift neben der Karte – die Höhe muss dann neu gemessen werden. */
-function TitleInput({ page, compact }: { page: Page; compact: boolean }) {
+export function TitleInput({ page, compact }: { page: Page; compact: boolean }) {
   const app = useApp();
   const ref = useRef<HTMLTextAreaElement>(null);
   const resize = () => {
@@ -361,7 +399,7 @@ function TitleInput({ page, compact }: { page: Page; compact: boolean }) {
       onKeyDown={(e) => {
         if (e.key === 'Enter' || (e.key === 'ArrowDown' && e.currentTarget.selectionStart === e.currentTarget.value.length)) {
           e.preventDefault();
-          const pm = e.currentTarget.closest('.page-scroll')?.querySelector<HTMLElement>('.page-main .ProseMirror');
+          const pm = e.currentTarget.closest('.page-scroll, .tp-page')?.querySelector<HTMLElement>('.page-main .ProseMirror, .tp-text .ProseMirror');
           pm?.focus();
         }
       }}

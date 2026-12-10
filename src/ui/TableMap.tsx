@@ -1,0 +1,103 @@
+/**
+ * Karte am Spieltisch: dieselbe `MapView`, dieselbe rechte Fläche (`MapSide`) und dasselbe Messen und
+ * Reisen wie im Wiki – nur sparsamer mit dem Platz:
+ * - „Route“ ist das voreingestellte Werkzeug; die Reise heißt hier „Zeit verstreichen lassen“.
+ * - Die Angaben stehen schmal neben der Karte, solange gemessen oder eine Route gelegt wird oder ein
+ *   Objekt gewählt ist; in schmalen Flächen rücken sie unter die Karte. Der Text der Seite steht nicht daneben.
+ * - Die Seite eines Pins steht nicht als Vorschau daneben: hat sie selbst eine Karte, wechselt die
+ *   Kartenfläche dorthin (mit „Zurück“), sonst öffnet sie als Fläche daneben.
+ * Zeit und Ort, die eine Reise ändert, schreibt `watchWorld` (tableOps) in die Mitschrift – auch das
+ * Zurücknehmen; dafür ist hier nichts zu tun.
+ */
+import { ArrowLeft } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { flushEditors } from '../editor/flush';
+import { objectById } from '../domain/map';
+import { activePanel, enterMap, mapBack, panelTitle, pinTarget, type MapPanel } from '../domain/table';
+import { useApp, useWorkspace } from './context';
+import { MapSide } from './MapSide';
+import { MapView } from './MapView';
+import { useMapTravel } from './MapTravel';
+import { changeTable, tableNow } from './tableOps';
+import { useMapHistory } from './useMapHistory';
+
+interface Props {
+  pageId: string;
+  tabId: string;
+  /** Die Kartenfläche, zu der diese Karte gehört; null = Kartenreiter innerhalb einer Seitenfläche. */
+  panel: MapPanel | null;
+  /** Kennung der Fläche, in der die Karte liegt – nur die Karte der aktiven Fläche hört auf Tasten. */
+  hostId: string;
+}
+
+export function TableMap({ pageId, tabId, panel, hostId }: Props) {
+  const ws = useWorkspace();
+  const app = useApp();
+  const page = ws.get(pageId);
+  const map = page?.tabs.find((t) => t.id === tabId)?.map;
+  const [picked, setPicked] = useState<string[]>([]);
+  const [zoom, setZoom] = useState(0);
+  const history = useMapHistory(ws, pageId, tabId);
+  const travel = useMapTravel(map, `${pageId}:${tabId}`, { atTable: true });
+  // Was es nicht mehr gibt, ist auch nicht mehr gewählt.
+  const selection = useMemo(() => {
+    if (!map) return picked;
+    const kept = picked.filter((id) => objectById(map, id) !== null);
+    return kept.length === picked.length ? picked : kept;
+  }, [picked, map]);
+  if (!page || !map) return null;
+
+  /** Strg+Z / Strg+Y: springt die Gruppenmarke dabei über die letzte Reise, gehen Zeit und Ort mit. */
+  const step = (run: () => boolean) => () => {
+    const party = () => ws.get(pageId)?.tabs.find((t) => t.id === tabId)?.map?.party ?? null;
+    const before = party();
+    if (run()) travel.afterHistoryStep(before, party());
+  };
+
+  /** Pin geöffnet: hat die Seite selbst eine Karte, wechselt die Kartenfläche dorthin – sonst öffnet die Seite daneben. */
+  const open = (id: string) => {
+    const target = ws.get(id);
+    if (!target || target.deletedAt !== null) return;
+    flushEditors();
+    const to = pinTarget(target);
+    if (panel && 'map' in to && !(to.map.pageId === pageId && to.map.tabId === tabId)) changeTable(ws, (t) => enterMap(t, panel.id, to.map));
+    else app.openPage(id);
+  };
+
+  // Beim Messen und bei der Route stehen die Angaben von Anfang an neben der Karte – so verdeckt später
+  // nichts ein Ziel, das man gerade anklicken will. Sonst nur, wenn ein Objekt gewählt ist.
+  const side = travel.tool === 'measure' || travel.tool === 'route' || selection.length > 0;
+  // Eine Route, von der noch nichts steht: in schmalen Flächen bleibt der Platz dann der Karte (siehe Styles).
+  const idle = travel.tool === 'route' && travel.ends.start === null && travel.ends.end === null && (travel.journey === null || travel.journey.undone);
+
+  const last = panel?.back[panel.back.length - 1];
+  return (
+    <div className="tp-map">
+      <div className="map-layout tp-map-layout">
+        {panel && last && (
+          <button type="button" className="btn tp-map-back" title="Zurück zur vorherigen Karte" onClick={() => changeTable(ws, (t) => mapBack(t, panel.id))}>
+            <ArrowLeft size={14} /> <span>{panelTitle({ kind: 'map', pageId: last.pageId, tabId: last.tabId, back: [] }, (id) => ws.get(id))}</span>
+          </button>
+        )}
+        <MapView
+          key={`${pageId}:${tabId}`}
+          map={map}
+          selection={selection}
+          onSelect={setPicked}
+          onOpen={open}
+          commit={history.commit}
+          onUndo={step(history.undo)}
+          onRedo={step(history.redo)}
+          onZoomFraction={setZoom}
+          travel={travel}
+          keysActive={activePanel(tableNow(ws))?.id === hostId}
+        />
+        {side && (
+          <aside className={`map-side tp-map-side${idle ? ' idle' : ''}`}>
+            <MapSide page={page} tabId={tabId} map={map} selection={selection} onSelect={setPicked} onOpen={open} commit={history.commit} zoomFraction={zoom} travel={travel} />
+          </aside>
+        )}
+      </div>
+    </div>
+  );
+}

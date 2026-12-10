@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { excerpt, linkedIds, mentionedIn, plainText, relabelLinks } from './links';
-import { arcPath, clampMeter, fraction, symbolClick } from './meter';
+import { arcPath, clampMeter, fraction, symbolClick, wedgePath } from './meter';
 import { newPage, pageFromTemplate } from './pages';
 import { normalize, pushRecent, searchPages } from './search';
 import type { DocNode, Page } from './types';
@@ -83,6 +83,10 @@ describe('Meter', () => {
     expect(arcPath(50, 50, 40, 0, 0)).toBe('');
     expect(arcPath(50, 50, 40, -90, 90)).toBe('M 10 50 A 40 40 0 0 1 90 50');
     expect(arcPath(50, 50, 40, 0, 360).split('A')).toHaveLength(3);
+    // Tortenstück: von der Mitte zum Bogen und zurück.
+    expect(wedgePath(50, 50, 40, 0, 90)).toBe('M 50 50 L 50 10 A 40 40 0 0 1 90 50 Z');
+    expect(wedgePath(50, 50, 40, 90, 90)).toBe('');
+    expect(wedgePath(50, 50, 40, 0, 360).endsWith('Z')).toBe(true);
   });
 
   it('Symbolklick setzt und nimmt zurück', () => {

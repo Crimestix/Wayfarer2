@@ -1,10 +1,14 @@
 /**
  * Alle Änderungen an einer Karte laufen durch `commit`: gespeichert wird sofort, und der Stand davor
- * wandert in den Verlauf (Rückgängig / Wiederholen). Der Verlauf gilt für diesen Besuch des Reiters.
+ * wandert in den Verlauf (Rückgängig / Wiederholen). Der Verlauf gilt für diesen Besuch der Karte –
+ * und er gehört der Karte, nicht der Ansicht: liegt dieselbe Karte am Spieltisch in zwei Flächen,
+ * teilen beide einen Verlauf (sonst schriebe Strg+Z in der einen einen alten Stand über das, was in
+ * der anderen geändert wurde).
  */
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { emptyHistory, pushHistory, redo, undo, updateMap, type History, type PageMap } from '../domain/map';
 import type { Workspace } from '../storage/workspace';
+import type { JourneyDone } from './MapTravel';
 
 /**
  * Karte ändern. `coalesce`: Schlüssel für Tipp-Felder (z. B. `name:<id>`) – aufeinanderfolgende
@@ -21,20 +25,67 @@ export interface MapHistoryApi {
 
 const COALESCE_MS = 1000;
 
+/** Was sich ein Besuch einer Karte merkt – geteilt von allen Ansichten, die sie gerade zeigen. */
+export interface MapVisit {
+  history: History<PageMap>;
+  last: { key: string; at: number } | null;
+  /** Die zuletzt angetretene Reise (siehe `useMapTravel`). */
+  journey: JourneyDone | null;
+  /** Ansichten, die die Karte gerade zeigen; bei null endet der Besuch. */
+  users: number;
+}
+
+const visits = new WeakMap<Workspace, Map<string, MapVisit>>();
+
+export const mapScope = (pageId: string, tabId: string | null): string => `${pageId}:${tabId ?? ''}`;
+
+/** Der laufende Besuch einer Karte (`scope` aus `mapScope`); beginnt beim ersten Zugriff. */
+export function mapVisit(ws: Workspace, scope: string): MapVisit {
+  let byScope = visits.get(ws);
+  if (!byScope) visits.set(ws, (byScope = new Map()));
+  let visit = byScope.get(scope);
+  if (!visit) byScope.set(scope, (visit = { history: emptyHistory<PageMap>(), last: null, journey: null, users: 0 }));
+  return visit;
+}
+
+function leaveVisit(h: { ws: Workspace; scope: string; visit: MapVisit }): void {
+  h.visit.users--;
+  if (h.visit.users <= 0 && visits.get(h.ws)?.get(h.scope) === h.visit) visits.get(h.ws)?.delete(h.scope);
+}
+
+/** Die letzte Reise des laufenden Besuchs – ohne einen Besuch zu beginnen. */
+export const visitJourney = (ws: Workspace, scope: string): JourneyDone | null => visits.get(ws)?.get(scope)?.journey ?? null;
+
 export function useMapHistory(ws: Workspace, pageId: string, tabId: string | null): MapHistoryApi {
-  const state = useRef<{ scope: string; history: History<PageMap>; last: { key: string; at: number } | null }>({
-    scope: '',
-    history: emptyHistory<PageMap>(),
-    last: null,
-  });
+  const scope = mapScope(pageId, tabId);
+
+  // Der Besuch dauert, solange eine Ansicht bei der Karte ist: ein Abstecher auf einen Textreiter
+  // beendet ihn nicht, erst eine andere Karte oder das Schließen der Ansicht. Danach beginnt der Verlauf neu.
+  const held = useRef<{ ws: Workspace; scope: string; visit: MapVisit } | null>(null);
+  useEffect(() => {
+    if (tabId === null) return;
+    const cur = held.current;
+    if (cur && cur.ws === ws && cur.scope === scope) return;
+    if (cur) leaveVisit(cur);
+    const visit = mapVisit(ws, scope);
+    if (visit.users === 0) {
+      visit.history = emptyHistory<PageMap>();
+      visit.last = null;
+      visit.journey = null;
+    }
+    visit.users++;
+    held.current = { ws, scope, visit };
+  }, [ws, scope, tabId]);
+  useEffect(
+    () => () => {
+      if (held.current) leaveVisit(held.current);
+      held.current = null;
+    },
+    [],
+  );
 
   return useMemo(() => {
-    const scope = `${pageId}:${tabId ?? ''}`;
-    const st = () => {
-      // Anderer Reiter oder andere Seite: neuer Verlauf.
-      if (state.current.scope !== scope) state.current = { scope, history: emptyHistory<PageMap>(), last: null };
-      return state.current;
-    };
+    const st = () => mapVisit(ws, scope);
     const read = (): PageMap | undefined => ws.get(pageId)?.tabs.find((t) => t.id === tabId)?.map;
     const write = (next: PageMap) => {
       if (tabId !== null) ws.update(pageId, (p) => updateMap(p, tabId, () => next), { immediate: true });
@@ -67,5 +118,5 @@ export function useMapHistory(ws: Workspace, pageId: string, tabId: string | nul
     };
 
     return { commit, undo: step(undo), redo: step(redo) };
-  }, [ws, pageId, tabId]);
+  }, [ws, pageId, tabId, scope]);
 }

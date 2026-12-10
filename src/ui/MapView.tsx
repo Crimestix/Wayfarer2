@@ -53,6 +53,11 @@ interface Props {
   focusRequest?: MapFocusRequest | null;
   /** Werkzeug, gemessene Strecke, Route und Reise – geteilt mit der rechten Fläche (siehe `useMapTravel`). */
   travel: MapTravelState;
+  /**
+   * Gelten Tasten ohne Fokus (Esc, Entf, Strg+Z …) dieser Karte? Am Spieltisch können mehrere Karten
+   * offen sein – dort hört nur die der aktiven Fläche.
+   */
+  keysActive?: boolean;
 }
 
 export interface MapFocusRequest {
@@ -164,7 +169,7 @@ interface Actions {
   moveParty(x: number, y: number): void;
 }
 
-export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRedo, onZoomFraction, listOpen = false, onToggleList, focusRequest = null, travel }: Props) {
+export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRedo, onZoomFraction, listOpen = false, onToggleList, focusRequest = null, travel, keysActive = true }: Props) {
   const app = useApp();
   const ws = useWorkspace();
   const stage = useRef<HTMLDivElement>(null);
@@ -565,6 +570,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
       // Nur, wenn die Karte (oder ihre rechte Fläche) gemeint ist – nicht etwa der Seitenbaum.
       const scope = stage.current?.closest('.map-layout') ?? stage.current;
       if (t && t !== document.body && !scope?.contains(t)) return;
+      if (!keysActive && !(t && scope?.contains(t))) return;
       if (undoKey) {
         e.preventDefault();
         if (k === 'z' && !e.shiftKey && drawing && draft.current.length > 0) {
@@ -647,6 +653,16 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
       return true;
     },
     objectDblClick(id) {
+      if (tool === 'route' && travel.atTable) {
+        // Am Tisch ist „Route“ voreingestellt: der Doppelklick öffnet trotzdem – und nimmt den Start oder das
+        // Ziel zurück, das sein erster Klick gesetzt hat.
+        const page = linkedPage(id);
+        if (!page) return false;
+        if (ends.end?.pinId === id) travel.setEnds({ start: ends.start, end: null });
+        else if (ends.start?.pinId === id && !ends.end) travel.setEnds({ start: null, end: null });
+        onOpen(page.id);
+        return true;
+      }
       if (tool !== 'select') return false;
       const linked = linkedPage(id);
       if (linked) onOpen(linked.id);
@@ -765,7 +781,20 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
     // In der Fangphase, damit Leaflet bei Umschalt-Ziehen nicht die Karte verschiebt.
     const boxDown = (e: MouseEvent) => act.current.boxDown(e);
     node.addEventListener('mousedown', boxDown, true);
-    const ro = new ResizeObserver(() => m.invalidateSize());
+    // Am Tisch gehen die Angaben neben der Karte auf und zu: dabei bleibt die linke obere Ecke stehen, damit
+    // nichts unter der Maus wegrutscht. Ändert sich die Fläche selbst (und im Wiki immer), bleibt die Mitte stehen.
+    const keepCorner = travel.atTable;
+    const host = node.closest<HTMLElement>('.map-layout');
+    let hostSize = host ? `${host.clientWidth}x${host.clientHeight}` : '';
+    const ro = new ResizeObserver(() => {
+      // Ausgeblendet (Vollbild einer anderen Fläche, Wiki hinter dem Spieltisch) hat die Karte keine Größe:
+      // dann bleibt sie, wie sie ist, und steht beim Einblenden unverändert da.
+      if (node.clientWidth === 0 || node.clientHeight === 0) return;
+      const size = host ? `${host.clientWidth}x${host.clientHeight}` : '';
+      const sideOnly = keepCorner && size === hostSize;
+      hostSize = size;
+      m.invalidateSize(sideOnly ? { pan: false } : undefined);
+    });
     ro.observe(node);
     return () => {
       ro.disconnect();

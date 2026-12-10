@@ -1,10 +1,15 @@
 import { buildTree, type TreeIndex } from '../domain/tree';
 import { EMPTY_WORLD, type World } from '../domain/calendar';
 import { EMPTY_LAYOUT, type Layout } from '../domain/home';
+import { EMPTY_LOG, type SessionLog } from '../domain/sessionLog';
+import { EMPTY_TABLE, type Table } from '../domain/table';
 import type { Page } from '../domain/types';
 import type { CampaignStore } from './store';
 
 export type SaveState = 'saved' | 'pending' | 'saving' | 'error';
+
+/** Schlüssel der Projekt-Einstellungen in der Ablage. */
+export type SettingKey = 'world' | 'layout' | 'table' | 'log';
 
 /**
  * Hält alle Seiten einer Kampagne im Speicher und schreibt Änderungen gesammelt in die Ablage.
@@ -14,7 +19,7 @@ export class Workspace {
   private pages = new Map<string, Page>();
   private dirty = new Set<string>();
   /** Geänderte Projekt-Einstellungen (Kalender, Startseite …), die noch geschrieben werden müssen. */
-  private dirtySettings = new Set<'world' | 'layout'>();
+  private dirtySettings = new Set<SettingKey>();
   private removed = new Set<string>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private chain: Promise<void> = Promise.resolve();
@@ -33,6 +38,10 @@ export class Workspace {
     public world: World = EMPTY_WORLD,
     /** Startseite und Schnelllinks. */
     public layout: Layout = EMPTY_LAYOUT,
+    /** Spieltisch: Flächen, Uhren, gemerkte Aufstellungen. */
+    public table: Table = EMPTY_TABLE,
+    /** Mitschrift der Spielabende. */
+    public log: SessionLog = EMPTY_LOG,
   ) {
     for (const p of pages) this.pages.set(p.id, p);
   }
@@ -44,10 +53,13 @@ export class Workspace {
 
   getVersion = (): number => this.version;
 
-  private emit() {
+  /** `pages: false`: an den Seiten hat sich nichts getan – Liste und Baum bleiben, wie sie sind. */
+  private emit(pages = true) {
     this.version++;
-    this.cachedAll = null;
-    this.cachedTree = null;
+    if (pages) {
+      this.cachedAll = null;
+      this.cachedTree = null;
+    }
     for (const fn of this.listeners) fn();
   }
 
@@ -113,6 +125,37 @@ export class Workspace {
     this.emit();
   }
 
+  /** Spieltisch ändern (Flächen, Uhren, Aufstellungen); wird sofort geschrieben. */
+  setTable(table: Table): void {
+    if (table === this.table) return;
+    this.table = table;
+    this.dirtySettings.add('table');
+    this.schedule(true);
+    this.emit(false);
+  }
+
+  /** Mitschrift ändern; wird sofort geschrieben. */
+  setLog(log: SessionLog): void {
+    if (log === this.log) return;
+    this.log = log;
+    this.dirtySettings.add('log');
+    this.schedule(true);
+    this.emit(false);
+  }
+
+  private settingValue(key: SettingKey): unknown {
+    switch (key) {
+      case 'world':
+        return this.world;
+      case 'layout':
+        return this.layout;
+      case 'table':
+        return this.table;
+      case 'log':
+        return this.log;
+    }
+  }
+
   hasUnsaved(): boolean {
     return this.dirty.size > 0 || this.removed.size > 0 || this.dirtySettings.size > 0 || this.saveState === 'saving';
   }
@@ -121,7 +164,7 @@ export class Workspace {
     if (this.saveState === s && this.lastError === error) return;
     this.saveState = s;
     this.lastError = error;
-    this.emit();
+    this.emit(false);
   }
 
   private schedule(immediate: boolean) {
@@ -160,7 +203,7 @@ export class Workspace {
     try {
       if (pages.length > 0) await this.store.putPages(pages);
       if (gone.length > 0) await this.store.deletePages(gone);
-      for (const key of settings) await this.store.saveSetting(key, JSON.stringify(key === 'world' ? this.world : this.layout));
+      for (const key of settings) await this.store.saveSetting(key, JSON.stringify(this.settingValue(key)));
       this.setState(this.dirty.size > 0 || this.removed.size > 0 || this.dirtySettings.size > 0 ? 'pending' : 'saved');
     } catch (e) {
       for (const key of settings) this.dirtySettings.add(key);
