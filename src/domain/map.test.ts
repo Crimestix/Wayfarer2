@@ -268,10 +268,11 @@ describe('Geometrie', () => {
     expect(formatMeasure(10, null, 'length')).toBeNull();
     // Kleine Maße (Stadtkarte) verschwinden nicht zu „0“.
     const town = { perPixel: 0.01, unit: 'km' };
-    expect(formatMeasure(4, town, 'length')).toBe('0,04 km');
+    expect(formatMeasure(4, town, 'length')).toBe('40 m');
     expect(formatMeasure(400, town, 'area')).toBe('0,04 km²');
-    expect(formatMeasure(50, town, 'length')).toBe('0,5 km');
-    expect(formatMeasure(12.34, town, 'length')).toBe('0,12 km');
+    expect(formatMeasure(50, town, 'length')).toBe('500 m');
+    expect(formatMeasure(12.34, town, 'length')).toBe('123 m');
+    expect(formatMeasure(0.04, town, 'length')).toBe('0,4 m');
     expect(formatMeasure(0, town, 'length')).toBe('0 km');
     expect(formatMeasure(-0.000001, town, 'length')).toBe('0 km');
     expect(formatMeasure(10, { perPixel: 0, unit: 'km' }, 'area')).toBeNull();

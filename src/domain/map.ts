@@ -95,6 +95,8 @@ export interface PageMap {
   scale: MapScale | null;
   /** Herkunft bei einer Übernahme (damit dieselbe Karte nicht doppelt ankommt). */
   sourceId: string | null;
+  /** Gruppenmarke: wo die Gruppe auf dieser Karte steht (Bildpixel) – oder nirgends. */
+  party: { x: number; y: number } | null;
 }
 
 export const PIN_COLORS = ['#d9a441', '#c0564b', '#7fa863', '#5b8fd6', '#a678d6', '#d9d6cf', '#3a3a3a'];
@@ -102,7 +104,7 @@ export const DEFAULT_PIN_COLOR = PIN_COLORS[0] as string;
 
 export const DEFAULT_LABEL_COLOR = '#d9d6cf';
 
-export const EMPTY_MAP: PageMap = { file: null, width: 0, height: 0, pins: [], shapes: [], labels: [], groups: [], scale: null, sourceId: null };
+export const EMPTY_MAP: PageMap = { file: null, width: 0, height: 0, pins: [], shapes: [], labels: [], groups: [], scale: null, sourceId: null, party: null };
 
 export const isMapTab = (t: PageTab): t is PageTab & { map: PageMap } => t.map !== undefined;
 
@@ -144,6 +146,19 @@ export const changePin = (m: PageMap, id: string, patch: Partial<MapPin>): PageM
   pins: m.pins.map((p) => (p.id === id ? { ...p, ...patch, id } : p)),
 });
 export const removePin = (m: PageMap, id: string): PageMap => ({ ...m, pins: m.pins.filter((p) => p.id !== id) });
+
+/** Maßstab setzen oder entfernen. Ein unbrauchbarer Maßstab (nicht größer als null) zählt als keiner. */
+export function setScale(m: PageMap, scale: MapScale | null): PageMap {
+  const ok = scale !== null && Number.isFinite(scale.perPixel) && scale.perPixel > 0;
+  return { ...m, scale: ok ? { perPixel: scale.perPixel, unit: scale.unit } : null };
+}
+
+/** Gruppenmarke setzen (aufs Bild beschränkt, wenn es eins gibt) oder wegnehmen. */
+export function setParty(m: PageMap, point: { x: number; y: number } | null): PageMap {
+  if (point === null || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return m.party === null ? m : { ...m, party: null };
+  const p = m.width > 0 && m.height > 0 ? clampToMap(m, point.x, point.y) : { x: point.x, y: point.y };
+  return m.party && m.party.x === p.x && m.party.y === p.y ? m : { ...m, party: p };
+}
 
 /** Punkt auf das Bild beschränken. */
 export function clampToMap(m: Pick<PageMap, 'width' | 'height'>, x: number, y: number): { x: number; y: number } {
@@ -509,8 +524,60 @@ export function regionPerimeter(points: readonly Pt[]): number {
   return pathLength([...points, points[0] as Pt]);
 }
 
+// ---------------------------------------------------------------- Einheiten
+
+/** Längeneinheiten, mit denen gerechnet wird. Gespeichert bleibt die Einheit als freier Text. */
+export type MapUnit = 'km' | 'mi' | 'm' | 'ft';
+export const MAP_UNITS: readonly MapUnit[] = ['km', 'mi', 'm', 'ft'];
+export const UNIT_LABELS: Record<MapUnit, string> = { km: 'km', mi: 'Meilen', m: 'm', ft: 'Fuß' };
+
+/** Kilometer je Einheit (internationale Meile und internationaler Fuß). */
+const KM_PER_UNIT: Record<MapUnit, number> = { km: 1, mi: 1.609344, m: 0.001, ft: 0.0003048 };
+
+const UNIT_ALIASES: Record<string, MapUnit> = {
+  km: 'km', kilometer: 'km', kilometers: 'km', kilometre: 'km', kilometres: 'km',
+  mi: 'mi', mile: 'mi', miles: 'mi', meile: 'mi', meilen: 'mi',
+  m: 'm', meter: 'm', meters: 'm', metre: 'm', metres: 'm',
+  ft: 'ft', foot: 'ft', feet: 'ft', fuß: 'ft', fuss: 'ft',
+};
+
+/** Bekannte Einheit aus gespeichertem Text – oder null, wenn der Text keine bekannte nennt. */
+export function knownUnit(unit: string): MapUnit | null {
+  return UNIT_ALIASES[unit.trim().toLowerCase().replace(/\.$/, '')] ?? null;
+}
+
+/** Einheit zum Rechnen: Unbekanntes zählt als Kilometer. */
+export const parseUnit = (unit: string): MapUnit => knownUnit(unit) ?? 'km';
+
+export function convertLength(value: number, from: MapUnit, to: MapUnit): number {
+  return from === to ? value : (value * KM_PER_UNIT[from]) / KM_PER_UNIT[to];
+}
+
+/** Zahl mit Einheit, ohne umzurechnen: „12,4 km“, „1 Meile“, „3 Meilen“, „850 m“, „40 Fuß“. */
+export function formatUnitValue(value: number, unit: MapUnit): string {
+  const n = germanNumber(value);
+  return `${n} ${unit === 'mi' && n === '1' ? 'Meile' : UNIT_LABELS[unit]}`;
+}
+
+/**
+ * Länge gut lesbar: unter einem Kilometer in Metern („850 m“), ab 1000 m in Kilometern,
+ * sehr kurze Meilen in Fuß, sehr viele Fuß in Meilen.
+ */
+export function formatLength(value: number, unit: MapUnit): string {
+  if (!Number.isFinite(value)) return '';
+  const abs = Math.abs(value);
+  const other: MapUnit | null =
+    unit === 'km' && abs < 1 ? 'm' : unit === 'm' && abs >= 1000 ? 'km' : unit === 'mi' && abs < 0.2 ? 'ft' : unit === 'ft' && abs >= 5280 ? 'mi' : null;
+  if (other === null) return formatUnitValue(value, unit);
+  const v = convertLength(value, unit, other);
+  // Was beim Runden die Grenze erreicht („1.000 m“) oder zu null wird, bleibt in der eigenen Einheit.
+  if (other === 'm' && Math.round(Math.abs(v)) >= 1000) return formatUnitValue(value, unit);
+  if (Math.abs(v) < 0.05) return formatUnitValue(0, unit);
+  return formatUnitValue(v, other);
+}
+
 /** Deutsche Schreibweise; kleine Werte bekommen so viele Nachkommastellen, dass zwei Ziffern Aussage bleiben. */
-function germanNumber(v: number): string {
+export function germanNumber(v: number): string {
   const abs = Math.abs(v);
   const digits = abs >= 100 ? 0 : abs >= 1 || abs === 0 ? 1 : Math.min(6, Math.ceil(-Math.log10(abs)) + 1);
   const fixed = v.toFixed(digits);
@@ -522,13 +589,16 @@ function germanNumber(v: number): string {
 }
 
 /**
- * Maß in Welteinheiten als Text: Länge aus Pixeln („12,4 km“), Fläche aus Quadratpixeln („3,1 km²“).
+ * Maß in Welteinheiten als Text: Länge aus Pixeln („12,4 km“, „850 m“, „3 Meilen“), Fläche aus Quadratpixeln („3,1 km²“).
+ * Eine eigene, unbekannte Einheit bleibt stehen, wie sie eingegeben wurde.
  * Ohne Maßstab gibt es nichts zu sagen (null).
  */
 export function formatMeasure(pixels: number, scale: MapScale | null, kind: 'length' | 'area'): string | null {
   if (!scale || !(scale.perPixel > 0) || !Number.isFinite(pixels)) return null;
   const value = kind === 'area' ? pixels * scale.perPixel * scale.perPixel : pixels * scale.perPixel;
   const unit = scale.unit.trim();
+  const known = knownUnit(unit);
+  if (kind === 'length' && known) return formatLength(value, known);
   return `${germanNumber(value)}${unit ? ` ${unit}${kind === 'area' ? '²' : ''}` : ''}`;
 }
 
@@ -644,6 +714,14 @@ function reviveZoom(v: unknown): ZoomRange {
     : FULL_ZOOM;
 }
 
+function reviveParty(v: unknown): { x: number; y: number } | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const q = v as Record<string, unknown>;
+  return typeof q['x'] === 'number' && typeof q['y'] === 'number' && Number.isFinite(q['x']) && Number.isFinite(q['y'])
+    ? { x: q['x'], y: q['y'] }
+    : null;
+}
+
 export function reviveMap(raw: unknown): PageMap {
   const r = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
   const groups = Array.isArray(r['groups'])
@@ -731,5 +809,6 @@ export function reviveMap(raw: unknown): PageMap {
     groups,
     scale,
     sourceId: typeof r['sourceId'] === 'string' ? r['sourceId'] : null,
+    party: reviveParty(r['party']),
   };
 }

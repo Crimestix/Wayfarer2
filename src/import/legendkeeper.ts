@@ -580,6 +580,7 @@ export function convertLkMap(d: LkDocument, ids: ReadonlySet<string>, makeId: ()
     groups: [],
     scale: cal && perUnit > 0 ? { perPixel: perUnit / f, unit: str(cal['unit'], 'km') } : null,
     sourceId: d.id || null,
+    party: null,
   };
 }
 

@@ -1,6 +1,6 @@
 /**
  * Rechte Fläche neben der Karte, je nach Auswahl:
- * nichts gewählt = der Text der Seite; ein Pin, eine Form oder eine Beschriftung = dessen Angaben
+ * Messen oder Route gewählt = deren Fläche (siehe `MapTravel`); nichts gewählt = der Text der Seite; ein Pin, eine Form oder eine Beschriftung = dessen Angaben
  * und die Vorschau der verknüpften Seite (wie „Peek“ in LegendKeeper); mehrere = gemeinsame Angaben.
  */
 import { ArrowUpRight, Copy, FilePlus, Link2Off, Pentagon, Spline, Trash, Type, X } from 'lucide-react';
@@ -20,6 +20,7 @@ import { PageSearch } from './Home';
 import { IconPicker } from './IconPicker';
 import { PageIcon } from './icons';
 import { groupName } from './MapList';
+import { MeasurePanel, RoutePanel, type MapTravelState } from './MapTravel';
 
 interface Props {
   page: Page;
@@ -33,6 +34,8 @@ interface Props {
   commit: MapCommit;
   /** Jetzige Zoomstufe der Karte als Anteil 0 bis 1 (für „ab jetziger Zoomstufe“). */
   zoomFraction: number;
+  /** Messen und Route: solange eines der beiden Werkzeuge gewählt ist, steht hier dessen Fläche. */
+  travel?: MapTravelState;
 }
 
 /** Was jede Fläche für ein einzelnes Objekt braucht. */
@@ -61,7 +64,9 @@ const SIZES: { id: LabelSize; label: string }[] = [
   { id: 'large', label: 'Groß' },
 ];
 
-export function MapSide({ page, map, selection, onSelect, onOpen, commit, zoomFraction }: Props) {
+export function MapSide({ page, map, selection, onSelect, onOpen, commit, zoomFraction, travel }: Props) {
+  if (travel?.tool === 'measure') return <MeasurePanel map={map} travel={travel} commit={commit} />;
+  if (travel?.tool === 'route') return <RoutePanel map={map} travel={travel} commit={commit} />;
   const shared: PanelProps = { page, map, onSelect, onOpen, commit, zoomFraction };
   if (selection.length > 1) return <ManyPanel {...shared} ids={selection} />;
   const ref = selection.length === 1 ? objectById(map, selection[0] as string) : null;

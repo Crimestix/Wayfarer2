@@ -4319,3 +4319,179 @@ span.pin-icon-btn {
 .map-layout {
   isolation: isolate;
 }
+
+/* Karten: Messen, Route, Maßstabsleiste, Gruppenmarke */
+
+.map-readout-wrap,
+.map-party-wrap {
+  background: none;
+  border: none;
+  overflow: visible;
+}
+
+.map-readout {
+  position: absolute;
+  left: 12px;
+  top: -30px;
+  padding: 2px 8px;
+  white-space: nowrap;
+  font: 600 12.5px/1.4 'Inter Variable', Inter, sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: #f1eee7;
+  background: rgba(20, 20, 22, 0.86);
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.map-route {
+  stroke: var(--gold);
+}
+
+.map-scale {
+  position: absolute;
+  left: 16px;
+  bottom: 62px;
+  z-index: 500;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 5px 8px 4px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+  background: var(--surface);
+  border-radius: 6px;
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
+
+.map-scale-bar {
+  box-sizing: border-box;
+  height: 5px;
+  border: 1px solid var(--text-2);
+  border-top: none;
+}
+
+.map-party {
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #26262a;
+  background: #ece9e2;
+  border: 2px solid #26262a;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+  cursor: pointer;
+}
+
+.tool-select .map-party {
+  cursor: move;
+}
+
+span.travel-icon {
+  color: var(--text-2);
+}
+
+.travel-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.travel-form .input.travel-number {
+  width: 76px;
+}
+
+.travel-form .input.travel-unit,
+.input.travel-unit {
+  width: auto;
+}
+
+.pin-measure .pin-label {
+  margin-right: 4px;
+}
+
+.travel-end {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  font-size: 14px;
+}
+
+.travel-end .pin-label {
+  flex: none;
+  width: 36px;
+}
+
+.travel-end-name {
+  min-width: 0;
+  color: var(--text);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.travel-end-name.open {
+  color: var(--text-3);
+}
+
+.travel-steps {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.travel-step {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 0;
+}
+
+.travel-step.via {
+  color: var(--text);
+}
+
+.travel-step-len {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+
+.travel-actions .btn,
+.pin-section > .ghost-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.travel-done {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 16px;
+  padding: 10px 12px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--surface);
+  border-radius: 6px;
+}
+
+.travel-done .ghost-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

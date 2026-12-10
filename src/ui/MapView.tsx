@@ -10,25 +10,27 @@
  */
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { ArrowUpRight, Copy, ImagePlus, Link2Off, List, Lock, MapPin as MapPinIcon, Maximize, MousePointer2, Pentagon, Replace, Spline, Trash, Type } from 'lucide-react';
+import { ArrowUpRight, Compass, Copy, Flag, ImagePlus, Link2Off, List, Lock, MapPin as MapPinIcon, Maximize, MousePointer2, Pentagon, Replace, Ruler, Spline, Trash, Type } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { pickImageFile } from '../editor/commands';
 import {
   addLabel, addPin, addShape, allObjects, changeShape, clampToMap, DEFAULT_PIN_COLOR, duplicateObjects, isObjectVisible, labelText,
   linkedPageIds, MAX_MAP_ZOOM, moveDelta, moveObjects, newLabel, newPin, newShape, objectById, objectsInRect, PIN_COLORS, pinView, removeObjects,
-  setObjectsColor, shapeName, snapPoint, unlinkObjects, zoomFraction, zoomSpan,
+  setObjectsColor, setParty, shapeName, snapPoint, unlinkObjects, zoomFraction, zoomSpan,
   type MapLabel, type MapObject, type MapPin, type PageMap,
 } from '../domain/map';
 import { makeId } from '../domain/pages';
+import { legLines, measureLine, route as findRoute, scaleBar, type Route } from '../domain/travel';
 import type { Page } from '../domain/types';
 import { useApp, useWorkspace, type Point } from './context';
 import { PAGE_DRAG_TYPE } from './Home';
 import { PageIcon } from './icons';
 import { Menu, type MenuEntry } from './Menu';
+import type { MapTool, MapTravelState, RouteEnd } from './MapTravel';
 import type { MapCommit } from './useMapHistory';
 
-type Tool = 'select' | 'pin' | 'label' | 'region' | 'path';
+type Tool = MapTool;
 type XY = [number, number];
 
 interface Props {
@@ -49,6 +51,8 @@ interface Props {
   onToggleList?: () => void;
   /** Zu diesem Objekt fliegen; `n` zählt hoch, damit dieselbe Bitte erneut gilt. */
   focusRequest?: MapFocusRequest | null;
+  /** Werkzeug, gemessene Strecke, Route und Reise – geteilt mit der rechten Fläche (siehe `useMapTravel`). */
+  travel: MapTravelState;
 }
 
 export interface MapFocusRequest {
@@ -83,6 +87,15 @@ function labelHtml(label: MapLabel, text: string, active: boolean): string {
   return `<span class="map-label size-${label.size}${active ? ' active' : ''}" style="--label:${esc(label.color)}">${esc(text)}</span>`;
 }
 
+const PARTY_HTML = `<div class="map-party">${renderToStaticMarkup(<Flag size={15} strokeWidth={2.2} />)}</div>`;
+const readoutHtml = (text: string) => `<span class="map-readout">${esc(text)}</span>`;
+
+/** Farben der gemessenen Strecke: hell mit dunklem Rand – Gold bleibt der Route und der Auswahl. */
+const MEASURE_COLOR = '#f1eee7';
+const CASING_COLOR = '#141416';
+/** Breite, in die die Maßstabsleiste höchstens passt (Bildschirmpixel). */
+const SCALE_BAR_MAX = 140;
+
 const COLOR_NAMES = ['Gold', 'Rot', 'Grün', 'Blau', 'Violett', 'Hell', 'Dunkel'];
 
 /** Abstände in Bildschirmpixeln. */
@@ -106,6 +119,8 @@ const isCtrlClickMenu = (e: MouseEvent | undefined): boolean => IS_MAC && e !== 
 const HINTS: Partial<Record<Tool, string>> = {
   region: `Klick: Punkt · Rechtsklick oder Rücktaste: zurück · erster Punkt oder Enter: schließen · ${SNAP_KEY}: einrasten · Esc: abbrechen`,
   path: `Klick: Punkt · Rechtsklick oder Rücktaste: zurück · Doppelklick oder Enter: fertig · ${SNAP_KEY}: einrasten · Esc: abbrechen`,
+  measure: `Klick: Punkt · Rechtsklick oder Rücktaste: zurück · Doppelklick oder Enter: fertig · ${SNAP_KEY}: einrasten · Esc: leeren`,
+  route: 'Klick: erst der Start, dann das Ziel – auch auf einen Pin oder die Gruppe · Rechtsklick: zurück · Esc: leeren',
 };
 
 /** Felder, in denen Tasten Text schreiben – dort gehören alle Tasten dem Feld. */
@@ -144,9 +159,12 @@ interface Actions {
   setVertex(shapeId: string, index: number, at: XY): void;
   removeVertex(shapeId: string, index: number, e?: MouseEvent): void;
   insertVertex(shapeId: string, index: number, at: XY): void;
+  partyClick(e: MouseEvent): boolean;
+  partyContext(e: MouseEvent): boolean;
+  moveParty(x: number, y: number): void;
 }
 
-export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRedo, onZoomFraction, listOpen = false, onToggleList, focusRequest = null }: Props) {
+export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRedo, onZoomFraction, listOpen = false, onToggleList, focusRequest = null, travel }: Props) {
   const app = useApp();
   const ws = useWorkspace();
   const stage = useRef<HTMLDivElement>(null);
@@ -157,6 +175,8 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
   const layer = useRef<L.LayerGroup | null>(null);
   const handleLayer = useRef<L.LayerGroup | null>(null);
   const draftLayer = useRef<L.LayerGroup | null>(null);
+  const travelLayer = useRef<L.LayerGroup | null>(null);
+  const partyLayer = useRef<L.LayerGroup | null>(null);
   const registry = useRef(new Map<string, Registered>());
   /** Form, die gerade gezeichnet wird, und die Stelle der Maus (beides in Bildpixeln). */
   const draft = useRef<XY[]>([]);
@@ -165,7 +185,15 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
   const fraction = useRef(0);
   /** Nach einem Auswahlrahmen folgt noch ein Klick – der soll die Auswahl nicht wieder aufheben. */
   const swallowClick = useRef(false);
-  const [tool, setTool] = useState<Tool>('select');
+  const tool = travel.tool;
+  const setTool = travel.setTool;
+  /** Zoomstufe der Karte (Leaflet) – für die Maßstabsleiste. */
+  const [zoomLevel, setZoomLevel] = useState<number | null>(null);
+  const [partyMenu, setPartyMenu] = useState<Point | null>(null);
+  /** Rechtsklick auf die freie Karte: Menü mit dem Ort des Klicks (Bildpixel). */
+  const [placeMenu, setPlaceMenu] = useState<{ at: Point; x: number; y: number } | null>(null);
+  /** Die Vorschau der Route unter der Maus wird höchstens einmal je Bild gezeichnet. */
+  const travelFrame = useRef(false);
   const [locked, setLocked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -276,6 +304,86 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
     if (!locked) setTool('select');
   };
 
+  // ---------------------------------------------------------------- Messen und Route
+
+  const { measure, ends } = travel;
+
+  const drawTravel = () => {
+    const g = travelLayer.current;
+    if (!g) return;
+    g.clearLayers();
+    const c = cursor.current;
+    const cased = (pts: XY[], color: string, extra: L.PolylineOptions = {}) => {
+      const lls = pts.map(([x, y]) => toLatLng(x, y));
+      g.addLayer(L.polyline(lls, { color: CASING_COLOR, weight: 6, opacity: 0.55, interactive: false, ...(extra.dashArray ? { dashArray: extra.dashArray } : {}) }));
+      g.addLayer(L.polyline(lls, { color, weight: 3, interactive: false, ...extra }));
+    };
+    const dot = (p: XY, fill: string, line: string, radius = 4) =>
+      g.addLayer(L.circleMarker(toLatLng(p[0], p[1]), { radius, color: line, weight: 2, fillColor: fill, fillOpacity: 1, interactive: false }));
+    const readout = (p: XY, text: string) =>
+      g.addLayer(L.marker(toLatLng(p[0], p[1]), { icon: L.divIcon({ className: 'map-readout-wrap', html: readoutHtml(text), iconSize: [0, 0], iconAnchor: [0, 0] }), interactive: false, keyboard: false, zIndexOffset: 3000 }));
+
+    if (tool === 'measure' && measure.points.length > 0) {
+      const pts: XY[] = !measure.done && c ? [...measure.points, c.at] : measure.points;
+      if (pts.length > 1) cased(pts, MEASURE_COLOR);
+      measure.points.forEach((p) => dot(p, MEASURE_COLOR, CASING_COLOR, 3.5));
+      if (!measure.done && c?.snapped) g.addLayer(L.circleMarker(toLatLng(c.at[0], c.at[1]), { radius: 8, color: MEASURE_COLOR, weight: 2, fill: false, interactive: false }));
+      const m = measureLine(pts, map.scale);
+      const last = pts[pts.length - 1];
+      if (last && m.pixels > 0) readout(last, m.text ?? 'noch ohne Maßstab – Länge rechts eintragen');
+    }
+
+    if (tool === 'route') {
+      const { start, end } = ends;
+      let shown: Route | null = travel.route;
+      let preview = false;
+      if (!shown && start && !end && c && travel.network) {
+        shown = findRoute(map, start, { x: c.at[0], y: c.at[1] }, { network: travel.network, visible: travel.visible });
+        preview = true;
+      }
+      if (shown && shown.length > 0) {
+        for (const leg of legLines(shown)) {
+          if (leg.points.length < 2) continue;
+          cased(leg.points, DEFAULT_PIN_COLOR, { className: 'map-route', ...(leg.kind === 'offroad' ? { dashArray: '3 9' } : {}), ...(preview ? { opacity: 0.75 } : {}) });
+        }
+        const last = shown.points[shown.points.length - 1];
+        const text = measureLine(shown.points, map.scale).text;
+        if (last && text !== null) readout(last, text);
+      }
+      if (start) dot([start.x, start.y], CASING_COLOR, DEFAULT_PIN_COLOR, 6);
+      if (end) dot([end.x, end.y], DEFAULT_PIN_COLOR, CASING_COLOR, 6);
+    }
+  };
+  const drawTravelNow = useRef(drawTravel);
+  drawTravelNow.current = drawTravel;
+
+  const addMeasurePoint = (at: XY) => {
+    if (measure.done) {
+      travel.setMeasure({ points: [at], done: false });
+      return;
+    }
+    const last = measure.points[measure.points.length - 1];
+    // Der zweite Klick eines Doppelklicks setzt keinen zweiten Punkt auf dieselbe Stelle.
+    if (last && screenDistance(last, at) < SAME_POINT_PX) return;
+    travel.setMeasure({ points: [...measure.points, at], done: false });
+  };
+  const popMeasurePoint = () => {
+    if (measure.points.length > 0) travel.setMeasure({ points: measure.points.slice(0, -1), done: false });
+  };
+  const finishMeasure = () => {
+    if (measure.points.length >= 2 && !measure.done) travel.setMeasure({ points: measure.points, done: true });
+  };
+
+  /** Start, dann Ziel; stehen schon beide, beginnt eine neue Route. */
+  const addRouteEnd = (point: RouteEnd) => {
+    if (!ends.start || ends.end) travel.setEnds({ start: point, end: null });
+    else travel.setEnds({ start: ends.start, end: { ...point, party: false } });
+  };
+  const popRouteEnd = () => {
+    if (ends.end) travel.setEnds({ start: ends.start, end: null });
+    else if (ends.start) travel.setEnds({ start: null, end: null });
+  };
+
   // ---------------------------------------------------------------- Änderungen an gewählten Objekten
 
   const removeSelected = (ids: string[]) => {
@@ -313,7 +421,16 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
         return;
       }
       const [x, y] = toImage(e);
-      const p = pointAt(x, y, snapHeld(e) && drawing);
+      const p = pointAt(x, y, snapHeld(e) && (drawing || tool === 'measure'));
+      if (tool === 'measure') {
+        cursor.current = p;
+        addMeasurePoint(p.at);
+        return;
+      }
+      if (tool === 'route') {
+        addRouteEnd({ x: p.at[0], y: p.at[1], pinId: null, party: false });
+        return;
+      }
       if (tool === 'pin') {
         const pin = newPin({ id: makeId(), x: p.at[0], y: p.at[1] });
         commit((m) => addPin(m, pin));
@@ -343,14 +460,41 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
     },
     mapDblClick() {
       if (drawing) finishDraft();
+      else if (tool === 'measure') finishMeasure();
     },
     mapContext(e) {
       if (isCtrlClickMenu(e)) return;
+      if (tool === 'measure') {
+        popMeasurePoint();
+        return;
+      }
+      if (tool === 'route') {
+        popRouteEnd();
+        return;
+      }
+      if (tool === 'select' && map.file) {
+        const [px, py] = toImage(e);
+        if (px >= 0 && py >= 0 && px <= map.width && py <= map.height) setPlaceMenu({ at: { x: e.clientX, y: e.clientY }, x: px, y: py });
+        return;
+      }
       if (!drawing || draft.current.length === 0) return;
       draft.current.pop();
       drawDraft();
     },
     mapMove(e) {
+      if (tool === 'measure' || tool === 'route') {
+        const active = tool === 'measure' ? measure.points.length > 0 && !measure.done : ends.start !== null && ends.end === null;
+        if (!active) return;
+        const [mx, my] = toImage(e);
+        cursor.current = pointAt(mx, my, tool === 'measure' && snapHeld(e));
+        if (travelFrame.current) return;
+        travelFrame.current = true;
+        requestAnimationFrame(() => {
+          travelFrame.current = false;
+          drawTravelNow.current();
+        });
+        return;
+      }
       if (!drawing) return;
       const [x, y] = toImage(e);
       cursor.current = pointAt(x, y, snapHeld(e));
@@ -362,6 +506,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
       const [min, max] = zoomSpan(map);
       const f = zoomFraction(m.getZoom(), min, max);
       fraction.current = f;
+      setZoomLevel(m.getZoom());
       if (hiddenByZoom(f) !== drawnHidden.current) setRedraw((n) => n + 1);
       onZoomFraction?.(Math.round(f * 1000) / 1000);
     },
@@ -407,7 +552,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
       window.addEventListener('mouseup', up);
     },
     key(e) {
-      if (e.defaultPrevented || menu) return;
+      if (e.defaultPrevented || menu || partyMenu || placeMenu) return;
       const t = e.target instanceof HTMLElement ? e.target : null;
       const where = keyTarget(t);
       const mod = e.ctrlKey || e.metaKey;
@@ -435,6 +580,29 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
         return;
       }
       if (mod || e.altKey) return;
+      if (k === 'm') {
+        e.preventDefault();
+        setTool(tool === 'measure' ? 'select' : 'measure');
+        return;
+      }
+      if (tool === 'measure' || tool === 'route') {
+        // Beim Messen und bei der Route gelten die Tasten der Strecke – nie einem (noch) gewählten Objekt.
+        if (e.key === 'Escape') {
+          if (tool === 'measure' && measure.points.length > 0) travel.setMeasure({ points: [], done: false });
+          else if (tool === 'route' && (ends.start || ends.end)) travel.setEnds({ start: null, end: null });
+          else setTool('select');
+        } else if (e.key === 'Enter' && tool === 'measure') {
+          if (measure.points.length >= 2 && !measure.done) {
+            e.preventDefault();
+            finishMeasure();
+          }
+        } else if (e.key === 'Delete' || e.key === 'Backspace') {
+          e.preventDefault();
+          if (tool === 'measure') popMeasurePoint();
+          else popRouteEnd();
+        }
+        return;
+      }
       if (e.key === 'Escape') {
         if (drawing && draft.current.length > 0) discardDraft();
         else {
@@ -461,6 +629,16 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
       }
     },
     objectClick(id, e) {
+      // Messen und Route nehmen die Stelle eines Pins, nicht die der Maus (die Nadel zeigt mit der Spitze).
+      if (tool === 'measure' || tool === 'route') {
+        const pin = map.pins.find((p) => p.id === id);
+        if (!pin || e.detail > 1) return false;
+        if (tool === 'measure') {
+          cursor.current = { at: [pin.x, pin.y], snapped: false };
+          addMeasurePoint([pin.x, pin.y]);
+        } else addRouteEnd({ x: pin.x, y: pin.y, pinId: pin.id, party: false });
+        return true;
+      }
       if (tool !== 'select') return false;
       if (swallowClick.current) return true;
       const linked = linkedPage(id);
@@ -526,12 +704,36 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
         return changeShape(m, shapeId, { points: [...pts.slice(0, index), at, ...pts.slice(index)] });
       });
     },
+    partyClick(e) {
+      const at = map.party;
+      if (!at) return false;
+      if (tool === 'select') return true;
+      if (e.detail > 1) return false;
+      if (tool === 'measure') {
+        cursor.current = { at: [at.x, at.y], snapped: false };
+        addMeasurePoint([at.x, at.y]);
+        return true;
+      }
+      if (tool === 'route') {
+        addRouteEnd({ x: at.x, y: at.y, pinId: null, party: true });
+        return true;
+      }
+      return false;
+    },
+    partyContext(e) {
+      if (tool !== 'select' || isCtrlClickMenu(e)) return false;
+      setPartyMenu({ x: e.clientX, y: e.clientY });
+      return true;
+    },
+    moveParty(x, y) {
+      commit((m) => setParty(m, { x, y }));
+    },
   };
   const act = useRef(actions);
   act.current = actions;
   // Für Abläufe, die über mehrere Ereignisse gehen (Auswahlrahmen).
-  const live = useRef({ map, onSelect });
-  live.current = { map, onSelect };
+  const live = useRef({ map, onSelect, tool, selection });
+  live.current = { map, onSelect, tool, selection };
 
   // Karte einmal aufbauen.
   useEffect(() => {
@@ -553,6 +755,8 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
     layer.current = L.layerGroup().addTo(m);
     handleLayer.current = L.layerGroup().addTo(m);
     draftLayer.current = L.layerGroup().addTo(m);
+    travelLayer.current = L.layerGroup().addTo(m);
+    partyLayer.current = L.layerGroup().addTo(m);
     m.on('click', (e) => act.current.mapClick(e.originalEvent));
     m.on('dblclick', () => act.current.mapDblClick());
     m.on('contextmenu', (e) => act.current.mapContext(e.originalEvent));
@@ -572,6 +776,8 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
       layer.current = null;
       handleLayer.current = null;
       draftLayer.current = null;
+      travelLayer.current = null;
+      partyLayer.current = null;
       registry.current.clear();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -624,6 +830,12 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
     cursor.current = null;
     draftLayer.current?.clearLayers();
   }, [tool]);
+
+  // Beim Messen und bei der Route ist nichts gewählt – sonst ließe sich Gewähltes versehentlich ziehen.
+  const travelTool = tool === 'measure' || tool === 'route';
+  useEffect(() => {
+    if (travelTool && live.current.selection.length > 0) live.current.onSelect([]);
+  }, [travelTool]);
 
   // Was die Karte von verknüpften Seiten zeigt (Titel, Symbol, gelöscht) – nur das löst ein neues Zeichnen aus,
   // nicht jede Meldung des Speichers.
@@ -802,6 +1014,47 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map.pins, map.shapes, map.labels, map.groups, selection, linkedKey, map.file, redraw, tool]);
 
+  // Gemessene Strecke und Route zeichnen.
+  useEffect(() => {
+    drawTravel();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tool, measure, ends, travel.route, map.scale, map.file]);
+
+  // Gruppenmarke: im Zeigen-Werkzeug ziehbar.
+  useEffect(() => {
+    const g = partyLayer.current;
+    if (!g) return;
+    g.clearLayers();
+    const at = map.party;
+    if (!at) return;
+    const marker = L.marker(toLatLng(at.x, at.y), {
+      icon: L.divIcon({ className: 'map-party-wrap', html: PARTY_HTML, iconSize: [28, 28], iconAnchor: [14, 14] }),
+      draggable: tool === 'select',
+      keyboard: false,
+      bubblingMouseEvents: true,
+      zIndexOffset: 1500,
+    });
+    marker.bindTooltip('Die Gruppe', { direction: 'bottom', offset: [0, 14], className: 'map-pin-label' });
+    marker.on('click', (e) => {
+      if (act.current.partyClick(e.originalEvent)) L.DomEvent.stopPropagation(e);
+    });
+    marker.on('dblclick', (e) => {
+      if (live.current.tool === 'select') L.DomEvent.stopPropagation(e);
+    });
+    marker.on('contextmenu', (e) => {
+      if (act.current.partyContext(e.originalEvent)) L.DomEvent.stopPropagation(e);
+    });
+    marker.on('dragend', () => {
+      const ll = marker.getLatLng();
+      act.current.moveParty(ll.lng, -ll.lat);
+      // Außerhalb des Bildes losgelassen: die Marke springt an den Rand, wie sie gespeichert ist.
+      const saved = live.current.map.party;
+      if (saved) marker.setLatLng(toLatLng(saved.x, saved.y));
+    });
+    g.addLayer(marker);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map.party, tool, map.file]);
+
   if (!map.file) {
     return (
       <div className="map-empty">
@@ -848,6 +1101,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
     </button>
   );
   const hint = HINTS[tool];
+  const bar = zoomLevel === null ? null : scaleBar(map.scale, Math.pow(2, -zoomLevel), SCALE_BAR_MAX);
 
   return (
     <div
@@ -870,6 +1124,8 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
         const at = clampToMap(map, ll.lng, -ll.lat);
         const pin = newPin({ id: makeId(), x: at.x, y: at.y, pageId: dropped.id });
         commit((mm) => addPin(mm, pin));
+        // Beim Messen und bei der Route ist nichts gewählt – der neue Pin beendet das Werkzeug.
+        if (travelTool) setTool('select');
         onSelect([pin.id]);
       }}
     >
@@ -890,6 +1146,8 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
         {toolButton('label', 'Beschriftung setzen – auf die Karte klicken, Text rechts eintippen', <Type size={16} />)}
         {toolButton('region', 'Fläche zeichnen – Klick setzt Punkte, Rechtsklick nimmt den letzten zurück, Klick auf den ersten Punkt oder Enter schließt', <Pentagon size={16} />)}
         {toolButton('path', 'Weg zeichnen – Klick setzt Punkte, Rechtsklick nimmt den letzten zurück, Doppelklick oder Enter beendet', <Spline size={16} />)}
+        {toolButton('measure', 'Messen (M) – Klick setzt Punkte einer Strecke, Doppelklick oder Enter beendet sie, Rechtsklick nimmt den letzten Punkt zurück; hier wird auch der Maßstab geeicht', <Ruler size={16} />)}
+        {toolButton('route', 'Route – erst den Start anklicken, dann das Ziel (auch Pins); die Route folgt den eingezeichneten Wegen und zeigt Strecke und Reisedauer', <Compass size={16} />)}
         <button type="button" className={locked ? 'on' : ''} title="Werkzeug festhalten: mehrere Objekte hintereinander setzen" aria-pressed={locked} onMouseDown={(e) => e.preventDefault()} onClick={() => setLocked(!locked)}>
           <Lock size={14} />
         </button>
@@ -901,8 +1159,28 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
           <Replace size={15} />
         </button>
       </div>
+      {bar && (
+        <div className="map-scale" title="Maßstab der Karte">
+          <span className="map-scale-bar" style={{ width: bar.screenWidth }} />
+          <span>{bar.label}</span>
+        </div>
+      )}
       {error && <p className="map-error danger-text">{error}</p>}
       {menu && <Menu at={menu.at} entries={menuEntries()} onClose={() => setMenu(null)} />}
+      {placeMenu && (
+        <Menu
+          at={placeMenu.at}
+          entries={[{ label: 'Gruppe hierher stellen', icon: <Flag size={14} />, onSelect: () => commit((m) => setParty(m, { x: placeMenu.x, y: placeMenu.y })) }]}
+          onClose={() => setPlaceMenu(null)}
+        />
+      )}
+      {partyMenu && (
+        <Menu
+          at={partyMenu}
+          entries={[{ label: 'Marke entfernen', icon: <Trash size={14} />, onSelect: () => commit((m) => setParty(m, null)) }]}
+          onClose={() => setPartyMenu(null)}
+        />
+      )}
     </div>
   );
 }

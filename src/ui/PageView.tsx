@@ -16,6 +16,7 @@ import { TemplateSyncButton } from './TemplateSync';
 import { MapView, type MapFocusRequest } from './MapView';
 import { MapList } from './MapList';
 import { MapSide } from './MapSide';
+import { useMapTravel } from './MapTravel';
 import { firstMapTab, objectById } from '../domain/map';
 import { useMapHistory } from './useMapHistory';
 import { flushEditors } from '../editor/flush';
@@ -38,10 +39,13 @@ export function PageView({ page }: { page: Page }) {
   };
   /** Aus der Liste: Objekt wählen und die Karte dorthin bewegen. */
   const focusOnMap = (id: string) => {
+    if (travelTool) travel.setTool('select');
     setMapSelection([id]);
     setMapFocus((cur) => ({ id, n: (cur?.n ?? 0) + 1 }));
   };
   const setTab = (id: string | null) => {
+    // Ein Werkzeug oder eine angefangene Messung gilt nur für diesen Besuch des Reiters.
+    travel.rest();
     setMapSelection([]);
     setTabState(id);
   };
@@ -56,6 +60,20 @@ export function PageView({ page }: { page: Page }) {
     const kept = mapSelection.filter((id) => objectById(currentMap, id) !== null);
     return kept.length === mapSelection.length ? mapSelection : kept;
   }, [mapSelection, currentMap]);
+  // Messen und Reisen: Werkzeug, Strecke und Route teilen sich Karte und rechte Fläche.
+  const travel = useMapTravel(currentMap, `${page.id}:${mapTab?.id ?? ''}`);
+  const travelTool = travel.tool === 'measure' || travel.tool === 'route';
+  /** Strg+Z / Strg+Y: springt die Gruppenmarke dabei über die letzte Reise, gehen Zeit und Ort mit. */
+  const mapStep = (step: () => boolean) => () => {
+    const party = () => ws.get(page.id)?.tabs.find((t) => t.id === mapTab?.id)?.map?.party ?? null;
+    const before = party();
+    if (step()) travel.afterHistoryStep(before, party());
+  };
+  /** Aus der Liste gewählt: das gilt dem Objekt, nicht mehr dem Messen oder der Route. */
+  const selectFromList = (ids: string[]) => {
+    if (travelTool && ids.length > 0) travel.setTool('select');
+    setMapSelection(ids);
+  };
   const [mapSideOpen, setMapSideOpen] = useState(() => readLocal<boolean>('wf2:map-side-open', true));
   const [mapSideWidth, setMapSideWidth] = useState(() => readLocal<number>('wf2:map-side-width', 420));
   const openFromMap = (id: string) => {
@@ -152,7 +170,7 @@ export function PageView({ page }: { page: Page }) {
       {mapTab?.map ? (
         <div className="map-layout">
           {mapListOpen && mapTab.map.file !== null && (
-            <MapList key={`list:${mapTab.id}`} map={mapTab.map} selection={selection} onSelect={setMapSelection} onFocus={focusOnMap} commit={mapHistory.commit} onClose={toggleMapList} />
+            <MapList key={`list:${mapTab.id}`} map={mapTab.map} selection={selection} onSelect={selectFromList} onFocus={focusOnMap} commit={mapHistory.commit} onClose={toggleMapList} />
           )}
           <MapView
             key={mapTab.id}
@@ -161,18 +179,19 @@ export function PageView({ page }: { page: Page }) {
             onSelect={setMapSelection}
             onOpen={openFromMap}
             commit={mapHistory.commit}
-            onUndo={mapHistory.undo}
-            onRedo={mapHistory.redo}
+            onUndo={mapStep(mapHistory.undo)}
+            onRedo={mapStep(mapHistory.redo)}
             onZoomFraction={setMapZoom}
             listOpen={mapListOpen}
             onToggleList={toggleMapList}
             focusRequest={mapFocus}
+            travel={travel}
           />
-          {mapSideOpen && (
+          {(mapSideOpen || travelTool) && (
             <>
               <div className="map-resizer" title="Breite ziehen" onPointerDown={startResize} />
               <aside className="map-side" style={{ width: mapSideWidth }}>
-                <MapSide page={page} tabId={mapTab.id} map={mapTab.map} selection={selection} onSelect={setMapSelection} onOpen={openFromMap} commit={mapHistory.commit} zoomFraction={mapZoom} />
+                <MapSide page={page} tabId={mapTab.id} map={mapTab.map} selection={selection} onSelect={setMapSelection} onOpen={openFromMap} commit={mapHistory.commit} zoomFraction={mapZoom} travel={travel} />
               </aside>
             </>
           )}
