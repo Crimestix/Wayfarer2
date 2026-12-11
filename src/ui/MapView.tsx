@@ -21,7 +21,7 @@ import { flushEditors } from '../editor/flush';
 import {
   addLabel, addLink, addMapTab, addPlainMapTab, addShape, allObjects, changeShape, clampToMap, DEFAULT_PIN_COLOR, duplicateObjects, findLink, hasCanvas, isObjectVisible, labelText,
   linkedPageIds, makePlain, MAX_MAP_ZOOM, moveDelta, moveObjects, newLabel, newPin, newShape, objectById, objectsInRect, PIN_COLORS, pinView, removeLink, removeObjects,
-  formatMeasure, setEntrance, setObjectsColor, setParty, setPartyAtPin, shapeName, snapPoint, unlinkObjects, updateMap, zoomFraction, zoomSpan,
+  formatMeasure, replaceImage, setEntrance, setObjectsColor, setParty, setPartyAtPin, shapeName, snapPoint, unlinkObjects, updateMap, zoomFraction, zoomSpan,
   type MapLabel, type MapObject, type MapPin, type PageMap, type PinKind,
 } from '../domain/map';
 import { makeId, nextTabName } from '../domain/pages';
@@ -278,8 +278,14 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
     try {
       const img = await loadMapImage(app);
       if (!img) return;
-      // Gleich großes Bild: Maßstab bleibt; sonst passt er nicht mehr.
-      commit((m) => ({ ...m, file: img.file, plain: false, width: img.width, height: img.height, scale: m.width === img.width && m.height === img.height ? m.scale : null }));
+      // Alles Eingezeichnete zieht anteilig mit; Strg+Z holt das alte Bild samt Stellen zurück.
+      const { scaleKept } = replaceImage(map, img);
+      commit((m) => replaceImage(m, img).map);
+      app.notify({
+        text: scaleKept
+          ? 'Kartenbild ersetzt – alles Eingezeichnete ist mitgezogen.'
+          : 'Kartenbild ersetzt – alles ist mitgezogen. Das Seitenverhältnis ist anders, den Maßstab bitte neu eichen (Messen).',
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -1460,8 +1466,8 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
         <button type="button" title="Alles zeigen" onMouseDown={(e) => e.preventDefault()} onClick={fit}>
           <Maximize size={15} />
         </button>
-        <button type="button" title={map.file ? 'Anderes Kartenbild wählen (alles Eingezeichnete bleibt)' : 'Kartenbild wählen (alles Eingezeichnete bleibt)'} disabled={busy} onClick={() => void chooseImage()}>
-          <Replace size={15} />
+        <button type="button" className="map-tools-text" title="Anderes Bild für diese Karte – Pins, Wege und Beschriftungen ziehen anteilig mit" disabled={busy} onClick={() => void chooseImage()}>
+          <Replace size={15} /> <span>{map.file ? 'Karte ersetzen' : 'Bild einsetzen'}</span>
         </button>
       </div>
       {bar && (

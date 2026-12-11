@@ -154,6 +154,31 @@ export function makePlain(m: PageMap): PageMap {
   return { ...m, plain: true, width: PLAIN_MAP_SIZE.width, height: PLAIN_MAP_SIZE.height };
 }
 
+/**
+ * Kartenbild ersetzen. Alles Eingezeichnete (Pins, Formen, Beschriftungen, Gruppenmarke) zieht anteilig mit,
+ * damit es auf einer anders großen Fassung derselben Karte an denselben Stellen liegt. Der Maßstab bleibt,
+ * solange das Seitenverhältnis gleich bleibt (umgerechnet auf die neue Größe); sonst passt er nicht mehr.
+ * Eine leere Karte (ohne Bild und ohne Fläche) bekommt das Bild einfach.
+ */
+export function replaceImage(m: PageMap, img: { file: string; width: number; height: number }): { map: PageMap; scaleKept: boolean } {
+  const base = { ...m, file: img.file, plain: false, width: img.width, height: img.height };
+  if (m.width <= 0 || m.height <= 0 || img.width <= 0 || img.height <= 0) return { map: { ...base, scale: null }, scaleKept: m.scale === null };
+  const sx = img.width / m.width;
+  const sy = img.height / m.height;
+  if (sx === 1 && sy === 1) return { map: base, scaleKept: true };
+  const uniform = Math.abs(sx - sy) / Math.max(sx, sy) < 0.01;
+  const pt = (x: number, y: number): [number, number] => [x * sx, y * sy];
+  const map: PageMap = {
+    ...base,
+    pins: m.pins.map((p) => ({ ...p, x: p.x * sx, y: p.y * sy })),
+    labels: m.labels.map((l) => ({ ...l, x: l.x * sx, y: l.y * sy })),
+    shapes: m.shapes.map((s) => ({ ...s, points: s.points.map(([x, y]) => pt(x, y)) })),
+    party: m.party ? { x: m.party.x * sx, y: m.party.y * sy } : null,
+    scale: m.scale && uniform ? { ...m.scale, perPixel: m.scale.perPixel / sx } : null,
+  };
+  return { map, scaleKept: m.scale === null || uniform };
+}
+
 /** Neuer Reiter mit schlichter Karte. */
 export function addPlainMapTab(page: Page, id: string, name: string): Page {
   return updateMap(addMapTab(page, id, name), id, makePlain);

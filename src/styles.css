@@ -3909,6 +3909,13 @@ body.resizing {
   color: var(--gold);
 }
 
+.map-tools button.map-tools-text {
+  width: auto;
+  gap: 6px;
+  padding: 0 10px;
+  font-size: 12.5px;
+}
+
 .map-tools-sep {
   width: 1px;
   height: 18px;
