@@ -36,7 +36,7 @@ import {
 } from '../domain/map';
 import { displayTitle, makeId, nextTabName } from '../domain/pages';
 import { copyObjects, copyUnlinked, pasteObjects, showGroupsOf } from '../domain/mapClip';
-import { canTakeBackPage, emptyMapMenu, KIND_OF_ITEM, newPageSpot, objectMenu, pathLinkEnds, pathToLink, PIN_ITEM_KIND, shapeMeasureText, travelBuilding, undoLinkTo, type MapMenuItem, type MapMenuSection } from '../domain/mapMenu';
+import { canTakeBackPage, emptyMapMenu, KIND_OF_ITEM, newPageSpot, objectMenu, pathLinkEnds, pathToLink, PIN_ITEM_KIND, routeCanStepBack, shapeMeasureText, travelBuilding, undoLinkTo, type MapMenuItem, type MapMenuSection } from '../domain/mapMenu';
 import { presentAt, setStage } from '../domain/presence';
 import { KIND_ICONS, kindName } from '../domain/story';
 import { mapRef } from '../domain/table';
@@ -44,6 +44,7 @@ import { addPinShown, autoPinKind, kindIndex, PIN_KIND_LABELS, pinKind, pinOpen,
 import { pinLooks, type PinLook } from '../domain/pinLook';
 import { crawlStart, linkText, pathLine, pinPath } from '../domain/pointcrawl';
 import { legLines, measureLine, route as findRoute, scaleBar, type Route } from '../domain/travel';
+import { appendPoint, chainPoints, insertPoint, insertSpots, movePoint, NO_ENDS, popPoint, removePinPoint, removePoint, routeFromHere, routeHasPin, routeToHere } from '../domain/routeChain';
 import type { Page } from '../domain/types';
 import { useApp, useWorkspace, type Point } from './context';
 import { PAGE_DRAG_TYPE } from './Home';
@@ -192,7 +193,7 @@ const HINTS: Partial<Record<Tool, string>> = {
   path: `Klick: Punkt · Rechtsklick oder Rücktaste: zurück · Doppelklick oder Enter: fertig · ${SNAP_KEY}: einrasten · Esc: abbrechen`,
   link: `Klick auf einen Pin, dann auf den nächsten: beide sind verbunden – Klicks dazwischen setzen Knickpunkte wie bei einem Weg · Rechtsklick oder Rücktaste: Punkt zurück · ${SNAP_KEY}: einrasten · Esc: neu ansetzen`,
   measure: `Klick: Punkt · Rechtsklick oder Rücktaste: zurück · Doppelklick oder Enter: fertig · ${SNAP_KEY}: einrasten · Esc: leeren`,
-  route: 'Klick: erst der Start, dann das Ziel – auch auf einen Pin oder die Gruppe · Rechtsklick: zurück · Esc: leeren',
+  route: 'Klick: der Start, dann jeder weitere Punkt bis zum Ziel – auch auf einen Pin oder die Gruppe · Rechtsklick: zurück · Esc: leeren',
 };
 
 /** Felder, in denen Tasten Text schreiben – dort gehören alle Tasten dem Feld. */
@@ -216,6 +217,7 @@ interface Actions {
   mapClick(e: MouseEvent): void;
   mapDblClick(): void;
   mapContext(e: MouseEvent): void;
+  mapLeave(): void;
   mapMove(e: MouseEvent): void;
   zoomed(): void;
   boxDown(e: MouseEvent): void;
@@ -256,6 +258,8 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
   const handleLayer = useRef<L.LayerGroup | null>(null);
   const draftLayer = useRef<L.LayerGroup | null>(null);
   const travelLayer = useRef<L.LayerGroup | null>(null);
+  /** Griffe der Route (Punkte ziehen, Punkte einfügen) – eigene Ebene, damit die Vorschau unter der Maus sie nicht neu baut. */
+  const routeHandleLayer = useRef<L.LayerGroup | null>(null);
   const partyLayer = useRef<L.LayerGroup | null>(null);
   const registry = useRef(new Map<string, Registered>());
   /** Form, die gerade gezeichnet wird, und die Stelle der Maus (beides in Bildpixeln). */
@@ -266,6 +270,8 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
   /** Doppelklick, der schon beim zweiten Klick erledigt wurde – das Doppelklick-Ereignis danach zählt nicht noch einmal. */
   const dblHandled = useRef<{ id: string; at: number } | null>(null);
   const lastClick = useRef<ClickMemo | null>(null);
+  /** Was der letzte Klick auf einen Pin mit der Route gemacht hat (für den Doppelklick am Tisch). */
+  const routeClick = useRef<{ id: string; added: boolean } | null>(null);
   /** Nach einem Auswahlrahmen folgt noch ein Klick – der soll die Auswahl nicht wieder aufheben. */
   const swallowClick = useRef(false);
   const tool = travel.tool;
@@ -493,10 +499,13 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
   // ---------------------------------------------------------------- Messen und Route
 
   const { measure, ends } = travel;
+  /** Wird gerade ein Punkt der Route gezogen? */
+  const routeDrag = useRef(false);
 
   const drawTravel = () => {
     const g = travelLayer.current;
-    if (!g) return;
+    // Während ein Punkt der Route gezogen wird, bleibt die Linie stehen.
+    if (!g || routeDrag.current) return;
     g.clearLayers();
     const c = cursor.current;
     const cased = (pts: XY[], color: string, extra: L.PolylineOptions = {}) => {
@@ -528,28 +537,40 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
       if (last && text !== null) readout(last, text);
       const first = pts[0];
       if (first) dot(first, CASING_COLOR, DEFAULT_PIN_COLOR, 6);
+      // Zwischenpunkte: kleine Marken an den Pins, über die die Route führen soll.
+      for (const j of travel.crawl.joints.slice(1, -1)) {
+        const pin = map.pins.find((p) => p.id === travel.crawl?.pinIds[j]);
+        if (pin) dot([pin.x, pin.y], DEFAULT_PIN_COLOR, CASING_COLOR, 4);
+      }
       if (last) dot(last, DEFAULT_PIN_COLOR, CASING_COLOR, 6);
     } else if (tool === 'route') {
-      const { start, end } = ends;
-      let shown: Route | null = travel.route;
-      let preview = false;
-      // Auf einer Karte mit Verbindungen zeigt die Vorschau keinen Weg querfeldein von einem Pin aus – gereist wird dort über die Verbindungen.
-      const crawlFrom = start !== null && map.links.length > 0 && (start.pinId !== null || (start.party && map.partyPinId !== null));
-      if (!shown && start && !end && c && travel.network && !crawlFrom) {
-        shown = findRoute(map, start, { x: c.at[0], y: c.at[1] }, { network: travel.network, visible: travel.visible });
-        preview = true;
+      const points = travel.points;
+      const start = points[0];
+      const last = points[points.length - 1];
+      const shown: Route | null = travel.route;
+      let ahead: Route | null = null;
+      // Vorschau vom letzten Punkt zur Maus – so sieht man, wohin der nächste Klick die Route verlängert. Auf einer Karte
+      // mit Verbindungen nicht von einem Pin aus: gereist wird dort über die Verbindungen.
+      const crawlFrom = last !== undefined && map.links.length > 0 && (last.pinId !== null || (last.party && map.partyPinId !== null));
+      if (last && c && travel.network && !crawlFrom) {
+        ahead = findRoute(map, last, { x: c.at[0], y: c.at[1] }, { network: travel.network, visible: travel.visible });
       }
-      if (shown && shown.length > 0) {
-        for (const leg of legLines(shown)) {
+      const drawRoute = (r: Route, preview: boolean) => {
+        for (const leg of legLines(r)) {
           if (leg.points.length < 2) continue;
-          cased(leg.points, DEFAULT_PIN_COLOR, { className: 'map-route', ...(leg.kind === 'offroad' ? { dashArray: '3 9' } : {}), ...(preview ? { opacity: 0.75 } : {}) });
+          cased(leg.points, DEFAULT_PIN_COLOR, { className: 'map-route', ...(leg.kind === 'offroad' ? { dashArray: '3 9' } : {}), ...(preview ? { opacity: 0.6 } : {}) });
         }
-        const last = shown.points[shown.points.length - 1];
-        const text = measureLine(shown.points, map.scale).text;
-        if (last && text !== null) readout(last, text);
-      }
+      };
+      if (shown && shown.length > 0) drawRoute(shown, false);
+      if (ahead && ahead.length > 0) drawRoute(ahead, true);
+      // Länge bis zur Maus (mit Vorschau) oder bis zum Ziel.
+      const total = (shown?.length ?? 0) + (ahead?.length ?? 0);
+      const tip = ahead && ahead.length > 0 ? ahead.points[ahead.points.length - 1] : shown?.points[shown.points.length - 1];
+      const text = total > 0 ? formatMeasure(total, map.scale, 'length') : null;
+      if (tip && text !== null) readout(tip, text);
       if (start) dot([start.x, start.y], CASING_COLOR, DEFAULT_PIN_COLOR, 6);
-      if (end) dot([end.x, end.y], DEFAULT_PIN_COLOR, CASING_COLOR, 6);
+      points.slice(1, -1).forEach((p) => dot([p.x, p.y], DEFAULT_PIN_COLOR, CASING_COLOR, 4));
+      if (last && points.length > 1) dot([last.x, last.y], DEFAULT_PIN_COLOR, CASING_COLOR, 6);
     }
   };
   const drawTravelNow = useRef(drawTravel);
@@ -572,8 +593,8 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
     if (measure.points.length >= 2 && !measure.done) travel.setMeasure({ points: measure.points, done: true });
   };
 
-  /** Start, dann Ziel; stehen schon beide, beginnt eine neue Route. */
-  const addRouteEnd = (point: RouteEnd) => {
+  /** Erst der Start, dann hängt jeder Klick einen Punkt an – der letzte ist das Ziel. true: ein Punkt kam dazu. */
+  const addRouteEnd = (point: RouteEnd): boolean => {
     // Am Tisch, auf einer Karte mit Verbindungen: steht die Gruppe auf einem Pin (oder gibt es einen Eingang), ist der
     // erste Klick auf einen anderen Pin gleich das Ziel – die Reise beginnt bei der Gruppe.
     if (travel.atTable && !ends.start && !ends.end && point.pinId !== null) {
@@ -582,17 +603,19 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
         const pin = map.pins.find((p) => p.id === from);
         const start: RouteEnd | null = map.party && map.partyPinId === from ? { x: map.party.x, y: map.party.y, pinId: null, party: true } : pin ? { x: pin.x, y: pin.y, pinId: pin.id, party: false } : null;
         if (start) {
-          travel.setEnds({ start, end: { ...point, party: false } });
-          return;
+          travel.setEnds(appendPoint({ start, end: null }, point));
+          return true;
         }
       }
     }
-    if (!ends.start || ends.end) travel.setEnds({ start: point, end: null });
-    else travel.setEnds({ start: ends.start, end: { ...point, party: false } });
+    // Derselbe Punkt wie der letzte zählt nicht noch einmal (`appendPoint` gibt dann die Route unverändert zurück).
+    const next = appendPoint(ends, point);
+    if (next === ends) return false;
+    travel.setEnds(next);
+    return true;
   };
   const popRouteEnd = () => {
-    if (ends.end) travel.setEnds({ start: ends.start, end: null });
-    else if (ends.start) travel.setEnds({ start: null, end: null });
+    if (ends.start) travel.setEnds(popPoint(ends));
   };
 
   // ---------------------------------------------------------------- Änderungen an gewählten Objekten
@@ -766,12 +789,15 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
   /** Start einer Route bei der Gruppenmarke (für „Route hierher“ und „Hierhin reisen“ ohne Verbindungen). */
   const partyEnd = (): RouteEnd | null => (map.party ? { x: map.party.x, y: map.party.y, pinId: null, party: true } : null);
 
-  /** Route zu dieser Stelle: vom gesetzten Start aus, sonst von der Gruppe. */
+  /**
+   * Route zu dieser Stelle: als weiterer Punkt der gezeigten Route (Routen-Werkzeug), sonst eine neue Route von der
+   * Gruppe aus – eine alte, gerade nicht gezeigte Route zählt nicht mehr.
+   */
   const routeTo = (end: RouteEnd) => {
-    const start = ends.start ?? partyEnd();
-    if (!start) return;
+    const next = routeToHere(ends, end, tool === 'route', partyEnd());
+    if (!next) return;
     setTool('route');
-    travel.setEnds({ start, end: { ...end, party: false } });
+    travel.setEnds(next);
   };
 
   /** Wie man zu diesem Pin reist: über die Verbindungen, ohne Verbindungen als Route von der Gruppe – oder gar nicht. */
@@ -910,7 +936,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
       if (isCtrlClickMenu(e)) return;
       // Messen und Route: Rechtsklick nimmt zurück, solange gerade gebaut wird – sonst kommt das Menü (auch nach einer
       // Reise, wenn der Start nur auf der Gruppenmarke liegt).
-      if ((tool === 'measure' || tool === 'route') && travelBuilding(tool, measure, ends)) {
+      if ((tool === 'measure' || tool === 'route') && travelBuilding(tool, measure, ends, { atTable: travel.atTable })) {
         if (tool === 'measure') popMeasurePoint();
         else popRouteEnd();
         return;
@@ -928,10 +954,18 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
       draft.current.pop();
       drawDraft();
     },
+    mapLeave() {
+      // Die Vorschau zum Mauszeiger (Messen, Route) verschwindet, wenn die Maus die Karte verlässt – sonst bliebe sie
+      // an der letzten Stelle stehen, samt einer Länge, die nicht die der Route ist.
+      if ((tool === 'measure' || tool === 'route') && cursor.current) {
+        cursor.current = null;
+        drawTravelNow.current();
+      }
+    },
     mapMove(e) {
       mouseAt.current = toImage(e);
       if (tool === 'measure' || tool === 'route') {
-        const active = tool === 'measure' ? measure.points.length > 0 && !measure.done : ends.start !== null && ends.end === null;
+        const active = tool === 'measure' ? measure.points.length > 0 && !measure.done : ends.start !== null;
         if (!active) return;
         const [mx, my] = toImage(e);
         cursor.current = pointAt(mx, my, tool === 'measure' && snapHeld(e));
@@ -1056,7 +1090,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
         // Beim Messen und bei der Route gelten die Tasten der Strecke – nie einem (noch) gewählten Objekt.
         if (e.key === 'Escape') {
           if (tool === 'measure' && measure.points.length > 0) travel.setMeasure({ points: [], done: false });
-          else if (tool === 'route' && (ends.start || ends.end)) travel.setEnds({ start: null, end: null });
+          else if (tool === 'route' && (ends.start || ends.end)) travel.setEnds(NO_ENDS);
           else setTool('select');
         } else if (e.key === 'Enter' && tool === 'measure') {
           if (measure.points.length >= 2 && !measure.done) {
@@ -1130,7 +1164,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
         if (tool === 'measure') {
           cursor.current = { at: [pin.x, pin.y], snapped: false };
           addMeasurePoint([pin.x, pin.y]);
-        } else addRouteEnd({ x: pin.x, y: pin.y, pinId: pin.id, party: false });
+        } else routeClick.current = { id, added: addRouteEnd({ x: pin.x, y: pin.y, pinId: pin.id, party: false }) };
         return true;
       }
       if (tool === 'link') {
@@ -1178,12 +1212,14 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
       }
       const at = { x: e.clientX, y: e.clientY };
       if (tool === 'route' && travel.atTable) {
-        // Am Tisch ist „Route“ voreingestellt: der Doppelklick öffnet trotzdem – und nimmt den Start oder das
-        // Ziel zurück, das sein erster Klick gesetzt hat.
+        // Am Tisch ist „Route“ voreingestellt: der Doppelklick öffnet trotzdem – und nimmt den Punkt zurück, den
+        // sein erster Klick gesetzt hat. Lag der Pin schon vorher als letzter Punkt in der Route (der erste Klick hat
+        // nichts geändert), bleibt die Route, wie sie war.
         const page = linkedPage(id);
         if (!page) return false;
-        if (ends.end?.pinId === id) travel.setEnds({ start: ends.start, end: null });
-        else if (ends.start?.pinId === id && !ends.end) travel.setEnds({ start: null, end: null });
+        const first = routeClick.current;
+        routeClick.current = null;
+        if (first && first.id === id && first.added) travel.setEnds(popPoint(ends));
         openPin(id, e.shiftKey, at);
         return true;
       }
@@ -1202,7 +1238,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
       if (travelTool) {
         // Beim Messen und bei der Route nimmt der Rechtsklick zurück, solange gerade gebaut wird. Sonst hat ein Pin
         // sein Menü – gewählt wird dabei nichts (sonst ließe er sich versehentlich ziehen).
-        const busy = (tool === 'measure' || tool === 'route') && travelBuilding(tool, measure, ends);
+        const busy = (tool === 'measure' || tool === 'route') && travelBuilding(tool, measure, ends, { onPin: true, atTable: travel.atTable });
         if (busy || !map.pins.some((p) => p.id === id)) return false;
         setMenu({ at: { x: e.clientX, y: e.clientY }, id, spot: toImage(e) });
         return true;
@@ -1346,6 +1382,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
     handleLayer.current = L.layerGroup().addTo(m);
     draftLayer.current = L.layerGroup().addTo(m);
     travelLayer.current = L.layerGroup().addTo(m);
+    routeHandleLayer.current = L.layerGroup().addTo(m);
     partyLayer.current = L.layerGroup().addTo(m);
     m.on('click', (e) => act.current.mapClick(e.originalEvent));
     m.on('dblclick', () => act.current.mapDblClick());
@@ -1353,6 +1390,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
     m.on('mousemove', (e) => act.current.mapMove(e.originalEvent));
     m.on('mouseout', () => {
       mouseAt.current = null;
+      act.current.mapLeave();
     });
     m.on('zoomend', () => act.current.zoomed());
     // In der Fangphase, damit Leaflet bei Umschalt-Ziehen nicht die Karte verschiebt.
@@ -1384,6 +1422,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
       handleLayer.current = null;
       draftLayer.current = null;
       travelLayer.current = null;
+      routeHandleLayer.current = null;
       partyLayer.current = null;
       registry.current.clear();
     };
@@ -1742,6 +1781,62 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool, measure, ends, travel.route, travel.crawl, map.scale, map.file, map.plain]);
 
+  // Griffe der Route: freie Punkte lassen sich ziehen (Rechtsklick nimmt einen heraus), die Mitte jedes Stücks fügt
+  // per Klick einen Punkt ein. Pins und Gruppe bekommen keinen Griff – dort gehören Klick und Doppelklick dem Pin.
+  useEffect(() => {
+    const g = routeHandleLayer.current;
+    if (!g) return;
+    g.clearLayers();
+    if (tool !== 'route' || travel.crawl) return;
+    const points = chainPoints(ends);
+    points.forEach((p, i) => {
+      if (p.pinId !== null || p.party) return;
+      const handle = L.marker(toLatLng(p.x, p.y), {
+        icon: L.divIcon({ className: 'map-vertex map-route-handle', iconSize: [12, 12], iconAnchor: [6, 6] }),
+        draggable: true,
+        keyboard: false,
+        zIndexOffset: 2000,
+        title: 'Klick: noch einmal hierhin · Ziehen: Punkt verschieben · Rechtsklick: Punkt entfernen',
+      });
+      handle.on('dragstart', () => {
+        routeDrag.current = true;
+      });
+      handle.on('dragend', () => {
+        routeDrag.current = false;
+        const ll = handle.getLatLng();
+        const x = Math.min(Math.max(ll.lng, 0), map.width);
+        const y = Math.min(Math.max(-ll.lat, 0), map.height);
+        travel.setEnds(movePoint(ends, i, { x, y }));
+      });
+      handle.on('contextmenu', (e) => {
+        L.DomEvent.stopPropagation(e);
+        travel.setEnds(removePoint(ends, i));
+      });
+      // Ein Klick auf einen Punkt der Route nimmt ihn noch einmal (etwa zurück zum Start) – wie ein Klick daneben.
+      handle.on('click', (e) => {
+        L.DomEvent.stopPropagation(e);
+        addRouteEnd({ x: p.x, y: p.y, pinId: null, party: false });
+      });
+      g.addLayer(handle);
+    });
+    const r = travel.route;
+    if (!r) return;
+    for (const spot of insertSpots(r)) {
+      const handle = L.marker(toLatLng(spot.x, spot.y), {
+        icon: L.divIcon({ className: 'map-midpoint', iconSize: [8, 8], iconAnchor: [4, 4] }),
+        keyboard: false,
+        zIndexOffset: 1900,
+        title: 'Klick: hier einen Punkt einfügen',
+      });
+      handle.on('click', (e) => {
+        L.DomEvent.stopPropagation(e);
+        travel.setEnds(insertPoint(ends, spot.index, { x: spot.x, y: spot.y, pinId: null, party: false }));
+      });
+      g.addLayer(handle);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tool, ends, travel.route, travel.crawl, map.width, map.height]);
+
   // Gruppenmarke: im Zeigen-Werkzeug ziehbar.
   useEffect(() => {
     const g = partyLayer.current;
@@ -1817,7 +1912,13 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
     if (!placeMenu) return [];
     const { at, x, y } = placeMenu;
     const here: RouteEnd = { x, y, pinId: null, party: false };
-    const sections = emptyMapMenu({ atTable: travel.atTable, canPaste: mapClipboard.get(ws) !== null, canRouteTo: ends.start !== null || map.party !== null });
+    const routeShown = tool === 'route';
+    const sections = emptyMapMenu({
+      atTable: travel.atTable,
+      canPaste: mapClipboard.get(ws) !== null,
+      canRouteTo: (routeShown && ends.start !== null) || map.party !== null,
+      canRouteBack: routeShown && routeCanStepBack(ends),
+    });
     const kindIcon: Record<PinKind, ReactNode> = { place: <MapPinIcon size={14} />, person: <UserRound size={14} />, event: <CalendarDays size={14} />, thing: <Package size={14} /> };
     return toEntries(sections, (item) => {
       const kind = PIN_ITEM_KIND[item];
@@ -1834,9 +1935,11 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
         case 'labelHere':
           return { label: 'Beschriftung hier', icon: <Type size={14} />, onSelect: () => addLabelAt(x, y) };
         case 'routeFrom':
-          return { label: 'Route von hier', icon: <Compass size={14} />, onSelect: () => { setTool('route'); travel.setEnds({ start: here, end: null }); } };
+          return { label: 'Route von hier', icon: <Compass size={14} />, onSelect: () => { setTool('route'); travel.setEnds(routeFromHere(ends, here, routeShown)); } };
         case 'routeTo':
-          return { label: 'Route hierher', icon: <Compass size={14} />, hint: ends.start ? undefined : 'von der Gruppe', onSelect: () => routeTo(here) };
+          return { label: 'Route hierher', icon: <Compass size={14} />, hint: routeShown && ends.start ? undefined : 'von der Gruppe', onSelect: () => routeTo(here) };
+        case 'routeBack':
+          return { label: 'Letzten Punkt zurücknehmen', icon: <Compass size={14} />, hint: 'Rücktaste', onSelect: popRouteEnd };
         case 'measureHere':
           return { label: 'Hier messen', icon: <Ruler size={14} />, onSelect: () => { setTool('measure'); travel.setMeasure({ points: [[x, y]], done: false }); } };
         case 'partyHere':
@@ -1886,6 +1989,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
             placeWithMap: placeTab !== null,
             canTravelHere: way !== null,
             canStandHere: pin !== undefined && map.partyPinId !== pin.id,
+            inRoute: pin !== undefined && tool === 'route' && routeHasPin(ends, pin.id),
             canStage: pageId !== undefined && tabId !== undefined,
             pathToLink: pathEnds !== null,
           }
@@ -1981,6 +2085,8 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
           return { label: 'Farbe …', icon: <span className="menu-swatch" style={{ background: sameColor ?? 'transparent' }} />, onSelect: () => subMenu(at, colorEntries(ids, sameColor)) };
         case 'connect':
           return pin ? { label: 'Verbinden mit …', icon: <Waypoints size={14} />, hint: 'dann einen Pin anklicken', onSelect: () => { setTool('link'); setLinkFrom(pin.id); } } : null;
+        case 'routeOut':
+          return pin ? { label: 'Aus der Route nehmen', icon: <Compass size={14} />, onSelect: () => travel.setEnds(removePinPoint(ends, pin.id)) } : null;
         case 'travelHere':
           return pin
             ? {
@@ -2065,6 +2171,10 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
       ? linkNote
       : crawlFrom !== null
       ? `Klick auf einen Pin: das Ziel – die Reise beginnt ${map.party && map.partyPinId === crawlFrom ? 'bei der Gruppe' : 'am Eingang'} · Klick daneben: eigener Start · Esc: leeren`
+      : tool === 'route' && routeCanStepBack(ends)
+      ? travelBuilding('route', measure, ends, { atTable: travel.atTable })
+        ? 'Weitere Punkte anklicken – Rechtsklick nimmt den letzten zurück · Esc: neu ansetzen'
+        : 'Weitere Punkte anklicken – Rücktaste nimmt den letzten zurück, Rechtsklick auf einen Pin der Route nimmt ihn heraus · Esc: neu ansetzen'
       : HINTS[tool];
   const bar = zoomLevel === null ? null : scaleBar(map.scale, Math.pow(2, -zoomLevel), SCALE_BAR_MAX);
 

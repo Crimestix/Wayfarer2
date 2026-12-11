@@ -5,8 +5,9 @@ import {
   newPin, PLAIN_MAP_SIZE, removeLink, removeObjects, removePin, reviveMap, setEntrance, setParty, setPartyAtPin, type PageMap,
 } from './map';
 import { newPage } from './pages';
-import { crawlPins, crawlStart, linkText, nextStop, pinPath, planTrip, tripText, walkTrip } from './pointcrawl';
+import { chainPinPath, chainRest, crawlChain, crawlPins, crawlStart, linkLegRoute, linkText, nextStop, pinPath, planTrip, planTripChain, tripText, walkTrip } from './pointcrawl';
 import { TRAVEL_MODES } from './travel';
+import { chainRoute } from './routeChain';
 import type { Page } from './types';
 
 // Erfundene Welt: ein kleiner Pointcrawl im Moorland.
@@ -292,5 +293,98 @@ describe('Reisen am Tisch', () => {
     expect(nextStop({ legs: [], stopIndex: null, stopScenes: [] })).toBeNull();
     const plan = planTrip(where, 'tor', 'tor', world, [], foot);
     expect(plan ? walkTrip(world, plan, placeOf) : 'kein Plan').toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------- Route über mehrere Pins
+
+describe('Route über mehrere Pins', () => {
+  const foot = TRAVEL_MODES[0] ?? null;
+  const scaled = { ...moor(), scale: { perPixel: 0.04828032, unit: 'km' } };
+  const where = { map: scaled, mapPageId: 'moorland', mapTabId: 'karte' };
+  const world: World = { calendar: cal, now: 2 * DAY + 8 * 60, previousNow: null, placeId: 'heide' };
+
+  it('geht Stück für Stück über die Zwischenpunkte statt auf dem kürzesten Weg', () => {
+    expect(pinPath(scaled, 'tor', 'dorf')?.pinIds).toEqual(['tor', 'bruecke', 'muehle', 'dorf']);
+    const via = chainPinPath(scaled, ['tor', 'umweg', 'dorf']);
+    expect(via?.pinIds).toEqual(['tor', 'umweg', 'dorf']);
+    expect(via?.linkIds).toEqual(['l4', 'l5']);
+    expect(via?.joints).toEqual([0, 1, 2]);
+    const back = chainPinPath(scaled, ['tor', 'muehle', 'bruecke']);
+    expect(back?.pinIds).toEqual(['tor', 'bruecke', 'muehle', 'bruecke']);
+    expect(back?.joints).toEqual([0, 2, 3]);
+    expect(back?.hops).toBe(3);
+    expect(back?.pixels).toBeCloseTo(300, 6);
+  });
+
+  it('zählt denselben Pin hintereinander einmal und braucht zwei verschiedene', () => {
+    expect(chainPinPath(scaled, ['tor', 'tor', 'bruecke'])?.pinIds).toEqual(['tor', 'bruecke']);
+    expect(chainPinPath(scaled, ['tor', 'tor'])).toBeNull();
+    expect(chainPinPath(scaled, ['tor', 'fehlt'])).toBeNull();
+  });
+
+  it('nimmt die Punkte nur als Pins, wenn alle Pins sind', () => {
+    const m = setPartyAtPin(scaled, 'tor');
+    const pin = (pinId: string) => ({ pinId, party: false });
+    const party = { pinId: null, party: true };
+    expect(crawlChain(m, [party, pin('umweg'), pin('dorf')])).toEqual(['tor', 'umweg', 'dorf']);
+    expect(crawlChain(m, [party, pin('tor'), pin('dorf')])).toEqual(['tor', 'dorf']);
+    expect(crawlChain(m, [party, { pinId: null, party: false }, pin('dorf')])).toBeNull();
+    expect(crawlChain(m, [party])).toBeNull();
+    expect(crawlChain({ ...m, links: [] }, [party, pin('dorf')])).toBeNull();
+  });
+
+  it('plant die Reise über die Kette und geht nach einem Halt über die übrigen Punkte weiter', () => {
+    const pages = [scene('Rast', 'umweg')];
+    const plan = planTripChain(where, ['tor', 'umweg', 'dorf'], world, pages, foot);
+    expect(plan?.legs.map((l) => l.to)).toEqual(['umweg', 'dorf']);
+    expect(plan?.stopIndex).toBe(0);
+    const first = plan ? walkTrip(world, plan, () => null) : null;
+    expect(first?.step.pinId).toBe('umweg');
+    expect(plan && first ? chainRest(plan.path, first.step.legs.length) : null).toEqual(['umweg', 'dorf']);
+    // Ohne Halt geht es in einem Stück bis zum Ziel.
+    const plain = planTripChain(where, ['tor', 'muehle', 'bruecke'], world, [], foot);
+    expect(plain?.legs.map((l) => l.to)).toEqual(['bruecke', 'muehle', 'bruecke']);
+    expect(plain ? chainRest(plain.path, 1) : null).toEqual(['bruecke', 'muehle', 'bruecke']);
+    expect(plain ? chainRest(plain.path, 9) : null).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------- Route mit freien Punkten auf einer Karte mit Verbindungen
+
+describe('Stücke von Pin zu Pin in einer gemischten Route', () => {
+  // Nur der Umweg ist verbunden: von „tor“ nach „dorf“ geht es über „umweg“ (√(100² + 400²) + √(200² + 400²)), nicht geradeaus (300).
+  const detour = (): PageMap => {
+    const m = moor();
+    return { ...m, links: m.links.filter((l) => l.id === 'l4' || l.id === 'l5') };
+  };
+  const viaLinks = Math.hypot(100, 400) + Math.hypot(200, 400);
+  const pin = (m: PageMap, id: string) => {
+    const p = m.pins.find((q) => q.id === id);
+    return { x: p?.x ?? 0, y: p?.y ?? 0, pinId: id, party: false };
+  };
+
+  it('folgt den Verbindungen von Pin zu Pin und nennt die Pins unterwegs', () => {
+    const m = detour();
+    const r = linkLegRoute(m, pin(m, 'tor'), pin(m, 'dorf'));
+    expect(r?.length).toBeCloseTo(viaLinks, 6);
+    expect(r?.points).toEqual([[0, 0], [100, 400], [300, 0]]);
+    expect(r?.waypoints.map((w) => w.pinId)).toEqual(['umweg']);
+    // Eine freie Stelle, derselbe Pin oder eine Karte ohne Verbindungen: kein Stück über die Verbindungen.
+    expect(linkLegRoute(m, pin(m, 'tor'), { pinId: null, party: false })).toBeNull();
+    expect(linkLegRoute(m, pin(m, 'tor'), pin(m, 'tor'))).toBeNull();
+    expect(linkLegRoute({ ...m, links: [] }, pin(m, 'tor'), pin(m, 'dorf'))).toBeNull();
+  });
+
+  it('ein freier Punkt hinten dran lässt die Stücke davor über die Verbindungen laufen', () => {
+    const m = detour();
+    const free = { x: 300, y: 300, pinId: null, party: false };
+    const points = [pin(m, 'tor'), pin(m, 'dorf'), free];
+    const mixed = chainRoute(m, points, {}, (a, b) => linkLegRoute(m, a, b));
+    expect(mixed?.length).toBeCloseTo(viaLinks + 300, 6);
+    expect(mixed?.joints[1]).toBeCloseTo(viaLinks, 6);
+    expect(mixed?.waypoints.map((w) => w.pinId)).toContain('umweg');
+    // Ohne die Verbindungen wäre es geradeaus kürzer – genau das darf der freie Punkt nicht bewirken.
+    expect(chainRoute(m, points)?.length).toBeCloseTo(600, 6);
   });
 });

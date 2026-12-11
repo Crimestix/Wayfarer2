@@ -15,7 +15,7 @@ import type { Page, Section } from './types';
 export type MapMenuItem =
   // Freie Karte
   | 'newPageHere' | 'pinPageHere' | 'labelHere' | 'pinPlace' | 'pinPerson' | 'pinEvent' | 'pinThing'
-  | 'routeFrom' | 'routeTo' | 'measureHere' | 'partyHere' | 'passTime' | 'paste' | 'fitAll'
+  | 'routeFrom' | 'routeTo' | 'routeBack' | 'measureHere' | 'partyHere' | 'passTime' | 'paste' | 'fitAll'
   // Objekte: Seite
   | 'openMap' | 'openText' | 'openPage' | 'openBeside' | 'mapOnTable' | 'newPageFrom' | 'linkPage' | 'unlink'
   // Pins: Art (bei einem Pin als zweites Menü „Art: …“, bei mehreren gleich hier)
@@ -25,7 +25,7 @@ export type MapMenuItem =
   // Bearbeiten
   | 'rename' | 'icon' | 'group' | 'color'
   // Pins: Reisen (Pointcrawl)
-  | 'connect' | 'travelHere' | 'partyToPin' | 'entrance'
+  | 'connect' | 'travelHere' | 'routeOut' | 'partyToPin' | 'entrance'
   // Formen
   | 'measureInfo' | 'dashed' | 'editPoints' | 'toLink'
   // Gebiete: das Menü der freien Karte an dieser Stelle (Neue Seite hier, Pin hier, Einfügen …)
@@ -54,6 +54,8 @@ export interface EmptyMenuContext {
   canPaste: boolean;
   /** Gibt es einen Start für „Route hierher“ (gesetzter Start oder die Gruppenmarke)? */
   canRouteTo: boolean;
+  /** Hat die gezeigte Route einen Punkt, den „Letzten Punkt zurücknehmen“ nehmen kann? (fehlt: nein) */
+  canRouteBack?: boolean;
 }
 
 /** Rechtsklick auf die freie Karte. Am Spieltisch kommt das Reisen zuerst. */
@@ -62,7 +64,7 @@ export function emptyMapMenu(c: EmptyMenuContext): MapMenuSection[] {
   const pins: MapMenuSection = { heading: 'Pin hier', items: ['pinPlace', 'pinPerson', 'pinEvent', 'pinThing'] };
   const travel: MapMenuSection = {
     heading: 'Reisen',
-    items: ['routeFrom', ...when(c.canRouteTo, 'routeTo'), 'measureHere', 'partyHere', ...when(c.atTable, 'passTime')],
+    items: ['routeFrom', ...when(c.canRouteTo, 'routeTo'), ...when(c.canRouteBack === true, 'routeBack'), 'measureHere', 'partyHere', ...when(c.atTable, 'passTime')],
   };
   const rest: MapMenuSection = { heading: null, items: [...when(c.canPaste, 'paste'), 'fitAll'] };
   return clean(c.atTable ? [travel, create, pins, rest] : [create, pins, travel, rest]);
@@ -82,6 +84,8 @@ export interface SingleObjectContext {
   canTravelHere: boolean;
   /** Pin: steht die Gruppe nicht schon hier? */
   canStandHere: boolean;
+  /** Pin: ist er ein Punkt der gezeigten Route? (fehlt: nein) */
+  inRoute?: boolean;
   /** Pin: lässt sich eine Szene hier anlegen (die Karte gehört zu einer Seite)? */
   canStage: boolean;
   /** Weg: liegen seine beiden Enden auf zwei verschiedenen Pins? */
@@ -129,7 +133,7 @@ export function objectMenu(c: ObjectMenuContext): MapMenuSection[] {
       { heading: 'Geschichte', items: [...when(s.canStage, 'sceneHere'), ...when(s.hasPage, 'whoIsHere')] },
       // Die Art steht als „Art: …“ mit zweitem Menü – so bleibt das Menü eines Pins auch auf 900 Pixel Höhe ganz zu sehen.
       { heading: null, items: ['kind', 'rename', 'icon', 'group'] },
-      { heading: 'Reisen', items: ['connect', ...when(s.canTravelHere, 'travelHere'), ...when(s.canStandHere, 'partyToPin'), 'entrance', ...when(c.atTable, 'passTime')] },
+      { heading: 'Reisen', items: ['connect', ...when(s.canTravelHere, 'travelHere'), ...when(s.inRoute === true, 'routeOut'), ...when(s.canStandHere, 'partyToPin'), 'entrance', ...when(c.atTable, 'passTime')] },
       { heading: null, items: ['color', ...endItems] },
     ]);
   }
@@ -223,17 +227,28 @@ export function undoLinkTo(m: PageMap, id: string, createdId: string, before: { 
 }
 
 /**
- * Wird beim Messen oder bei der Route gerade etwas gebaut? Dann nimmt ein Rechtsklick den letzten Schritt zurück,
- * sonst kommt das Menü. Fertige Messungen und Routen zählen nicht – und auch nicht ein Start, der nur auf der
- * Gruppenmarke liegt (so steht es nach jeder Reise).
+ * Nimmt ein Rechtsklick beim Messen oder bei der Route den letzten Schritt zurück – oder kommt das Menü? Fertige
+ * Messungen zählen nicht. Eine Route lässt sich immer um weitere Punkte verlängern und zählt, sobald ein Punkt gesetzt
+ * ist – nur nicht ein Start, der allein auf der Gruppenmarke liegt (so steht es nach jeder Reise).
+ * Nie eingeschränkt: ein Pin (`onPin`) hat bei der Route immer sein Menü (dort nimmt „Aus der Route nehmen“ ihn
+ * heraus); am Spieltisch (`atTable`, die Route ist dort voreingestellt) kommt das Menü der Karte, sobald die Route ein
+ * Ziel hat – zurück geht es dann mit der Rücktaste oder „Letzten Punkt zurücknehmen“ im Menü.
  */
 export function travelBuilding(
   tool: 'measure' | 'route',
   measure: { points: readonly unknown[]; done: boolean },
   ends: { start: { party: boolean } | null; end: unknown },
+  at: { onPin?: boolean; atTable?: boolean } = {},
 ): boolean {
   if (tool === 'measure') return measure.points.length > 0 && !measure.done;
-  return ends.start !== null && ends.end === null && !ends.start.party;
+  if (ends.start === null || at.onPin === true) return false;
+  if (ends.end !== null) return at.atTable !== true;
+  return !ends.start.party;
+}
+
+/** Hat die Route einen Punkt, den man zurücknehmen kann? (nicht den Start allein auf der Gruppenmarke) */
+export function routeCanStepBack(ends: { start: { party: boolean } | null; end: unknown }): boolean {
+  return ends.start !== null && (ends.end !== null || !ends.start.party);
 }
 
 /**

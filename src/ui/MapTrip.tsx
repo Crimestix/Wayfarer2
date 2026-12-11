@@ -14,7 +14,7 @@
 import { Check, Flag, Undo2, X } from 'lucide-react';
 import { pinView, setPartyAtPin, type PageMap } from '../domain/map';
 import { displayTitle } from '../domain/pages';
-import { planTrip, tripText, walkTrip } from '../domain/pointcrawl';
+import { chainRest, planTripChain, tripText, walkTrip } from '../domain/pointcrawl';
 import { formatDuration, journeyRecord } from '../domain/travel';
 import type { Page } from '../domain/types';
 import { flushEditors } from '../editor/flush';
@@ -50,15 +50,17 @@ export function MapTrip({ pageId, tabId, map, travel, commit }: Props) {
     return pin ? pinView(pin, get).page : null;
   };
   const where = { map, mapPageId: pageId, mapTabId: tabId };
-  const plan = (from: string, to: string) => planTrip(where, from, to, ws.world, ws.all(), currentTravelMode(), { usable: travel.visible });
+  /** Reise über die Pins der Reihe nach: Start, Zwischenpunkte, Ziel. */
+  const plan = (chain: readonly string[]) => planTripChain(where, chain, ws.world, ws.all(), currentTravelMode(), { usable: travel.visible });
 
   /**
    * Das nächste Stück gehen: bis zum Halt oder Ziel. `onward`: es geht nach einem Halt weiter – das Stück gehört dann
    * zur selben Reise und wird mit ihr als Ganzes zurückgenommen.
    */
-  const go = (from: string, to: string, onward = false) => {
-    const p = plan(from, to);
-    if (!p) return;
+  const go = (chain: readonly string[], onward = false) => {
+    const p = plan(chain);
+    const to = chain[chain.length - 1];
+    if (!p || to === undefined) return;
     const before = ws.world;
     const walked = walkTrip(before, p, (id) => pinPage(id)?.id ?? null);
     if (!walked) return;
@@ -75,7 +77,9 @@ export function MapTrip({ pageId, tabId, map, travel, commit }: Props) {
     travel.setJourney({ text, parts: [...earlier, part] });
     // Die nächste Route beginnt bei der Gruppe – so tritt niemand dieselbe Reise doppelt an.
     travel.setEnds({ start: after.party ? { x: after.party.x, y: after.party.y, pinId: null, party: true } : null, end: null });
-    travel.setTrip({ pinId: step.pinId, destPinId: to, sceneIds: step.scenes.map((s) => s.id), arrived: step.arrived });
+    // Weiter geht es später über die Zwischenpunkte, die noch nicht erreicht sind.
+    const rest = chainRest(p.path, step.legs.length);
+    travel.setTrip({ pinId: step.pinId, destPinId: to, rest, sceneIds: step.scenes.map((s) => s.id), arrived: step.arrived });
     // Am Tisch öffnet daneben, was jetzt dran ist: erst das Ziel, dann die Szene (die liegt dann vorn).
     if (travel.atTable) {
       const target = pinPage(step.pinId);
@@ -110,7 +114,7 @@ export function MapTrip({ pageId, tabId, map, travel, commit }: Props) {
         ))}
         {!trip.arrived && (
           <>
-            <button type="button" className="btn primary" title={`Weiter nach ${pinName(trip.destPinId)}`} onClick={() => go(trip.pinId, trip.destPinId, true)}>
+            <button type="button" className="btn primary" title={`Weiter nach ${pinName(trip.destPinId)}`} onClick={() => go(trip.rest && trip.rest[0] === trip.pinId ? trip.rest : [trip.pinId, trip.destPinId], true)}>
               <Flag size={13} /> Weiterreisen
             </button>
             <button type="button" className="ghost-btn" title="Die Reise endet hier" onClick={() => travel.setTrip(null)}>
@@ -137,10 +141,9 @@ export function MapTrip({ pageId, tabId, map, travel, commit }: Props) {
 
   const crawl = travel.tool === 'route' ? travel.crawl : null;
   if (!crawl) return null;
-  const from = crawl.pinIds[0];
-  const to = crawl.pinIds[crawl.pinIds.length - 1];
-  if (from === undefined || to === undefined) return null;
-  const p = plan(from, to);
+  // Die Punkte der Route, die Pins sind (Start, Zwischenpunkte, Ziel) – geplant wird Stück für Stück wie die Linie.
+  const chain = crawl.joints.map((j) => crawl.pinIds[j]).filter((id): id is string => id !== undefined);
+  const p = plan(chain);
   if (!p) return null;
   const stop = p.stopIndex !== null ? p.legs[p.stopIndex] : undefined;
   return (
@@ -151,7 +154,7 @@ export function MapTrip({ pageId, tabId, map, travel, commit }: Props) {
           Halt bei {pinName(stop.to)} (Szene)
         </span>
       )}
-      <button type="button" className="btn primary" title="Die Zeit vergeht Stück für Stück, die Gruppe zieht von Pin zu Pin" onClick={() => go(from, to)}>
+      <button type="button" className="btn primary" title="Die Zeit vergeht Stück für Stück, die Gruppe zieht von Pin zu Pin" onClick={() => go(chain)}>
         <Flag size={13} /> Reisen
       </button>
       <button type="button" className="ghost-btn" onClick={() => travel.setEnds({ start: null, end: null })}>

@@ -7,13 +7,14 @@ import { keyLabel } from '../domain/keys';
 import { Compass, Flag, Ruler, Undo2, X } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { formatMeasure, isObjectVisible, pinView, setPartyAtPin, shapeName, type MapPin, type MapShape, type PageMap } from '../domain/map';
-import { crawlPins, crawlStart, pinPath, type PinPath } from '../domain/pointcrawl';
+import { chainPinPath, crawlChain, crawlStart, linkLegRoute, pinPath, type ChainPath } from '../domain/pointcrawl';
+import { chainPoints, chainRoute, NO_ENDS, setStartPoint, viaText, type ChainRoute, type RouteEnds, type RoutePoint } from '../domain/routeChain';
 import { historyStep, journeyUndone, takeBackParts, type JourneyPart } from '../domain/journeyParts';
 import { displayTitle } from '../domain/pages';
 import {
-  buildNetwork, CUSTOM_MODE_ID, customMode, formatDuration, journeyRecord, knownUnit, lengthInUnits, MAP_UNITS, measureLine, route as findRoute, routeSteps,
+  buildNetwork, CUSTOM_MODE_ID, customMode, formatDuration, journeyRecord, knownUnit, lengthInUnits, MAP_UNITS, measureLine, routeSteps,
   setParty, setScale, startJourney, TRAVEL_MODES, travelMinutes, travelMode, UNIT_LABELS,
-  type MapUnit, type RoadNetwork, type Route, type RouteStep, type TravelMode,
+  type MapUnit, type RoadNetwork, type RouteStep, type TravelMode,
 } from '../domain/travel';
 import { readLocal, useWorkspace, writeLocal } from './context';
 import type { Workspace } from '../storage/workspace';
@@ -31,18 +32,10 @@ export interface MeasureState {
   done: boolean;
 }
 
-/** Start oder Ziel einer Route: eine Stelle, ein Pin oder die Gruppenmarke. */
-export interface RouteEnd {
-  x: number;
-  y: number;
-  pinId: string | null;
-  party: boolean;
-}
-
-export interface RouteEnds {
-  start: RouteEnd | null;
-  end: RouteEnd | null;
-}
+/** Ein Punkt der Route (Start, Zwischenpunkt oder Ziel): eine Stelle, ein Pin oder die Gruppenmarke. */
+export type RouteEnd = RoutePoint;
+/** Start, Zwischenpunkte und Ziel (`domain/routeChain`). */
+export type { RouteEnds };
 
 /**
  * Eine eben angetretene Reise – für die Meldung und „Zurücknehmen“. Eine Reise über die Verbindungen, die an einer
@@ -65,6 +58,8 @@ export interface TripStop {
   pinId: string;
   /** Ziel der ganzen Reise. */
   destPinId: string;
+  /** Was von der Route noch zu gehen ist: dieser Pin, die übrigen Zwischenpunkte, das Ziel (fehlt: geradewegs zum Ziel). */
+  rest?: string[];
   /** Szenen, die dort warten. */
   sceneIds: string[];
   arrived: boolean;
@@ -80,15 +75,17 @@ export interface MapTravelState {
   setTool: (tool: MapTool) => void;
   measure: MeasureState;
   setMeasure: (measure: MeasureState) => void;
-  /** Start und Ziel, wie sie jetzt gelten (ein Pin oder die Gruppenmarke mit ihrer jetzigen Stelle). */
+  /** Start, Zwischenpunkte und Ziel, wie sie jetzt gelten (ein Pin oder die Gruppenmarke mit ihrer jetzigen Stelle). */
   ends: RouteEnds;
+  /** Dieselben Punkte der Reihe nach. */
+  points: RouteEnd[];
   setEnds: (ends: RouteEnds) => void;
   /** Wegenetz der Karte – für die Vorschau der Route unter der Maus. */
   network: RoadNetwork | null;
-  /** Route von Start nach Ziel, sobald beide stehen. */
-  route: Route | null;
-  /** Weg über die Verbindungen (Pointcrawl), wenn Start und Ziel Pins sind und einer hinführt. */
-  crawl: PinPath | null;
+  /** Route vom Start über die Zwischenpunkte zum Ziel, sobald beide stehen. */
+  route: ChainRoute | null;
+  /** Weg über die Verbindungen (Pointcrawl), wenn alle Punkte Pins sind und Stück für Stück einer hinführt. */
+  crawl: ChainPath | null;
   /** Reise über die Verbindungen: Halt oder Ankunft (siehe `TripStop`). */
   trip: TripStop | null;
   setTrip: (trip: TripStop | null) => void;
@@ -111,7 +108,6 @@ export interface MapTravelState {
 type XYPoint = { x: number; y: number };
 
 const NO_MEASURE: MeasureState = { points: [], done: false };
-const NO_ENDS: RouteEnds = { start: null, end: null };
 
 interface Stored {
   scope: string;
@@ -163,24 +159,31 @@ export function useMapTravel(map: PageMap | undefined, scope: string, opts: { at
     return (obj: MapShape | MapPin) => isObjectVisible(g, obj, 0, { ignoreZoom: true });
   }, [groups]);
   const network = useMemo(() => (shapes ? buildNetwork({ shapes }, { visible }) : null), [shapes, visible]);
-  const ends = useMemo<RouteEnds>(
-    () => (map ? { start: currentEnd(map, st.ends.start), end: currentEnd(map, st.ends.end) } : NO_ENDS),
+  const ends = useMemo<RouteEnds>(() => {
+    if (!map) return NO_ENDS;
+    // Früher gab es nur Start und Ziel – fehlen die Zwischenpunkte, sind es keine.
+    const via = (st.ends.via ?? []).map((p) => currentEnd(map, p)).filter((p): p is RouteEnd => p !== null);
+    return { start: currentEnd(map, st.ends.start), via, end: currentEnd(map, st.ends.end) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [st.ends, pins, party],
-  );
-  const route = useMemo(
-    () => (shapes && pins && network && ends.start && ends.end ? findRoute({ shapes, pins }, ends.start, ends.end, { network, visible }) : null),
-    [shapes, pins, network, visible, ends],
-  );
+  }, [st.ends, pins, party]);
+  const points = useMemo(() => chainPoints(ends), [ends]);
   const links = map?.links;
   const scale = map?.scale;
   const partyPinId = map?.partyPinId;
+  // Jedes Stück für sich: von Pin zu Pin über die Verbindungen (wie bei einem einzelnen Ziel), sonst entlang der Wege
+  // oder geradeaus – so folgt eine Route mit einem freien Punkt dazwischen trotzdem den Verbindungen.
+  const route = useMemo(() => {
+    if (!shapes || !pins || !network) return null;
+    const m = { pins, links: links ?? [], scale: scale ?? null, party: party ?? null, partyPinId: partyPinId ?? null };
+    const viaLinks = m.links.length > 0 ? (a: RouteEnd, b: RouteEnd) => linkLegRoute(m, a, b, { usable: visible }) : undefined;
+    return chainRoute({ shapes, pins }, points, { network, visible }, viaLinks);
+  }, [shapes, pins, links, scale, party, partyPinId, network, visible, points]);
   const crawl = useMemo(() => {
     if (!pins || !links || links.length === 0) return null;
     const m = { pins, links, scale: scale ?? null, party: party ?? null, partyPinId: partyPinId ?? null };
-    const pair = crawlPins(m, ends);
-    return pair ? pinPath(m, pair.from, pair.to, { usable: visible }) : null;
-  }, [pins, links, scale, party, partyPinId, ends, visible]);
+    const chain = crawlChain(m, points);
+    return chain ? chainPinPath(m, chain, { usable: visible }) : null;
+  }, [pins, links, scale, party, partyPinId, points, visible]);
 
   return {
     atTable,
@@ -189,6 +192,7 @@ export function useMapTravel(map: PageMap | undefined, scope: string, opts: { at
     measure: st.measure,
     setMeasure: (measure) => patch({ measure }),
     ends,
+    points,
     // Ein neues Ziel beginnt eine neue Reise: Halt oder Ankunft der vorigen gelten dann nicht mehr.
     setEnds: (next) => patch(next.end !== null ? { ends: next, trip: null } : { ends: next }),
     network,
@@ -443,7 +447,13 @@ export function RoutePanel({ map, travel, commit }: { map: PageMap; travel: MapT
   const time = inUnits && mode ? travelMinutes(inUnits.value, inUnits.unit, mode.speedKmPerHour, mode.hoursPerDay) : null;
   const offroad = route ? route.legs.filter((l) => l.kind === 'offroad').reduce((n, l) => n + l.length, 0) : 0;
   const onRoads = route !== null && route.legs.some((l) => l.kind === 'road');
+  // Start und Ziel tauchen nicht als „über …“ auf; Zwischenpunkte auf Pins schon – so liest sich der Weg der Reihe nach.
   const steps = route ? routeSteps(route, [ends.start?.pinId ?? '', ends.end?.pinId ?? '']) : [];
+  const via = ends.via ?? [];
+  const viaLine = viaText(via, (id) => {
+    const pin = map.pins.find((p) => p.id === id);
+    return pin ? pinView(pin, getPage).name : null;
+  });
 
   const stepRow = (s: RouteStep, i: number) => {
     if (s.type === 'waypoint') {
@@ -559,16 +569,23 @@ export function RoutePanel({ map, travel, commit }: { map: PageMap; travel: MapT
           <span className="pin-label">Start</span>
           <span className={ends.start ? 'travel-end-name' : 'travel-end-name open'}>{ends.start ? endName(ends.start) : 'auf die Karte oder einen Pin klicken'}</span>
         </div>
+        {viaLine !== null && (
+          <div className="travel-end">
+            <span className="pin-label">Über</span>
+            <span className="travel-end-name">{viaLine}</span>
+          </div>
+        )}
         <div className="travel-end">
           <span className="pin-label">Ziel</span>
           <span className={ends.end ? 'travel-end-name' : 'travel-end-name open'}>{ends.end ? endName(ends.end) : ends.start ? 'auf die Karte oder einen Pin klicken' : 'danach das Ziel anklicken'}</span>
         </div>
+        {ends.end && <p className="pin-help">Weitere Punkte anklicken – Rechtsklick nimmt den letzten zurück.</p>}
         {fromParty && map.party && (
           <button
             type="button"
             className="ghost-btn"
             title="Die Route beginnt an der Gruppenmarke"
-            onClick={() => travel.setEnds({ start: { x: map.party?.x ?? 0, y: map.party?.y ?? 0, pinId: null, party: true }, end: ends.end })}
+            onClick={() => travel.setEnds(setStartPoint(ends, { x: map.party?.x ?? 0, y: map.party?.y ?? 0, pinId: null, party: true }))}
           >
             <Flag size={14} /> Von der Gruppe aus
           </button>
@@ -661,8 +678,8 @@ export function RoutePanel({ map, travel, commit }: { map: PageMap; travel: MapT
 
       {(ends.start || ends.end) && (
         <div className="pin-section">
-          <button type="button" className="ghost-btn" onClick={() => travel.setEnds(NO_ENDS)}>
-            Route leeren
+          <button type="button" className="ghost-btn" title="Alle Punkte der Route entfernen (Esc)" onClick={() => travel.setEnds(NO_ENDS)}>
+            Neu ansetzen
           </button>
         </div>
       )}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addGroup, addLink, addPin, addShape, EMPTY_MAP, newLabel, newPin, newShape, type PageMap } from './map';
 import { copyObjects, copyUnlinked, clipSize, pasteObjects, showGroupsOf } from './mapClip';
-import { canTakeBackPage, emptyMapMenu, newPageSpot, objectMenu, pathLinkEnds, pathToLink, shapeMeasureText, travelBuilding, undoLinkTo, type ObjectMenuContext, type SingleObjectContext } from './mapMenu';
+import { canTakeBackPage, emptyMapMenu, newPageSpot, objectMenu, pathLinkEnds, pathToLink, routeCanStepBack, shapeMeasureText, travelBuilding, undoLinkTo, type ObjectMenuContext, type SingleObjectContext } from './mapMenu';
 import { newPage } from './pages';
 
 // Erfundene Welt: eine schlichte Karte 1000 × 600 mit drei Pins.
@@ -67,6 +67,8 @@ describe('Menü an Objekten', () => {
     const both = items(objectMenu(ctx({ single: single({ canTravelHere: true }) })));
     expect(both).toContain('travelHere');
     expect(both).toContain('partyToPin');
+    expect(both).not.toContain('routeOut');
+    expect(items(objectMenu(ctx({ single: single({ inRoute: true }) })))).toContain('routeOut');
   });
 
   it('bietet bei mehreren nur, was für viele gilt', () => {
@@ -226,7 +228,7 @@ describe('Rechtsklick beim Messen und bei der Route', () => {
 
   it('nimmt nur zurück, solange gebaut wird', () => {
     expect(travelBuilding('route', noMeasure, { start: spot, end: null })).toBe(true);
-    expect(travelBuilding('route', noMeasure, { start: spot, end: spot })).toBe(false);
+    expect(travelBuilding('route', noMeasure, { start: spot, end: spot })).toBe(true);
     expect(travelBuilding('route', noMeasure, { start: null, end: null })).toBe(false);
     expect(travelBuilding('measure', { points: [[0, 0]], done: false }, { start: null, end: null })).toBe(true);
     expect(travelBuilding('measure', { points: [[0, 0], [3, 3]], done: true }, { start: null, end: null })).toBe(false);
@@ -234,6 +236,32 @@ describe('Rechtsklick beim Messen und bei der Route', () => {
 
   it('zählt den Start auf der Gruppenmarke nach einer Reise nicht', () => {
     expect(travelBuilding('route', noMeasure, { start: party, end: null })).toBe(false);
+    // Ist ein Punkt dazugekommen, nimmt der Rechtsklick ihn zurück.
+    expect(travelBuilding('route', noMeasure, { start: party, end: spot })).toBe(true);
+  });
+
+  it('ein Pin hat bei der Route immer sein Menü', () => {
+    expect(travelBuilding('route', noMeasure, { start: spot, end: spot }, { onPin: true })).toBe(false);
+    expect(travelBuilding('route', noMeasure, { start: spot, end: null }, { onPin: true })).toBe(false);
+    // Beim Messen nimmt der Rechtsklick auch auf einem Pin zurück.
+    expect(travelBuilding('measure', { points: [[0, 0]], done: false }, { start: null, end: null }, { onPin: true })).toBe(true);
+  });
+
+  it('am Spieltisch kommt das Menü der Karte, sobald die Route ein Ziel hat', () => {
+    expect(travelBuilding('route', noMeasure, { start: party, end: spot }, { atTable: true })).toBe(false);
+    expect(travelBuilding('route', noMeasure, { start: spot, end: spot }, { atTable: true })).toBe(false);
+    // Ein freier Start allein nimmt der Rechtsklick auch dort zurück.
+    expect(travelBuilding('route', noMeasure, { start: spot, end: null }, { atTable: true })).toBe(true);
+  });
+
+  it('bietet „Letzten Punkt zurücknehmen“ an, solange es einen gibt', () => {
+    expect(routeCanStepBack({ start: party, end: spot })).toBe(true);
+    expect(routeCanStepBack({ start: spot, end: null })).toBe(true);
+    expect(routeCanStepBack({ start: party, end: null })).toBe(false);
+    expect(routeCanStepBack({ start: null, end: null })).toBe(false);
+    const items = (c: Parameters<typeof emptyMapMenu>[0]) => emptyMapMenu(c).flatMap((s) => s.items);
+    expect(items({ atTable: true, canPaste: false, canRouteTo: true, canRouteBack: true })).toContain('routeBack');
+    expect(items({ atTable: true, canPaste: false, canRouteTo: true })).not.toContain('routeBack');
   });
 });
 

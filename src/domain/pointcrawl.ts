@@ -6,7 +6,7 @@
 import type { World } from './calendar';
 import { formatMeasure, linkLength, linkLineFrom, type LinkGeometry, type MapLink, type MapPin, type PageMap } from './map';
 import { scenesAt } from './scenes';
-import { formatDuration, lengthInUnits, startJourney, travelMinutes, type TravelMode } from './travel';
+import { formatDuration, lengthInUnits, startJourney, travelMinutes, type Route, type RouteWaypoint, type TravelMode } from './travel';
 import type { Page } from './types';
 
 export interface PinPath {
@@ -182,7 +182,33 @@ export function planTrip(
   opts: PathOptions = {},
 ): TripPlan | null {
   const path = pinPath(where.map, fromPinId, toPinId, opts);
-  if (!path) return null;
+  return path ? planTripAlong(where, path, world, pages, mode) : null;
+}
+
+/**
+ * Reise über die Verbindungen über mehrere Pins der Reihe nach (Start, Zwischenpunkte, Ziel) – Stück für Stück wie
+ * `planTrip`, nur entlang des zusammengesetzten Wegs (`chainPinPath`). null, wenn ein Stück keinen Weg hat.
+ */
+export function planTripChain(
+  where: TripMap,
+  chain: readonly string[],
+  world: Pick<World, 'calendar' | 'now'>,
+  pages: readonly Page[],
+  mode: TravelMode | null,
+  opts: PathOptions = {},
+): (TripPlan & { path: ChainPath }) | null {
+  const path = chainPinPath(where.map, chain, opts);
+  return path ? planTripAlong(where, path, world, pages, mode) : null;
+}
+
+/** Plan einer Reise entlang eines schon gefundenen Wegs über die Verbindungen. */
+export function planTripAlong<P extends PinPath>(
+  where: TripMap,
+  path: P,
+  world: Pick<World, 'calendar' | 'now'>,
+  pages: readonly Page[],
+  mode: TravelMode | null,
+): TripPlan & { path: P } {
   const legs: TripLeg[] = [];
   let walked = 0;
   let elapsedBefore = 0;
@@ -230,6 +256,105 @@ export function crawlStart(map: Pick<PageMap, 'pins' | 'links' | 'party' | 'part
 export interface CrawlEnd {
   pinId: string | null;
   party: boolean;
+}
+
+/** Weg über die Verbindungen durch mehrere Pins der Reihe nach; `joints`: Stelle jedes dieser Pins in `pinIds`. */
+export interface ChainPath extends PinPath {
+  joints: number[];
+}
+
+/**
+ * Kürzester Weg über die Verbindungen durch mehrere Pins der Reihe nach (Start, Zwischenpunkte, Ziel): Stück für
+ * Stück `pinPath`, aneinandergehängt. Derselbe Pin zweimal hintereinander zählt einmal. null, wenn weniger als zwei
+ * verschiedene Pins bleiben oder ein Stück keinen Weg hat.
+ */
+export function chainPinPath(map: Pick<PageMap, 'pins' | 'links' | 'scale'>, chain: readonly string[], opts: PathOptions = {}): ChainPath | null {
+  const pins = chain.filter((id, i) => i === 0 || chain[i - 1] !== id);
+  const first = pins[0];
+  if (first === undefined || pins.length < 2) return null;
+  // Ohne Maßstab nach Schritten – für die ganze Kette gleich.
+  const o: PathOptions = { ...opts, byHops: opts.byHops ?? map.scale === null };
+  const out: ChainPath = { pinIds: [first], linkIds: [], pixels: 0, hops: 0, joints: [0] };
+  for (let i = 1; i < pins.length; i++) {
+    const leg = pinPath(map, pins[i - 1] as string, pins[i] as string, o);
+    if (!leg) return null;
+    out.pinIds.push(...leg.pinIds.slice(1));
+    out.linkIds.push(...leg.linkIds);
+    out.pixels += leg.pixels;
+    out.hops += leg.hops;
+    out.joints.push(out.pinIds.length - 1);
+  }
+  return out;
+}
+
+/**
+ * Die Pins einer Route auf einer Karte mit Verbindungen – nur, wenn jeder Punkt ein Pin ist (die Gruppenmarke zählt,
+ * wenn sie auf einem Pin steht). Derselbe Pin zweimal hintereinander zählt einmal. null, wenn es keine zwei
+ * verschiedenen Pins sind oder die Karte keine Verbindungen hat.
+ */
+export function crawlChain(map: Pick<PageMap, 'pins' | 'links' | 'party' | 'partyPinId'>, points: readonly CrawlEnd[]): string[] | null {
+  if (map.links.length === 0 || points.length < 2) return null;
+  const out: string[] = [];
+  for (const e of points) {
+    const id = crawlPinOf(map, e);
+    if (id === null) return null;
+    if (out[out.length - 1] !== id) out.push(id);
+  }
+  return out.length >= 2 ? out : null;
+}
+
+/** Der Pin eines Routen-Punkts – die Gruppenmarke zählt, wenn sie auf einem Pin steht. null: eine freie Stelle. */
+export function crawlPinOf(map: Pick<PageMap, 'pins' | 'party' | 'partyPinId'>, e: CrawlEnd): string | null {
+  const id = e.party ? (map.party ? map.partyPinId : null) : e.pinId;
+  return id !== null && map.pins.some((p) => p.id === id) ? id : null;
+}
+
+/**
+ * Ein Stück einer Route von Pin zu Pin über die Verbindungen, als gewöhnliche Route (Linie, Länge, Abschnitte,
+ * Wegpunkte) – so lässt es sich mit Stücken querfeldein oder entlang der Wege zusammensetzen. null, wenn einer der
+ * beiden Punkte kein Pin ist, beide derselbe Pin sind oder keine Verbindung hinführt.
+ */
+export function linkLegRoute(
+  map: Pick<PageMap, 'pins' | 'links' | 'scale' | 'party' | 'partyPinId'>,
+  from: CrawlEnd,
+  to: CrawlEnd,
+  opts: PathOptions = {},
+): Route | null {
+  if (map.links.length === 0) return null;
+  const a = crawlPinOf(map, from);
+  const b = crawlPinOf(map, to);
+  if (a === null || b === null || a === b) return null;
+  const path = pinPath(map, a, b, opts);
+  if (!path) return null;
+  const points = pathLine(map, path);
+  // Länge entlang der gezeichneten Linie (Knickpunkte eingeschlossen); jeder Pin unterwegs ist ein Wegpunkt.
+  const pinAt = new Map(map.pins.map((p) => [p.id, p]));
+  const inner = new Set(path.pinIds.slice(1, -1));
+  const waypoints: RouteWaypoint[] = [];
+  let length = 0;
+  for (let k = 1; k < points.length; k++) {
+    const [x0, y0] = points[k - 1] as [number, number];
+    const [x1, y1] = points[k] as [number, number];
+    length += Math.hypot(x1 - x0, y1 - y0);
+    for (const id of inner) {
+      const pin = pinAt.get(id);
+      if (pin && pin.x === x1 && pin.y === y1) {
+        waypoints.push({ pinId: id, distanceFromStart: length });
+        inner.delete(id);
+      }
+    }
+  }
+  return { points, length, legs: length > 0 ? [{ kind: 'road', length }] : [], waypoints };
+}
+
+/**
+ * Was nach einem Halt an `pinIds[at]` von der Kette noch übrig ist: dieser Pin und die Zwischenpunkte und das Ziel,
+ * die danach kommen – so geht „Weiterreisen“ über dieselben Punkte weiter.
+ */
+export function chainRest(path: Pick<ChainPath, 'pinIds' | 'joints'>, at: number): string[] {
+  const here = path.pinIds[at];
+  if (here === undefined) return [];
+  return [here, ...path.joints.filter((j) => j > at).map((j) => path.pinIds[j] as string)];
 }
 
 /**
