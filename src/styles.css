@@ -3206,7 +3206,8 @@ body.resizing {
   text-align: left;
 }
 
-.home-add-results button:hover {
+.home-add-results button:hover,
+.home-add-results button.active {
   background: var(--hover);
 }
 
@@ -9309,4 +9310,44 @@ path.map-plain {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+/* Karte: kleine Eingaben an der Stelle des Rechtsklick-Menüs (Name, Seite suchen) */
+.map-prompt {
+  width: 300px;
+  max-width: calc(100vw - 16px);
+}
+
+.map-prompt-hint {
+  padding: 0 8px 4px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.map-prompt-search {
+  padding: 2px 6px 6px;
+}
+
+.map-prompt-search .home-add-results {
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.menu-item:disabled .menu-label {
+  white-space: normal;
+}
+
+/* ---------- Mitschrift aus Wayfarer übernehmen ---------- */
+
+.w1-plan .dialog-text {
+  margin-bottom: 10px;
+}
+
+.w1-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 14px;
+  font-size: 13px;
+  cursor: pointer;
 }

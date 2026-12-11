@@ -334,7 +334,7 @@ export function NoticeBar({ notice, onClose }: { notice: Notice; onClose: () => 
           className="btn"
           onClick={() => {
             notice.undo?.();
-            app.notify({ text: 'Zurückgenommen.' });
+            app.notify({ text: notice.undone?.() ?? 'Zurückgenommen.' });
           }}
         >
           <Undo2 size={14} /> Zurücknehmen

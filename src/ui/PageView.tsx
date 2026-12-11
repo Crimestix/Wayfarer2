@@ -400,6 +400,8 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
             travel={travel}
             keysActive={!hidden}
             topBar={<MapTrip pageId={page.id} tabId={mapTab.id} map={mapTab.map} travel={travel} commit={mapHistory.commit} />}
+            pageId={page.id}
+            tabId={mapTab.id}
           />
           {!hidden && (mapSideOpen || travelTool) && (
             <>

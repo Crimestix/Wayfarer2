@@ -18,6 +18,7 @@ import { useApp, useWorkspace, type Point } from './context';
 import { PageSearch } from './Home';
 import { Dialog, Menu, type MenuEntry } from './Menu';
 import { MoonGlyph } from './MoonGlyph';
+import type { Workspace } from '../storage/workspace';
 import { beginSession, continueSession, finishSession, passWorld } from './tableOps';
 
 export function PlayBar() {
@@ -54,25 +55,13 @@ export function PlayBar() {
     ...(resumable ? [{ label: `Session ${resumable.number} fortsetzen`, onSelect: () => continueSession(ws, resumable.id) }] : []),
   ];
 
-  // Die Mitschrift und die Uhren des Tisches hören auf die Welt (siehe `watchWorld`); hier wird nur der Anlass genannt.
-  const go = (to: number, label?: string) => passWorld(ws, advanceTo(ws.world, to), label);
-  const pass = (minutes: number, label?: string) => go(ws.world.now + minutes, label);
+  const pass = (minutes: number, label?: string) => passTime(ws, minutes, label);
 
   const placePage = world.placeId ? ws.get(world.placeId) : undefined;
   const place = placePage && placePage.deletedAt === null ? placePage : undefined;
   const parent = place ? ancestors(ws.tree(), place.id)[0] : undefined;
 
-  const timeEntries: MenuEntry[] = [
-    { label: 'Kurze Rast · 1 Stunde', onSelect: () => pass(60, 'Kurze Rast') },
-    { label: 'Lange Rast · 8 Stunden', onSelect: () => pass(8 * 60, 'Lange Rast') },
-    'separator',
-    { label: 'Bis zum Morgen · 06:00', onSelect: () => go(nextTimeOfDay(ws.world.now, 6), 'Bis zum Morgen') },
-    { label: 'Bis zum Mittag · 12:00', onSelect: () => go(nextTimeOfDay(ws.world.now, 12), 'Bis zum Mittag') },
-    { label: 'Bis zum Abend · 18:00', onSelect: () => go(nextTimeOfDay(ws.world.now, 18), 'Bis zum Abend') },
-    { label: 'Einen ganzen Tag', onSelect: () => pass(MINUTES_PER_DAY) },
-    'separator',
-    { label: 'Andere Dauer …', onSelect: () => setDurationOpen(true) },
-  ];
+  const timeEntries = timePassEntries(ws, () => setDurationOpen(true));
 
   const date = cal ? fromTime(cal, now) : null;
   const secondEra = cal?.eras[1];
@@ -202,13 +191,45 @@ export function PlayBar() {
   );
 }
 
+/** Die Mitschrift und die Uhren des Tisches hören auf die Welt (siehe `watchWorld`); hier wird nur der Anlass genannt. */
+export function passTime(ws: Workspace, minutes: number, label?: string): void {
+  passWorld(ws, advanceTo(ws.world, ws.world.now + minutes), label);
+}
+
+/**
+ * Einträge „Zeit vergehen lassen“: Rasten, bis zu einer Tageszeit, ein Tag, andere Dauer – in der Kopfleiste und im
+ * Rechtsklick-Menü der Karte am Spieltisch. `quick`: davor noch +10 Minuten und +1 Stunde (die Kopfleiste hat dafür Knöpfe).
+ */
+export function timePassEntries(ws: Workspace, openDuration: () => void, opts: { quick?: boolean } = {}): MenuEntry[] {
+  const go = (to: number, label?: string) => passWorld(ws, advanceTo(ws.world, to), label);
+  const pass = (minutes: number, label?: string) => passTime(ws, minutes, label);
+  return [
+    ...(opts.quick
+      ? ([
+          { label: '10 Minuten', onSelect: () => pass(10) },
+          { label: '1 Stunde', onSelect: () => pass(60) },
+          'separator',
+        ] satisfies MenuEntry[])
+      : []),
+    { label: 'Kurze Rast · 1 Stunde', onSelect: () => pass(60, 'Kurze Rast') },
+    { label: 'Lange Rast · 8 Stunden', onSelect: () => pass(8 * 60, 'Lange Rast') },
+    'separator',
+    { label: 'Bis zum Morgen · 06:00', onSelect: () => go(nextTimeOfDay(ws.world.now, 6), 'Bis zum Morgen') },
+    { label: 'Bis zum Mittag · 12:00', onSelect: () => go(nextTimeOfDay(ws.world.now, 12), 'Bis zum Mittag') },
+    { label: 'Bis zum Abend · 18:00', onSelect: () => go(nextTimeOfDay(ws.world.now, 18), 'Bis zum Abend') },
+    { label: 'Einen ganzen Tag', onSelect: () => pass(MINUTES_PER_DAY) },
+    'separator',
+    { label: 'Andere Dauer …', onSelect: openDuration },
+  ];
+}
+
 const UNITS: [string, number][] = [
   ['Minuten', 1],
   ['Stunden', 60],
   ['Tage', MINUTES_PER_DAY],
 ];
 
-function DurationDialog({ onPass, onClose }: { onPass: (minutes: number) => void; onClose: () => void }) {
+export function DurationDialog({ onPass, onClose }: { onPass: (minutes: number) => void; onClose: () => void }) {
   const [amount, setAmount] = useState('1');
   const [unit, setUnit] = useState(60);
   const n = Number(amount.replace(',', '.'));

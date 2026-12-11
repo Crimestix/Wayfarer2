@@ -27,6 +27,8 @@ export type AssignTarget = { kindId: string } | { categoryId: string };
 export interface Notice {
   text: string;
   undo?: () => void;
+  /** Meldung nach dem Zurücknehmen (etwa, wenn nur ein Teil zurückgenommen wurde); fehlt sie: „Zurückgenommen.“ */
+  undone?: () => string;
 }
 
 export interface TabRequest {
@@ -57,6 +59,8 @@ export interface AppApi {
   requestNewPage(req: NewPageRequest): void;
   trashPage(id: string): void;
   expand(ids: string[]): void;
+  /** Klappt den Bereich „Geschichte“ im Baum auf. */
+  showStory(): void;
   openSearch(): void;
   /** Öffnet „Seiten zuweisen …“ für eine Art oder eine Kategorie. */
   assignPages(target: AssignTarget): void;

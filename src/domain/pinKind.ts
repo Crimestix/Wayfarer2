@@ -111,6 +111,18 @@ export function addPinShown(m: PageMap, pin: MapPin, ix: KindIndex): PageMap {
   return isKindHidden(added, kind) ? toggleHiddenKind(added, kind) : added;
 }
 
+/** Eingefügte oder neue Pins: ihre Arten werden eingeblendet, falls sie auf dieser Karte ausgeblendet sind. */
+export function showKindsOf(m: PageMap, pinIds: readonly string[], ix: KindIndex): PageMap {
+  const set = new Set(pinIds);
+  let out = m;
+  for (const p of m.pins) {
+    if (!set.has(p.id)) continue;
+    const kind = pinKind(p, ix);
+    if (isKindHidden(out, kind)) out = toggleHiddenKind(out, kind);
+  }
+  return out;
+}
+
 /** Was ein Doppelklick auf einen Pin tut. */
 export type PinOpen =
   /** Die Seite auf diesem Kartenreiter öffnen. */

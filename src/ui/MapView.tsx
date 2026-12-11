@@ -9,24 +9,38 @@
  * - Gewählte Pins und Beschriftungen lassen sich ziehen (mehrere gemeinsam); eine einzeln gewählte
  *   Form zeigt ihre Eckpunkte zum Ziehen.
  * - Seiten aus dem Baum lassen sich auf die Karte ziehen.
- * Jede Änderung läuft über `commit` (sofort gespeichert, rückgängig machbar).
+ * - Rechtsklick öffnet ein Menü – auf der freien Karte (neue Seite, Pin, Beschriftung, Route, Messen, Gruppe,
+ *   Einfügen) und an Objekten (Öffnen, Art, Szene, Wer ist hier, Umbenennen, Gruppe, Reisen, Farbe, Kopieren …).
+ *   Welche Einträge wo stehen, regelt `domain/mapMenu`; beim Messen und bei der Route nimmt der Rechtsklick zurück,
+ *   solange etwas zurückzunehmen ist.
+ * - Strg+C / Strg+V kopieren gewählte Objekte und fügen sie an der Maus ein – auch auf einer anderen Karte.
+ * Jede Änderung läuft über `commit` (sofort gespeichert, rückgängig machbar); was dabei eine Seite anlegt, bietet
+ * dazu „Zurücknehmen“ in einer Meldung an.
  */
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { ArrowUpRight, Compass, Copy, DoorOpen, FileText, Flag, ImagePlus, Link2Off, List, Lock, MapPin as MapPinIcon, Maximize, MousePointer2, Pentagon, Replace, Ruler, Spline, Square, Trash, Type, Waypoints } from 'lucide-react';
+import {
+  ArrowUpRight, CalendarDays, ClipboardCopy, ClipboardPaste, Compass, Copy, DoorOpen, FilePlus, FileText, Flag, Hourglass, ImagePlus, Layers, LayoutGrid, Link2, Link2Off, List, Lock,
+  Map as MapIcon, MapPin as MapPinIcon, Maximize, MousePointer2, Package, PanelRight, Pencil, Pentagon, Replace, Ruler, Shapes, Spline, Square, Trash, Type, UserRound, Users, Waypoints,
+} from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { pickImageFile } from '../editor/commands';
 import { countClick, type ClickMemo } from '../domain/clicks';
 import { flushEditors } from '../editor/flush';
 import {
-  addLabel, addLink, addMapTab, changeLink, addPlainMapTab, addShape, allObjects, changeShape, clampToMap, DEFAULT_PIN_COLOR, duplicateObjects, findLink, reshapeLink,hasCanvas, insertLinkPoint, isObjectVisible, labelText,
+  addGroup, addLabel, addLink, addMapTab, changeLabel, changeLink, changePin, setObjectsGroup, addPlainMapTab, addShape, allObjects, changeShape, clampToMap, DEFAULT_PIN_COLOR, duplicateObjects, findLink, reshapeLink,hasCanvas, insertLinkPoint, isObjectVisible, labelText,
   linkedPageIds, linkLine, makePlain, removeLinkPoint, setLinkPoint, MAX_MAP_ZOOM, moveDelta, moveObjects, newLabel, newPin, newShape, objectById, objectsInRect, PIN_COLORS, pinView, removeLink, removeObjects,
   formatMeasure, replaceImage, setEntrance, setObjectsColor, setParty, setPartyAtPin, shapeName, snapPoint, unlinkObjects, updateMap, zoomFraction, zoomSpan,
-  type MapLabel, type MapObject, type MapPin, type PageMap, type PinKind,
+  type MapLabel, type MapObject, type MapObjectRef, type MapPin, type PageMap, type PinKind,
 } from '../domain/map';
-import { makeId, nextTabName } from '../domain/pages';
-import { addPinShown, kindIndex, pinOpen } from '../domain/pinKind';
+import { displayTitle, makeId, nextTabName } from '../domain/pages';
+import { copyObjects, copyUnlinked, pasteObjects, showGroupsOf } from '../domain/mapClip';
+import { canTakeBackPage, emptyMapMenu, KIND_OF_ITEM, newPageSpot, objectMenu, pathLinkEnds, pathToLink, PIN_ITEM_KIND, shapeMeasureText, travelBuilding, undoLinkTo, type MapMenuItem, type MapMenuSection } from '../domain/mapMenu';
+import { presentAt, setStage } from '../domain/presence';
+import { KIND_ICONS, kindName } from '../domain/story';
+import { mapRef } from '../domain/table';
+import { addPinShown, autoPinKind, kindIndex, PIN_KIND_LABELS, pinKind, pinOpen, placeMapTab, setPinsKind, showKindsOf } from '../domain/pinKind';
 import { pinLooks, type PinLook } from '../domain/pinLook';
 import { crawlStart, linkText, pathLine, pinPath } from '../domain/pointcrawl';
 import { legLines, measureLine, route as findRoute, scaleBar, type Route } from '../domain/travel';
@@ -35,6 +49,12 @@ import { useApp, useWorkspace, type Point } from './context';
 import { PAGE_DRAG_TYPE } from './Home';
 import { PageIcon } from './icons';
 import { Menu, type MenuEntry } from './Menu';
+import { IconPicker } from './IconPicker';
+import { groupName } from './MapList';
+import { mapClipboard } from './mapClipboard';
+import { NamePrompt, PagePrompt } from './MapPrompts';
+import { DurationDialog, passTime, timePassEntries } from './PlayBar';
+import { openOnTable } from './tableOps';
 import { currentTravelMode, routeToPin, type MapTool, type MapTravelState, type RouteEnd } from './MapTravel';
 import type { MapCommit } from './useMapHistory';
 
@@ -71,7 +91,18 @@ interface Props {
   keysActive?: boolean;
   /** Was oben auf der Karte liegt (die Leiste fürs Reisen über Verbindungen). */
   topBar?: ReactNode;
+  /** Seite und Kartenreiter dieser Karte – für „Szene hier anlegen“ und neue Seiten aus der Karte. */
+  pageId?: string;
+  tabId?: string;
 }
+
+/** Was nach einem Rechtsklick noch aufgehen kann: ein zweites Menü (Farbe, Gruppe, Zeit …) oder eine kleine Eingabe. */
+type Popup =
+  | { kind: 'menu'; at: Point; entries: MenuEntry[] }
+  | { kind: 'name'; at: Point; title: string; placeholder: string; initial?: string; allowEmpty?: boolean; onSubmit: (text: string) => void }
+  | { kind: 'page'; at: Point; title: string; onPick: (page: Page) => void }
+  | { kind: 'icon'; at: Point; current: string; onPick: (icon: string) => void }
+  | { kind: 'duration' };
 
 export interface MapFocusRequest {
   id: string;
@@ -138,6 +169,8 @@ const COLOR_NAMES = ['Gold', 'Rot', 'Grün', 'Blau', 'Violett', 'Hell', 'Dunkel'
 
 /** Abstände in Bildschirmpixeln. */
 const SNAP_PX = 10;
+/** So nah müssen die Enden eines Wegs an zwei Pins liegen, damit er sich in eine Verbindung umwandeln lässt. */
+const PATH_TO_LINK_PX = 14;
 const CLOSE_PX = 10;
 const SAME_POINT_PX = 3;
 const BOX_START_PX = 4;
@@ -209,7 +242,7 @@ interface Actions {
   moveParty(x: number, y: number): void;
 }
 
-export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRedo, onZoomFraction, listOpen = false, onToggleList, focusRequest = null, travel, keysActive = true, topBar }: Props) {
+export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRedo, onZoomFraction, listOpen = false, onToggleList, focusRequest = null, travel, keysActive = true, topBar, pageId, tabId }: Props) {
   const app = useApp();
   const ws = useWorkspace();
   const stage = useRef<HTMLDivElement>(null);
@@ -247,7 +280,8 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
   const [locked, setLocked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [menu, setMenu] = useState<{ at: Point; id: string } | null>(null);
+  /** Rechtsklick auf ein Objekt; `spot` = Stelle auf dem Bild (für „Hier anlegen …“ in einem Gebiet). */
+  const [menu, setMenu] = useState<{ at: Point; id: string; spot: XY } | null>(null);
   /** Rechtsklick auf eine Verbindung. */
   const [linkMenu, setLinkMenu] = useState<{ at: Point; id: string } | null>(null);
   /** Doppelklick auf einen Ort ohne Karte: Wahl, eine anzulegen oder die Seite zu öffnen. */
@@ -256,6 +290,10 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
   const [linkFrom, setLinkFrom] = useState<string | null>(null);
   /** Kurze Rückmeldung beim Verbinden (etwa: schon verbunden) – ersetzt den Hinweis, bis weiter geklickt wird. */
   const [linkNote, setLinkNote] = useState<string | null>(null);
+  /** Zweites Menü oder kleine Eingabe nach einem Rechtsklick. */
+  const [popup, setPopup] = useState<Popup | null>(null);
+  /** Letzte Stelle der Maus auf dem Bild – dorthin fügt Strg+V ein; null, solange die Maus nicht über der Karte ist. */
+  const mouseAt = useRef<XY | null>(null);
   /** Hat die Karte eine Fläche (Bild oder schlichte Karte)? */
   const canvas = hasCanvas(map);
   /** Welche Objekte die Zoomstufe beim letzten Zeichnen ausgeblendet hat – ändert sich das, wird neu gezeichnet. */
@@ -377,6 +415,8 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
   // ---------------------------------------------------------------- Zeichnen einer Form
 
   const drawing = tool === 'region' || tool === 'path';
+  /** Werkzeuge, bei denen ein Rechtsklick kein eigenes Tun hat – dort öffnet er das Menü. */
+  const menuTool = tool === 'select' || tool === 'pin' || tool === 'label';
 
   const drawDraft = () => {
     const g = draftLayer.current;
@@ -580,6 +620,224 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
 
   const shapePoints = (m: PageMap, id: string): XY[] | null => m.shapes.find((s) => s.id === id)?.points ?? null;
 
+  // ---------------------------------------------------------------- Rechtsklick: Kopieren, Einfügen, Anlegen
+
+  const kinds = () => kindIndex(ws.all(), ws.events);
+
+  /** Gewähltes in die Ablage (für alle Karten). */
+  const copy = (ids: string[]) => {
+    const clip = copyObjects(map, ids);
+    const unlinked = copyUnlinked(map, ids, getPage);
+    if (clip && unlinked) mapClipboard.set(ws, clip, unlinked);
+  };
+
+  /** Mitte der Ansicht in Bildpixeln – dorthin fügt Strg+V ein, wenn die Maus nicht über der Karte ist. */
+  const viewCenter = (): XY => {
+    const c = lmap.current?.getCenter();
+    const p = c ? clampToMap(map, c.lng, -c.lat) : { x: map.width / 2, y: map.height / 2 };
+    return [p.x, p.y];
+  };
+
+  /** Ablage einfügen: die Mitte an `at`, die Anordnung bleibt; das Eingefügte ist danach gewählt. */
+  const paste = (at: XY) => {
+    const clip = mapClipboard.get(ws);
+    if (!clip) return;
+    const ix = kinds();
+    let made: string[] = [];
+    commit((m) => {
+      const r = pasteObjects(m, clip, { x: at[0], y: at[1] }, makeId);
+      made = r.ids;
+      // Eingefügtes soll zu sehen sein: ausgeblendete Arten und Gruppen, in denen es liegt, kommen wieder.
+      return showGroupsOf(showKindsOf(r.map, r.ids, ix), r.ids);
+    });
+    if (travelTool) setTool('select');
+    if (made.length > 0) onSelect(made);
+  };
+
+  /** Neuen Pin an dieser Stelle setzen (mit Seite oder Art) und wählen. */
+  const addPinAt = (x: number, y: number, opts: { pageId?: string; kind?: PinKind } = {}): string => {
+    const pin: MapPin = { ...newPin({ id: makeId(), x, y, pageId: opts.pageId ?? null }), kind: opts.kind ?? null };
+    commit((m) => addPinShown(m, pin, kinds()));
+    if (travelTool) setTool('select');
+    onSelect([pin.id]);
+    return pin.id;
+  };
+
+  const addLabelAt = (x: number, y: number) => {
+    const label = newLabel({ id: makeId(), x, y });
+    commit((m) => addLabel(m, label));
+    if (travelTool) setTool('select');
+    onSelect([label.id]);
+  };
+
+  /**
+   * „Zurücknehmen“ für eine eben angelegte Seite: nur, solange sie ganz leer ist (kein Text, keine Karte, keine
+   * Unterseiten – der Titel zählt nicht), kommt sie in den Papierkorb und `revert` stellt die Karte wie davor. Sonst
+   * bleibt alles stehen, Seite wie Karte, und die Meldung danach sagt das. Liefert die Meldung nach dem Zurücknehmen.
+   */
+  const takeBackPage = (created: Page, revert: ((m: PageMap) => PageMap) | null): string => {
+    flushEditors();
+    const now = ws.get(created.id);
+    if (!now || now.deletedAt !== null) {
+      if (revert) commit(revert);
+      return 'Zurückgenommen.';
+    }
+    const hasChildren = ws.all().some((p) => p.parentId === created.id && p.deletedAt === null);
+    if (!canTakeBackPage(now, hasChildren)) return `„${displayTitle(now)}“ hat inzwischen Inhalt und bleibt stehen – nichts zurückgenommen.`;
+    if (revert) commit(revert);
+    app.trashPage(created.id);
+    return 'Zurückgenommen.';
+  };
+
+  /** Meldung mit „Zurücknehmen“ für eine eben angelegte Seite (siehe `takeBackPage`). */
+  const offerTakeBack = (text: string, created: Page, revert: ((m: PageMap) => PageMap) | null) => {
+    let after = 'Zurückgenommen.';
+    app.notify({
+      text,
+      undo: () => {
+        after = takeBackPage(created, revert);
+      },
+      undone: () => after,
+    });
+  };
+
+  /** „Neue Seite hier …“: Seite anlegen (unter der Kartenseite) und an dieser Stelle anpinnen. */
+  const newPageAt = (x: number, y: number, title: string) => {
+    const spot = newPageSpot(pageId ? (ws.get(pageId) ?? null) : null);
+    const created = app.createPage({ ...spot, title, open: false });
+    const pinId = addPinAt(x, y, { pageId: created.id });
+    // Nur der Pin, solange er noch zu dieser Seite gehört; seine Verbindungen gehen mit (er ist eben erst entstanden).
+    offerTakeBack(`„${displayTitle(created)}“ ist angelegt und hier angepinnt.`, created, (m) =>
+      m.pins.some((p) => p.id === pinId && p.pageId === created.id) ? removeObjects(m, [pinId]) : m,
+    );
+  };
+
+  /** Objekt mit einer Seite verknüpfen (ein Pin übernimmt dann Name und Symbol der Seite). */
+  const linkTo = (ref: MapObjectRef, target: string) => {
+    const id = ref.object.id;
+    if (ref.type === 'pin') commit((m) => changePin(m, id, { pageId: target, sync: true }));
+    else if (ref.type === 'shape') commit((m) => changeShape(m, id, { pageId: target }));
+    else commit((m) => changeLabel(m, id, { pageId: target }));
+  };
+
+  /** „Neue Seite aus diesem Pin“ (oder aus der Form, der Beschriftung): Titel = Name, verknüpft und abgeglichen. */
+  const pageFromObject = (ref: MapObjectRef) => {
+    const title = (ref.type === 'label' ? ref.object.text : ref.object.name).trim();
+    const icon = ref.type === 'pin' && ref.object.icon !== 'map-pin' ? ref.object.icon : null;
+    const created = app.createPage({ ...newPageSpot(pageId ? (ws.get(pageId) ?? null) : null), title, open: false });
+    // Das eigene Symbol des Pins bleibt zu sehen: die Seite bekommt es.
+    if (icon) ws.update(created.id, (p) => ({ ...p, icon }), { immediate: true });
+    linkTo(ref, created.id);
+    const before = { pageId: ref.object.pageId, sync: ref.type === 'pin' ? ref.object.sync : false };
+    offerTakeBack(`„${displayTitle(created)}“ ist angelegt und verknüpft.`, created, (m) => undoLinkTo(m, ref.object.id, created.id, before));
+  };
+
+  /** Seite umbenennen (Titel), mit „Zurücknehmen“ – solange der Titel seither nicht wieder geändert wurde. */
+  const renamePage = (page: Page, title: string) => {
+    const old = page.title;
+    if (old === title) return;
+    ws.update(page.id, (p) => ({ ...p, title }), { immediate: true });
+    app.notify({
+      text: `Die Seite heißt jetzt „${displayTitle({ title })}“.`,
+      undo: () => ws.update(page.id, (p) => (p.title === title ? { ...p, title: old } : p), { immediate: true }),
+    });
+  };
+
+  /** Symbol der Seite ändern, mit „Zurücknehmen“. */
+  const setPageIcon = (page: Page, icon: string) => {
+    const old = page.icon;
+    if (old === icon) return;
+    ws.update(page.id, (p) => ({ ...p, icon }), { immediate: true });
+    app.notify({
+      text: `„${displayTitle(page)}“ hat ein neues Symbol.`,
+      undo: () => ws.update(page.id, (p) => (p.icon === icon ? { ...p, icon: old } : p), { immediate: true }),
+    });
+  };
+
+  /** „Szene hier anlegen“: Seite der Geschichte (Art Szene) oben in der Geschichte, die an diesem Pin spielt – dann öffnen. */
+  const sceneAt = (pinId: string, title: string) => {
+    if (!pageId || !tabId) return;
+    const scene = app.createPage({ parentId: null, section: 'story', title, open: false, storyKind: 'scene' });
+    ws.update(scene.id, (p) => setStage(p, { mapPageId: pageId, mapTabId: tabId, pinId }, Date.now()), { immediate: true });
+    offerTakeBack(`${kindName(ws.story.kindNames, 'scene')} „${displayTitle(scene)}“ ist angelegt und spielt hier.`, scene, null);
+    app.openPage(scene.id);
+  };
+
+  /** Start einer Route bei der Gruppenmarke (für „Route hierher“ und „Hierhin reisen“ ohne Verbindungen). */
+  const partyEnd = (): RouteEnd | null => (map.party ? { x: map.party.x, y: map.party.y, pinId: null, party: true } : null);
+
+  /** Route zu dieser Stelle: vom gesetzten Start aus, sonst von der Gruppe. */
+  const routeTo = (end: RouteEnd) => {
+    const start = ends.start ?? partyEnd();
+    if (!start) return;
+    setTool('route');
+    travel.setEnds({ start, end: { ...end, party: false } });
+  };
+
+  /** Wie man zu diesem Pin reist: über die Verbindungen, ohne Verbindungen als Route von der Gruppe – oder gar nicht. */
+  const travelWay = (pin: MapPin): 'crawl' | 'route' | null => {
+    if (map.links.length > 0) {
+      const from = crawlStart(map);
+      return from !== null && from !== pin.id && pinPath(map, from, pin.id, { usable: travel.visible }) ? 'crawl' : null;
+    }
+    return map.party && (map.party.x !== pin.x || map.party.y !== pin.y) ? 'route' : null;
+  };
+
+  /** Zweites Menü an derselben Stelle (Farbe, Gruppe, Zeit, Wer ist hier). */
+  const subMenu = (at: Point, entries: MenuEntry[]) => setPopup({ kind: 'menu', at, entries });
+
+  const colorEntries = (ids: string[], current: string | null): MenuEntry[] => [
+    { heading: 'Farbe' },
+    ...PIN_COLORS.map((color, i): MenuEntry => ({
+      label: COLOR_NAMES[i] ?? color,
+      icon: <span className="menu-swatch" style={{ background: color }} />,
+      checked: current === color,
+      onSelect: () => commit((m) => setObjectsColor(m, ids, color)),
+    })),
+  ];
+
+  const groupEntries = (at: Point, ids: string[], current: string | null | undefined): MenuEntry[] => [
+    { heading: 'In Gruppe' },
+    { label: 'Keine Gruppe', checked: current === null, onSelect: () => commit((m) => setObjectsGroup(m, ids, null)) },
+    ...map.groups.map((g): MenuEntry => ({
+      label: `${groupName(g)}${g.hidden ? ' (ausgeblendet)' : ''}`,
+      checked: current === g.id,
+      onSelect: () => commit((m) => setObjectsGroup(m, ids, g.id)),
+    })),
+    'separator',
+    {
+      label: 'Neue Gruppe …',
+      icon: <Layers size={14} />,
+      onSelect: () =>
+        setPopup({
+          kind: 'name',
+          at,
+          title: 'Neue Gruppe',
+          placeholder: 'Name der Gruppe',
+          onSubmit: (name) => {
+            const id = makeId();
+            commit((m) => setObjectsGroup(addGroup(m, id, name), ids, id));
+          },
+        }),
+    },
+  ];
+
+  const timeMenu = (at: Point) => subMenu(at, [{ heading: 'Zeit verstreichen lassen' }, ...timePassEntries(ws, () => setPopup({ kind: 'duration' }), { quick: true })]);
+
+  /** „Wer ist hier?“: wer und was an diesem Ort ist (dieselbe Regel wie „Hier sind“ auf der Seite), zum Öffnen. */
+  const whoEntries = (placeId: string): MenuEntry[] => {
+    const here = presentAt(placeId, ws.world, ws.all(), ws.events);
+    const groups: [string, Page[]][] = [['Personen', here.people], ['Orte', here.places], ['Ereignisse', here.events], ['Dinge', here.things]];
+    const out: MenuEntry[] = [];
+    for (const [heading, pages] of groups) {
+      if (pages.length === 0) continue;
+      out.push({ heading });
+      for (const p of pages) out.push({ label: displayTitle(p), icon: <PageIcon name={p.icon} size={14} />, onSelect: () => onOpen(p.id) });
+    }
+    if (out.length === 0) out.push({ label: 'Hier ist niemand eingetragen.', disabled: true, onSelect: () => undefined });
+    return out;
+  };
+
   // ---------------------------------------------------------------- Ereignisse
 
   const actions: Actions = {
@@ -650,19 +908,18 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
     },
     mapContext(e) {
       if (isCtrlClickMenu(e)) return;
-      if (tool === 'measure') {
-        popMeasurePoint();
-        return;
-      }
-      if (tool === 'route') {
-        popRouteEnd();
+      // Messen und Route: Rechtsklick nimmt zurück, solange gerade gebaut wird – sonst kommt das Menü (auch nach einer
+      // Reise, wenn der Start nur auf der Gruppenmarke liegt).
+      if ((tool === 'measure' || tool === 'route') && travelBuilding(tool, measure, ends)) {
+        if (tool === 'measure') popMeasurePoint();
+        else popRouteEnd();
         return;
       }
       if (tool === 'link') {
         stepBackLink();
         return;
       }
-      if (tool === 'select' && canvas) {
+      if ((menuTool || tool === 'measure' || tool === 'route') && canvas) {
         const [px, py] = toImage(e);
         if (px >= 0 && py >= 0 && px <= map.width && py <= map.height) setPlaceMenu({ at: { x: e.clientX, y: e.clientY }, x: px, y: py });
         return;
@@ -672,6 +929,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
       drawDraft();
     },
     mapMove(e) {
+      mouseAt.current = toImage(e);
       if (tool === 'measure' || tool === 'route') {
         const active = tool === 'measure' ? measure.points.length > 0 && !measure.done : ends.start !== null && ends.end === null;
         if (!active) return;
@@ -749,7 +1007,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
       window.addEventListener('mouseup', up);
     },
     key(e) {
-      if (e.defaultPrevented || menu || partyMenu || placeMenu || linkMenu || offer) return;
+      if (e.defaultPrevented || menu || partyMenu || placeMenu || linkMenu || offer || popup) return;
       const t = e.target instanceof HTMLElement ? e.target : null;
       const where = keyTarget(t);
       const mod = e.ctrlKey || e.metaKey;
@@ -775,6 +1033,17 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
       if (mod && k === 'd') {
         e.preventDefault();
         duplicate(selection);
+        return;
+      }
+      // Kopieren und Einfügen von Kartenobjekten – nicht, wenn gerade Text markiert ist (der gehört dem Kopieren von Text).
+      if (mod && !e.shiftKey && (k === 'c' || k === 'v') && (window.getSelection()?.toString() ?? '') === '') {
+        if (k === 'c' && selection.some((id) => objectById(map, id) !== null)) {
+          e.preventDefault();
+          copy(selection);
+        } else if (k === 'v' && mapClipboard.get(ws) &&(tool === 'select' || travelTool)) {
+          e.preventDefault();
+          paste(mouseAt.current ?? viewCenter());
+        }
         return;
       }
       if (mod || e.altKey) return;
@@ -929,9 +1198,18 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
         if (!isCtrlClickMenu(e)) stepBackLink();
         return true;
       }
-      if (tool !== 'select') return false;
+      if (isCtrlClickMenu(e)) return false;
+      if (travelTool) {
+        // Beim Messen und bei der Route nimmt der Rechtsklick zurück, solange gerade gebaut wird. Sonst hat ein Pin
+        // sein Menü – gewählt wird dabei nichts (sonst ließe er sich versehentlich ziehen).
+        const busy = (tool === 'measure' || tool === 'route') && travelBuilding(tool, measure, ends);
+        if (busy || !map.pins.some((p) => p.id === id)) return false;
+        setMenu({ at: { x: e.clientX, y: e.clientY }, id, spot: toImage(e) });
+        return true;
+      }
+      if (!menuTool) return false;
       if (!selection.includes(id)) onSelect([id]);
-      setMenu({ at: { x: e.clientX, y: e.clientY }, id });
+      setMenu({ at: { x: e.clientX, y: e.clientY }, id, spot: toImage(e) });
       return true;
     },
     previewMove(exceptId, dx, dy) {
@@ -1073,6 +1351,9 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
     m.on('dblclick', () => act.current.mapDblClick());
     m.on('contextmenu', (e) => act.current.mapContext(e.originalEvent));
     m.on('mousemove', (e) => act.current.mapMove(e.originalEvent));
+    m.on('mouseout', () => {
+      mouseAt.current = null;
+    });
     m.on('zoomend', () => act.current.zoomed());
     // In der Fangphase, damit Leaflet bei Umschalt-Ziehen nicht die Karte verschiebt.
     const boxDown = (e: MouseEvent) => act.current.boxDown(e);
@@ -1518,62 +1799,258 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
     );
   }
 
+  /** Abschnitte eines Menüs in Einträge: feine Linie zwischen den Abschnitten, Überschrift, wo eine steht. */
+  const toEntries = (sections: MapMenuSection[], entryOf: (item: MapMenuItem) => MenuEntry | null): MenuEntry[] => {
+    const out: MenuEntry[] = [];
+    for (const section of sections) {
+      const entries = section.items.map(entryOf).filter((e): e is MenuEntry => e !== null);
+      if (entries.length === 0) continue;
+      if (out.length > 0) out.push('separator');
+      if (section.heading) out.push({ heading: section.heading });
+      out.push(...entries);
+    }
+    return out;
+  };
+
+  /** Rechtsklick auf die freie Karte. */
+  const placeEntries = (): MenuEntry[] => {
+    if (!placeMenu) return [];
+    const { at, x, y } = placeMenu;
+    const here: RouteEnd = { x, y, pinId: null, party: false };
+    const sections = emptyMapMenu({ atTable: travel.atTable, canPaste: mapClipboard.get(ws) !== null, canRouteTo: ends.start !== null || map.party !== null });
+    const kindIcon: Record<PinKind, ReactNode> = { place: <MapPinIcon size={14} />, person: <UserRound size={14} />, event: <CalendarDays size={14} />, thing: <Package size={14} /> };
+    return toEntries(sections, (item) => {
+      const kind = PIN_ITEM_KIND[item];
+      if (kind) return { label: PIN_KIND_LABELS[kind], icon: kindIcon[kind], onSelect: () => addPinAt(x, y, { kind }) };
+      switch (item) {
+        case 'newPageHere':
+          return {
+            label: 'Neue Seite hier …',
+            icon: <FilePlus size={14} />,
+            onSelect: () => setPopup({ kind: 'name', at, title: 'Neue Seite hier', placeholder: 'Name der Seite', onSubmit: (title) => newPageAt(x, y, title) }),
+          };
+        case 'pinPageHere':
+          return { label: 'Seite hier anpinnen …', icon: <Link2 size={14} />, onSelect: () => setPopup({ kind: 'page', at, title: 'Seite hier anpinnen', onPick: (p) => addPinAt(x, y, { pageId: p.id }) }) };
+        case 'labelHere':
+          return { label: 'Beschriftung hier', icon: <Type size={14} />, onSelect: () => addLabelAt(x, y) };
+        case 'routeFrom':
+          return { label: 'Route von hier', icon: <Compass size={14} />, onSelect: () => { setTool('route'); travel.setEnds({ start: here, end: null }); } };
+        case 'routeTo':
+          return { label: 'Route hierher', icon: <Compass size={14} />, hint: ends.start ? undefined : 'von der Gruppe', onSelect: () => routeTo(here) };
+        case 'measureHere':
+          return { label: 'Hier messen', icon: <Ruler size={14} />, onSelect: () => { setTool('measure'); travel.setMeasure({ points: [[x, y]], done: false }); } };
+        case 'partyHere':
+          return { label: 'Gruppe hierher stellen', icon: <Flag size={14} />, hint: 'ohne Zeit', onSelect: () => commit((m) => setParty(m, { x, y })) };
+        case 'passTime':
+          return { label: 'Zeit verstreichen lassen …', icon: <Hourglass size={14} />, onSelect: () => timeMenu(at) };
+        case 'paste':
+          return { label: 'Einfügen', icon: <ClipboardPaste size={14} />, hint: 'Strg+V', onSelect: () => paste([x, y]) };
+        case 'fitAll':
+          return { label: 'Alles zeigen', icon: <Maximize size={14} />, onSelect: fit };
+        default:
+          return null;
+      }
+    });
+  };
+
+  /** Rechtsklick auf einen Pin, eine Form, eine Beschriftung – oder auf eine von mehreren gewählten. */
   const menuEntries = (): MenuEntry[] => {
     if (!menu) return [];
-    const ids = selection.includes(menu.id) ? selection : [menu.id];
-    const objects = ids.flatMap((id) => objectById(map, id)?.object ?? []);
-    const single = objects.length === 1 ? objects[0] : undefined;
-    const linked = single ? linkedPage(single.id) : null;
-    const entries: MenuEntry[] = [];
-    const singlePin = single ? map.pins.find((p) => p.id === single.id) : undefined;
-    if (linked) entries.push({ label: 'Seite öffnen', icon: <ArrowUpRight size={14} />, hint: 'Doppelklick', onSelect: () => onOpen(linked.id) });
-    if (objects.some((o) => o.pageId !== null)) entries.push({ label: 'Verknüpfung lösen', icon: <Link2Off size={14} />, onSelect: () => unlink(ids) });
-    if (singlePin) {
-      entries.push({
-        label: 'Verbinden mit …',
-        icon: <Waypoints size={14} />,
-        hint: 'dann einen Pin anklicken',
-        onSelect: () => {
-          setTool('link');
-          setLinkFrom(singlePin.id);
-        },
-      });
-      const from = crawlStart(map);
-      if (from !== null && from !== singlePin.id && pinPath(map, from, singlePin.id, { usable: travel.visible })) {
-        entries.push({
-          label: 'Hierhin reisen',
-          icon: <Compass size={14} />,
-          hint: 'über die Verbindungen',
-          onSelect: () => {
-            if (routeToPin(map, travel, singlePin.id)) onSelect([]);
-          },
-        });
-      }
-      if (map.links.length > 0 && map.partyPinId !== singlePin.id) {
-        entries.push({ label: 'Gruppe hierher stellen', icon: <Flag size={14} />, hint: 'ohne Zeit', onSelect: () => commit((m) => setPartyAtPin(m, singlePin.id)) });
-      }
-      entries.push({
-        label: singlePin.entrance ? 'Kein Eingang mehr' : 'Eingang dieser Karte',
-        icon: <DoorOpen size={14} />,
-        onSelect: () => commit((m) => setEntrance(m, singlePin.id, !singlePin.entrance)),
-      });
-    }
-    if (entries.length > 0) entries.push('separator');
-    entries.push({ heading: 'Farbe' });
-    PIN_COLORS.forEach((color, i) => {
-      entries.push({
-        label: COLOR_NAMES[i] ?? color,
-        icon: <span className="menu-swatch" style={{ background: color }} />,
-        hint: single?.color === color ? '✓' : undefined,
-        onSelect: () => commit((m) => setObjectsColor(m, ids, color)),
-      });
+    const at = menu.at;
+    const ids = (selection.includes(menu.id) ? selection : [menu.id]).filter((id) => objectById(map, id) !== null);
+    const refs = ids.flatMap((id) => objectById(map, id) ?? []);
+    const one = refs.length === 1 ? refs[0] : undefined;
+    const ix = kinds();
+    const linked = one ? linkedPage(one.object.id) : null;
+    const pin = one?.type === 'pin' ? one.object : undefined;
+    const shape = one?.type === 'shape' ? one.object : undefined;
+    const pins = refs.flatMap((r) => (r.type === 'pin' ? [r.object] : []));
+    const pinIds = pins.map((p) => p.id);
+    const isPlace = pin !== undefined && pinKind(pin, ix) === 'place';
+    const placeTab = pin && linked && isPlace ? placeMapTab(linked) : null;
+    /** Öffnet ein Doppelklick die Seite (und nicht die Wahl „Karte anlegen“ eines Orts ohne Karte)? */
+    const dblOpensPage = !isPlace;
+    const way = pin ? travelWay(pin) : null;
+    const pathEnds = shape?.kind === 'path' ? pathLinkEnds(map, shape.id, PATH_TO_LINK_PX / pixelScale()) : null;
+    const synced = pin !== undefined && linked !== null && pin.sync;
+    const sections = objectMenu({
+      atTable: travel.atTable,
+      pins: pins.length,
+      shapes: refs.filter((r) => r.type === 'shape').length,
+      labels: refs.filter((r) => r.type === 'label').length,
+      anyLinked: refs.some((r) => r.object.pageId !== null),
+      single: one
+        ? {
+            type: one.type === 'shape' ? one.object.kind : one.type,
+            hasPage: linked !== null,
+            placeWithMap: placeTab !== null,
+            canTravelHere: way !== null,
+            canStandHere: pin !== undefined && map.partyPinId !== pin.id,
+            canStage: pageId !== undefined && tabId !== undefined,
+            pathToLink: pathEnds !== null,
+          }
+        : null,
     });
-    entries.push(
-      'separator',
-      { label: 'Duplizieren', icon: <Copy size={14} />, hint: 'Strg+D', onSelect: () => duplicate(ids) },
-      { label: ids.length > 1 ? `${ids.length} Objekte löschen` : 'Löschen', icon: <Trash size={14} />, hint: 'Entf', danger: true, onSelect: () => removeSelected(ids) },
-    );
-    return entries;
+    const groupsOf = new Set(refs.map((r) => r.object.groupId));
+    const sameGroup = groupsOf.size === 1 ? [...groupsOf][0] : undefined;
+    const colors = new Set(refs.map((r) => r.object.color));
+    const sameColor = colors.size === 1 ? ([...colors][0] ?? null) : null;
+    const many = ids.length > 1;
+
+    return toEntries(sections, (item): MenuEntry | null => {
+      const kind = KIND_OF_ITEM[item];
+      if (kind !== undefined) {
+        const auto = pin ? autoPinKind(pin, ix) : null;
+        const label = kind === null ? (auto ? `Automatisch (${PIN_KIND_LABELS[auto]})` : 'Automatisch') : PIN_KIND_LABELS[kind];
+        return { label, checked: pins.length > 0 && pins.every((p) => p.kind === kind), onSelect: () => commit((m) => setPinsKind(m, pinIds, kind)) };
+      }
+      switch (item) {
+        case 'kind': {
+          if (!pin) return null;
+          const auto = autoPinKind(pin, ix);
+          const now = pin.kind ?? auto;
+          const kindItems: MapMenuItem[] = ['kindAuto', 'kindPlace', 'kindPerson', 'kindEvent', 'kindThing'];
+          return {
+            label: `Art: ${PIN_KIND_LABELS[now]}${pin.kind === null ? ' (automatisch)' : ''} …`,
+            icon: <Shapes size={14} />,
+            onSelect: () =>
+              subMenu(at, [
+                { heading: 'Art des Pins' },
+                ...kindItems.flatMap((k): MenuEntry[] => {
+                  const value = KIND_OF_ITEM[k];
+                  if (value === undefined) return [];
+                  const label = value === null ? `Automatisch (${PIN_KIND_LABELS[auto]})` : PIN_KIND_LABELS[value];
+                  return [{ label, checked: pin.kind === value, onSelect: () => commit((m) => setPinsKind(m, [pin.id], value)) }];
+                }),
+              ]),
+          };
+        }
+        case 'openMap':
+          return linked && placeTab ? { label: 'Karte öffnen', icon: <MapIcon size={14} />, hint: 'Doppelklick', onSelect: () => onOpen(linked.id, { tabId: placeTab }) } : null;
+        case 'openText':
+          return linked ? { label: 'Text öffnen', icon: <FileText size={14} />, hint: 'Umschalt+Doppelklick', onSelect: () => onOpen(linked.id, { tabId: null }) } : null;
+        case 'openPage':
+          return linked ? { label: 'Seite öffnen', icon: <ArrowUpRight size={14} />, hint: dblOpensPage ? 'Doppelklick' : undefined, onSelect: () => onOpen(linked.id) } : null;
+        case 'openBeside':
+          return linked ? { label: 'Daneben öffnen', icon: <PanelRight size={14} />, hint: dblOpensPage ? 'Doppelklick' : undefined, onSelect: () => app.openPage(linked.id) } : null;
+        case 'mapOnTable':
+          return linked && placeTab
+            ? { label: 'Karte auf den Tisch legen', icon: <LayoutGrid size={14} />, hint: 'als eigene Fläche', onSelect: () => { flushEditors(); openOnTable(ws, mapRef(linked.id, placeTab), { activate: true }); } }
+            : null;
+        case 'newPageFrom':
+          return one ? { label: pin ? 'Neue Seite aus diesem Pin' : 'Neue Seite daraus', icon: <FilePlus size={14} />, onSelect: () => pageFromObject(one) } : null;
+        case 'linkPage':
+          return one ? { label: 'Mit Seite verknüpfen …', icon: <Link2 size={14} />, onSelect: () => setPopup({ kind: 'page', at, title: 'Mit Seite verknüpfen', onPick: (p) => linkTo(one, p.id) }) } : null;
+        case 'unlink':
+          return { label: 'Verknüpfung lösen', icon: <Link2Off size={14} />, onSelect: () => unlink(ids) };
+        case 'sceneHere': {
+          if (!pin) return null;
+          const name = kindName(ws.story.kindNames, 'scene');
+          return {
+            label: `${name} hier anlegen …`,
+            icon: <PageIcon name={KIND_ICONS.scene} size={14} />,
+            onSelect: () => setPopup({ kind: 'name', at, title: `${name} an diesem Ort`, placeholder: 'Name (leer: Ohne Titel)', allowEmpty: true, onSubmit: (title) => sceneAt(pin.id, title) }),
+          };
+        }
+        case 'whoIsHere':
+          return linked ? { label: 'Wer ist hier?', icon: <Users size={14} />, onSelect: () => subMenu(at, [{ heading: `In „${displayTitle(linked)}“` }, ...whoEntries(linked.id)]) } : null;
+        case 'rename': {
+          if (!one) return null;
+          if (synced && linked) {
+            return { label: 'Seite umbenennen …', icon: <Pencil size={14} />, onSelect: () => setPopup({ kind: 'name', at, title: 'Seite umbenennen', placeholder: 'Titel der Seite', initial: linked.title, onSubmit: (t) => renamePage(linked, t) }) };
+          }
+          const id = one.object.id;
+          if (one.type === 'label') {
+            return { label: 'Text ändern …', icon: <Pencil size={14} />, onSelect: () => setPopup({ kind: 'name', at, title: 'Text der Beschriftung', placeholder: 'Text', initial: one.object.text, allowEmpty: true, onSubmit: (text) => commit((m) => changeLabel(m, id, { text })) }) };
+          }
+          const initial = one.object.name;
+          const change = (name: string) => commit((m) => (one.type === 'pin' ? changePin(m, id, { name }) : changeShape(m, id, { name })));
+          return { label: 'Umbenennen …', icon: <Pencil size={14} />, onSelect: () => setPopup({ kind: 'name', at, title: 'Umbenennen', placeholder: 'Name', initial, allowEmpty: true, onSubmit: change }) };
+        }
+        case 'icon': {
+          if (!pin) return null;
+          const view = pinView(pin, getPage);
+          if (synced && linked) {
+            return { label: 'Seitensymbol ändern …', icon: <PageIcon name={view.icon} size={14} />, onSelect: () => setPopup({ kind: 'icon', at, current: linked.icon, onPick: (icon) => setPageIcon(linked, icon) }) };
+          }
+          return { label: 'Symbol ändern …', icon: <PageIcon name={view.icon} size={14} />, onSelect: () => setPopup({ kind: 'icon', at, current: pin.icon, onPick: (icon) => commit((m) => changePin(m, pin.id, { icon })) }) };
+        }
+        case 'group':
+          return { label: 'In Gruppe …', icon: <Layers size={14} />, onSelect: () => subMenu(at, groupEntries(at, ids, sameGroup)) };
+        case 'color':
+          return { label: 'Farbe …', icon: <span className="menu-swatch" style={{ background: sameColor ?? 'transparent' }} />, onSelect: () => subMenu(at, colorEntries(ids, sameColor)) };
+        case 'connect':
+          return pin ? { label: 'Verbinden mit …', icon: <Waypoints size={14} />, hint: 'dann einen Pin anklicken', onSelect: () => { setTool('link'); setLinkFrom(pin.id); } } : null;
+        case 'travelHere':
+          return pin
+            ? {
+                label: 'Hierhin reisen',
+                icon: <Compass size={14} />,
+                hint: way === 'crawl' ? 'über die Verbindungen' : 'von der Gruppe',
+                onSelect: () => {
+                  if (way === 'crawl') {
+                    if (routeToPin(map, travel, pin.id)) onSelect([]);
+                  } else {
+                    // Ohne Verbindungen: eine Route von der Gruppe zum Pin – die rechte Fläche bietet dann die Reise an.
+                    const start = partyEnd();
+                    if (!start) return;
+                    onSelect([]);
+                    setTool('route');
+                    travel.setEnds({ start, end: { x: pin.x, y: pin.y, pinId: pin.id, party: false } });
+                  }
+                },
+              }
+            : null;
+        case 'partyToPin':
+          return pin ? { label: 'Gruppe hierher stellen', icon: <Flag size={14} />, hint: 'ohne Zeit', onSelect: () => commit((m) => setPartyAtPin(m, pin.id)) } : null;
+        case 'entrance':
+          return pin ? { label: pin.entrance ? 'Kein Eingang mehr' : 'Eingang dieser Karte', icon: <DoorOpen size={14} />, onSelect: () => commit((m) => setEntrance(m, pin.id, !pin.entrance)) } : null;
+        case 'passTime':
+          return { label: 'Zeit verstreichen lassen …', icon: <Hourglass size={14} />, onSelect: () => timeMenu(at) };
+        case 'measureInfo':
+          return shape ? { label: shapeMeasureText(shape, map.scale), icon: <Ruler size={14} />, disabled: true, onSelect: () => undefined } : null;
+        case 'dashed':
+          return shape ? { label: 'Gestrichelt', checked: shape.dashed, onSelect: () => commit((m) => changeShape(m, shape.id, { dashed: !shape.dashed })) } : null;
+        case 'editPoints':
+          return shape
+            ? {
+                label: 'Punkte bearbeiten',
+                icon: <Spline size={14} />,
+                hint: 'ziehen, Rechtsklick entfernt',
+                onSelect: () => {
+                  setTool('select');
+                  onSelect([shape.id]);
+                  const pts = shape.points.map(([px, py]) => toLatLng(px, py));
+                  if (pts.length > 0) lmap.current?.flyToBounds(L.latLngBounds(pts), { padding: [80, 80], maxZoom: Math.max(lmap.current.getZoom(), 1), duration: 0.6 });
+                },
+              }
+            : null;
+        case 'placeHere': {
+          const [sx, sy] = menu.spot;
+          return { label: 'Hier anlegen …', icon: <FilePlus size={14} />, hint: 'Seite, Pin, Einfügen', onSelect: () => setPlaceMenu({ at, x: sx, y: sy }) };
+        }
+        case 'toLink':
+          return shape && pathEnds
+            ? {
+                label: 'In Verbindung umwandeln',
+                icon: <Waypoints size={14} />,
+                hint: 'Pointcrawl',
+                onSelect: () => {
+                  onSelect([]);
+                  commit((m) => pathToLink(m, shape.id, PATH_TO_LINK_PX / pixelScale(), makeId()) ?? m);
+                },
+              }
+            : null;
+        case 'copy':
+          return { label: 'Kopieren', icon: <ClipboardCopy size={14} />, hint: 'Strg+C', onSelect: () => copy(ids) };
+        case 'duplicate':
+          return { label: 'Duplizieren', icon: <Copy size={14} />, hint: 'Strg+D', onSelect: () => duplicate(ids) };
+        case 'delete':
+          return { label: many ? `${ids.length} Objekte löschen` : 'Löschen', icon: <Trash size={14} />, hint: 'Entf', danger: true, onSelect: () => removeSelected(ids) };
+        default:
+          return null;
+      }
+    });
   };
 
   const toolButton = (id: Tool, title: string, icon: ReactNode) => (
@@ -1672,13 +2149,14 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
           onClose={() => setLinkMenu(null)}
         />
       )}
-      {placeMenu && (
-        <Menu
-          at={placeMenu.at}
-          entries={[{ label: 'Gruppe hierher stellen', icon: <Flag size={14} />, onSelect: () => commit((m) => setParty(m, { x: placeMenu.x, y: placeMenu.y })) }]}
-          onClose={() => setPlaceMenu(null)}
-        />
+      {placeMenu && <Menu at={placeMenu.at} entries={placeEntries()} onClose={() => setPlaceMenu(null)} />}
+      {popup?.kind === 'menu' && <Menu at={popup.at} entries={popup.entries} onClose={() => setPopup(null)} />}
+      {popup?.kind === 'name' && (
+        <NamePrompt at={popup.at} title={popup.title} placeholder={popup.placeholder} initial={popup.initial} allowEmpty={popup.allowEmpty} onSubmit={popup.onSubmit} onClose={() => setPopup(null)} />
       )}
+      {popup?.kind === 'page' && <PagePrompt at={popup.at} title={popup.title} onPick={popup.onPick} onClose={() => setPopup(null)} />}
+      {popup?.kind === 'icon' && <IconPicker at={popup.at} current={popup.current} onPick={popup.onPick} onClose={() => setPopup(null)} />}
+      {popup?.kind === 'duration' && <DurationDialog onPass={(minutes) => passTime(ws, minutes)} onClose={() => setPopup(null)} />}
       {offer && (
         <Menu
           at={offer.at}

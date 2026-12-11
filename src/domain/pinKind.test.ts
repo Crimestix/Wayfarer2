@@ -3,7 +3,7 @@ import { newCalendar } from './calendar';
 import { newEvent } from './events';
 import { addPin, EMPTY_MAP, newPin, reviveMap, type MapPin, type PageMap } from './map';
 import { newPage } from './pages';
-import { addPinShown, autoPinKind, isKindHidden, kindIndex, pageKind, pinKind, pinOpen, placeMapTab, setPinsKind, toggleHiddenKind } from './pinKind';
+import { addPinShown, autoPinKind, showKindsOf, isKindHidden, kindIndex, pageKind, pinKind, pinOpen, placeMapTab, setPinsKind, toggleHiddenKind } from './pinKind';
 import { isEventCurrent, pinLooks } from './pinLook';
 import { presentAt } from './presence';
 import type { Page } from './types';
@@ -99,6 +99,13 @@ describe('Art eines Pins', () => {
     expect(lose.hiddenKinds).toEqual(['person']);
     expect(addPinShown(m, pin('b', 'Köhlerin'), ix).hiddenKinds).toEqual(['thing']);
     expect(addPinShown(m, pin('c', 'Mühle'), ix).hiddenKinds).toEqual(['person', 'thing']);
+  });
+
+  it('eingefügte Pins blenden ihre ausgeblendeten Arten wieder ein, andere bleiben aus', () => {
+    const m: PageMap = { ...[pin('a', null), pin('b', 'Köhlerin')].reduce(addPin, EMPTY_MAP), hiddenKinds: ['person', 'thing', 'event'] };
+    expect(showKindsOf(m, ['a'], ix).hiddenKinds).toEqual(['person', 'event']);
+    expect(showKindsOf(m, ['a', 'b'], ix).hiddenKinds).toEqual(['event']);
+    expect(showKindsOf(m, [], ix)).toBe(m);
   });
 });
 

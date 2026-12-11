@@ -438,19 +438,47 @@ export function PageSearch({ placeholder, exclude = [], onPick, autoFocus = fals
       .sort((a, b) => displayTitle(a).length - displayTitle(b).length)
       .slice(0, 8);
   }, [all, query, exclude]);
+  // Pfeiltasten wählen unter den Treffern, Enter nimmt den gewählten (sonst den ersten).
+  const [active, setActive] = useState(0);
+  const current = Math.min(active, Math.max(0, found.length - 1));
+  const pick = (p: Page) => {
+    onPick(p);
+    setQuery('');
+    setActive(0);
+  };
   return (
     <div className="home-add">
-      <input className="input small" placeholder={placeholder} value={query} autoFocus={autoFocus} onChange={(e) => setQuery(e.target.value)} />
+      <input
+        className="input small"
+        placeholder={placeholder}
+        value={query}
+        autoFocus={autoFocus}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setActive(0);
+        }}
+        onKeyDown={(e) => {
+          if (found.length === 0) return;
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            const step = e.key === 'ArrowDown' ? 1 : -1;
+            setActive((current + step + found.length) % found.length);
+          } else if (e.key === 'Enter') {
+            e.preventDefault();
+            const p = found[current];
+            if (p) pick(p);
+          }
+        }}
+      />
       {found.length > 0 && (
         <div className="home-add-results">
-          {found.map((p) => (
+          {found.map((p, i) => (
             <button
               key={p.id}
               type="button"
-              onClick={() => {
-                onPick(p);
-                setQuery('');
-              }}
+              className={i === current ? 'active' : undefined}
+              onMouseEnter={() => setActive(i)}
+              onClick={() => pick(p)}
             >
               <PageIcon name={storyIcon(p)} size={14} />
               <span>{displayTitle(p)}</span>

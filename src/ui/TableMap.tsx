@@ -103,6 +103,8 @@ export function TableMap({ pageId, tabId, panel, hostId }: Props) {
           travel={travel}
           keysActive={activePanel(tableNow(ws))?.id === hostId}
           topBar={<MapTrip pageId={pageId} tabId={tabId} map={map} travel={travel} commit={history.commit} />}
+          pageId={pageId}
+          tabId={tabId}
         />
         {side && (
           <aside className={`map-side tp-map-side${idle ? ' idle' : ''}`}>
