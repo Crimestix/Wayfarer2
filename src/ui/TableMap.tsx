@@ -12,7 +12,7 @@
 import { ArrowLeft } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { flushEditors } from '../editor/flush';
-import { hasCanvas, objectById } from '../domain/map';
+import { hasCanvas, validSelection } from '../domain/map';
 import { activePanel, enterMap, mapBack, panelTitle, pinTarget, type MapPanel } from '../domain/table';
 import { useApp, useWorkspace } from './context';
 import { MapSide } from './MapSide';
@@ -43,8 +43,7 @@ export function TableMap({ pageId, tabId, panel, hostId }: Props) {
   // Was es nicht mehr gibt, ist auch nicht mehr gewählt.
   const selection = useMemo(() => {
     if (!map) return picked;
-    const kept = picked.filter((id) => objectById(map, id) !== null);
-    return kept.length === picked.length ? picked : kept;
+    return validSelection(map, picked);
   }, [picked, map]);
   if (!page || !map) return null;
 

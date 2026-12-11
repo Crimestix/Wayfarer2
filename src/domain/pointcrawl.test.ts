@@ -28,7 +28,7 @@ describe('Verbindungen zwischen Pins', () => {
   it('verbindet zwei Pins einmal, nie einen mit sich selbst oder mit fehlenden', () => {
     const m = pins(base, [['a', 0, 0], ['b', 10, 0]]);
     const one = link(m, 'x', 'a', 'b');
-    expect(one.links).toEqual([{ id: 'x', a: 'a', b: 'b', note: '' }]);
+    expect(one.links).toEqual([{ id: 'x', a: 'a', b: 'b', note: '', points: [] }]);
     expect(link(one, 'y', 'b', 'a')).toBe(one);
     expect(link(m, 'y', 'a', 'a')).toBe(m);
     expect(link(m, 'y', 'a', 'fehlt')).toBe(m);
@@ -96,7 +96,7 @@ describe('Verbindungen zwischen Pins', () => {
       partyPinId: 'c',
       plain: 'ja',
     });
-    expect(m.links).toEqual([{ id: 'x', a: 'a', b: 'b', note: 'Steg' }, { id: 'v', a: 'c', b: 'b', note: '' }]);
+    expect(m.links).toEqual([{ id: 'x', a: 'a', b: 'b', note: 'Steg', points: [] }, { id: 'v', a: 'c', b: 'b', note: '', points: [] }]);
     expect(m.pins.map((p) => p.entrance)).toEqual([true, false, false]);
     expect(m.partyPinId).toBe('c');
     expect(m.plain).toBe(false);

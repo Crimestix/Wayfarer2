@@ -34,7 +34,7 @@ import { MapList } from './MapList';
 import { MapSide } from './MapSide';
 import { MapTrip } from './MapTrip';
 import { useMapTravel } from './MapTravel';
-import { addPlainMapTab, firstMapTab, hasCanvas, objectById } from '../domain/map';
+import { addPlainMapTab, firstMapTab, hasCanvas, validSelection } from '../domain/map';
 import { HereSection, LiegtInLine, PresenceSection, StageRow } from './WhereWhen';
 import { changePresence } from './whereOps';
 import { useMapHistory } from './useMapHistory';
@@ -160,8 +160,7 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
   // Was es nicht mehr gibt (gelöscht, rückgängig gemacht), ist auch nicht mehr gewählt.
   const selection = useMemo(() => {
     if (!currentMap) return mapSelection;
-    const kept = mapSelection.filter((id) => objectById(currentMap, id) !== null);
-    return kept.length === mapSelection.length ? mapSelection : kept;
+    return validSelection(currentMap, mapSelection);
   }, [mapSelection, currentMap]);
   // Messen und Reisen: Werkzeug, Strecke und Route teilen sich Karte und rechte Fläche.
   const travel = useMapTravel(currentMap, `${page.id}:${mapTab?.id ?? ''}`);

@@ -11,7 +11,7 @@ import { flushEditors } from '../editor/flush';
 import {
   addGroup, addLink, changeLabel, changeLink, changePin, changeShape, duplicateObjects, formatMeasure, linksOf, objectById, pathLength, PIN_COLORS, pinNames, pinView, regionArea,
   regionPerimeter, removeLink, removeObjects, setEntrance, setPartyAtPin, setObjectsColor, setObjectsGroup, setObjectsZoom, unlinkObjects, zoomSpan,
-  type LabelSize, type LabelVisibility, type MapLabel, type MapObject, type MapPin, type MapShape, type PageMap, type PinKind, type ZoomRange,
+  type LabelSize, type LabelVisibility, type MapLabel, type MapLink, type MapObject, type MapPin, type MapShape, type PageMap, type PinKind, type ZoomRange,
 } from '../domain/map';
 import { autoPinKind, kindIndex, PIN_KIND_LABELS, PIN_KINDS, setPinsKind } from '../domain/pinKind';
 import { displayTitle, makeId } from '../domain/pages';
@@ -77,6 +77,8 @@ export function MapSide({ page, tabId, map, selection, onSelect, onOpen, commit,
   const compact = travel?.atTable === true;
   const shared: PanelProps = { page, tabId, map, onSelect, onOpen, commit, zoomFraction, compact, travel };
   if (selection.length > 1) return <ManyPanel {...shared} ids={selection} />;
+  const link = selection.length === 1 ? map.links.find((l) => l.id === selection[0]) : undefined;
+  if (link) return <LinkPanel key={link.id} {...shared} link={link} />;
   const ref = selection.length === 1 ? objectById(map, selection[0] as string) : null;
   if (!ref) {
     // Am Tisch steht der Text der Seite nicht noch einmal neben der Karte.
@@ -580,6 +582,55 @@ function LinksSection({ map, pin, commit }: { map: PageMap; pin: MapPin; commit:
         <input type="checkbox" checked={pin.entrance} onChange={(e) => commit((m) => setEntrance(m, pin.id, e.target.checked))} />
         Eingang dieser Karte
       </label>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Verbindung
+
+/** Eine gewählte Verbindung: von › nach, Länge und Dauer, Notiz, löschen. Die Knickpunkte zieht man auf der Karte. */
+function LinkPanel({ map, link, onSelect, commit }: PanelProps & { link: MapLink }) {
+  const ws = useWorkspace();
+  const get = (id: string) => ws.get(id);
+  const names = pinNames(map, get);
+  const name = (id: string) => names.get(id) ?? 'Pin';
+  const text = linkText(map, link, currentTravelMode());
+  const remove = () => {
+    onSelect([]);
+    commit((m) => removeLink(m, link.id));
+  };
+  return (
+    <div className="map-side-body">
+      <div className="pin-head">
+        <span className="pin-icon-btn" title="Verbindung">
+          <Waypoints size={20} strokeWidth={2.1} />
+        </span>
+        <span className="pin-link-title">
+          {name(link.a)} › {name(link.b)}
+        </span>
+        <CloseButton onSelect={onSelect} />
+      </div>
+      {text && (
+        <div className="pin-measures">
+          <span className="pin-measure">
+            <span className="pin-label">Länge</span> {text}
+          </span>
+        </div>
+      )}
+      <div className="pin-section">
+        <span className="pin-label">Notiz</span>
+        <input
+          className="input small pin-link-note"
+          placeholder="Notiz zur Verbindung"
+          value={link.note}
+          onChange={(e) => commit((m) => changeLink(m, link.id, { note: e.target.value }), { coalesce: `link-note:${link.id}` })}
+        />
+        <p className="pin-help">
+          {link.points.length === 0 ? 'Gerade Verbindung.' : `${link.points.length === 1 ? 'Ein Knickpunkt' : `${link.points.length} Knickpunkte`}.`} Auf der Karte: Punkte ziehen,
+          „+“ dazwischen fügt einen ein, Rechtsklick auf einen Punkt nimmt ihn weg.
+        </p>
+      </div>
+      <DeleteButton label="Verbindung löschen" onDelete={remove} />
     </div>
   );
 }

@@ -1,10 +1,10 @@
 /**
- * Pointcrawl: Pins, die durch gerade Verbindungen verbunden sind. Kürzester Weg über die Verbindungen, Länge und
+ * Pointcrawl: Pins, die durch Verbindungen (gerade oder über Knickpunkte) verbunden sind. Kürzester Weg über die Verbindungen, Länge und
  * Dauer aus dem Maßstab der Karte, und die Planung einer Reise Schritt für Schritt – mit Halt am ersten Pin, an
  * dem bei Ankunft eine Szene spielt. Reine Rechnung.
  */
 import type { World } from './calendar';
-import { formatMeasure, linkLength, type MapLink, type MapPin, type PageMap } from './map';
+import { formatMeasure, linkLength, linkLineFrom, type LinkGeometry, type MapLink, type MapPin, type PageMap } from './map';
 import { scenesAt } from './scenes';
 import { formatDuration, lengthInUnits, startJourney, travelMinutes, type TravelMode } from './travel';
 import type { Page } from './types';
@@ -89,6 +89,31 @@ export function pinPath(map: Pick<PageMap, 'pins' | 'links' | 'scale'>, fromPinI
 }
 
 /**
+ * Linie eines Wegs über die Verbindungen, Pin für Pin in Reiserichtung – jede Verbindung entlang ihrer Knickpunkte,
+ * rückwärts, wo sie von `b` nach `a` begangen wird (Bildpixel). Fehlt etwas, bleibt dieses Stück eine gerade Linie.
+ */
+export function pathLine(map: Pick<PageMap, 'pins' | 'links'>, path: Pick<PinPath, 'pinIds' | 'linkIds'>): [number, number][] {
+  const at = (id: string | undefined): [number, number] | null => {
+    const p = id === undefined ? undefined : map.pins.find((q) => q.id === id);
+    return p ? [p.x, p.y] : null;
+  };
+  const first = at(path.pinIds[0]);
+  if (!first) return [];
+  const out: [number, number][] = [first];
+  for (let i = 0; i < path.linkIds.length; i++) {
+    const from = path.pinIds[i] as string;
+    const link = map.links.find((l) => l.id === path.linkIds[i]);
+    const line = link ? linkLineFrom(map, link, from) : null;
+    if (line) out.push(...line.slice(1));
+    else {
+      const next = at(path.pinIds[i + 1]);
+      if (next) out.push(next);
+    }
+  }
+  return out;
+}
+
+/**
  * Vergangene Minuten für eine Strecke (Bildpixel) – null ohne Maßstab, ohne Tempo oder bei einer eigenen Einheit,
  * die sich nicht umrechnen lässt (wie bei der Route: geraten wird nicht).
  */
@@ -100,7 +125,7 @@ export function elapsedFor(pixels: number, map: Pick<PageMap, 'scale'>, mode: Tr
 }
 
 /** Länge und Dauer einer Verbindung als Text („1,2 km · 25 Min.“) – ohne Maßstab null. */
-export function linkText(map: Pick<PageMap, 'pins' | 'scale'>, link: Pick<MapLink, 'a' | 'b'>, mode: TravelMode | null): string | null {
+export function linkText(map: Pick<PageMap, 'pins' | 'scale'>, link: LinkGeometry, mode: TravelMode | null): string | null {
   const px = linkLength(map, link);
   if (px === null) return null;
   const length = formatMeasure(px, map.scale, 'length');

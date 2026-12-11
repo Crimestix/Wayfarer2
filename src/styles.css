@@ -3914,6 +3914,7 @@ body.resizing {
   gap: 6px;
   padding: 0 10px;
   font-size: 12.5px;
+  white-space: nowrap;
 }
 
 .map-tools-sep {
@@ -9151,6 +9152,24 @@ path.map-plain {
 
 .map-link {
   cursor: default;
+}
+
+/* Unsichtbare, breitere Fläche über einer Verbindung, damit sie sich gut treffen lässt. */
+.map-link-hit {
+  cursor: pointer;
+}
+
+.map-stage:not(.tool-select) .map-link-hit {
+  cursor: inherit;
+}
+
+/* Name einer gewählten Verbindung: „von › nach“. */
+.pin-link-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 /* Eingang: ein feiner Ring um den Pin. */

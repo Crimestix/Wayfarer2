@@ -45,13 +45,21 @@ export interface MapPin {
   kind: PinKind | null;
 }
 
-/** Verbindung zwischen zwei Pins (Pointcrawl): eine gerade Linie von `a` nach `b`, in beide Richtungen begehbar. */
+/**
+ * Verbindung zwischen zwei Pins (Pointcrawl): eine Linie von `a` nach `b`, in beide Richtungen begehbar – gerade
+ * oder über Knickpunkte wie ein Weg. Die Enden sitzen immer auf den Pins (ziehen mit, wenn ein Pin wandert).
+ */
 export interface MapLink {
   id: string;
   a: string;
   b: string;
   note: string;
+  /** Knickpunkte in der Richtung von `a` nach `b` (Bildpixel) – leer = gerade Linie. */
+  points: [number, number][];
 }
+
+/** Was es braucht, um eine Verbindung zu zeichnen oder zu messen (Knickpunkte dürfen fehlen = gerade). */
+export type LinkGeometry = Pick<MapLink, 'a' | 'b'> & { points?: readonly (readonly [number, number])[] };
 
 /** Weg (offene Linie) oder Fläche (geschlossen) auf der Karte. */
 export interface MapShape {
@@ -173,6 +181,7 @@ export function replaceImage(m: PageMap, img: { file: string; width: number; hei
     pins: m.pins.map((p) => ({ ...p, x: p.x * sx, y: p.y * sy })),
     labels: m.labels.map((l) => ({ ...l, x: l.x * sx, y: l.y * sy })),
     shapes: m.shapes.map((s) => ({ ...s, points: s.points.map(([x, y]) => pt(x, y)) })),
+    links: m.links.map((l) => (l.points.length > 0 ? { ...l, points: l.points.map(([x, y]) => pt(x, y)) } : l)),
     party: m.party ? { x: m.party.x * sx, y: m.party.y * sy } : null,
     scale: m.scale && uniform ? { ...m.scale, perPixel: m.scale.perPixel / sx } : null,
   };
@@ -240,13 +249,14 @@ export function findLink(m: Pick<PageMap, 'links'>, a: string, b: string): MapLi
  * Zwei Pins verbinden. Nichts geschieht, wenn es einen der Pins nicht gibt, beide derselbe sind oder sie schon
  * verbunden sind – dann bleibt die Karte dieselbe.
  */
-export function addLink(m: PageMap, link: { id: string; a: string; b: string; note?: string }): PageMap {
+export function addLink(m: PageMap, link: { id: string; a: string; b: string; note?: string; points?: readonly (readonly [number, number])[] }): PageMap {
   if (link.a === link.b || findLink(m, link.a, link.b) || m.links.some((l) => l.id === link.id)) return m;
   if (!m.pins.some((p) => p.id === link.a) || !m.pins.some((p) => p.id === link.b)) return m;
-  return { ...m, links: [...m.links, { id: link.id, a: link.a, b: link.b, note: link.note ?? '' }] };
+  const points = (link.points ?? []).map(([x, y]): [number, number] => [x, y]);
+  return { ...m, links: [...m.links, { id: link.id, a: link.a, b: link.b, note: link.note ?? '', points }] };
 }
 
-export const changeLink = (m: PageMap, id: string, patch: Partial<Pick<MapLink, 'note'>>): PageMap => ({
+export const changeLink = (m: PageMap, id: string, patch: Partial<Pick<MapLink, 'note' | 'points'>>): PageMap => ({
   ...m,
   links: m.links.map((l) => (l.id === id ? { ...l, ...patch } : l)),
 });
@@ -260,11 +270,85 @@ export function linksOf(m: Pick<PageMap, 'links'>, pinId: string): { link: MapLi
   return m.links.flatMap((l) => (l.a === pinId ? [{ link: l, other: l.b }] : l.b === pinId ? [{ link: l, other: l.a }] : []));
 }
 
-/** Länge einer Verbindung in Bildpixeln (gerade Linie) – null, wenn ein Pin fehlt. */
-export function linkLength(m: Pick<PageMap, 'pins'>, link: Pick<MapLink, 'a' | 'b'>): number | null {
+/**
+ * Ganze Linie einer Verbindung: Pin `a`, die Knickpunkte, Pin `b` (Bildpixel) – null, wenn ein Pin fehlt.
+ * Die Enden kommen immer von den Pins selbst: wandert ein Pin, folgt die Linie, die Knickpunkte bleiben.
+ */
+export function linkLine(m: Pick<PageMap, 'pins'>, link: LinkGeometry): [number, number][] | null {
   const a = m.pins.find((p) => p.id === link.a);
   const b = m.pins.find((p) => p.id === link.b);
-  return a && b ? Math.hypot(b.x - a.x, b.y - a.y) : null;
+  if (!a || !b) return null;
+  return [[a.x, a.y], ...(link.points ?? []).map(([x, y]): [number, number] => [x, y]), [b.x, b.y]];
+}
+
+/**
+ * Linie einer Verbindung in Reiserichtung: von `fromPinId` aus zum anderen Ende (wird sie von `b` nach `a` begangen,
+ * läuft sie rückwärts). null, wenn ein Pin fehlt oder `fromPinId` keines der Enden ist.
+ */
+export function linkLineFrom(m: Pick<PageMap, 'pins'>, link: LinkGeometry, fromPinId: string): [number, number][] | null {
+  if (fromPinId !== link.a && fromPinId !== link.b) return null;
+  const line = linkLine(m, link);
+  if (!line) return null;
+  return fromPinId === link.a ? line : line.reverse();
+}
+
+/** Länge einer Verbindung in Bildpixeln (entlang ihrer Knickpunkte) – null, wenn ein Pin fehlt. */
+export function linkLength(m: Pick<PageMap, 'pins'>, link: LinkGeometry): number | null {
+  const line = linkLine(m, link);
+  return line ? pathLength(line) : null;
+}
+
+const editLinkPoints = (m: PageMap, linkId: string, change: (points: [number, number][]) => [number, number][] | null): PageMap => {
+  const link = m.links.find((l) => l.id === linkId);
+  if (!link) return m;
+  const points = change(link.points);
+  return points === null ? m : changeLink(m, linkId, { points });
+};
+
+/** Knickpunkt `index` (Zählung von `a` aus) an eine neue Stelle setzen. */
+export function setLinkPoint(m: PageMap, linkId: string, index: number, at: readonly [number, number]): PageMap {
+  return editLinkPoints(m, linkId, (pts) => {
+    const old = pts[index];
+    if (!old || (old[0] === at[0] && old[1] === at[1])) return null;
+    return pts.map((p, i): [number, number] => (i === index ? [at[0], at[1]] : p));
+  });
+}
+
+/** Knickpunkt einfügen, sodass er danach an Stelle `index` steht (0 = gleich nach Pin `a`). */
+export function insertLinkPoint(m: PageMap, linkId: string, index: number, at: readonly [number, number]): PageMap {
+  return editLinkPoints(m, linkId, (pts) => {
+    if (!Number.isInteger(index) || index < 0 || index > pts.length) return null;
+    return [...pts.slice(0, index), [at[0], at[1]], ...pts.slice(index)];
+  });
+}
+
+/** Knickpunkt entfernen (ohne Knickpunkte ist die Verbindung wieder gerade). */
+export function removeLinkPoint(m: PageMap, linkId: string, index: number): PageMap {
+  return editLinkPoints(m, linkId, (pts) => (index >= 0 && index < pts.length ? pts.filter((_, i) => i !== index) : null));
+}
+
+/**
+ * Neue Knickpunkte für die schon vorhandene Verbindung zwischen `from` und `to` – gezeichnet von `from` aus. Ist sie
+ * andersherum gespeichert (von `to` nach `from`), werden die Punkte umgedreht. Ohne solche Verbindung bleibt alles.
+ */
+export function reshapeLink(m: PageMap, from: string, to: string, points: readonly (readonly [number, number])[]): PageMap {
+  const link = findLink(m, from, to);
+  if (!link) return m;
+  const copy = points.map(([x, y]): [number, number] => [x, y]);
+  return changeLink(m, link.id, { points: link.a === from ? copy : copy.reverse() });
+}
+
+/** Gibt es auf der Karte ein Objekt oder eine Verbindung mit dieser Kennung (etwas, das gewählt sein kann)? */
+export const isOnMap = (m: PageMap, id: string): boolean => objectById(m, id) !== null || m.links.some((l) => l.id === id);
+
+/**
+ * Was von einer Auswahl auf der Karte gilt: nur, was es dort gibt; eine Verbindung nur allein (mehrere gewählte Objekte
+ * zusammen kennen keine Verbindungen – sie würde sonst unbemerkt mitgelöscht). Unverändert: dieselbe Liste.
+ */
+export function validSelection(m: PageMap, ids: string[]): string[] {
+  const linkIds = new Set(m.links.map((l) => l.id));
+  const kept = ids.filter((id) => (linkIds.has(id) ? ids.length === 1 : objectById(m, id) !== null));
+  return kept.length === ids.length ? ids : kept;
 }
 
 /** Eingang der Karte festlegen (höchstens einer – die anderen verlieren ihn) oder wegnehmen. */
@@ -478,7 +562,10 @@ function mapObjects(
   };
 }
 
-/** Objekte entfernen; Verbindungen gelöschter Pins gehen mit, und die Gruppe steht dann auf keinem Pin mehr. */
+/**
+ * Objekte entfernen (auch gewählte Verbindungen); Verbindungen gelöschter Pins gehen mit, und die Gruppe steht dann
+ * auf keinem Pin mehr.
+ */
 export function removeObjects(m: PageMap, ids: Ids): PageMap {
   const set = idSet(ids);
   if (set.size === 0) return m;
@@ -487,7 +574,7 @@ export function removeObjects(m: PageMap, ids: Ids): PageMap {
     pins: m.pins.filter((p) => !set.has(p.id)),
     shapes: m.shapes.filter((s) => !set.has(s.id)),
     labels: m.labels.filter((l) => !set.has(l.id)),
-    links: m.links.filter((l) => !set.has(l.a) && !set.has(l.b)),
+    links: m.links.filter((l) => !set.has(l.id) && !set.has(l.a) && !set.has(l.b)),
     partyPinId: m.partyPinId !== null && set.has(m.partyPinId) ? null : m.partyPinId,
   };
 }
@@ -533,6 +620,14 @@ export function moveDelta(m: PageMap, ids: Ids, dx: number, dy: number): { dx: n
     }
   }
   if (xs.length === 0) return { dx: 0, dy: 0 };
+  // Knickpunkte von Verbindungen, deren beide Pins mitgehen, gehen ebenfalls mit – und bleiben auf dem Bild.
+  for (const l of m.links) {
+    if (!set.has(l.a) || !set.has(l.b)) continue;
+    for (const [x, y] of l.points) {
+      xs.push(x);
+      ys.push(y);
+    }
+  }
   return {
     dx: clampDelta(dx, Math.min(...xs), Math.max(...xs), m.width),
     dy: clampDelta(dy, Math.min(...ys), Math.max(...ys), m.height),
@@ -548,9 +643,18 @@ export function moveObjects(m: PageMap, ids: Ids, dx: number, dy: number): PageM
     shape: (s) => ({ ...s, points: s.points.map(([x, y]): [number, number] => [x + d.dx, y + d.dy]) }),
     label: (l) => ({ ...l, x: l.x + d.dx, y: l.y + d.dy }),
   });
+  // Gehen beide Pins einer Verbindung mit, gehen ihre Knickpunkte mit; wandert nur einer, bleiben sie, wo sie sind.
+  const set = idSet(ids);
+  const withLinks = moved.links.some((l) => l.points.length > 0 && set.has(l.a) && set.has(l.b))
+    ? {
+        ...moved,
+        links: moved.links.map((l) =>
+          l.points.length > 0 && set.has(l.a) && set.has(l.b) ? { ...l, points: l.points.map(([x, y]): [number, number] => [x + d.dx, y + d.dy]) } : l),
+      }
+    : moved;
   // Steht die Gruppe auf einem verschobenen Pin, geht die Marke mit.
-  const on = moved.partyPinId !== null && idSet(ids).has(moved.partyPinId) ? moved.pins.find((p) => p.id === moved.partyPinId) : undefined;
-  return on ? { ...moved, party: { x: on.x, y: on.y } } : moved;
+  const on = withLinks.partyPinId !== null && set.has(withLinks.partyPinId) ? withLinks.pins.find((p) => p.id === withLinks.partyPinId) : undefined;
+  return on ? { ...withLinks, party: { x: on.x, y: on.y } } : withLinks;
 }
 
 /** Objekte verdoppeln (leicht versetzt). Liefert die Karte und die Kennungen der Kopien. */
@@ -572,11 +676,16 @@ export function duplicateObjects(m: PageMap, ids: Ids, makeId: () => string, off
   const shapes = m.shapes.filter((s) => set.has(s.id)).map((s) => moveShape(m, { ...s, id: id() }, offset, offset));
   const labels = m.labels.filter((l) => set.has(l.id)).map((l) => movePoint(m, { ...l, id: id() }, offset, offset));
   if (made.length === 0) return { map: m, ids: [] };
-  // Verbindungen, deren beide Pins mitkopiert werden, kommen als Verbindung der Kopien mit.
-  const links = m.links.flatMap((l) => {
+  // Verbindungen, deren beide Pins mitkopiert werden, kommen als Verbindung der Kopien mit – samt Knickpunkten,
+  // um denselben Versatz verschoben.
+  const bend = ([x, y]: [number, number]): [number, number] => {
+    const p = m.width > 0 && m.height > 0 ? clampToMap(m, x + offset, y + offset) : { x: x + offset, y: y + offset };
+    return [p.x, p.y];
+  };
+  const links = m.links.flatMap((l): MapLink[] => {
     const a = copyOf.get(l.a);
     const b = copyOf.get(l.b);
-    return a !== undefined && b !== undefined ? [{ ...l, id: makeId(), a, b }] : [];
+    return a !== undefined && b !== undefined ? [{ ...l, id: makeId(), a, b, points: l.points.map(bend) }] : [];
   });
   return { map: { ...m, pins: [...m.pins, ...pins], shapes: [...m.shapes, ...shapes], labels: [...m.labels, ...labels], links: [...m.links, ...links] }, ids: made };
 }
@@ -954,7 +1063,12 @@ export function reviveMap(raw: unknown): PageMap {
       const b = q['b'];
       if (typeof q['id'] !== 'string' || typeof a !== 'string' || typeof b !== 'string' || a === b || !pinIds.has(a) || !pinIds.has(b)) continue;
       if (links.some((x) => x.id === q['id'] || sameLink(x, a, b))) continue;
-      links.push({ id: q['id'], a, b, note: str(q['note']) });
+      // Knickpunkte nachsichtig: Unbrauchbares fällt weg, ohne Liste ist die Verbindung gerade.
+      const points = Array.isArray(q['points'])
+        ? (q['points'] as unknown[]).flatMap((pt): [number, number][] =>
+            Array.isArray(pt) && typeof pt[0] === 'number' && typeof pt[1] === 'number' && Number.isFinite(pt[0]) && Number.isFinite(pt[1]) ? [[pt[0], pt[1]]] : [])
+        : [];
+      links.push({ id: q['id'], a, b, note: str(q['note']), points });
     }
   }
   const shapes = Array.isArray(r['shapes'])
