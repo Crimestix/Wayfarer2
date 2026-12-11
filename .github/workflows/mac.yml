@@ -8,7 +8,7 @@ on:
     tags: ['v*']
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   mac:
@@ -46,3 +46,11 @@ jobs:
           path: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
           if-no-files-found: error
           retention-days: 30
+
+      # Bei einer Versionsmarke: als Release ablegen – dort lädt man ohne Anmeldung herunter.
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Weltwerk ${{ github.ref_name }}
+          files: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
