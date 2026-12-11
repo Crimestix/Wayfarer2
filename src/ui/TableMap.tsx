@@ -12,7 +12,7 @@
 import { ArrowLeft } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { flushEditors } from '../editor/flush';
-import { objectById } from '../domain/map';
+import { hasCanvas, objectById } from '../domain/map';
 import { activePanel, enterMap, mapBack, panelTitle, pinTarget, type MapPanel } from '../domain/table';
 import { useApp, useWorkspace } from './context';
 import { MapSide } from './MapSide';
@@ -55,13 +55,24 @@ export function TableMap({ pageId, tabId, panel, hostId }: Props) {
     if (run()) travel.afterHistoryStep(before, party());
   };
 
-  /** Pin geöffnet: hat die Seite selbst eine Karte, wechselt die Kartenfläche dorthin – sonst öffnet die Seite daneben. */
-  const open = (id: string) => {
+  /**
+   * Pin geöffnet: hat die Seite selbst eine Karte, wechselt die Kartenfläche dorthin – sonst öffnet die Seite daneben.
+   * Mit `tabId` (ein Ort auf seiner Karte) wechselt die Kartenfläche auf genau diesen Kartenreiter, sofern er eine
+   * Fläche hat; `tabId: null` legt ausdrücklich den Text der Seite daneben.
+   */
+  const open = (id: string, opts?: { tabId?: string | null }) => {
     const target = ws.get(id);
     if (!target || target.deletedAt !== null) return;
     flushEditors();
-    const to = pinTarget(target);
+    const wanted = opts?.tabId;
+    if (wanted === null) {
+      app.openPage(id, { tabId: null });
+      return;
+    }
+    const wantedTab = wanted !== undefined ? target.tabs.find((t) => t.id === wanted) : undefined;
+    const to = wantedTab ? (wantedTab.map && hasCanvas(wantedTab.map) ? { map: { pageId: id, tabId: wantedTab.id } } : { pageId: id }) : pinTarget(target);
     if (panel && 'map' in to && !(to.map.pageId === pageId && to.map.tabId === tabId)) changeTable(ws, (t) => enterMap(t, panel.id, to.map));
+    else if (wantedTab) app.openPage(id, { tabId: wantedTab.id });
     else app.openPage(id);
   };
 

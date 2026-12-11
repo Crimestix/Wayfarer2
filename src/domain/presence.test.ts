@@ -149,7 +149,7 @@ describe('Wer ist hier?', () => {
   it('ohne Papierkorb, Vorlagen und Geschichte; unbekannter Ort ist leer', () => {
     const trashed = pages.map((p) => (p.id === 'Wirtin' ? { ...p, deletedAt: 5 } : p));
     expect(presentAt('Schänke', at(1, 13), trashed).people).toEqual([]);
-    expect(presentAt('nirgends', at(1, 13), pages)).toEqual({ people: [], places: [], things: [] });
+    expect(presentAt('nirgends', at(1, 13), pages)).toEqual({ people: [], places: [], events: [], things: [] });
   });
 });
 

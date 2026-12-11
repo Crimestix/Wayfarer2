@@ -14,12 +14,14 @@
  *    ist) – außer beweglichen Personen, deren Ort der Tagesablauf bestimmt;
  * 2. dazu bewegliche Personen, deren jetzt geltende Zeile auf einen Pin zeigt, der mit X verknüpft ist, oder auf
  *    einen Pin, der auf einer Karte von X liegt.
- * Ohne X selbst, ohne Papierkorb, Vorlagen und Seiten der Geschichte. Gruppiert in Personen (mit Aufenthalt),
- * Orte (mit eigener Karte) und Dinge & Sonstiges; je Gruppe nach Titel sortiert.
+ * Ohne X selbst, ohne Papierkorb, Vorlagen und Seiten der Geschichte. Gruppiert nach derselben Regel wie die Art
+ * eines Pins (siehe domain/pinKind): Personen (mit Aufenthalt), Orte (mit Karte), Ereignisse (eigene Seiten von
+ * Ereignissen im Kalender) und Sachen; je Gruppe nach Titel sortiert.
  */
 import { dayIndexOf, MINUTES_PER_DAY, weekdayOfDay, type CalendarDef, type World } from './calendar';
-import { firstMapTab, isMapTab, pinNames, pinView, type MapPin, type PageMap } from './map';
+import { isMapTab, pinNames, pinView, type MapPin, type PageMap } from './map';
 import { displayTitle } from './pages';
+import { eventOwnPageIds, pageKind } from './pinKind';
 import { sectionOf } from './tree';
 import type { Page, PageTab, PinRef, Presence, RoutineEntry, TimeWindow } from './types';
 
@@ -259,14 +261,23 @@ export function whereText(w: Whereabouts, get: Lookup): string | null {
 export interface PresentAt {
   people: Page[];
   places: Page[];
+  events: Page[];
   things: Page[];
 }
 
 const byTitle = (a: Page, b: Page) => displayTitle(a).localeCompare(displayTitle(b), 'de') || a.id.localeCompare(b.id);
 
-/** Wer und was genau an diesem Ort ist (Regel oben in dieser Datei). */
-export function presentAt(placePageId: string, world: Pick<World, 'calendar' | 'now'>, pages: readonly Page[]): PresentAt {
-  const out: PresentAt = { people: [], places: [], things: [] };
+/**
+ * Wer und was genau an diesem Ort ist (Regel oben in dieser Datei). `events`: die Ereignisse im Kalender – ihre
+ * Seiten zählen als Ereignisse.
+ */
+export function presentAt(
+  placePageId: string,
+  world: Pick<World, 'calendar' | 'now'>,
+  pages: readonly Page[],
+  events: readonly { title: string; pageId: string | null }[] = [],
+): PresentAt {
+  const out: PresentAt = { people: [], places: [], events: [], things: [] };
   const byId = new Map(pages.map((p) => [p.id, p]));
   const get = (id: string) => byId.get(id);
   const place = get(placePageId);
@@ -287,15 +298,13 @@ export function presentAt(placePageId: string, world: Pick<World, 'calendar' | '
     const hit = resolvePin(w.pin, get);
     if (hit && (hit.page.id === placePageId || hit.pin.pageId === placePageId)) here.add(q.id);
   }
+  const eventPageIds = eventOwnPageIds(pages, events);
+  const group = { person: out.people, place: out.places, event: out.events, thing: out.things } as const;
   for (const id of here) {
     const q = get(id) as Page;
-    if (q.presence !== null) out.people.push(q);
-    else if (firstMapTab(q) !== null) out.places.push(q);
-    else out.things.push(q);
+    group[pageKind(q, eventPageIds)].push(q);
   }
-  out.people.sort(byTitle);
-  out.places.sort(byTitle);
-  out.things.sort(byTitle);
+  for (const list of Object.values(group)) list.sort(byTitle);
   return out;
 }
 

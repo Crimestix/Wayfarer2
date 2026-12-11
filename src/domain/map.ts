@@ -5,6 +5,13 @@
 import type { Page, PageTab } from './types';
 
 export type PinShape = 'pin' | 'circle' | 'square';
+
+/**
+ * Art eines Pins: Ort, Person, Ereignis oder Sache. Jede Art hat ihre eigene ruhige Form auf der Karte.
+ * Ohne eigene Wahl ergibt sie sich aus der verknüpften Seite (siehe domain/pinKind).
+ */
+export type PinKind = 'place' | 'person' | 'event' | 'thing';
+export const PIN_KINDS: readonly PinKind[] = ['place', 'person', 'event', 'thing'];
 export type LabelVisibility = 'always' | 'hover' | 'never';
 
 /** Sichtbarer Zoombereich als Anteile 0 bis 1 der Zoomspanne der Karte (0 = ganz weit weg, 1 = ganz nah). */
@@ -23,6 +30,10 @@ export interface MapPin {
   sync: boolean;
   icon: string;
   color: string;
+  /**
+   * Frühere Formwahl (Nadel, Kreis, Schild). Bleibt gespeichert, damit nichts verloren geht – gezeichnet wird
+   * der Pin heute in der Form seiner Art (`kind`).
+   */
   shape: PinShape;
   label: LabelVisibility;
   note: string;
@@ -30,6 +41,8 @@ export interface MapPin {
   groupId: string | null;
   /** Eingang der Karte (Pointcrawl): höchstens ein Pin je Karte. */
   entrance: boolean;
+  /** Art des Pins, selbst gewählt – null = automatisch aus der verknüpften Seite. */
+  kind: PinKind | null;
 }
 
 /** Verbindung zwischen zwei Pins (Pointcrawl): eine gerade Linie von `a` nach `b`, in beide Richtungen begehbar. */
@@ -115,6 +128,8 @@ export interface PageMap {
   links: MapLink[];
   /** Schlichte Karte ohne Bild: feste Größe, ruhige Fläche – damit sich Pins setzen lassen. */
   plain: boolean;
+  /** Arten von Pins, die auf dieser Karte ausgeblendet sind (nur Ansicht – nichts wird gelöscht). */
+  hiddenKinds: PinKind[];
 }
 
 export const PIN_COLORS = ['#d9a441', '#c0564b', '#7fa863', '#5b8fd6', '#a678d6', '#d9d6cf', '#3a3a3a'];
@@ -124,7 +139,7 @@ export const DEFAULT_LABEL_COLOR = '#d9d6cf';
 
 export const EMPTY_MAP: PageMap = {
   file: null, width: 0, height: 0, pins: [], shapes: [], labels: [], groups: [], scale: null, sourceId: null, sourceRev: 0, party: null,
-  partyPinId: null, links: [], plain: false,
+  partyPinId: null, links: [], plain: false, hiddenKinds: [],
 };
 
 /** Größe einer schlichten Karte (Bildpixel). */
@@ -176,6 +191,7 @@ export function newPin(input: { id: string; x: number; y: number; name?: string;
     zoom: FULL_ZOOM,
     groupId: null,
     entrance: false,
+    kind: null,
   };
 }
 
@@ -894,6 +910,7 @@ export function reviveMap(raw: unknown): PageMap {
           zoom: reviveZoom(q['zoom']),
           groupId: group(q['groupId']),
           entrance: q['entrance'] === true,
+          kind: PIN_KINDS.find((k) => k === q['kind']) ?? null,
         }];
       })
     : [];
@@ -974,5 +991,6 @@ export function reviveMap(raw: unknown): PageMap {
     partyPinId: typeof r['partyPinId'] === 'string' && pinIds.has(r['partyPinId']) && reviveParty(r['party']) !== null ? r['partyPinId'] : null,
     links,
     plain: r['plain'] === true,
+    hiddenKinds: Array.isArray(r['hiddenKinds']) ? PIN_KINDS.filter((k) => (r['hiddenKinds'] as unknown[]).includes(k)) : [],
   };
 }

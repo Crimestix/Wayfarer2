@@ -3949,22 +3949,48 @@ body.resizing {
   border-radius: 50%;
 }
 
-.map-pin.shape-square .map-pin-body {
-  border-radius: 5px;
+/* Form je Art: Ort rund, Person hoch und schmal mit runder Kuppe und geradem Fuß (wie eine Spielfigur),
+   Ereignis als Raute, Sache als kleines Quadrat. */
+.map-pin.kind-person .map-pin-body {
+  width: 19px;
+  height: 28px;
+  border-radius: 9.5px 9.5px 3px 3px;
 }
 
-.map-pin.shape-pin {
-  align-items: flex-start;
-}
-
-.map-pin.shape-pin .map-pin-body {
-  border-radius: 50% 50% 50% 0;
-  transform: rotate(-45deg);
-  margin-top: 1px;
-}
-
-.map-pin.shape-pin .map-pin-body svg {
+.map-pin.kind-event .map-pin-body {
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
   transform: rotate(45deg);
+}
+
+.map-pin.kind-event .map-pin-body svg {
+  transform: rotate(-45deg);
+}
+
+.map-pin.kind-thing .map-pin-body {
+  width: 19px;
+  height: 19px;
+  border-radius: 3px;
+}
+
+/* Am Spieltisch: Ereignisse, die gerade nicht dran sind – grau, aber sichtbar und anklickbar. */
+.map-pin.is-muted {
+  opacity: 0.5;
+}
+
+.map-pin.is-muted .map-pin-body {
+  background: color-mix(in srgb, var(--pin) 30%, #8a8780);
+  color: #3a3936;
+}
+
+/* Gewählt, obwohl seine Art auf dieser Karte ausgeblendet ist: blass und gestrichelt – nur ein Hinweis. */
+.map-pin.is-kind-hidden {
+  opacity: 0.5;
+}
+
+.map-pin.is-kind-hidden .map-pin-body {
+  border-style: dashed;
 }
 
 .map-pin.active .map-pin-body {
@@ -4303,6 +4329,69 @@ body.resizing {
 }
 
 /* Karten: Liste der Kartenobjekte (links) */
+
+.map-kind-chips {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 10px 8px;
+}
+
+.map-kind-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 7px;
+  font-size: 12px;
+  color: var(--text-2);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.map-kind-chip:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.map-kind-chip.off {
+  color: var(--text-3);
+  border-style: dashed;
+  opacity: 0.7;
+}
+
+.map-kind-chip.off .map-kind-mark {
+  background: transparent;
+}
+
+/* Kleine Form der Art (wie auf der Karte), ohne Farbe. */
+.map-kind-mark {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background: var(--text-3);
+  border: 1px solid var(--text-3);
+  border-radius: 50%;
+}
+
+.map-kind-mark.kind-person {
+  height: 9px;
+  border-radius: 4px 4px 1px 1px;
+}
+
+.map-kind-mark.kind-event {
+  width: 7px;
+  height: 7px;
+  border-radius: 1px;
+  transform: rotate(45deg);
+}
+
+.map-kind-mark.kind-thing {
+  width: 7px;
+  height: 7px;
+  border-radius: 1px;
+}
 
 .map-list {
   flex: none;
@@ -9065,8 +9154,8 @@ path.map-plain {
 .map-pin.is-entrance::after {
   content: '';
   position: absolute;
-  left: -3px;
-  top: -3px;
+  left: -1px;
+  top: -1px;
   width: 32px;
   height: 32px;
   box-sizing: border-box;
@@ -9075,9 +9164,6 @@ path.map-plain {
   pointer-events: none;
 }
 
-.map-pin.shape-pin.is-entrance::after {
-  top: -4px;
-}
 
 .pin-links {
   display: flex;

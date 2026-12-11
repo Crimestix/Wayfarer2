@@ -75,7 +75,7 @@ describe('Karten aus LegendKeeper', () => {
     const own = newPage({ id: '0b0e5a6e-1111-4222-8333-444455556666', parentId: null, order: 2, now: 1, title: 'Eigenes' });
     expect(lacksLkMaps([own])).toBe(false);
     expect(lacksLkMaps([lk, own])).toBe(true);
-    const withMap = { ...lk, tabs: [{ id: 't', name: 'Karte', content: lk.content, map: { file: null, width: 0, height: 0, pins: [], shapes: [], labels: [], groups: [], scale: null, sourceId: 'd2', sourceRev: 2, party: null, partyPinId: null, links: [], plain: false } }] };
+    const withMap = { ...lk, tabs: [{ id: 't', name: 'Karte', content: lk.content, map: { file: null, width: 0, height: 0, pins: [], shapes: [], labels: [], groups: [], scale: null, sourceId: 'd2', sourceRev: 2, party: null, partyPinId: null, links: [], plain: false, hiddenKinds: [] } }] };
     const oldMap = { ...withMap, tabs: withMap.tabs.map((t) => ({ ...t, map: { ...t.map, sourceRev: 0 } })) };
     expect(lacksLkMaps([oldMap, own])).toBe(true);
     expect(lacksLkMaps([withMap, own])).toBe(false);

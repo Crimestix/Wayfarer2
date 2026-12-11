@@ -11,8 +11,9 @@ import { flushEditors } from '../editor/flush';
 import {
   addGroup, addLink, changeLabel, changeLink, changePin, changeShape, duplicateObjects, formatMeasure, linksOf, objectById, pathLength, PIN_COLORS, pinNames, pinView, regionArea,
   regionPerimeter, removeLink, removeObjects, setEntrance, setPartyAtPin, setObjectsColor, setObjectsGroup, setObjectsZoom, unlinkObjects, zoomSpan,
-  type LabelSize, type LabelVisibility, type MapLabel, type MapObject, type MapPin, type MapShape, type PageMap, type PinShape, type ZoomRange,
+  type LabelSize, type LabelVisibility, type MapLabel, type MapObject, type MapPin, type MapShape, type PageMap, type PinKind, type ZoomRange,
 } from '../domain/map';
+import { autoPinKind, kindIndex, PIN_KIND_LABELS, PIN_KINDS, setPinsKind } from '../domain/pinKind';
 import { displayTitle, makeId } from '../domain/pages';
 import { sectionOf } from '../domain/tree';
 import type { Page } from '../domain/types';
@@ -59,11 +60,6 @@ interface PanelProps {
   travel: MapTravelState | undefined;
 }
 
-const SHAPES: { id: PinShape; label: string }[] = [
-  { id: 'pin', label: 'Nadel' },
-  { id: 'circle', label: 'Kreis' },
-  { id: 'square', label: 'Schild' },
-];
 const LABELS: { id: LabelVisibility; label: string }[] = [
   { id: 'hover', label: 'Beim Darüberfahren' },
   { id: 'always', label: 'Immer' },
@@ -326,6 +322,37 @@ function DeleteButton({ label, onDelete }: { label: string; onDelete: () => void
   );
 }
 
+const AUTO_KIND = '';
+const MIXED_KIND = '\u0000mixed';
+
+/**
+ * Art eines oder mehrerer Pins: Automatisch (aus der Seite) oder selbst gewählt. `value` undefined = die Pins haben
+ * verschiedene Einstellungen; `auto` = was „Automatisch“ gerade ergibt (null, wenn es für mehrere verschieden ist).
+ */
+function KindRow({ value, auto, onPick }: { value: PinKind | null | undefined; auto: PinKind | null; onPick: (kind: PinKind | null) => void }) {
+  return (
+    <label className="pin-row pin-kind-row">
+      <span>Art</span>
+      <select
+        className="input small"
+        value={value === undefined ? MIXED_KIND : (value ?? AUTO_KIND)}
+        title="Die Art bestimmt die Form des Pins; automatisch folgt sie der verknüpften Seite (Person, Ort, Ereignis, sonst Sache)"
+        onChange={(e) => {
+          const v = e.target.value;
+          if (v === MIXED_KIND) return;
+          onPick(PIN_KINDS.find((k) => k === v) ?? null);
+        }}
+      >
+        {value === undefined && <option value={MIXED_KIND}>Verschiedene</option>}
+        <option value={AUTO_KIND}>{auto ? `Automatisch (${PIN_KIND_LABELS[auto]})` : 'Automatisch'}</option>
+        {PIN_KINDS.map((k) => (
+          <option key={k} value={k}>{PIN_KIND_LABELS[k]}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 const CloseButton = ({ onSelect }: { onSelect: Props['onSelect'] }) => (
   <button type="button" className="icon-btn" title="Auswahl aufheben (Esc)" onClick={() => onSelect([])}>
     <X size={16} />
@@ -391,6 +418,10 @@ function PinPanel({ page, tabId, map, pin, onSelect, onOpen, commit, zoomFractio
         )}
       </LinkSection>
 
+      <div className="pin-section">
+        <KindRow value={pin.kind} auto={autoPinKind(pin, kindIndex(ws.all(), ws.events))} onPick={(kind) => commit((m) => setPinsKind(m, [pin.id], kind))} />
+      </div>
+
       {travel && <PartySection map={map} pin={pin} travel={travel} commit={commit} onSelect={onSelect} />}
       <ScenesHere page={page} tabId={tabId} pinId={pin.id} onOpen={onOpen} />
       <LinksSection map={map} pin={pin} commit={commit} />
@@ -399,13 +430,6 @@ function PinPanel({ page, tabId, map, pin, onSelect, onOpen, commit, zoomFractio
         <div className="pin-section">
           <span className="pin-label">Aussehen</span>
           <ColorRow value={pin.color} onPick={(color, typing) => set({ color }, typing ? 'color' : undefined)} />
-          <div className="btn-group">
-            {SHAPES.map((s) => (
-              <button key={s.id} type="button" className={`btn${pin.shape === s.id ? ' on' : ''}`} onClick={() => set({ shape: s.id })}>
-                {s.label}
-              </button>
-            ))}
-          </div>
           <label className="pin-row">
             <span>Beschriftung</span>
             <select className="input small" value={pin.label} onChange={(e) => set({ label: e.target.value as LabelVisibility })}>
@@ -719,7 +743,13 @@ function LabelPanel({ page, map, label, onSelect, onOpen, commit, zoomFraction, 
 const sameZoom = (a: ZoomRange, b: ZoomRange) => a[0] === b[0] && a[1] === b[1];
 
 function ManyPanel({ map, ids, onSelect, commit, zoomFraction }: PanelProps & { ids: string[] }) {
+  const ws = useWorkspace();
   const objects = ids.flatMap((id) => objectById(map, id)?.object ?? []);
+  const pins = map.pins.filter((p) => ids.includes(p.id));
+  const firstPin = pins[0];
+  const ix = kindIndex(ws.all(), ws.events);
+  const autos = new Set(pins.map((p) => autoPinKind(p, ix)));
+  const firstAuto = firstPin ? autoPinKind(firstPin, ix) : null;
   const first = objects[0];
   if (!first) return null;
   const key = ids.join(',');
@@ -756,6 +786,17 @@ function ManyPanel({ map, ids, onSelect, commit, zoomFraction }: PanelProps & { 
         <span className="pin-label">Farbe für alle</span>
         <ColorRow value={color} onPick={(c, typing) => commit((m) => setObjectsColor(m, ids, c), typing ? { coalesce: `color:${key}` } : undefined)} />
       </div>
+
+      {firstPin && (
+        <div className="pin-section">
+          <KindRow
+            value={pins.every((p) => p.kind === firstPin.kind) ? firstPin.kind : undefined}
+            auto={autos.size === 1 ? firstAuto : null}
+            onPick={(kind) => commit((m) => setPinsKind(m, pins.map((p) => p.id), kind))}
+          />
+          {pins.length < objects.length && <p className="pin-help">{pins.length === 1 ? 'Gilt für den gewählten Pin.' : `Gilt für die ${pins.length} gewählten Pins.`}</p>}
+        </div>
+      )}
 
       <GroupSection map={map} ids={ids} value={group} commit={commit} />
       <ZoomSection

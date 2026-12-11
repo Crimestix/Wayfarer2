@@ -1,7 +1,10 @@
 /**
  * Karte eines Kartenreiters (wie in LegendKeeper): Bild zum Ziehen und Zoomen, darauf Pins, Flächen,
  * Wege und Beschriftungen.
- * - Klick wählt ein Objekt (Vorschau rechts), Doppelklick oder Umschalt-Klick öffnet seine Seite.
+ * - Klick wählt ein Objekt (Vorschau rechts), Doppelklick öffnet seine Seite – ein Ort öffnet gleich auf seiner Karte
+ *   (ohne Karte gibt es die Wahl, eine anzulegen); Umschalt-Klick und Umschalt-Doppelklick öffnen den Text.
+ * - Jeder Pin zeigt die Form seiner Art (Ort, Person, Ereignis, Sache, siehe domain/pinKind); am Spieltisch sind
+ *   Ereignisse grau, die gerade nicht dran sind (domain/pinLook).
  * - Umschalt-Ziehen zieht einen Rahmen und wählt alles darin.
  * - Gewählte Pins und Beschriftungen lassen sich ziehen (mehrere gemeinsam); eine einzeln gewählte
  *   Form zeigt ihre Eckpunkte zum Ziehen.
@@ -10,17 +13,20 @@
  */
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { ArrowUpRight, Compass, Copy, DoorOpen, Flag, ImagePlus, Link2Off, List, Lock, MapPin as MapPinIcon, Maximize, MousePointer2, Pentagon, Replace, Ruler, Spline, Square, Trash, Type, Waypoints } from 'lucide-react';
+import { ArrowUpRight, Compass, Copy, DoorOpen, FileText, Flag, ImagePlus, Link2Off, List, Lock, MapPin as MapPinIcon, Maximize, MousePointer2, Pentagon, Replace, Ruler, Spline, Square, Trash, Type, Waypoints } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { pickImageFile } from '../editor/commands';
+import { flushEditors } from '../editor/flush';
 import {
-  addLabel, addLink, addPin, addShape, allObjects, changeShape, clampToMap, DEFAULT_PIN_COLOR, duplicateObjects, findLink, hasCanvas, isObjectVisible, labelText,
+  addLabel, addLink, addMapTab, addPlainMapTab, addShape, allObjects, changeShape, clampToMap, DEFAULT_PIN_COLOR, duplicateObjects, findLink, hasCanvas, isObjectVisible, labelText,
   linkedPageIds, makePlain, MAX_MAP_ZOOM, moveDelta, moveObjects, newLabel, newPin, newShape, objectById, objectsInRect, PIN_COLORS, pinView, removeLink, removeObjects,
-  formatMeasure, setEntrance, setObjectsColor, setParty, setPartyAtPin, shapeName, snapPoint, unlinkObjects, zoomFraction, zoomSpan,
-  type MapLabel, type MapObject, type MapPin, type PageMap,
+  formatMeasure, setEntrance, setObjectsColor, setParty, setPartyAtPin, shapeName, snapPoint, unlinkObjects, updateMap, zoomFraction, zoomSpan,
+  type MapLabel, type MapObject, type MapPin, type PageMap, type PinKind,
 } from '../domain/map';
-import { makeId } from '../domain/pages';
+import { makeId, nextTabName } from '../domain/pages';
+import { addPinShown, kindIndex, pinOpen } from '../domain/pinKind';
+import { pinLooks, type PinLook } from '../domain/pinLook';
 import { crawlStart, linkText, pinPath } from '../domain/pointcrawl';
 import { legLines, measureLine, route as findRoute, scaleBar, type Route } from '../domain/travel';
 import type { Page } from '../domain/types';
@@ -39,8 +45,11 @@ interface Props {
   /** Gewählte Objekte (Pins, Formen, Beschriftungen) – nur Kennungen, die es auf der Karte gibt. */
   selection: string[];
   onSelect: (ids: string[]) => void;
-  /** Doppelklick / Umschalt-Klick auf ein verknüpftes Objekt. */
-  onOpen: (pageId: string) => void;
+  /**
+   * Doppelklick / Umschalt-Klick auf ein verknüpftes Objekt. `tabId`: gleich diesen Reiter zeigen (ein Ort auf seiner
+   * Karte), `null` = ausdrücklich den Text; weggelassen = wie bisher.
+   */
+  onOpen: (pageId: string, opts?: { tabId?: string | null }) => void;
   /** Einzige Stelle, über die die Karte geändert wird. */
   commit: MapCommit;
   onUndo: () => void;
@@ -68,6 +77,15 @@ export interface MapFocusRequest {
   n: number;
 }
 
+/** Kartenbild wählen und speichern – mit seiner Größe; null, wenn nichts gewählt wurde. */
+async function loadMapImage(app: { saveImageFile(f: File): Promise<string>; imageUrl(file: string): string }): Promise<{ file: string; width: number; height: number } | null> {
+  const f = await pickImageFile();
+  if (!f) return null;
+  const file = await app.saveImageFile(f);
+  const size = await imageSize(app.imageUrl(file));
+  return { file, width: size.width, height: size.height };
+}
+
 /** Bildgröße eines gespeicherten Bildes lesen. */
 function imageSize(url: string): Promise<{ width: number; height: number }> {
   return new Promise((resolve, reject) => {
@@ -86,9 +104,13 @@ const toLatLng = (x: number, y: number): L.LatLngTuple => [-y, x];
 const HTML_ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => HTML_ESCAPES[c] ?? c);
 
-function pinHtml(pin: MapPin, icon: string, active: boolean): string {
-  const glyph = renderToStaticMarkup(<PageIcon name={icon} size={pin.shape === 'pin' ? 14 : 15} strokeWidth={2.2} />);
-  return `<div class="map-pin shape-${pin.shape}${active ? ' active' : ''}${pin.entrance ? ' is-entrance' : ''}" style="--pin:${esc(pin.color)}"><span class="map-pin-body">${glyph}</span></div>`;
+/** Größe des Symbols im Pin je Art – die kleineren Formen tragen ein kleineres Symbol. */
+const GLYPH_SIZE: Record<PinKind, number> = { place: 14, person: 13, event: 11, thing: 11 };
+const NO_LOOK: PinLook = { kind: 'thing', muted: false, hidden: false };
+
+function pinHtml(pin: MapPin, icon: string, active: boolean, look: PinLook): string {
+  const glyph = renderToStaticMarkup(<PageIcon name={icon} size={GLYPH_SIZE[look.kind]} strokeWidth={2.2} />);
+  return `<div class="map-pin kind-${look.kind}${active ? ' active' : ''}${look.muted ? ' is-muted' : ''}${look.hidden ? ' is-kind-hidden' : ''}${pin.entrance ? ' is-entrance' : ''}" style="--pin:${esc(pin.color)}"><span class="map-pin-body">${glyph}</span></div>`;
 }
 
 /** Verbindungen (Pointcrawl): ruhig, gestrichelt, gedämpft – Gold bleibt Auswahl und Route. */
@@ -161,7 +183,7 @@ interface Actions {
   boxDown(e: MouseEvent): void;
   key(e: KeyboardEvent): void;
   objectClick(id: string, e: MouseEvent): boolean;
-  objectDblClick(id: string): boolean;
+  objectDblClick(id: string, e: MouseEvent): boolean;
   objectContext(id: string, e: MouseEvent): boolean;
   previewMove(exceptId: string, dx: number, dy: number): void;
   /** Verschiebung, wie sie für die ganze Auswahl gilt (alles bleibt auf dem Bild). */
@@ -197,6 +219,8 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
   const cursor = useRef<{ at: XY; snapped: boolean } | null>(null);
   /** Zoomstufe als Anteil 0 bis 1. */
   const fraction = useRef(0);
+  /** Doppelklick, der schon beim zweiten Klick erledigt wurde – das Doppelklick-Ereignis danach zählt nicht noch einmal. */
+  const dblHandled = useRef<{ id: string; at: number } | null>(null);
   /** Nach einem Auswahlrahmen folgt noch ein Klick – der soll die Auswahl nicht wieder aufheben. */
   const swallowClick = useRef(false);
   const tool = travel.tool;
@@ -214,6 +238,8 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
   const [menu, setMenu] = useState<{ at: Point; id: string } | null>(null);
   /** Rechtsklick auf eine Verbindung. */
   const [linkMenu, setLinkMenu] = useState<{ at: Point; id: string } | null>(null);
+  /** Doppelklick auf einen Ort ohne Karte: Wahl, eine anzulegen oder die Seite zu öffnen. */
+  const [offer, setOffer] = useState<{ at: Point; pageId: string } | null>(null);
   /** Werkzeug „Verbinden“: der Pin, von dem die nächste Verbindung ausgeht. */
   const [linkFrom, setLinkFrom] = useState<string | null>(null);
   /** Kurze Rückmeldung beim Verbinden (etwa: schon verbunden) – ersetzt den Hinweis, bis weiter geklickt wird. */
@@ -236,20 +262,67 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
     return p && p.deletedAt === null ? p : null;
   };
 
+  /** Art und Aussehen jedes Pins (Form der Art; am Tisch gedämpfte Ereignisse; ausgeblendete Arten). */
+  const looks = pinLooks(map, ws.all(), ws.events, ws.world, { atTable: travel.atTable });
+  const lookOf = (id: string): PinLook => looks.get(id) ?? NO_LOOK;
+  const looksKey = [...looks].map(([id, l]) => `${id}:${l.kind}:${l.muted ? 1 : 0}:${l.hidden ? 1 : 0}`).join(',');
+  /**
+   * Pin zu sehen? Ausgeblendete Arten zählen wie ausgeblendete Gruppen – ein gewählter Pin bleibt aber immer
+   * sichtbar (blass), damit nie ein unsichtbarer Pin gewählt ist und unbemerkt gelöscht oder verdoppelt wird.
+   */
+  const pinShown = (pin: MapPin, selected: boolean) => (selected || !lookOf(pin.id).hidden) && isShown(pin, selected);
+
   const chooseImage = async () => {
-    const f = await pickImageFile();
-    if (!f) return;
     setBusy(true);
     setError(null);
     try {
-      const file = await app.saveImageFile(f);
-      const size = await imageSize(app.imageUrl(file));
+      const img = await loadMapImage(app);
+      if (!img) return;
       // Gleich großes Bild: Maßstab bleibt; sonst passt er nicht mehr.
-      commit((m) => ({ ...m, file, plain: false, width: size.width, height: size.height, scale: m.width === size.width && m.height === size.height ? m.scale : null }));
+      commit((m) => ({ ...m, file: img.file, plain: false, width: img.width, height: img.height, scale: m.width === img.width && m.height === img.height ? m.scale : null }));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
+    }
+  };
+
+  /** Einen Pin öffnen, wie es seine Art will (Ort: auf seiner Karte; Umschalt: der Text). */
+  const openPin = (id: string, shift: boolean, at: Point): boolean => {
+    const pin = map.pins.find((p) => p.id === id);
+    const what = pin ? pinOpen(pin, kindIndex(ws.all(), ws.events), shift) : null;
+    if (!what) {
+      // Kein Pin (Form, Beschriftung): die verknüpfte Seite wie bisher.
+      const linked = pin ? null : linkedPage(id);
+      if (!linked) return false;
+      if (shift) onOpen(linked.id, { tabId: null });
+      else onOpen(linked.id);
+      return true;
+    }
+    if (what.do === 'map') onOpen(what.pageId, { tabId: what.tabId });
+    else if (what.do === 'text') onOpen(what.pageId, { tabId: null });
+    else if (what.do === 'page') onOpen(what.pageId);
+    else setOffer({ at, pageId: what.pageId });
+    return true;
+  };
+
+  /** Ort ohne Karte: einen Kartenreiter anlegen (schlicht oder mit Bild) und die Seite darauf öffnen. */
+  const addPlaceMap = async (pageId: string, withImage: boolean) => {
+    flushEditors();
+    const tabId = makeId();
+    if (!withImage) {
+      ws.update(pageId, (p) => addPlainMapTab(p, tabId, nextTabName(p, 'Karte')), { immediate: true });
+      onOpen(pageId, { tabId });
+      return;
+    }
+    setError(null);
+    try {
+      const img = await loadMapImage(app);
+      if (!img) return;
+      ws.update(pageId, (p) => updateMap(addMapTab(p, tabId, nextTabName(p, 'Karte')), tabId, (m) => ({ ...m, file: img.file, width: img.width, height: img.height })), { immediate: true });
+      onOpen(pageId, { tabId });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
     }
   };
 
@@ -494,7 +567,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
       }
       if (tool === 'pin') {
         const pin = newPin({ id: makeId(), x: p.at[0], y: p.at[1] });
-        commit((m) => addPin(m, pin));
+        commit((m) => addPinShown(m, pin, kindIndex(ws.all(), ws.events)));
         onSelect([pin.id]);
         if (!locked) setTool('select');
         return;
@@ -618,14 +691,14 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
         const inside = objectsInRect(cur, { x1: from[0], y1: from[1], x2: to[0], y2: to[1] });
         live.current.onSelect(inside.filter((id) => {
           const o = objectById(cur, id);
-          return o !== null && isObjectVisible(cur, o.object, fraction.current);
+          return o !== null && isObjectVisible(cur, o.object, fraction.current) && !(o.type === 'pin' && live.current.lookOf(id).hidden);
         }));
       };
       window.addEventListener('mousemove', move);
       window.addEventListener('mouseup', up);
     },
     key(e) {
-      if (e.defaultPrevented || menu || partyMenu || placeMenu || linkMenu) return;
+      if (e.defaultPrevented || menu || partyMenu || placeMenu || linkMenu || offer) return;
       const t = e.target instanceof HTMLElement ? e.target : null;
       const where = keyTarget(t);
       const mod = e.ctrlKey || e.metaKey;
@@ -709,6 +782,13 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
       }
     },
     objectClick(id, e) {
+      // Der zweite Klick eines Doppelklicks öffnet gleich hier: ein Klick wählt und zeichnet die Pins neu – das
+      // Doppelklick-Ereignis selbst kommt dann nicht immer an. Es bleibt als Rückfall (siehe `objectDblClick`).
+      if (e.detail === 2 && (tool === 'select' || (tool === 'route' && travel.atTable))) {
+        const done = act.current.objectDblClick(id, e);
+        if (done) dblHandled.current = { id, at: e.timeStamp };
+        return done;
+      }
       // Messen und Route nehmen die Stelle eines Pins, nicht die der Maus (die Nadel zeigt mit der Spitze).
       if (tool === 'measure' || tool === 'route') {
         const pin = map.pins.find((p) => p.id === id);
@@ -736,11 +816,20 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
       if (tool !== 'select') return false;
       if (swallowClick.current) return true;
       const linked = linkedPage(id);
-      if (e.shiftKey && linked) onOpen(linked.id);
-      else onSelect([id]);
+      // Umschalt-Klick öffnet den Text; der zweite Klick eines Umschalt-Doppelklicks gehört dem Doppelklick.
+      if (e.shiftKey && linked) {
+        if (e.detail <= 1) onOpen(linked.id, { tabId: null });
+      } else onSelect([id]);
       return true;
     },
-    objectDblClick(id) {
+    objectDblClick(id, e) {
+      // Schon beim zweiten Klick erledigt.
+      const handled = dblHandled.current;
+      if (e.type === 'dblclick' && handled && handled.id === id && e.timeStamp - handled.at < 1000) {
+        dblHandled.current = null;
+        return true;
+      }
+      const at = { x: e.clientX, y: e.clientY };
       if (tool === 'route' && travel.atTable) {
         // Am Tisch ist „Route“ voreingestellt: der Doppelklick öffnet trotzdem – und nimmt den Start oder das
         // Ziel zurück, das sein erster Klick gesetzt hat.
@@ -748,12 +837,13 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
         if (!page) return false;
         if (ends.end?.pinId === id) travel.setEnds({ start: ends.start, end: null });
         else if (ends.start?.pinId === id && !ends.end) travel.setEnds({ start: null, end: null });
-        onOpen(page.id);
+        openPin(id, e.shiftKey, at);
         return true;
       }
       if (tool !== 'select') return false;
-      const linked = linkedPage(id);
-      if (linked) onOpen(linked.id);
+      // Der erste Klick eines Umschalt-Doppelklicks hat den Text schon geöffnet.
+      if (e.shiftKey) return true;
+      openPin(id, false, at);
       return true;
     },
     objectContext(id, e) {
@@ -840,8 +930,8 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
   const act = useRef(actions);
   act.current = actions;
   // Für Abläufe, die über mehrere Ereignisse gehen (Auswahlrahmen).
-  const live = useRef({ map, onSelect, tool, selection });
-  live.current = { map, onSelect, tool, selection };
+  const live = useRef({ map, onSelect, tool, selection, lookOf });
+  live.current = { map, onSelect, tool, selection, lookOf };
 
   // Karte einmal aufbauen.
   useEffect(() => {
@@ -996,7 +1086,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
         if (act.current.objectClick(id, e.originalEvent)) L.DomEvent.stopPropagation(e);
       });
       target.on('dblclick', (e) => {
-        if (act.current.objectDblClick(id)) L.DomEvent.stopPropagation(e);
+        if (act.current.objectDblClick(id, e.originalEvent)) L.DomEvent.stopPropagation(e);
       });
       target.on('contextmenu', (e) => {
         if (act.current.objectContext(id, e.originalEvent)) L.DomEvent.stopPropagation(e);
@@ -1079,17 +1169,17 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
       const active = chosen.has(pin.id);
       // Beim Verbinden leuchtet der Pin, von dem die nächste Verbindung ausgeht (ziehen lässt er sich dabei nicht).
       const lit = active || (tool === 'link' && pin.id === linkFrom);
-      if (!isShown(pin, active)) continue;
+      if (!pinShown(pin, active)) continue;
       const view = pinView(pin, getPage);
       const marker = L.marker(toLatLng(pin.x, pin.y), {
-        icon: L.divIcon({ className: 'map-pin-wrap', html: pinHtml(pin, view.icon, lit), iconSize: [30, 30], iconAnchor: pin.shape === 'pin' ? [15, 30] : [15, 15] }),
+        icon: L.divIcon({ className: 'map-pin-wrap', html: pinHtml(pin, view.icon, lit, lookOf(pin.id)), iconSize: [30, 30], iconAnchor: [15, 15] }),
         draggable: active && tool !== 'link',
         keyboard: false,
         bubblingMouseEvents: true,
         zIndexOffset: active ? 1000 : 0,
       });
       if (pin.label !== 'never') {
-        marker.bindTooltip(view.name, { permanent: pin.label === 'always', direction: 'bottom', offset: pin.shape === 'pin' ? [0, 2] : [0, 14], className: 'map-pin-label' });
+        marker.bindTooltip(view.name, { permanent: pin.label === 'always', direction: 'bottom', offset: [0, 13], className: 'map-pin-label' });
       }
       wire(marker, pin.id);
       wireDrag(marker, pin.id, pin.x, pin.y);
@@ -1143,7 +1233,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map.pins, map.shapes, map.labels, map.groups, selection, linkedKey, map.file, map.plain, redraw, tool, linkFrom]);
+  }, [map.pins, map.shapes, map.labels, map.groups, selection, linkedKey, looksKey, map.file, map.plain, redraw, tool, linkFrom]);
 
   // Verbindungen zwischen Pins (Pointcrawl): gestrichelte, gedämpfte Linien; Länge und Dauer beim Darüberfahren.
   useEffect(() => {
@@ -1155,7 +1245,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
     for (const l of map.links) {
       const a = map.pins.find((p) => p.id === l.a);
       const b = map.pins.find((p) => p.id === l.b);
-      if (!a || !b || !isShown(a, chosen.has(a.id)) || !isShown(b, chosen.has(b.id))) continue;
+      if (!a || !b || !pinShown(a, chosen.has(a.id)) || !pinShown(b, chosen.has(b.id))) continue;
       const near = chosen.has(a.id) || chosen.has(b.id);
       const line = L.polyline([toLatLng(a.x, a.y), toLatLng(b.x, b.y)], { color: LINK_COLOR, weight: near ? 2.5 : 2, opacity: near ? 1 : 0.7, dashArray: '5 7', className: 'map-link' });
       const text = [linkText(map, l, mode), l.note.trim()].filter((t): t is string => t !== null && t !== '').join(' · ');
@@ -1168,7 +1258,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
       g.addLayer(line);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map.links, map.pins, map.groups, map.scale, map.file, map.plain, selection, redraw]);
+  }, [map.links, map.pins, map.groups, looksKey, map.scale, map.file, map.plain, selection, redraw]);
 
   // Wer das Werkzeug „Verbinden“ verlässt, setzt beim nächsten Mal neu an.
   useEffect(() => {
@@ -1196,7 +1286,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
     // Steht die Gruppe auf einem Pin, sitzt die Marke rechts daneben – der Pin bleibt sichtbar und anklickbar
     // (wählen, öffnen, Verbinden).
     const onPin = map.partyPinId !== null ? map.pins.find((p) => p.id === map.partyPinId) : undefined;
-    const anchor: [number, number] = onPin ? (onPin.shape === 'pin' ? [-11, 30] : [-13, 14]) : [14, 14];
+    const anchor: [number, number] = onPin ? [-13, 14] : [14, 14];
     const marker = L.marker(toLatLng(at.x, at.y), {
       icon: L.divIcon({ className: 'map-party-wrap', html: PARTY_HTML, iconSize: [28, 28], iconAnchor: anchor }),
       draggable: tool === 'select',
@@ -1336,7 +1426,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
         const ll = m.mouseEventToLatLng(e.nativeEvent);
         const at = clampToMap(map, ll.lng, -ll.lat);
         const pin = newPin({ id: makeId(), x: at.x, y: at.y, pageId: dropped.id });
-        commit((mm) => addPin(mm, pin));
+        commit((mm) => addPinShown(mm, pin, kindIndex(ws.all(), ws.events)));
         // Beim Messen und bei der Route ist nichts gewählt – der neue Pin beendet das Werkzeug.
         if (travelTool) setTool('select');
         onSelect([pin.id]);
@@ -1394,6 +1484,19 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
           at={placeMenu.at}
           entries={[{ label: 'Gruppe hierher stellen', icon: <Flag size={14} />, onSelect: () => commit((m) => setParty(m, { x: placeMenu.x, y: placeMenu.y })) }]}
           onClose={() => setPlaceMenu(null)}
+        />
+      )}
+      {offer && (
+        <Menu
+          at={offer.at}
+          entries={[
+            { heading: 'Dieser Ort hat noch keine Karte' },
+            { label: 'Schlichte Karte anlegen', icon: <Square size={14} />, hint: 'ohne Bild', onSelect: () => void addPlaceMap(offer.pageId, false) },
+            { label: 'Karte einfügen …', icon: <ImagePlus size={14} />, hint: 'Bild wählen', onSelect: () => void addPlaceMap(offer.pageId, true) },
+            'separator',
+            { label: 'Seite öffnen', icon: <FileText size={14} />, onSelect: () => onOpen(offer.pageId) },
+          ]}
+          onClose={() => setOffer(null)}
         />
       )}
       {partyMenu && (

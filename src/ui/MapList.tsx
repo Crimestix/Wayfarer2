@@ -2,9 +2,12 @@
  * Liste der Kartenobjekte am linken Rand der Karte (wie der Reiter „Map“ in LegendKeeper):
  * Gruppen zum Auf- und Zuklappen, darunter alles ohne Gruppe. Klick wählt das Objekt und fliegt hin.
  * Zeilen lassen sich auf eine Gruppe ziehen; dasselbe geht über Rechtsklick „In Gruppe“.
+ * Darüber vier Schalter „Orte · Personen · Ereignisse · Sachen“: Pins dieser Art auf dieser Karte aus- und wieder
+ * einblenden (nur die Ansicht, gespeichert an der Karte – nichts wird gelöscht).
  */
 import { ChevronDown, ChevronRight, Eye, EyeOff, FolderMinus, Focus, Pencil, Pentagon, Plus, Spline, Trash, Type, X } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
+import { kindIndex, PIN_KIND_LABELS, PIN_KIND_PLURALS, PIN_KINDS, pinKind, toggleHiddenKind, type KindIndex } from '../domain/pinKind';
 import {
   addGroup, allObjects, isSoloGroup, labelText, objectById, pinView, removeGroup, removeObjects, renameGroup, setObjectsGroup, shapeName, soloGroup, toggleGroupHidden,
   type MapGroup, type MapObjectRef, type PageMap,
@@ -38,11 +41,11 @@ export function objectName(ref: MapObjectRef, getPage: (id: string) => Page | un
   return shapeName(ref.object, getPage) || (ref.object.kind === 'region' ? 'Fläche' : 'Weg');
 }
 
-const KIND_TITLE = { pin: 'Pin', label: 'Beschriftung', region: 'Fläche', path: 'Weg' } as const;
+const KIND_TITLE = { label: 'Beschriftung', region: 'Fläche', path: 'Weg' } as const;
 
-function objectIcon(ref: MapObjectRef, getPage: (id: string) => Page | undefined): { icon: ReactNode; kind: string } {
+function objectIcon(ref: MapObjectRef, getPage: (id: string) => Page | undefined, ix: KindIndex): { icon: ReactNode; kind: string } {
   const style = { color: ref.object.color };
-  if (ref.type === 'pin') return { icon: <span style={style}><PageIcon name={pinView(ref.object, getPage).icon} size={14} /></span>, kind: KIND_TITLE.pin };
+  if (ref.type === 'pin') return { icon: <span style={style}><PageIcon name={pinView(ref.object, getPage).icon} size={14} /></span>, kind: PIN_KIND_LABELS[pinKind(ref.object, ix)] };
   if (ref.type === 'label') return { icon: <Type size={14} style={style} />, kind: KIND_TITLE.label };
   return ref.object.kind === 'region'
     ? { icon: <Pentagon size={14} style={style} />, kind: KIND_TITLE.region }
@@ -52,6 +55,9 @@ function objectIcon(ref: MapObjectRef, getPage: (id: string) => Page | undefined
 export function MapList({ map, selection, onSelect, onFocus, commit, onClose }: Props) {
   const ws = useWorkspace();
   const getPage = (id: string) => ws.get(id);
+  const ix = kindIndex(ws.all(), ws.events);
+  /** Pins einer ausgeblendeten Art stehen gedämpft in der Liste. */
+  const kindHidden = (ref: MapObjectRef) => ref.type === 'pin' && map.hiddenKinds.includes(pinKind(ref.object, ix));
   const [filter, setFilter] = useState('');
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -166,7 +172,7 @@ export function MapList({ map, selection, onSelect, onFocus, commit, onClose }: 
 
   const objectRow = ({ ref, name }: { ref: MapObjectRef; name: string }, dim: boolean) => {
     const id = ref.object.id;
-    const { icon, kind } = objectIcon(ref, getPage);
+    const { icon, kind } = objectIcon(ref, getPage, ix);
     return (
       <button
         key={id}
@@ -203,6 +209,24 @@ export function MapList({ map, selection, onSelect, onFocus, commit, onClose }: 
           <X size={15} />
         </button>
       </div>
+      <div className="map-kind-chips" role="group" aria-label="Pins nach Art zeigen">
+        {PIN_KINDS.map((k) => {
+          const hidden = map.hiddenKinds.includes(k);
+          return (
+            <button
+              key={k}
+              type="button"
+              className={`map-kind-chip${hidden ? ' off' : ''}`}
+              aria-pressed={!hidden}
+              title={hidden ? `${PIN_KIND_PLURALS[k]} einblenden` : `${PIN_KIND_PLURALS[k]} auf dieser Karte ausblenden`}
+              onClick={() => commit((m) => toggleHiddenKind(m, k))}
+            >
+              <span className={`map-kind-mark kind-${k}`} />
+              {PIN_KIND_PLURALS[k]}
+            </button>
+          );
+        })}
+      </div>
       <input className="input small map-list-filter" placeholder="Nach Namen filtern …" value={filter} onChange={(e) => setFilter(e.target.value)} />
       <div className="map-list-body">
         {map.groups.map((g) => {
@@ -234,7 +258,7 @@ export function MapList({ map, selection, onSelect, onFocus, commit, onClose }: 
                   {g.hidden ? <EyeOff size={14} /> : <Eye size={14} />}
                 </button>
               </div>
-              {open && members.map((r) => objectRow(r, g.hidden))}
+              {open && members.map((r) => objectRow(r, g.hidden || kindHidden(r.ref)))}
               {open && members.length === 0 && <p className="map-list-empty inner">Leer – Objekte hierher ziehen.</p>}
             </div>
           );
@@ -247,7 +271,7 @@ export function MapList({ map, selection, onSelect, onFocus, commit, onClose }: 
                 <span className="map-list-count">{loose.length}</span>
               </div>
             )}
-            {loose.map((r) => objectRow(r, false))}
+            {loose.map((r) => objectRow(r, kindHidden(r.ref)))}
           </div>
         )}
         {total === 0 && <p className="map-list-empty">Auf dieser Karte ist noch nichts eingezeichnet.</p>}

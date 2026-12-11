@@ -11,6 +11,7 @@ import { Fragment, useMemo, useState } from 'react';
 import type { CalendarDef } from '../domain/calendar';
 import { buildContainerIndex, liegtIn } from '../domain/location';
 import { displayTitle } from '../domain/pages';
+import { PIN_KIND_PLURALS } from '../domain/pinKind';
 import { formatWindow, liveDays, parseClock, pinLabel, presentAt, toggleDay, weekdayShorts, whereIs, whereText } from '../domain/presence';
 import { storyIcon } from '../domain/story';
 import type { Page, PinRef, RoutineEntry, TimeWindow } from '../domain/types';
@@ -252,17 +253,22 @@ export function StageRow({ page }: { page: Page }) {
 
 // ---------------------------------------------------------------- Hier sind
 
-/** „Hier sind“: Personen, Orte, Dinge, die jetzt genau an diesem Ort sind (Regel: `domain/presence`). */
+/**
+ * „Hier sind“: Personen, Orte, Ereignisse und Sachen, die jetzt genau an diesem Ort sind (Regel: `domain/presence`;
+ * gruppiert nach derselben Art wie die Pins, mit denselben Namen).
+ */
 export function HereSection({ page }: { page: Page }) {
   const app = useApp();
   const ws = useWorkspace();
   const all = ws.all();
   const world = ws.world;
-  const here = useMemo(() => presentAt(page.id, world, all), [page.id, world, all]);
+  const events = ws.events;
+  const here = useMemo(() => presentAt(page.id, world, all, events), [page.id, world, all, events]);
   const groups: [string, Page[]][] = [
-    ['Personen', here.people],
-    ['Orte', here.places],
-    ['Dinge & Sonstiges', here.things],
+    [PIN_KIND_PLURALS.person, here.people],
+    [PIN_KIND_PLURALS.place, here.places],
+    [PIN_KIND_PLURALS.event, here.events],
+    [PIN_KIND_PLURALS.thing, here.things],
   ];
   if (groups.every(([, list]) => list.length === 0)) return null;
   return (

@@ -584,6 +584,7 @@ export function convertLkMap(d: LkDocument, ids: ReadonlySet<string>, makeId: ()
       zoom: zoom(raw['visibilityRange']),
       groupId: null,
       entrance: false,
+      kind: null,
     });
   }
 
@@ -604,6 +605,7 @@ export function convertLkMap(d: LkDocument, ids: ReadonlySet<string>, makeId: ()
     partyPinId: null,
     links: [],
     plain: false,
+    hiddenKinds: [],
   };
 }
 

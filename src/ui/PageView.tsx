@@ -179,9 +179,10 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
   };
   const [mapSideOpen, setMapSideOpen] = useState(() => readLocal<boolean>('wf2:map-side-open', true));
   const [mapSideWidth, setMapSideWidth] = useState(() => readLocal<number>('wf2:map-side-width', 420));
-  const openFromMap = (id: string) => {
+  /** Von der Karte aus öffnen; `tabId` zeigt gleich diesen Reiter (ein Ort auf seiner Karte, `null` = der Text). */
+  const openFromMap = (id: string, opts?: { tabId?: string | null }) => {
     flushEditors();
-    app.openPage(id);
+    app.openPage(id, opts);
   };
   const startResize = (e: React.PointerEvent) => {
     e.preventDefault();
