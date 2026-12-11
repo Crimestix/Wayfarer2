@@ -20,11 +20,12 @@ import { useApp, type AppApi } from '../ui/context';
 import { PageIcon } from '../ui/icons';
 import { filterSlash, slashItems, type SlashItem } from './commands';
 import { DragSelect } from './dragSelect';
-import { registerFlusher } from './flush';
+import { registerFlusher, registerReloader } from './flush';
 import { TextAlignment } from './format';
 import { Callout, createImage, PageLink, QuestionBlock, Scale, Secret, Shortcuts } from './nodes';
 import { SelectionToolbar } from './SelectionToolbar';
 import { SuggestPopup, SuggestStore } from './suggest';
+import { storyIcon } from '../domain/story';
 
 type LinkItem = { kind: 'page'; page: Page; alias?: string | null } | { kind: 'create'; title: string };
 
@@ -207,6 +208,22 @@ export function PageEditor({ page, tabId }: { page: Page; tabId: string | null }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor]);
 
+  // Von außen geänderter Text (z. B. eine übernommene Idee): neu laden, ohne ihn gleich wieder zu speichern.
+  useEffect(
+    () =>
+      registerReloader((pageId) => {
+        const ed = editorRef.current;
+        const cur = appRef.current.ws.get(page.id);
+        if (pageId !== page.id || !ed || ed.isDestroyed || !cur) return;
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = null;
+        pending.current = false;
+        ed.commands.setContent(tabDoc(cur, tabId), { emitUpdate: false });
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [editor],
+  );
+
   return (
     <div className="editor">
       <EditorContent editor={editor} />
@@ -249,7 +266,7 @@ export function PageEditor({ page, tabId }: { page: Page; tabId: string | null }
         render={(item) =>
           item.kind === 'page' ? (
             <>
-              <PageIcon name={item.page.icon} size={15} className="suggest-icon" />
+              <PageIcon name={storyIcon(item.page)} size={15} className="suggest-icon" />
               <span className="suggest-title">
                 {item.alias ? (
                   <>

@@ -4,9 +4,10 @@
  * Gespeichert werden die Fragen beim Projekt (Schlüssel „story“), im Text steht nur ein Baustein mit der ID.
  * Reine Rechnung; nichts hier schränkt ein.
  */
+import { reviveIdeas, type Idea } from './ideas';
 import { normalize } from './search';
 import { addNote, replaceOwnLine, type LogChange, type LogStamp, type SessionLog } from './sessionLog';
-import type { DocNode, Page } from './types';
+import type { DocNode, Page, StoryKind } from './types';
 
 /** Name des Bausteins im Text. */
 export const QUESTION_NODE = 'question';
@@ -23,12 +24,21 @@ export interface Question {
   updatedAt: number;
 }
 
+/** Namen der Arten der Geschichte; ein leerer Name gilt als Vorgabe. */
+export type StoryKindNames = Record<StoryKind, string>;
+
+export const DEFAULT_KIND_NAMES: StoryKindNames = { act: 'Akt', chapter: 'Kapitel', scene: 'Szene' };
+
 /** Alles, was der Bereich Geschichte beim Projekt speichert. */
 export interface StoryData {
   questions: Question[];
+  /** Wie Akt, Kapitel und Szene heißen. */
+  kindNames: StoryKindNames;
+  /** Ideen: schnell festgehaltene Einfälle, neueste zuerst (siehe domain/ideas). */
+  ideas: Idea[];
 }
 
-export const EMPTY_STORY: StoryData = { questions: [] };
+export const EMPTY_STORY: StoryData = { questions: [], kindNames: DEFAULT_KIND_NAMES, ideas: [] };
 
 /** Die vier Antworten in Anzeigereihenfolge. */
 export const ANSWERS: readonly { answer: Answer; label: string }[] = [
@@ -281,7 +291,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const num = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
-/** Gespeicherte Fragen lesen; Fehlendes wird zu Vorgaben, Unbrauchbares fällt weg, nie ein Fehler. */
+/** Gespeicherte Fragen, Namen der Arten und Ideen lesen; Fehlendes wird zu Vorgaben, Unbrauchbares fällt weg, nie ein Fehler. */
 export function reviveStory(raw: unknown): StoryData {
   const list = isRecord(raw) && Array.isArray(raw.questions) ? raw.questions : Array.isArray(raw) ? raw : [];
   const seen = new Set<string>();
@@ -299,5 +309,15 @@ export function reviveStory(raw: unknown): StoryData {
       updatedAt: num(item.updatedAt, createdAt),
     });
   }
-  return questions.length === 0 ? EMPTY_STORY : { questions };
+  const names = isRecord(raw) ? reviveKindNames(raw.kindNames) : DEFAULT_KIND_NAMES;
+  const ideas = isRecord(raw) ? reviveIdeas(raw.ideas) : [];
+  return questions.length === 0 && names === DEFAULT_KIND_NAMES && ideas.length === 0 ? EMPTY_STORY : { questions, kindNames: names, ideas };
+}
+
+/** Namen der Arten lesen; Fehlendes oder Unbrauchbares wird zur Vorgabe. Gleich der Vorgabe: dieselbe Vorgabe. */
+function reviveKindNames(raw: unknown): StoryKindNames {
+  if (!isRecord(raw)) return DEFAULT_KIND_NAMES;
+  const pick = (kind: StoryKind) => (typeof raw[kind] === 'string' ? (raw[kind] as string) : DEFAULT_KIND_NAMES[kind]);
+  const names: StoryKindNames = { act: pick('act'), chapter: pick('chapter'), scene: pick('scene') };
+  return names.act === DEFAULT_KIND_NAMES.act && names.chapter === DEFAULT_KIND_NAMES.chapter && names.scene === DEFAULT_KIND_NAMES.scene ? DEFAULT_KIND_NAMES : names;
 }

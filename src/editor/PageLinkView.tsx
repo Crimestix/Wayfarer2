@@ -4,6 +4,7 @@ import { displayTitle } from '../domain/pages';
 import { useApp, useWorkspace } from '../ui/context';
 import { HoverPreview } from '../ui/HoverPreview';
 import { PageIcon } from '../ui/icons';
+import { storyIcon } from '../domain/story';
 
 /** Verweis im Text: aktueller Titel, Klick öffnet, Darüberfahren zeigt eine Vorschau. */
 export function PageLinkView({ node, selected }: NodeViewProps) {
@@ -40,7 +41,7 @@ export function PageLinkView({ node, selected }: NodeViewProps) {
         }}
         title={missing ? (page ? 'Seite liegt im Papierkorb' : 'Seite gibt es nicht mehr') : undefined}
       >
-        {page && <PageIcon name={page.icon} size={13} className="page-link-icon" />}
+        {page && <PageIcon name={storyIcon(page)} size={13} className="page-link-icon" />}
         {label}
       </span>
       {hover && page && !missing && <HoverPreview page={page} anchor={hover} onEnter={enter} onLeave={leave} />}

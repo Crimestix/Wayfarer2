@@ -11,6 +11,7 @@ import { useApp, useWorkspace, type AppApi, type AssignTarget, type Notice } fro
 import { PageSearch } from './Home';
 import { PageIcon } from './icons';
 import { Dialog } from './Menu';
+import { storyIcon } from '../domain/story';
 
 const defined = (p: Page | undefined): p is Page => p !== undefined;
 
@@ -212,7 +213,7 @@ export function AssignDialog({ target, onClose }: { target: AssignTarget; onClos
         {under ? (
           <span className="assign-under">
             <span className="muted">nur unter</span>
-            <PageIcon name={under.icon} size={13} />
+            <PageIcon name={storyIcon(under)} size={13} />
             <span className="assign-under-name">{displayTitle(under)}</span>
             <button type="button" className="icon-btn" title="Wieder alle Seiten zeigen" onClick={() => setUnderId(null)}>
               <X size={13} />
@@ -286,7 +287,7 @@ export function AssignDialog({ target, onClose }: { target: AssignTarget; onClos
                 }}
               >
                 <span className="assign-box">{on && <Check size={12} strokeWidth={3} />}</span>
-                <PageIcon name={p.icon} size={14} />
+                <PageIcon name={storyIcon(p)} size={14} />
                 <span className="assign-title">{displayTitle(p)}</span>
                 {kinds.length > 0 && <span className="assign-kinds">{kinds.map(displayTitle).join(', ')}</span>}
                 <span className="assign-path">{path}</span>

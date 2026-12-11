@@ -15,6 +15,7 @@ import { useApp, useWorkspace } from './context';
 import { EventDialog } from './EventDialog';
 import { PageIcon } from './icons';
 import { changeTable, tableNow } from './tableOps';
+import { storyIcon } from '../domain/story';
 
 export function TableEvents() {
   const ws = useWorkspace();
@@ -75,7 +76,7 @@ function Agenda({ cal, onOpen }: { cal: CalendarDef; onOpen: (e: WorldEvent) => 
           onClick={() => (page ? app.openPage(page.id) : onOpen(e))}
         >
           <span className={`tev-title${page ? ' linked' : ''}`}>
-            {page && <PageIcon name={page.icon} size={13} />} {eventTitle(e)}
+            {page && <PageIcon name={storyIcon(page)} size={13} />} {eventTitle(e)}
           </span>
           {details !== '' && <span className="tev-details">{details}</span>}
         </button>

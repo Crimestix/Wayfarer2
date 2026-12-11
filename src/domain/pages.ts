@@ -1,4 +1,4 @@
-import { DEFAULT_ICON, EMPTY_DOC, type DocNode, type Page, type PageTab, type SidebarBlock } from './types';
+import { DEFAULT_ICON, EMPTY_DOC, type DocNode, type Page, type PageTab, type SidebarBlock, type StoryKind } from './types';
 
 export type IdMaker = () => string;
 
@@ -13,6 +13,7 @@ export function newPage(input: {
   isTemplate?: boolean;
   story?: boolean;
   icon?: string;
+  storyKind?: StoryKind | null;
 }): Page {
   return {
     id: input.id,
@@ -24,6 +25,8 @@ export function newPage(input: {
     story: input.isTemplate === true ? false : input.story ?? false,
     playState: null,
     branching: false,
+    storyKind: input.isTemplate === true ? null : input.storyKind ?? null,
+    summary: '',
     hidden: false,
     deletedAt: null,
     deletedRoot: false,
@@ -71,6 +74,8 @@ export function pageFromTemplate(
     kindIds: input.isTemplate ? [] : [template.id],
     banner: template.banner ? { ...template.banner } : null,
     blocks: cloneBlocks(template.blocks, makeIdFn),
+    // Eine Kurzfassung der Vorlage kommt mit – wie ihr Text.
+    summary: template.summary,
   };
 }
 

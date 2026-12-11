@@ -28,6 +28,7 @@ import { useApp, useWorkspace } from './context';
 import { PageSearch } from './Home';
 import { PageIcon } from './icons';
 import { Dialog } from './Menu';
+import { storyIcon } from '../domain/story';
 
 const REPEAT_ORDER: EventRepeat[] = ['none', 'week', 'month', 'year'];
 
@@ -258,7 +259,7 @@ function PagePick({ pageId, placeholder, onPick, onOpen }: { pageId: string | nu
     <span className="ev-page">
       {page ? (
         <button type="button" className="ev-page-link" title="Seite öffnen" onClick={() => onOpen(page.id)}>
-          <PageIcon name={page.icon} size={14} /> {displayTitle(page)}
+          <PageIcon name={storyIcon(page)} size={14} /> {displayTitle(page)}
           {page.deletedAt !== null && <span className="muted small"> (im Papierkorb)</span>}
         </button>
       ) : (

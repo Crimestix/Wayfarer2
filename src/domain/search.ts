@@ -62,7 +62,8 @@ export function searchPages(pages: Iterable<Page>, query: string, limit = 30): S
     }
     if (score === 0) {
       const names = normalize(page.aliases.join(' '));
-      const text = pageDocs(page).map((d) => plainText(d)).join(' ');
+      // Die Kurzfassung (Geschichte) zählt wie Text.
+      const text = [page.summary, ...pageDocs(page).map((d) => plainText(d))].filter((t) => t !== '').join(' ');
       const normText = normalize(text);
       const haystack = `${title} ${names} ${normText}`;
       if (words.every((w) => haystack.includes(w))) {

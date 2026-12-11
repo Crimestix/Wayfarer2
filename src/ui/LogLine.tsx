@@ -23,6 +23,7 @@ import { useApp, useWorkspace } from './context';
 import { PageSearch } from './Home';
 import { PageIcon } from './icons';
 import { Dialog } from './Menu';
+import { storyIcon } from '../domain/story';
 
 const MARK_ICONS: Record<LogMark, LucideIcon> = {
   meeting: Users, decision: Flag, fight: Swords, rest: Moon, downtime: Hourglass, quote: Quote,
@@ -175,7 +176,7 @@ export function LogLine({ entry: e, dim = false, focus = false, hidePlaceId = nu
           <div className="tlog-refs">
             {chips.map((p) => (
               <button key={p.id} type="button" className="tlog-page" title={`${displayTitle(p)} öffnen`} onClick={() => app.openPage(p.id)}>
-                <PageIcon name={p.icon} size={13} /> {displayTitle(p)}
+                <PageIcon name={storyIcon(p)} size={13} /> {displayTitle(p)}
               </button>
             ))}
           </div>
@@ -280,7 +281,7 @@ export function EntryDialog({ entry: e, onClose, onRemove }: { entry: LogEntry; 
           <div className="tlog-refs">
             {pages.map((p) => (
               <span key={p.id} className="tlog-page draft">
-                <PageIcon name={p.icon} size={13} /> {displayTitle(p)}
+                <PageIcon name={storyIcon(p)} size={13} /> {displayTitle(p)}
                 <button type="button" title="Verknüpfung lösen – der Text bleibt" aria-label={`Verknüpfung mit ${displayTitle(p)} lösen`} onClick={() => setPageIds(pageIds.filter((id) => id !== p.id))}><X size={12} /></button>
               </span>
             ))}

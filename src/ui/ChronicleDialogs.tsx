@@ -15,6 +15,7 @@ import { useApp, useWorkspace } from './context';
 import { PageSearch } from './Home';
 import { PageIcon } from './icons';
 import { Dialog } from './Menu';
+import { storyIcon } from '../domain/story';
 
 /** Tag, Monat, Jahr und Uhrzeit im Kalender der Welt; ohne Kalender der Tag seit Beginn und die Uhrzeit. */
 export function WorldTimeFields({ cal, value, onChange }: { cal: CalendarDef | null; value: TimeDraft; onChange: (value: TimeDraft) => void }) {
@@ -201,7 +202,7 @@ export function BackfillDialog({ request, onClose, onAdded }: { request: Backfil
             <div className="tlog-refs">
               {pages.map((p) => (
                 <span key={p.id} className="tlog-page draft">
-                  <PageIcon name={p.icon} size={13} /> {displayTitle(p)}
+                  <PageIcon name={storyIcon(p)} size={13} /> {displayTitle(p)}
                   <button type="button" title="Verknüpfung lösen" aria-label={`Verknüpfung mit ${displayTitle(p)} lösen`} onClick={() => setPageIds(pageIds.filter((id) => id !== p.id))}><X size={12} /></button>
                 </span>
               ))}

@@ -21,8 +21,11 @@ export type MenuEntry =
   | 'separator'
   | { heading: string };
 
-/** Schwebendes Menü an einer Bildschirmstelle (Rechtsklick, „…“, Auswahl). */
-export function Menu({ at, entries, onClose }: { at: Point; entries: MenuEntry[]; onClose: () => void }) {
+/**
+ * Schwebendes Menü an einer Bildschirmstelle (Rechtsklick, „…“, Auswahl). `align: 'right'`: `at.x` ist die rechte
+ * Kante des Menüs – für Knöpfe am rechten Rand, damit das Menü bündig unter ihnen aufgeht.
+ */
+export function Menu({ at, entries, onClose, align = 'left' }: { at: Point; entries: MenuEntry[]; onClose: () => void; align?: 'left' | 'right' }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState(at);
   const items = entries.filter((e): e is Extract<MenuEntry, { onSelect: () => void }> => typeof e === 'object' && 'onSelect' in e);
@@ -32,12 +35,13 @@ export function Menu({ at, entries, onClose }: { at: Point; entries: MenuEntry[]
     const el = ref.current;
     if (!el) return;
     const r = el.getBoundingClientRect();
+    const x = align === 'right' ? at.x - r.width : at.x;
     setPos({
-      x: Math.max(8, Math.min(at.x, window.innerWidth - r.width - 8)),
+      x: Math.max(8, Math.min(x, window.innerWidth - r.width - 8)),
       y: Math.max(8, Math.min(at.y, window.innerHeight - r.height - 8)),
     });
     el.focus();
-  }, [at]);
+  }, [at, align]);
 
   useEffect(() => {
     const down = (e: MouseEvent) => {

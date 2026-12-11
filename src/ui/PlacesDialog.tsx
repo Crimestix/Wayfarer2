@@ -11,6 +11,7 @@ import type { Page } from '../domain/types';
 import { useApp, useWorkspace, type AppApi } from './context';
 import { PageIcon } from './icons';
 import { Dialog } from './Menu';
+import { storyIcon } from '../domain/story';
 
 /** Entfernt einen Verweis-Eintrag – nie die Seite – und bietet das Zurücknehmen an. */
 export function removeRefEntry(app: AppApi, entry: Pick<PlacedEntry, 'page' | 'placement'>): void {
@@ -87,7 +88,7 @@ export function PlacesDialog({ pageId, onClose }: { pageId: string; onClose: () 
         <div className="places-list">
           {places.map((entry) => (
             <div key={entry.placement.id} className="places-row">
-              <PageIcon name={entry.parent.icon} size={15} />
+              <PageIcon name={storyIcon(entry.parent)} size={15} />
               <span className="places-parent" title={pathOf(entry.parent) || undefined}>{displayTitle(entry.parent)}</span>
               <LabelInput
                 key={entry.placement.label}
@@ -119,7 +120,7 @@ export function PlacesDialog({ pageId, onClose }: { pageId: string; onClose: () 
       <div className="pick-list">
         {targets.map((t) => (
           <button key={t.id} type="button" className="pick-row" onClick={() => add(t)}>
-            <PageIcon name={t.icon} size={15} />
+            <PageIcon name={storyIcon(t)} size={15} />
             <span>{displayTitle(t)}</span>
             <span className="pick-path">{pathOf(t)}</span>
           </button>

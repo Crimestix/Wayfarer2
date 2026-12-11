@@ -7,6 +7,7 @@ import { purgeCleanup, purgeIds, purgeKindLoss, restore, trashEntries } from '..
 import { useApp, useWorkspace } from './context';
 import { PageIcon } from './icons';
 import { Dialog } from './Menu';
+import { storyIcon } from '../domain/story';
 
 const when = (t: number) =>
   new Date(t).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -45,7 +46,7 @@ export function TrashDialog({ onClose }: { onClose: () => void }) {
           return (
             <Fragment key={p.id}>
             <div className="trash-row">
-              <PageIcon name={p.icon} size={15} />
+              <PageIcon name={storyIcon(p)} size={15} />
               <span className="trash-title">
                 {displayTitle(p)}
                 {count > 1 && <span className="muted"> mit {count - 1} Unterseite{count > 2 ? 'n' : ''}</span>}

@@ -111,6 +111,8 @@ describe('Arten an einer Seite', () => {
     const p = pageFromTemplate(dorf, { id: 'p', parentId: null, order: 1, now: 2 }, makeId);
     expect(p.kindIds).toEqual(['Dorf']);
     expect(pageFromTemplate(dorf, { id: 't', parentId: null, order: 1, now: 2, isTemplate: true }, makeId).kindIds).toEqual([]);
+    // Eine Kurzfassung der Vorlage kommt mit, wie ihr Text – sie ist auf der neuen Seite sichtbar und änderbar.
+    expect(pageFromTemplate({ ...dorf, summary: 'Ein Dorf am Fluss' }, { id: 'q', parentId: null, order: 1, now: 2 }, makeId).summary).toBe('Ein Dorf am Fluss');
     const all = [...base(), page('Zwei', { kindIds: ['Sippe', 'Bund'], aliases: ['Zwilling'] })];
     const tree = buildTree(all);
     expect(duplicate(tree, 'Zwei', 9, makeId)[0]).toMatchObject({ kindIds: ['Sippe', 'Bund'], aliases: ['Zwilling'], placements: [] });

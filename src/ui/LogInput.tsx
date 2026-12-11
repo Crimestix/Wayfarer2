@@ -18,6 +18,7 @@ import { useApp, useWorkspace } from './context';
 import { PageIcon } from './icons';
 import { MarkIcon } from './LogLine';
 import { logStamp, takeBackWorld } from './tableOps';
+import { storyIcon } from '../domain/story';
 
 interface Draft {
   text: string;
@@ -367,7 +368,7 @@ export function LogInput({ onWritten }: { onWritten: () => void }) {
             {mentionItems.map((item, i) =>
               item.kind === 'page' ? (
                 <button key={item.page.id} type="button" className={`tlog-pop-item${i === active ? ' active' : ''}`} onMouseEnter={() => setActive(i)} onClick={() => pickMention(item)}>
-                  <PageIcon name={item.page.icon} size={14} />
+                  <PageIcon name={storyIcon(item.page)} size={14} />
                   <span className="tlog-pop-label">{item.label}</span>
                   {item.label !== displayTitle(item.page) && <span className="tlog-pop-hint">{displayTitle(item.page)}</span>}
                 </button>
@@ -435,7 +436,7 @@ export function LogInput({ onWritten }: { onWritten: () => void }) {
             const p = alive(r.pageId);
             return (
               <span key={r.pageId} className="tlog-page draft">
-                {p && <PageIcon name={p.icon} size={13} />} {r.label}
+                {p && <PageIcon name={storyIcon(p)} size={13} />} {r.label}
                 <button type="button" title="Verknüpfung lösen – der Name bleibt im Text" aria-label={`Verknüpfung mit ${r.label} lösen`} onClick={() => setDraft({ text, mark, refs: refs.filter((x) => x !== r) })}><X size={12} /></button>
               </span>
             );

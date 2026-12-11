@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { newPage } from '../domain/pages';
 import { EMPTY_EVENTS, newEvent, reviveEvents } from '../domain/events';
 import { addNote, EMPTY_LOG, reviveLog } from '../domain/sessionLog';
+import { addIdea } from '../domain/ideas';
 import { createQuestion, EMPTY_STORY, reviveStory } from '../domain/questions';
+import { setKindName } from '../domain/story';
 import { addClock, EMPTY_TABLE, newClock, openPanel, pageRef, reviveTable, saveSetup } from '../domain/table';
 import type { Page } from '../domain/types';
 import { BrowserStore } from './browserStore';
@@ -172,6 +174,19 @@ describe('Workspace', () => {
     expect(ws.questionUses('q1')).toEqual([]);
     ws.put([{ ...page('Ufer'), content: { type: 'doc', content: [{ type: 'question', attrs: { questionId: 'q1' } }] } }]);
     expect(ws.questionUses('q1').map((u) => u.page.id)).toEqual(['Ufer']);
+  });
+
+  it('schreibt Ideen und eigene Namen der Arten mit und liest sie unverändert wieder', async () => {
+    const store = new FakeStore();
+    const ws = new Workspace(store, [], 10_000);
+    const story = setKindName(addIdea(addIdea(EMPTY_STORY, 'i1', 'Der Fährmann schweigt', 1), 'i2', 'Zwei Zeilen\nam Ufer', 2), 'scene', 'Auftritt');
+    ws.setStory(story);
+    await ws.flush();
+    expect(ws.hasUnsaved()).toBe(false);
+    const read = reviveStory(JSON.parse(store.settings.get('story') ?? 'null'));
+    expect(read).toEqual(story);
+    expect(read.ideas.map((i) => i.text)).toEqual(['Zwei Zeilen\nam Ufer', 'Der Fährmann schweigt']);
+    expect(read.kindNames.scene).toBe('Auftritt');
   });
 
   it('versucht Spieltisch und Mitschrift nach einem Fehler erneut', async () => {

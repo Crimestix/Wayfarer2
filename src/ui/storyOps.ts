@@ -4,8 +4,8 @@
  */
 import { displayTitle } from '../domain/pages';
 import { removeEntry, restoreEntry } from '../domain/sessionLog';
-import { logPlayStateChange, playStateLabel, setBranching, setPlayState } from '../domain/story';
-import type { PlayState } from '../domain/types';
+import { logPlayStateChange, playStateLabel, setBranching, setKindName, setPlayState, setStoryKind, setSummary } from '../domain/story';
+import type { PlayState, StoryKind } from '../domain/types';
 import { flushEditors } from '../editor/flush';
 import type { AppApi } from './context';
 import { logStamp } from './tableOps';
@@ -43,4 +43,21 @@ export function changeBranching(app: AppApi, pageId: string, branching: boolean)
   const page = app.ws.get(pageId);
   if (!page || page.branching === branching) return;
   app.ws.update(pageId, (p) => setBranching(p, branching, Date.now()), { immediate: true });
+}
+
+/** Art einer Seite der Geschichte setzen (null = ohne Art); sofort gespeichert. */
+export function changeStoryKind(app: AppApi, pageId: string, kind: StoryKind | null): void {
+  const page = app.ws.get(pageId);
+  if (!page || page.storyKind === kind) return;
+  app.ws.update(pageId, (p) => setStoryKind(p, kind, Date.now()), { immediate: true });
+}
+
+/** Kurzfassung schreiben – wie der Titel: gleich im Speicher, kurz danach in der Ablage. */
+export function changeSummary(app: AppApi, pageId: string, summary: string): void {
+  app.ws.update(pageId, (p) => setSummary(p, summary, Date.now()));
+}
+
+/** Eine Art umbenennen; sofort gespeichert. */
+export function renameStoryKind(app: AppApi, kind: StoryKind, name: string): void {
+  app.ws.setStory(setKindName(app.ws.story, kind, name));
 }

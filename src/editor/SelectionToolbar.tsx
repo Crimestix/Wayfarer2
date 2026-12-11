@@ -15,6 +15,7 @@ import type { Page } from '../domain/types';
 import type { AppApi } from '../ui/context';
 import { PageIcon } from '../ui/icons';
 import { HIGHLIGHTS, looksLikeUrl, normalizeUrl, TEXT_COLORS, type TextAlign } from './format';
+import { storyIcon } from '../domain/story';
 
 type Panel = 'type' | 'link' | 'color' | 'align' | null;
 
@@ -296,7 +297,7 @@ function LinkPanel({ editor, app, selfId, href, onDone }: { editor: Editor; app:
               )}
               {c.kind === 'page' && (
                 <>
-                  <PageIcon name={c.page.icon} size={14} /> <span className="sel-item-text">{displayTitle(c.page)}</span>
+                  <PageIcon name={storyIcon(c.page)} size={14} /> <span className="sel-item-text">{displayTitle(c.page)}</span>
                 </>
               )}
               {c.kind === 'create' && (

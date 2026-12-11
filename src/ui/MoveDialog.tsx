@@ -7,6 +7,7 @@ import type { DropPosition, Page, Section } from '../domain/types';
 import { useWorkspace } from './context';
 import { PageIcon } from './icons';
 import { Dialog } from './Menu';
+import { storyIcon } from '../domain/story';
 
 /** „Verschieben …“: Ziel wählen, die Seite wird dort als Unterseite eingehängt. */
 export function MoveDialog({
@@ -48,7 +49,7 @@ export function MoveDialog({
         ))}
         {targets.map((t) => (
           <button key={t.id} type="button" className="pick-row" onClick={() => onMove(t.id, 'inside', sectionOf(t))}>
-            <PageIcon name={t.icon} size={15} />
+            <PageIcon name={storyIcon(t)} size={15} />
             <span>{displayTitle(t)}</span>
             <span className="pick-path">{[AREA_NAMES[sectionOf(t)], path(t)].filter((x) => x !== '').join(' › ')}</span>
           </button>

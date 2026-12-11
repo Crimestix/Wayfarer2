@@ -72,6 +72,13 @@ export interface Page {
   playState: PlayState | null;
   /** Unterseiten zur freien Wahl (true) oder der Reihe nach (false) – nur ein Hinweis, nichts wird erzwungen. */
   branching: boolean;
+  /**
+   * Art einer Seite der Geschichte (Akt, Kapitel, Szene); null = ohne Art. Gilt nur im Bereich Geschichte –
+   * außerhalb bleibt der Wert stehen, wird aber nicht gezeigt.
+   */
+  storyKind: StoryKind | null;
+  /** Kurzfassung: ein, zwei Sätze, worum es geht – getrennt vom ganzen Text. */
+  summary: string;
   hidden: boolean;
   /** Zeitpunkt des Verschiebens in den Papierkorb, sonst null. */
   deletedAt: number | null;
@@ -100,6 +107,9 @@ export type Section = 'world' | 'story' | 'templates';
 
 /** Spielstand einer Seite der Geschichte (null = noch nicht gespielt). */
 export type PlayState = 'played' | 'skipped' | 'other';
+
+/** Feste Arten der Geschichte; ihre Namen wählt der Spielleiter (Vorgabe: Akt, Kapitel, Szene). */
+export type StoryKind = 'act' | 'chapter' | 'scene';
 
 export type DropPosition = 'before' | 'after' | 'inside';
 

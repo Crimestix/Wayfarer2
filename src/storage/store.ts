@@ -85,6 +85,8 @@ export function revivePage(raw: unknown): Page | null {
     story: r.story === true && r.isTemplate !== true,
     playState: r.playState === 'played' || r.playState === 'skipped' || r.playState === 'other' ? r.playState : null,
     branching: r.branching === true,
+    storyKind: r.storyKind === 'act' || r.storyKind === 'chapter' || r.storyKind === 'scene' ? r.storyKind : null,
+    summary: typeof r.summary === 'string' ? r.summary : '',
     hidden: r.hidden === true,
     deletedAt: typeof r.deletedAt === 'number' ? r.deletedAt : null,
     deletedRoot: r.deletedRoot === true,

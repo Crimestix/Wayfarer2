@@ -18,6 +18,7 @@ import { TIMELINE_PAGE, Timeline } from './ChronicleTimeline';
 import { useApp, useWorkspace } from './context';
 import { PageIcon } from './icons';
 import { EntryDialog, FilterIcon } from './LogLine';
+import { storyIcon } from '../domain/story';
 
 /** Eine Seite wählen, um den Verlauf einzugrenzen; die gewählte steht als Marke da und geht mit einem Klick wieder. */
 function PagePick({ value, onChange, placeholder, title }: { value: string | null; onChange: (id: string | null) => void; placeholder: string; title?: string }) {
@@ -38,7 +39,7 @@ function PagePick({ value, onChange, placeholder, title }: { value: string | nul
   if (page) {
     return (
       <button type="button" className="chron-pick on" title="Eingrenzung aufheben" onClick={() => onChange(null)}>
-        <PageIcon name={page.icon} size={13} />
+        <PageIcon name={storyIcon(page)} size={13} />
         <span>{displayTitle(page)}</span>
         <X size={13} />
       </button>
@@ -83,7 +84,7 @@ function PagePick({ value, onChange, placeholder, title }: { value: string | nul
         <div className="chron-pick-list" onMouseDown={(e) => e.preventDefault()}>
           {found.map((p, i) => (
             <button key={p.id} type="button" className={i === active ? 'active' : ''} onMouseEnter={() => setActive(i)} onClick={() => pick(p)}>
-              <PageIcon name={p.icon} size={14} />
+              <PageIcon name={storyIcon(p)} size={14} />
               <span>{displayTitle(p)}</span>
             </button>
           ))}
@@ -245,7 +246,7 @@ function Mentions({ entries, filtered, pageId, onPick }: { entries: LogEntry[]; 
           const active = id === pageId;
           return (
             <button key={id} type="button" className="chron-mention" aria-pressed={active} title={active ? 'Eingrenzung aufheben' : `Nur zeigen, was ${displayTitle(page)} betrifft`} onClick={() => onPick(active ? null : id)}>
-              <PageIcon name={page.icon} size={14} />
+              <PageIcon name={storyIcon(page)} size={14} />
               <span className="chron-mention-name">{displayTitle(page)}</span>
               {active ? <X size={13} /> : <span className="chron-mention-count">{count}</span>}
             </button>

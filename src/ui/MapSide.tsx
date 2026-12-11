@@ -22,6 +22,7 @@ import { IconPicker } from './IconPicker';
 import { PageIcon } from './icons';
 import { groupName } from './MapList';
 import { MeasurePanel, RoutePanel, type MapTravelState } from './MapTravel';
+import { storyIcon } from '../domain/story';
 
 interface Props {
   page: Page;
@@ -127,7 +128,7 @@ function LinkSection({
         <>
           <div className="pin-link">
             <button type="button" className="pin-link-page" title={`Seite öffnen (auch: Doppelklick auf ${what})`} onClick={() => onOpen(linked.id)}>
-              <PageIcon name={linked.icon} size={14} />
+              <PageIcon name={storyIcon(linked)} size={14} />
               <span>{displayTitle(linked)}</span>
               <ArrowUpRight size={13} />
             </button>

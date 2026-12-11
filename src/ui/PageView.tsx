@@ -1,4 +1,4 @@
-import { ArrowUpRight, AtSign, CalendarPlus, FileStack, ImagePlus, ListChecks, MoveVertical, PanelRight, Replace, Shapes, X } from 'lucide-react';
+import { ArrowUpRight, AtSign, CalendarPlus, ChevronDown, FileStack, ImagePlus, ListChecks, MoveVertical, PanelRight, Plus, Replace, Shapes, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { pickImageFile } from '../editor/commands';
 import { PageEditor } from '../editor/Editor';
@@ -8,15 +8,17 @@ import { mentionedIn } from '../domain/links';
 import { clearLiveKinds, impliedKindIds, kindOptions, removeKind } from '../domain/kinds';
 import { aliasesText, displayTitle, fillFromTemplate, isBlankPage, kindsOf, makeId, parseAliases, setAliases, validTab } from '../domain/pages';
 import { placesOf, placeText } from '../domain/placements';
-import { ancestors, sectionOf, type TreeIndex } from '../domain/tree';
-import { playStateLabel, storyOutline, summaryText } from '../domain/story';
-import type { Page } from '../domain/types';
+import { ancestors, applyMove, planMove, sectionOf, type TreeIndex } from '../domain/tree';
+import { firstChildKind, KIND_ICONS, kindName, oneLineSummary, openQuestionsOf, participants, playStateLabel, STORY_KINDS, storyIcon, storyKindOf, storyOutline, suggestedChildKind, summaryPlaceholder, summaryText } from '../domain/story';
+import { questionTitle } from '../domain/questions';
+import type { DropPosition, Page, StoryKind } from '../domain/types';
 import { withOwnQuestions } from './questionOps';
 import { assignKind } from './AssignDialog';
 import { readLocal, useApp, useWorkspace, writeLocal, type Point } from './context';
 import { IconPicker } from './IconPicker';
 import { EventDialog } from './EventDialog';
 import { PageIcon } from './icons';
+import { useAutoHeight } from './useAutoHeight';
 import { PageEvents } from './PageEvents';
 import { PageLog } from './ChronicleView';
 import { linesOfPage } from '../domain/sessionLog';
@@ -24,7 +26,8 @@ import { Menu, type MenuEntry } from './Menu';
 import { PageTabs } from './PageTabs';
 import { PlacesDialog } from './PlacesDialog';
 import { Sidebar } from './Sidebar';
-import { ForkMark, PlayMark, storyMenuEntries } from './StoryMarks';
+import { ForkMark, kindChoiceEntries, NewChildInput, PlayMark, storyMenuEntries } from './StoryMarks';
+import { changeSummary } from './storyOps';
 import { TemplateSyncButton } from './TemplateSync';
 import { MapView, type MapFocusRequest } from './MapView';
 import { MapList } from './MapList';
@@ -77,6 +80,12 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
   // Seiten der Geschichte: Spielstand und Wahl der Unterseiten.
   const isStory = sectionOf(page) === 'story';
   const [playAt, setPlayAt] = useState<Point | null>(null);
+  const [storyKindAt, setStoryKindAt] = useState<Point | null>(null);
+  const storyKind = storyKindOf(page);
+  // Kurzfassung: in der Geschichte immer; anderswo, solange eine dasteht (sonst wäre sie unsichtbar und doch zu finden).
+  // Einmal angefasst, bleibt das Feld bis zum Seitenwechsel – auch wenn es leer wird.
+  const [summaryKeptFor, setSummaryKeptFor] = useState<string | null>(null);
+  const showSummary = isStory || page.summary !== '' || summaryKeptFor === page.id;
   // Eine komplett leere Seite bietet an, sie aus einer Vorlage zu füllen.
   const [fillAt, setFillAt] = useState<Point | null>(null);
   const [editorRev, setEditorRev] = useState(0);
@@ -249,11 +258,24 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
               {page.branching && ws.tree().children(page.id, 'story').length > 0 && <span className="play-state-note">· freie Wahl</span>}
             </button>
           )}
+          {isStory && (
+            <button
+              type="button"
+              className={`ghost-btn story-kind-btn${storyKind ? '' : ' is-none'}`}
+              title={`Art dieser Seite der Geschichte: ${STORY_KINDS.map((k) => kindName(ws.story.kindNames, k)).join(', ')} oder keine`}
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setStoryKindAt({ x: r.left, y: r.bottom + 4 });
+              }}
+            >
+              {storyKind ? <><PageIcon name={KIND_ICONS[storyKind]} size={13} /> {kindName(ws.story.kindNames, storyKind)}</> : 'Ohne Art'}
+            </button>
+          )}
           {kinds.length > 0 && (
             <span className="kind-chips">
               {kinds.map((k) => (
                 <button key={k.id} type="button" className="kind-chip" title="Arten dieser Seite ändern" onClick={openKindMenu}>
-                  <PageIcon name={k.icon} size={13} /> {displayTitle(k)}
+                  <PageIcon name={storyIcon(k)} size={13} /> {displayTitle(k)}
                 </button>
               ))}
             </span>
@@ -299,10 +321,11 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
               setIconAt({ x: r.left, y: r.bottom + 6 });
             }}
           >
-            <PageIcon name={page.icon} size={30} strokeWidth={2.25} />
+            <PageIcon name={storyIcon(page)} size={30} strokeWidth={2.25} />
           </button>
           <TitleInput page={page} compact={mapTab !== undefined} />
         </div>
+        {showSummary && <SummaryInput page={page} kind={storyKind} onFocus={() => setSummaryKeptFor(page.id)} />}
         {!page.isTemplate && (page.aliases.length > 0 || aliasEdit || places.length > 0) && (
           <div className="page-also">
             {aliasEdit ? (
@@ -379,6 +402,7 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
                 </button>
               )}
               {!hidden && <PageEditor key={`${page.id}:${tab ?? 'main'}:${editorRev}`} page={page} tabId={tab} />}
+              {isStory && <StoryInvolved page={page} />}
               {isStory && <StoryContents page={page} />}
               <MentionedIn page={page} />
               {!page.isTemplate && <PageEvents page={page} onOpen={setEventOpen} onAdd={addEvent} />}
@@ -393,6 +417,7 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
           {!hidden && <Outline key={`${page.id}:${tab ?? 'main'}`} />}
         </>
       )}
+      {storyKindAt && <Menu at={storyKindAt} entries={kindChoiceEntries(app, page)} onClose={() => setStoryKindAt(null)} />}
       {playAt && <Menu at={playAt} entries={storyMenuEntries(app, page, ws.tree().children(page.id, 'story').length > 0)} onClose={() => setPlayAt(null)} />}
       {kindAt && (
         <Menu
@@ -409,14 +434,14 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
       {fillAt && (
         <Menu
           at={fillAt}
-          entries={[{ heading: 'Aus Vorlage füllen' }, ...templates.map((t) => ({ label: displayTitle(t), icon: <PageIcon name={t.icon} size={15} />, onSelect: () => fillFrom(t) }))]}
+          entries={[{ heading: 'Aus Vorlage füllen' }, ...templates.map((t) => ({ label: displayTitle(t), icon: <PageIcon name={storyIcon(t)} size={15} />, onSelect: () => fillFrom(t) }))]}
           onClose={() => setFillAt(null)}
         />
       )}
       {placesOpen && <PlacesDialog pageId={page.id} onClose={() => setPlacesOpen(false)} />}
       {eventOpen && <EventDialog key={eventOpen.id} event={eventOpen} onClose={() => setEventOpen(null)} />}
       {iconAt && (
-        <IconPicker at={iconAt} current={page.icon} onPick={(icon) => ws.update(page.id, (p) => ({ ...p, icon }), { immediate: true })} onClose={() => setIconAt(null)} />
+        <IconPicker at={iconAt} current={storyIcon(page)} onPick={(icon) => ws.update(page.id, (p) => ({ ...p, icon }), { immediate: true })} onClose={() => setIconAt(null)} />
       )}
     </div>
   );
@@ -496,7 +521,7 @@ function Crumbs({ path }: { path: Page[] }) {
         <Menu
           at={menuAt}
           onClose={() => setMenuAt(null)}
-          entries={middle.map((p) => ({ label: displayTitle(p), icon: <PageIcon name={p.icon} size={14} />, onSelect: () => app.openPage(p.id) }))}
+          entries={middle.map((p) => ({ label: displayTitle(p), icon: <PageIcon name={storyIcon(p)} size={14} />, onSelect: () => app.openPage(p.id) }))}
         />
       )}
     </nav>
@@ -595,8 +620,10 @@ export function TitleInput({ page, compact }: { page: Page; compact: boolean }) 
       onKeyDown={(e) => {
         if (e.key === 'Enter' || (e.key === 'ArrowDown' && e.currentTarget.selectionStart === e.currentTarget.value.length)) {
           e.preventDefault();
-          const pm = e.currentTarget.closest('.page-scroll, .tp-page')?.querySelector<HTMLElement>('.page-main .ProseMirror, .tp-text .ProseMirror');
-          pm?.focus();
+          const box = e.currentTarget.closest('.page-scroll, .tp-page');
+          // Erst die Kurzfassung (Seiten der Geschichte), sonst gleich der Text.
+          const next = box?.querySelector<HTMLElement>('.summary-input') ?? box?.querySelector<HTMLElement>('.page-main .ProseMirror, .tp-text .ProseMirror');
+          next?.focus();
         }
       }}
     />
@@ -651,14 +678,109 @@ function PageLogSection({ page }: { page: Page }) {
   return <PageLog pageId={page.id} lines={lines} />;
 }
 
-/** „Inhalt“ einer Seite der Geschichte: ihre direkten Unterseiten mit Spielstand – abgeleitet aus dem Baum. */
+/**
+ * Kurzfassung unter dem Titel: ein, zwei Sätze, getrennt vom ganzen Text. Wird geschrieben wie der Titel – sofort
+ * im Speicher, kurz danach in der Ablage, spätestens beim Wechsel der Seite. Enter springt in den Text.
+ */
+function SummaryInput({ page, kind, onFocus }: { page: Page; kind: StoryKind | null; onFocus: () => void }) {
+  const app = useApp();
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useAutoHeight(ref, [page.summary]);
+  return (
+    <textarea
+      ref={ref}
+      className="summary-input"
+      rows={1}
+      aria-label="Kurzfassung"
+      placeholder={summaryPlaceholder(app.ws.story.kindNames, kind)}
+      value={page.summary}
+      onFocus={onFocus}
+      onChange={(e) => changeSummary(app, page.id, oneLineSummary(e.target.value))}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || (e.key === 'ArrowDown' && e.currentTarget.selectionStart === e.currentTarget.value.length)) {
+          e.preventDefault();
+          e.currentTarget.closest('.page-scroll')?.querySelector<HTMLElement>('.page-main .ProseMirror')?.focus();
+        }
+      }}
+    />
+  );
+}
+
+/** „Beteiligt“: wer und was mit „@“ in der Seite steht, dazu Verweise auf die Geschichte und offene Fragen. */
+function StoryInvolved({ page }: { page: Page }) {
+  const app = useApp();
+  const ws = useWorkspace();
+  const all = ws.all();
+  const story = ws.story;
+  const who = useMemo(() => participants(page, (id) => ws.get(id)), [page, all, ws]);
+  const open = useMemo(() => openQuestionsOf(page, story), [page, story]);
+  if (who.world.length === 0 && who.story.length === 0 && open.length === 0) return null;
+  const chip = (p: Page) => (
+    <button key={p.id} type="button" className="mentioned-item" onClick={() => app.openPage(p.id)}>
+      <PageIcon name={storyIcon(p)} size={14} /> {displayTitle(p)}
+    </button>
+  );
+  return (
+    <section className="mentioned story-involved">
+      {who.world.length > 0 && (
+        <div className="story-involved-row">
+          <div className="mentioned-title">Beteiligt</div>
+          <div className="mentioned-list">{who.world.map(chip)}</div>
+        </div>
+      )}
+      {who.story.length > 0 && (
+        <div className="story-involved-row">
+          <div className="mentioned-title">Verweise in der Geschichte</div>
+          <div className="mentioned-list">{who.story.map(chip)}</div>
+        </div>
+      )}
+      {open.length > 0 && (
+        <div className="story-involved-row">
+          <div className="mentioned-title">Offene Fragen: {open.length}</div>
+          <ul className="story-open-questions">
+            {open.map((q) => (
+              <li key={q.id}>{questionTitle(q)}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Kennung beim Ziehen einer Zeile im „Inhalt“ – nur innerhalb dieser Liste. */
+const CONTENTS_DRAG_TYPE = 'application/x-weltwerk-contents';
+
+/**
+ * „Inhalt“ einer Seite der Geschichte: ihre direkten Unterseiten mit Art, Kurzfassung und Spielstand – abgeleitet
+ * aus dem Baum. So lässt sich die Geschichte von oben nach unten lesen, ohne Seiten zu öffnen. Zeilen lassen sich
+ * ziehen (nur die Reihenfolge unter dieser Seite ändert sich); unten legt „+ Szene anlegen“ gleich hier eine an.
+ */
 function StoryContents({ page }: { page: Page }) {
   const app = useApp();
   const ws = useWorkspace();
   const tree = ws.tree();
   const outline = useMemo(() => storyOutline(tree, page.id), [tree, page.id]);
-  if (outline.items.length === 0) return null;
+  const names = ws.story.kindNames;
+  const offered = suggestedChildKind(storyKindOf(page));
+  const [adding, setAdding] = useState<StoryKind | null | undefined>(undefined);
+  const [addAt, setAddAt] = useState<Point | null>(null);
+  const dragId = useRef<string | null>(null);
+  const [drop, setDrop] = useState<{ id: string; position: DropPosition } | null>(null);
+  const kind = storyKindOf(page);
+  // Ohne Unterseiten nur bei Akt und Kapitel: dort gehören Unterseiten dazu – bei Szenen wäre es nur Lärm.
+  if (outline.items.length === 0 && adding === undefined && kind !== 'act' && kind !== 'chapter') return null;
   const counts = summaryText(outline.summary);
+  // Zuerst angeboten: die Art der letzten Unterseite (bei älteren Seiten oft keine) – sonst der Vorschlag zur Art.
+  const first = firstChildKind(kind, outline.items.map((i) => i.kind));
+  const dropOn = (targetId: string, position: DropPosition) => {
+    const id = dragId.current;
+    dragId.current = null;
+    setDrop(null);
+    if (!id || id === targetId) return;
+    const plan = planMove(tree, id, targetId, position, 'story');
+    if (plan && plan.parentId === page.id) ws.put(applyMove(tree, id, plan, Date.now()), { immediate: true });
+  };
   return (
     <section className="mentioned story-contents">
       <div className="mentioned-title">
@@ -667,15 +789,89 @@ function StoryContents({ page }: { page: Page }) {
         {counts !== '' && <span className="story-contents-sum"> · {counts}</span>}
       </div>
       <div className="story-contents-list">
-        {outline.items.map((it) => (
-          <button key={it.page.id} type="button" className={`story-contents-item${it.state ? ` is-${it.state}` : ''}`} title={playStateLabel(it.state)} onClick={() => app.openPage(it.page.id)}>
-            <span className="story-contents-mark">{outline.branching ? <ForkMark /> : null}<PlayMark state={it.state} /></span>
-            <PageIcon name={it.page.icon} size={14} />
-            <span className="story-contents-title">{displayTitle(it.page)}</span>
-            {it.childCount > 0 && <span className="story-contents-count">{it.childCount}</span>}
-          </button>
-        ))}
+        {outline.items.map((it) => {
+          const mark = drop?.id === it.page.id ? ` drop-${drop.position}` : '';
+          return (
+            <button
+              key={it.page.id}
+              type="button"
+              className={`story-contents-item${it.state ? ` is-${it.state}` : ''}${mark}`}
+              title={playStateLabel(it.state)}
+              draggable
+              onClick={() => app.openPage(it.page.id)}
+              onDragStart={(e) => {
+                dragId.current = it.page.id;
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData(CONTENTS_DRAG_TYPE, it.page.id);
+              }}
+              onDragEnd={() => {
+                dragId.current = null;
+                setDrop(null);
+              }}
+              onDragOver={(e) => {
+                if (!dragId.current || dragId.current === it.page.id) return;
+                e.preventDefault();
+                const r = e.currentTarget.getBoundingClientRect();
+                const position: DropPosition = e.clientY - r.top < r.height / 2 ? 'before' : 'after';
+                if (drop?.id !== it.page.id || drop.position !== position) setDrop({ id: it.page.id, position });
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop((d) => (d?.id === it.page.id ? null : d));
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                const r = e.currentTarget.getBoundingClientRect();
+                dropOn(it.page.id, e.clientY - r.top < r.height / 2 ? 'before' : 'after');
+              }}
+            >
+              <span className="story-contents-mark">{outline.branching ? <ForkMark /> : null}<PlayMark state={it.state} /></span>
+              <PageIcon name={storyIcon(it.page)} size={14} />
+              <span className="story-contents-body">
+                <span className="story-contents-line">
+                  <span className="story-contents-title">{displayTitle(it.page)}</span>
+                  {it.kind && <span className="story-contents-kind">{kindName(names, it.kind)}</span>}
+                  {it.childCount > 0 && <span className="story-contents-count">{it.childCount}</span>}
+                </span>
+                <span className={`story-contents-summary${it.page.summary.trim() === '' ? ' empty' : ''}`}>{it.page.summary.trim() || 'Noch keine Kurzfassung'}</span>
+              </span>
+            </button>
+          );
+        })}
+        {adding !== undefined && (
+          <NewChildInput
+            placeholder={adding ? `Titel – ${kindName(names, adding)}` : 'Titel der neuen Seite'}
+            onCreate={(title) => app.createPage({ parentId: page.id, section: 'story', title, storyKind: adding, open: false })}
+            onDone={() => setAdding(undefined)}
+          />
+        )}
       </div>
+      <div className="story-contents-add">
+        <button type="button" className="ghost-btn" title="Gleich hier eine Unterseite anlegen, ohne die Seite zu verlassen" onClick={() => setAdding(first)}>
+          <Plus size={14} /> {first ? `${kindName(names, first)} anlegen` : 'Seite anlegen'}
+        </button>
+        <button
+          type="button"
+          className="ghost-btn story-contents-more"
+          title="Andere Art anlegen"
+          aria-label="Andere Art anlegen"
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            setAddAt({ x: r.left, y: r.bottom + 4 });
+          }}
+        >
+          <ChevronDown size={14} />
+        </button>
+      </div>
+      {addAt && (
+        <Menu
+          at={addAt}
+          onClose={() => setAddAt(null)}
+          entries={[
+            ...offered.map((k) => ({ label: `${kindName(names, k)} anlegen`, icon: <PageIcon name={KIND_ICONS[k]} size={15} />, onSelect: () => setAdding(k) })),
+            { label: 'Seite ohne Art', icon: <PageIcon name="file" size={15} />, onSelect: () => setAdding(null) },
+          ]}
+        />
+      )}
     </section>
   );
 }
@@ -692,7 +888,7 @@ function MentionedIn({ page }: { page: Page }) {
       <div className="mentioned-list">
         {list.map((p) => (
           <button key={p.id} type="button" className="mentioned-item" onClick={() => app.openPage(p.id)}>
-            <PageIcon name={p.icon} size={14} /> {displayTitle(p)}
+            <PageIcon name={storyIcon(p)} size={14} /> {displayTitle(p)}
           </button>
         ))}
       </div>
@@ -712,7 +908,7 @@ function kindEntries(page: Page, tree: TreeIndex, toggle: (kindId: string | null
     const checked = page.kindIds.includes(kind.id);
     entries.push({
       label: displayTitle(kind),
-      icon: <PageIcon name={kind.icon} size={14} />,
+      icon: <PageIcon name={storyIcon(kind)} size={14} />,
       checked,
       indent: depth,
       keepOpen: true,

@@ -20,12 +20,13 @@ import { TableEvents } from './TableEvents';
 import { TableLog } from './TableLog';
 import { TableMap } from './TableMap';
 import { changeTable, openOnTable } from './tableOps';
+import { storyIcon } from '../domain/story';
 
 /** Symbol einer Fläche für Kopf und Reiter. */
 export function PanelIcon({ panel, page, size = 15 }: { panel: Panel; page: Page | undefined; size?: number }) {
   switch (panel.kind) {
     case 'page':
-      return page ? <PageIcon name={page.icon} size={size} /> : <FileText size={size} />;
+      return page ? <PageIcon name={storyIcon(page)} size={size} /> : <FileText size={size} />;
     case 'map':
       return <MapIcon size={size} />;
     case 'log':
@@ -145,7 +146,7 @@ function BlockPanelView({ pageId, blockId }: { pageId: string; blockId: string }
     <div className="tp-block tp-scroll">
       <Sidebar page={page} only={blockId} />
       <button type="button" className="ghost-btn tp-block-source" title="Seite dieses Bausteins auf den Tisch legen" onClick={() => app.openPage(page.id)}>
-        <PageIcon name={page.icon} size={14} /> {displayTitle(page)}
+        <PageIcon name={storyIcon(page)} size={14} /> {displayTitle(page)}
       </button>
     </div>
   );

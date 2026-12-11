@@ -15,7 +15,8 @@ import { Menu, type MenuEntry } from './Menu';
 import { MoveDialog } from './MoveDialog';
 import { PlacesDialog, removeRefEntry, retargetRefEntry } from './PlacesDialog';
 import { withOwnQuestions } from './questionOps';
-import { ForkMark, PlayMark, storyMenuEntries } from './StoryMarks';
+import { kindName, storyIcon, storyKindOf } from '../domain/story';
+import { ForkMark, kindChoiceEntries, newStoryEntries, PlayMark, storyMenuEntries } from './StoryMarks';
 
 interface Props {
   section: Section;
@@ -23,6 +24,8 @@ interface Props {
   setExpanded: (fn: (prev: Set<string>) => Set<string>) => void;
   /** Nur die Unterseiten dieser Seite zeigen (Schnelllink). */
   rootId?: string | null;
+  /** Die offene Seite hervorheben – nicht, solange die Mitte etwas anderes zeigt (Gliederung, Kalender, Chronik). */
+  showCurrent?: boolean;
 }
 
 /** `key`: Schlüssel der Zeile (siehe `rowKey`) – eine Seite kann als Verweis-Eintrag mehrfach im Baum stehen. */
@@ -41,7 +44,7 @@ const sharedDrag: { current: { pageId: string; placementId?: string } | null } =
 type RowRef = Pick<VisibleRow, 'page' | 'placement'>;
 
 /** Ein Bereich des Seitenbaums (Welt, Geschichte oder Vorlagen). */
-export function Tree({ section, expanded, setExpanded, rootId = null }: Props) {
+export function Tree({ section, expanded, setExpanded, rootId = null, showCurrent = true }: Props) {
   const app = useApp();
   const ws = useWorkspace();
   const tree = ws.tree();
@@ -58,6 +61,8 @@ export function Tree({ section, expanded, setExpanded, rootId = null }: Props) {
   const [moving, setMoving] = useState<Page | null>(null);
   const [assigning, setAssigning] = useState<string | null>(null);
   const [drop, setDrop] = useState<DropTarget | null>(null);
+  // Zweites Menü an derselben Stelle: Art wählen oder Unterseite einer Art anlegen (Geschichte).
+  const [subMenu, setSubMenu] = useState<{ at: Point; entries: MenuEntry[] } | null>(null);
   const dragRow = sharedDrag;
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -111,14 +116,20 @@ export function Tree({ section, expanded, setExpanded, rootId = null }: Props) {
 
   const newChild = (page: Page, at: Point) => {
     toggle(page.id, true);
-    app.requestNewPage({ parentId: page.id, section, at });
+    // In der Geschichte: erst die Art (die natürlichste zuerst), dann wie immer „Leere Seite“ oder Vorlage.
+    if (section === 'story') setSubMenu({ at, entries: newStoryEntries(app, page, at) });
+    else app.requestNewPage({ parentId: page.id, section, at });
   };
 
   const menuEntries = (page: Page): MenuEntry[] => {
     const at = menu?.at ?? { x: 0, y: 0 };
+    const kind = storyKindOf(page);
     return [
       ...(section === 'story' ? [...storyMenuEntries(app, page, tree.children(page.id, section).length > 0), 'separator' as const] : []),
-      { label: 'Unterseite anlegen', icon: <Plus size={15} />, onSelect: () => newChild(page, at) },
+      { label: section === 'story' ? 'Unterseite anlegen …' : 'Unterseite anlegen', icon: <Plus size={15} />, onSelect: () => newChild(page, at) },
+      ...(section === 'story'
+        ? [{ label: 'Art …', icon: <Shapes size={15} />, hint: kind ? kindName(ws.story.kindNames, kind) : 'keine', onSelect: () => setSubMenu({ at, entries: kindChoiceEntries(app, page) }) }]
+        : []),
       { label: 'Umbenennen', icon: <Pencil size={15} />, hint: 'F2', onSelect: () => setRenaming(page.id) },
       { label: 'Symbol ändern', icon: <Shapes size={15} />, onSelect: () => setIconFor({ at, page }) },
       { label: 'Duplizieren', icon: <Copy size={15} />, onSelect: () => ws.put(withOwnQuestions(ws, duplicate(tree, page.id, Date.now(), makeId, { titleSuffix: ' (Kopie)' })), { immediate: true }) },
@@ -318,7 +329,7 @@ export function Tree({ section, expanded, setExpanded, rootId = null }: Props) {
         const { page, depth, hasChildren, expanded: isOpen, placement } = row;
         const key = rowKey(row);
         const isDrop = drop?.key === key ? drop.position : null;
-        const isCurrent = page.id === app.currentId && (!placement || key === currentKey);
+        const isCurrent = showCurrent && page.id === app.currentId && (!placement || key === currentKey);
         const tabName = placement ? placementTabName(page, placement) : null;
         return (
           <div
@@ -386,7 +397,7 @@ export function Tree({ section, expanded, setExpanded, rootId = null }: Props) {
             </button>
             {section === 'story' && !placement && page.parentId !== null && tree.get(page.parentId)?.branching === true && <ForkMark />}
             {section === 'story' && !placement && <PlayMark state={page.playState} />}
-            <PageIcon name={page.icon} size={15} className="tree-icon" />
+            <PageIcon name={storyIcon(page)} size={15} className="tree-icon" />
             {renaming === key ? (
               placement ? (
                 <RenameInput initial={placement.label} placeholder={displayTitle(page)} onDone={(t) => commitLabel(page, placement, t)} onCancel={() => setRenaming(null)} />
@@ -436,11 +447,12 @@ export function Tree({ section, expanded, setExpanded, rootId = null }: Props) {
       })}
       {drop?.key === null && <div className="tree-drop-end" />}
       {menu && <Menu at={menu.at} entries={menu.placement ? refEntries(menu.page, menu.placement) : menuEntries(menu.page)} onClose={() => setMenu(null)} />}
+      {subMenu && <Menu at={subMenu.at} entries={subMenu.entries} onClose={() => setSubMenu(null)} />}
       {placing && <PlacesDialog pageId={placing} onClose={() => setPlacing(null)} />}
       {iconFor && (
         <IconPicker
           at={iconFor.at}
-          current={iconFor.page.icon}
+          current={storyIcon(iconFor.page)}
           onPick={(icon) => ws.update(iconFor.page.id, (p) => ({ ...p, icon }), { immediate: true })}
           onClose={() => setIconFor(null)}
         />

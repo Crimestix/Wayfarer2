@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { excerpt } from '../domain/links';
 import { displayTitle } from '../domain/pages';
+import { storyIcon } from '../domain/story';
 import { ancestors } from '../domain/tree';
 import type { Page } from '../domain/types';
 import { useApp } from './context';
@@ -33,8 +34,9 @@ export function HoverPreview({ page, anchor, onEnter, onLeave }: { page: Page; a
       <div className="hover-body">
         {path && <div className="hover-path">{path}</div>}
         <div className="hover-title">
-          <PageIcon name={page.icon} size={16} /> {displayTitle(page)}
+          <PageIcon name={storyIcon(page)} size={16} /> {displayTitle(page)}
         </div>
+        {page.summary.trim() !== '' && <div className="hover-summary">{page.summary.trim()}</div>}
         <div className={`hover-text${text ? '' : ' empty'}`}>{text || 'Noch kein Text.'}</div>
       </div>
     </div>,

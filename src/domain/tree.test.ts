@@ -154,7 +154,7 @@ describe('Bereich Geschichte', () => {
     return [
       ...world(),
       newPage({ id: 'kapitel', parentId: null, order: 0, now: 1, title: 'Kapitel', story: true }),
-      { ...newPage({ id: 'szene', parentId: 'kapitel', order: 0, now: 1, title: 'Szene', story: true }), playState: 'played' as const },
+      { ...newPage({ id: 'szene', parentId: 'kapitel', order: 0, now: 1, title: 'Szene', story: true, storyKind: 'scene' }), playState: 'played' as const },
     ];
   }
 
@@ -193,6 +193,8 @@ describe('Bereich Geschichte', () => {
     ]);
     // Der Spielstand bleibt gespeichert, auch wenn er in der Welt nicht zu sehen ist.
     expect(toWorld[1]?.playState).toBe('played');
+    // Ebenso die Art: sie ruht in der Welt und gilt wieder, wenn die Seite zurückkommt.
+    expect(toWorld[1]?.storyKind).toBe('scene');
     const toTemplates = applyMove(t, 'kapitel', planMove(t, 'kapitel', 'ort', 'after', 'story')!, 3);
     expect(toTemplates.every((p) => p.isTemplate && !p.story)).toBe(true);
   });
@@ -240,13 +242,16 @@ describe('Bereich Geschichte', () => {
   });
 
   it('Kopien sind noch nicht gespielt; eine Vorlage trägt keine Angaben der Geschichte', () => {
-    const pages = withStory().map((p) => (p.id === 'kapitel' ? { ...p, branching: true, playState: 'played' as const } : p));
+    const pages = withStory().map((p) => (p.id === 'kapitel' ? { ...p, branching: true, playState: 'played' as const, storyKind: 'chapter' as const, summary: 'Die Glocke schweigt.' } : p));
     const t = buildTree(pages);
     const copy = duplicate(t, 'kapitel', 5, ids);
     expect(copy.map((p) => p.playState)).toEqual([null, null]);
     expect(copy[0]?.branching).toBe(true);
+    // Art und Kurzfassung kommen mit der Kopie.
+    expect(copy[0]?.storyKind).toBe('chapter');
+    expect(copy[0]?.summary).toBe('Die Glocke schweigt.');
     const tmpl = duplicate(t, 'kapitel', 5, ids, { asTemplate: true });
-    expect(tmpl.every((p) => p.playState === null && !p.branching)).toBe(true);
+    expect(tmpl.every((p) => p.playState === null && !p.branching && p.storyKind === null)).toBe(true);
   });
 
   it('ein Zug in einen anderen Bereich lässt sich zurücknehmen und sagt es in einem Hinweis', () => {

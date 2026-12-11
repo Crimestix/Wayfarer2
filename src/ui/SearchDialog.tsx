@@ -2,6 +2,7 @@ import { Clock, Plus, Search } from 'lucide-react';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { displayTitle } from '../domain/pages';
 import { searchPages } from '../domain/search';
+import { storyIcon } from '../domain/story';
 import { ancestors } from '../domain/tree';
 import type { Page } from '../domain/types';
 import { useApp, useWorkspace } from './context';
@@ -82,7 +83,7 @@ export function SearchDialog({ recent, onClose }: { recent: string[]; onClose: (
           >
             {e.kind === 'page' ? (
               <>
-                <PageIcon name={e.page.icon} size={16} className="search-icon" />
+                <PageIcon name={storyIcon(e.page)} size={16} className="search-icon" />
                 <span className="search-main">
                   <span className="search-title">
                     {e.alias !== null ? (
@@ -97,6 +98,8 @@ export function SearchDialog({ recent, onClose }: { recent: string[]; onClose: (
                   </span>
                   {e.snippet ? (
                     <span className="search-snippet">{e.snippet}</span>
+                  ) : e.page.summary.trim() !== '' ? (
+                    <span className="search-snippet">{e.page.summary.trim()}</span>
                   ) : (
                     <span className="search-path">
                       {ancestors(tree, e.page.id)

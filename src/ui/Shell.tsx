@@ -27,12 +27,15 @@ import { PageView } from './PageView';
 import { PlayBar } from './PlayBar';
 import { QuestionsDialog } from './QuestionsDialog';
 import { SearchDialog } from './SearchDialog';
+import { StoryOutlineView } from './StoryOutlineView';
+import { newStoryEntries, StoryKindNamesDialog } from './StoryMarks';
 import { changeTable, openOnTable, tableNow, watchWorld } from './tableOps';
 import { SetupOffer } from './TableSetups';
 import { TableTools } from './TableTools';
 import { TableView } from './TableView';
 import { TrashDialog } from './TrashDialog';
 import { Tree } from './Tree';
+import { kindName, STORY_KINDS, storyIcon } from '../domain/story';
 
 export type Theme = 'dark' | 'light';
 
@@ -40,7 +43,7 @@ export type Theme = 'dark' | 'light';
 export type Mode = 'prep' | 'play';
 
 /** Ansichten beim Vorbereiten. */
-export type PrepView = 'world' | 'calendar' | 'chronicle';
+export type PrepView = 'world' | 'calendar' | 'chronicle' | 'outline';
 
 interface Props {
   ws: Workspace;
@@ -60,7 +63,7 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
     storyOpen: true,
   });
   const [mode, setMode] = useState<Mode>(saved.mode === 'play' ? 'play' : 'prep');
-  const [view, setView] = useState<PrepView>(saved.view === 'calendar' || saved.view === 'chronicle' ? saved.view : 'world');
+  const [view, setView] = useState<PrepView>(saved.view === 'calendar' || saved.view === 'chronicle' || saved.view === 'outline' ? saved.view : 'world');
   const [currentId, setCurrentId] = useState<string | null>(saved.current);
   const [expanded, setExpandedState] = useState<Set<string>>(() => new Set(saved.expanded));
   const [recent, setRecent] = useState<string[]>(saved.recent);
@@ -71,6 +74,7 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
   const [assignTarget, setAssignTarget] = useState<AssignTarget | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [newMenu, setNewMenu] = useState<{ at: Point; entries: MenuEntry[] } | null>(null);
+  const [kindNamesOpen, setKindNamesOpen] = useState(false);
   const focusTitleFor = useRef<string | null>(null);
 
   useEffect(() => {
@@ -151,7 +155,7 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
   }, []);
 
   const createPage = useCallback<AppApi['createPage']>(
-    ({ parentId, section, templateId, title, open = true }) => {
+    ({ parentId, section, templateId, title, open = true, storyKind = null }) => {
       flushEditors();
       const tree = ws.tree();
       // Eine Unterseite steht immer im Bereich ihrer Elternseite (Welt, Geschichte oder Vorlagen).
@@ -163,6 +167,8 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
       // Fragen aus der Vorlage werden eigene Fragen der neuen Seite – sonst hinge jede Seite an derselben Antwort.
       const page: Page = template ? (withOwnQuestions(ws, [pageFromTemplate(template, base, makeId)])[0] as Page) : newPage(base);
       if (template && title === undefined) page.title = '';
+      // Die Art gilt nur in der Geschichte.
+      if (area === 'story') page.storyKind = storyKind;
       ws.put([page], { immediate: true });
       if (parentId) expand([parentId, ...ancestors(ws.tree(), parentId).map((p) => p.id)]);
       if (open) {
@@ -179,7 +185,7 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
       const all = ws.all();
       const templates = all.filter((p) => p.isTemplate && p.deletedAt === null).sort((a, b) => a.title.localeCompare(b.title, 'de'));
       const make = (templateId: string | null) => {
-        const page = createPage({ parentId: req.parentId, section: req.section, templateId, title: req.title, open: req.open ?? !req.onCreated });
+        const page = createPage({ parentId: req.parentId, section: req.section, templateId, title: req.title, open: req.open ?? !req.onCreated, storyKind: req.storyKind ?? null });
         req.onCreated?.(page);
       };
       if (req.section === 'templates' || templates.length === 0) {
@@ -192,7 +198,7 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
           { label: 'Leere Seite', icon: <PageIcon name="file" size={15} />, onSelect: () => make(null) },
           'separator',
           { heading: 'Aus Vorlage' },
-          ...templates.map((t) => ({ label: displayTitle(t), icon: <PageIcon name={t.icon} size={15} />, onSelect: () => make(t.id) })),
+          ...templates.map((t) => ({ label: displayTitle(t), icon: <PageIcon name={storyIcon(t)} size={15} />, onSelect: () => make(t.id) })),
         ],
       });
     },
@@ -229,6 +235,10 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
         setAssignTarget(target);
       },
       notify: setNotice,
+      openStoryKindNames: () => {
+        flushEditors();
+        setKindNamesOpen(true);
+      },
       focusTitleFor,
       imageUrl: (file) => ws.store.imageUrl(file),
       saveImageFile: async (file) => ws.store.saveImage(new Uint8Array(await file.arrayBuffer()), extensionOf(file)),
@@ -281,6 +291,7 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
       {assignTarget && <AssignDialog target={assignTarget} onClose={() => setAssignTarget(null)} />}
       {notice && <NoticeBar notice={notice} onClose={() => setNotice(null)} />}
       {newMenu && <Menu at={newMenu.at} entries={newMenu.entries} onClose={() => setNewMenu(null)} />}
+      {kindNamesOpen && <StoryKindNamesDialog onClose={() => setKindNamesOpen(false)} />}
     </AppContext.Provider>
   );
 }
@@ -318,6 +329,8 @@ function ShellBody(props: {
   const page = current && current.deletedAt === null ? current : undefined;
   const trashCount = trashEntries(ws.all()).length;
   const [moreAt, setMoreAt] = useState<Point | null>(null);
+  // „+“ bei „Geschichte“: Akt, Kapitel, Szene oder Seite ohne Art.
+  const [storyAddAt, setStoryAddAt] = useState<Point | null>(null);
   // Schnelllink: Baum zeigt nur die Unterseiten dieser Seite.
   const [focusId, setFocusId] = useState<string | null>(() => readLocal<string | null>(FOCUS_KEY, null));
   useEffect(() => writeLocal(FOCUS_KEY, focusId), [focusId]);
@@ -374,6 +387,8 @@ function ShellBody(props: {
     app.requestNewPage({ parentId, section, at: { x: r.left, y: r.bottom + 4 } });
   };
 
+  // Hervorgehoben im Baum ist die offene Seite nur, wenn sie auch in der Mitte steht.
+  const showCurrent = props.mode === 'play' || props.view === 'world';
   return (
     <div className="shell" style={{ '--left-w': `${leftWidth}px` } as React.CSSProperties}>
       <header className={`topbar mode-${props.mode}`}>
@@ -414,7 +429,7 @@ ${ws.store.location}`} onClick={props.onLeave}>
           {focus ? (
             <div className="section-head focus-head">
               <button type="button" className="focus-title" title={`${displayTitle(focus)} öffnen`} onClick={() => app.openPage(focus.id)}>
-                <PageIcon name={focus.icon} size={14} /> <span>{displayTitle(focus)}</span>
+                <PageIcon name={storyIcon(focus)} size={14} /> <span>{displayTitle(focus)}</span>
               </button>
               <button type="button" className="icon-btn" title="Neue Unterseite" onClick={addRoot('world', focus.id)}><Plus size={15} /></button>
               <button type="button" className="icon-btn" title="Ganzen Baum zeigen" onClick={() => setFocusId(null)}><X size={15} /></button>
@@ -425,11 +440,31 @@ ${ws.store.location}`} onClick={props.onLeave}>
               <button type="button" className="icon-btn" title="Neue Seite" onClick={addRoot('world')}><Plus size={15} /></button>
             </div>
           )}
-          <Tree section="world" expanded={props.expanded} setExpanded={props.setExpanded} rootId={focus ? focus.id : null} />
+          <Tree section="world" expanded={props.expanded} setExpanded={props.setExpanded} rootId={focus ? focus.id : null} showCurrent={showCurrent} />
           <div className="section-head">
-            <button type="button" className="section-toggle" onClick={() => props.setStoryOpen(!props.storyOpen)}>
-              <ChevronRight size={13} className={props.storyOpen ? 'open' : ''} /> Geschichte
-            </button>
+            <span className="section-toggle-pair">
+              <button
+                type="button"
+                className="section-toggle"
+                aria-label={props.storyOpen ? 'Geschichte zuklappen' : 'Geschichte aufklappen'}
+                aria-expanded={props.storyOpen}
+                onClick={() => props.setStoryOpen(!props.storyOpen)}
+              >
+                <ChevronRight size={13} className={props.storyOpen ? 'open' : ''} />
+              </button>
+              <button
+                type="button"
+                className={`section-name-btn${props.mode === 'prep' && props.view === 'outline' ? ' active' : ''}`}
+                title={props.mode === 'prep' ? 'Gliederung der ganzen Geschichte öffnen' : undefined}
+                onClick={() => {
+                  // Am Spieltisch bleibt alles, wie es ist: dort klappt der Name nur auf und zu.
+                  if (props.mode === 'play') props.setStoryOpen(!props.storyOpen);
+                  else props.onView('outline');
+                }}
+              >
+                Geschichte
+              </button>
+            </span>
             <span className="section-tools">
               <button
                 type="button"
@@ -442,17 +477,28 @@ ${ws.store.location}`} onClick={props.onLeave}>
               >
                 Fragen{ws.story.questions.length > 0 ? ` (${ws.story.questions.length})` : ''}
               </button>
-              <button type="button" className="icon-btn" title="Neue Seite in der Geschichte" onClick={addRoot('story')}><Plus size={15} /></button>
+              <button
+                type="button"
+                className="icon-btn"
+                title={`Neu in der Geschichte: ${STORY_KINDS.map((k) => kindName(ws.story.kindNames, k)).join(', ')} …`}
+                onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  props.setStoryOpen(true);
+                  setStoryAddAt({ x: r.left, y: r.bottom + 4 });
+                }}
+              >
+                <Plus size={15} />
+              </button>
             </span>
           </div>
-          {props.storyOpen && <Tree section="story" expanded={props.expanded} setExpanded={props.setExpanded} />}
+          {props.storyOpen && <Tree section="story" expanded={props.expanded} setExpanded={props.setExpanded} showCurrent={showCurrent} />}
           <div className="section-head">
             <button type="button" className="section-toggle" onClick={() => props.setTemplatesOpen(!props.templatesOpen)}>
               <ChevronRight size={13} className={props.templatesOpen ? 'open' : ''} /> Vorlagen
             </button>
             <button type="button" className="icon-btn" title="Neue Vorlage" onClick={addRoot('templates')}><Plus size={15} /></button>
           </div>
-          {props.templatesOpen && <Tree section="templates" expanded={props.expanded} setExpanded={props.setExpanded} />}
+          {props.templatesOpen && <Tree section="templates" expanded={props.expanded} setExpanded={props.setExpanded} showCurrent={showCurrent} />}
         </div>
         <div className="left-foot">
           <button type="button" className="foot-btn" onClick={props.onTrash}>
@@ -482,6 +528,8 @@ ${ws.store.location}`} onClick={props.onLeave}>
           props.mode === 'play' ? null : <CalendarView />
         ) : props.view === 'chronicle' ? (
           props.mode === 'play' ? null : <ChronicleView />
+        ) : props.view === 'outline' ? (
+          props.mode === 'play' ? null : <StoryOutlineView />
         ) : page ? (
           <PageView key={page.id} page={page} hidden={props.mode === 'play'} />
         ) : props.mode === 'play' ? null : (
@@ -497,6 +545,13 @@ ${ws.store.location}`} onClick={props.onLeave}>
             { label: 'Reiter aus LegendKeeper nachholen …', icon: <FileInput size={15} />, onSelect: () => setRepairing(true) },
             { label: 'Projekt exportieren …', icon: <Download size={15} />, onSelect: () => void exportNow() },
           ]}
+        />
+      )}
+      {storyAddAt && (
+        <Menu
+          at={storyAddAt}
+          onClose={() => setStoryAddAt(null)}
+          entries={[...newStoryEntries(app, null, storyAddAt), 'separator', { label: 'Namen der Arten …', onSelect: () => app.openStoryKindNames() }]}
         />
       )}
       {repairing && <LkTabRepair onClose={() => setRepairing(false)} />}

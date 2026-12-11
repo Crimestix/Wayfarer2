@@ -31,6 +31,7 @@ import { useApp, useWorkspace, type Point } from './context';
 import { IconPicker } from './IconPicker';
 import { PageIcon } from './icons';
 import { Dialog, Menu, type MenuEntry } from './Menu';
+import { storyIcon } from '../domain/story';
 
 /**
  * Schnelllinks als Kachelreihe unter der Suche (wie LegendKeeper): Startseite und angeheftete Seiten.
@@ -147,7 +148,7 @@ export function QuickTiles({ homeActive, focusId, onFocus }: { homeActive: boole
             setMenu({ at: { x: e.clientX, y: e.clientY }, id: p.id });
           }}
         >
-          <PageIcon name={p.icon} size={19} />
+          <PageIcon name={storyIcon(p)} size={19} />
         </button>
       ))}
       {dropping && (
@@ -399,7 +400,7 @@ function CategoryList({ category, onBack, onEdit }: { category: HomeCategory; on
                 app.openPage(p.id);
               }}
             >
-              <PageIcon name={p.icon} size={15} />
+              <PageIcon name={storyIcon(p)} size={15} />
               <span className="cat-row-title">{displayTitle(p)}</span>
               {tag && <span className="cat-row-kind">{tag}</span>}
               <span className="cat-row-path">{pathOf(p)}</span>
@@ -451,7 +452,7 @@ export function PageSearch({ placeholder, exclude = [], onPick, autoFocus = fals
                 setQuery('');
               }}
             >
-              <PageIcon name={p.icon} size={14} />
+              <PageIcon name={storyIcon(p)} size={14} />
               <span>{displayTitle(p)}</span>
               <span className="muted small">{pathOf(p)}</span>
             </button>
@@ -511,7 +512,7 @@ function CategoryEditor({
           <p className="muted small">Freiwillig. Ohne Angabe ganz oben im Baum.</p>
           {place ? (
             <div className="cat-place">
-              <PageIcon name={place.icon} size={14} />
+              <PageIcon name={storyIcon(place)} size={14} />
               <span>{displayTitle(place)}</span>
               <span className="muted small">{pathOf(place)}</span>
               <span className="grow" />

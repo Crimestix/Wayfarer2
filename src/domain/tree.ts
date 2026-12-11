@@ -355,6 +355,7 @@ export function duplicate(
     // Die Kopie ist noch nicht gespielt; eine Vorlage trägt keine Angaben der Geschichte.
     playState: null,
     branching: toTemplate ? false : p.branching,
+    storyKind: toTemplate ? null : p.storyKind,
     content: cloneJson(p.content),
     tabs: cloneTabs(p.tabs, makeId),
     kindIds: toTemplate ? [] : [...p.kindIds],

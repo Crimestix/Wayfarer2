@@ -1,6 +1,6 @@
 import {
   Anchor, Anvil, Axe, Baby, Banknote, Beer, Bird, Bomb, Bone, Book, BookOpen, Bookmark, Bug, Building, Calendar,
-  Castle, Cat, Church, CircleQuestionMark, Clock, Cloud, CloudLightning, Coins, Compass, Crosshair, Crown, Dices, Dog,
+  Castle, Cat, Church, Clapperboard, CircleQuestionMark, Clock, Cloud, CloudLightning, Coins, Compass, Crosshair, Crown, Dices, Dog,
   Drama, Droplet, Egg, Eye, Factory, Feather, Fence, File, FileText, Fish, Flag, FlaskConical, Flame, Flower, Folder,
   Footprints, Gavel, Gem, Ghost, Gift, Globe, Hammer, Handshake, Heart, Hourglass, House, Info, Key, Landmark, Leaf,
   Library, Lightbulb, Lock, Map, MapPin, Milestone, Moon, Mountain, MountainSnow, Orbit, Package, Pickaxe, Puzzle,
@@ -13,7 +13,7 @@ import {
 /** Alle wählbaren Seitensymbole: Name → Zeichen. Der Name wird mit der Seite gespeichert. */
 export const PAGE_ICONS: Record<string, LucideIcon> = {
   file: File, 'file-text': FileText, folder: Folder, book: Book, 'book-open': BookOpen, scroll: Scroll,
-  'scroll-text': ScrollText, library: Library, bookmark: Bookmark, tag: Tag, map: Map, 'map-pin': MapPin,
+  'scroll-text': ScrollText, library: Library, bookmark: Bookmark, clapperboard: Clapperboard, tag: Tag, map: Map, 'map-pin': MapPin,
   compass: Compass, globe: Globe, route: Route, signpost: Signpost, milestone: Milestone, mountain: Mountain,
   'mountain-snow': MountainSnow, trees: Trees, 'tree-pine': TreePine, waves: WavesHorizontal, leaf: Leaf, flower: Flower,
   sprout: Sprout, wheat: Wheat, castle: Castle, church: Church, house: House, landmark: Landmark, tent: Tent,

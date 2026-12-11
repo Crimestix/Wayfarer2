@@ -1,5 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
-import type { Page, Section } from '../domain/types';
+import type { Page, Section, StoryKind } from '../domain/types';
 import type { Workspace } from '../storage/workspace';
 
 export interface Point {
@@ -16,6 +16,8 @@ export interface NewPageRequest {
   /** Nach dem Anlegen statt die Seite zu öffnen nur melden (z. B. für @-Verweise). */
   onCreated?: (page: Page) => void;
   open?: boolean;
+  /** Art der neuen Seite in der Geschichte (Akt, Kapitel, Szene); weggelassen oder null = ohne Art. */
+  storyKind?: StoryKind | null;
 }
 
 /** Wohin „Seiten zuweisen …“ zielt: auf eine Art (Vorlage) oder eine Kategorie der Startseite. */
@@ -50,7 +52,7 @@ export interface AppApi {
   openChronicle(entryId?: string): void;
   /** Zeile, an der die Chronik aufgehen soll; `n` zählt die Aufrufe. */
   chronicleRequest: { entryId: string; n: number } | null;
-  createPage(input: { parentId: string | null; section: Section; templateId?: string | null; title?: string; open?: boolean }): Page;
+  createPage(input: { parentId: string | null; section: Section; templateId?: string | null; title?: string; open?: boolean; storyKind?: StoryKind | null }): Page;
   /** Fragt „Leere Seite“ oder Vorlage, sofern Vorlagen vorhanden sind. */
   requestNewPage(req: NewPageRequest): void;
   trashPage(id: string): void;
@@ -59,6 +61,8 @@ export interface AppApi {
   /** Öffnet „Seiten zuweisen …“ für eine Art oder eine Kategorie. */
   assignPages(target: AssignTarget): void;
   notify(notice: Notice): void;
+  /** Öffnet das kleine Fenster, in dem die Arten der Geschichte (Akt, Kapitel, Szene) umbenannt werden. */
+  openStoryKindNames(): void;
   /** Wird nach dem Öffnen einer neuen Seite gesetzt, damit der Titel den Fokus bekommt. */
   focusTitleFor: { current: string | null };
   imageUrl(file: string): string;

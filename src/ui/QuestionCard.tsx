@@ -7,6 +7,7 @@ import { useApp, type Point } from './context';
 import { PageIcon } from './icons';
 import { Menu } from './Menu';
 import { changeAnswer, changeQuestionNote, changeQuestionText } from './questionOps';
+import { storyIcon } from '../domain/story';
 
 /**
  * Entwurf eines Textfelds, das einen gemeinsamen Eintrag ändert: übernommen wird kurz nach dem Tippen, beim
@@ -154,7 +155,7 @@ export function QuestionCard({
             const tab = u.tabId === null ? null : u.page.tabs.find((t) => t.id === u.tabId);
             return {
               label: `${displayTitle(u.page)}${tab ? ` › ${tab.name}` : ''}${u.count > 1 ? ` (${u.count}×)` : ''}`,
-              icon: <PageIcon name={u.page.icon} size={14} />,
+              icon: <PageIcon name={storyIcon(u.page)} size={14} />,
               onSelect: () => {
                 onOpenPage?.();
                 app.openPage(u.page.id, { tabId: u.tabId });
