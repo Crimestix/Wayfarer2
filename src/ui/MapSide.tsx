@@ -24,7 +24,7 @@ import { IconPicker } from './IconPicker';
 import { PageIcon } from './icons';
 import { groupName } from './MapList';
 import { currentTravelMode, MeasurePanel, routeToPin, RoutePanel, type MapTravelState } from './MapTravel';
-import { partyElsewhere, transitFromTo, transitToPin } from './MapTransit';
+import { partyElsewhere, placePartyHere, transitFromTo, transitToPin } from './MapTransit';
 import { playStateLabel, storyIcon } from '../domain/story';
 import { crawlStart, fixedMinutes, linkText, pinPath } from '../domain/pointcrawl';
 import { addLine, changeLine, formatExactMinutes, lineById, lineLabel, linkMinutes, parseMinutes } from '../domain/transit';
@@ -511,7 +511,7 @@ function PartySection({
               <Compass size={14} /> Hierhin reisen
             </button>
           )}
-          <button type="button" className="ghost-btn" title="Die Gruppe steht danach auf diesem Pin – ohne dass Zeit vergeht" onClick={() => commit((m) => setPartyAtPin(m, pin.id))}>
+          <button type="button" className="ghost-btn" title="Die Gruppe steht danach auf diesem Pin – ohne dass Zeit vergeht" onClick={() => { commit((m) => setPartyAtPin(m, pin.id)); placePartyHere(ws, pageId, pin); }}>
             <Flag size={14} /> Gruppe hierher stellen
           </button>
         </div>

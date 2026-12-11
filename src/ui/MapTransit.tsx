@@ -13,7 +13,8 @@
  */
 import { Check, Compass, Flag, Undo2, X } from 'lucide-react';
 import { useMemo, useState, useSyncExternalStore } from 'react';
-import { pinView, setParty, setPartyAtPin, updateMap, type PageMap } from '../domain/map';
+import { pinView, setParty, setPartyAtPin, updateMap, type MapPin, type PageMap } from '../domain/map';
+import { partyPlaceOf } from '../domain/pinKind';
 import { displayTitle } from '../domain/pages';
 import { storyIcon } from '../domain/story';
 import {
@@ -395,6 +396,15 @@ export function TransitPicker({ pageId, tabId }: { pageId: string; tabId: string
 
 /** Wo die Gruppe für eine Reise von dieser Karte aus steht (siehe `partyStation`). */
 export const transitPartyAt = (ws: Workspace, pageId: string, tabId: string): PinRef | null => partyStation(ws.all(), { pageId, tabId }, ws.world.placeId);
+
+/**
+ * „Gruppe hierher stellen“ (ohne Zeit): die Marke steht auf der Karte, der Aufenthaltsort der Gruppe folgt –
+ * auf die Seite des Pins oder, auf einer freien Stelle, die Seite der Karte.
+ */
+export function placePartyHere(ws: Workspace, mapPageId: string, pin: MapPin | null): void {
+  const placeId = partyPlaceOf(pin, mapPageId, (id) => ws.get(id));
+  if (ws.world.placeId !== placeId) ws.setWorld({ ...ws.world, placeId });
+}
 
 /** Steht die Gruppe auf einer anderen Karte als dieser? Dann führt „Hierhin reisen“ immer über das Netz. */
 export function partyElsewhere(ws: Workspace, pageId: string, tabId: string): boolean {

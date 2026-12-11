@@ -75,6 +75,14 @@ export function pinPage(pin: Pick<MapPin, 'pageId'>, get: Lookup): Page | null {
   return p && p.deletedAt === null ? p : null;
 }
 
+/**
+ * Aufenthaltsort der Gruppe, wenn sie von Hand auf diese Karte gestellt wird: die Seite des Pins, auf dem sie steht –
+ * sonst (freie Stelle, Pin ohne Seite) die Seite der Karte selbst.
+ */
+export function partyPlaceOf(pin: Pick<MapPin, 'pageId'> | null, mapPageId: string, get: Lookup): string {
+  return (pin ? pinPage(pin, get)?.id : undefined) ?? mapPageId;
+}
+
 /** Art, die der Pin automatisch hätte (ohne eigene Wahl). */
 export function autoPinKind(pin: Pick<MapPin, 'pageId'>, ix: KindIndex): PinKind {
   const page = pinPage(pin, ix.get);

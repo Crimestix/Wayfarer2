@@ -57,7 +57,7 @@ import { NamePrompt, PagePrompt } from './MapPrompts';
 import { DurationDialog, passTime, timePassEntries } from './PlayBar';
 import { openOnTable } from './tableOps';
 import { currentTravelMode, routeToPin, type MapTool, type MapTravelState, type RouteEnd } from './MapTravel';
-import { partyElsewhere, transitFromTo, transitToPin } from './MapTransit';
+import { partyElsewhere, placePartyHere, transitFromTo, transitToPin } from './MapTransit';
 import { addLine, lineById, lineLabel } from '../domain/transit';
 import type { MapCommit } from './useMapHistory';
 
@@ -1992,7 +1992,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
         case 'measureHere':
           return { label: 'Hier messen', icon: <Ruler size={14} />, onSelect: () => { setTool('measure'); travel.setMeasure({ points: [[x, y]], done: false }); } };
         case 'partyHere':
-          return { label: 'Gruppe hierher stellen', icon: <Flag size={14} />, hint: 'ohne Zeit', onSelect: () => commit((m) => setParty(m, { x, y })) };
+          return { label: 'Gruppe hierher stellen', icon: <Flag size={14} />, hint: 'ohne Zeit', onSelect: () => { commit((m) => setParty(m, { x, y })); if (pageId) placePartyHere(ws, pageId, null); } };
         case 'passTime':
           return { label: 'Zeit verstreichen lassen …', icon: <Hourglass size={14} />, onSelect: () => timeMenu(at) };
         case 'paste':
@@ -2159,7 +2159,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
               }
             : null;
         case 'partyToPin':
-          return pin ? { label: 'Gruppe hierher stellen', icon: <Flag size={14} />, hint: 'ohne Zeit', onSelect: () => commit((m) => setPartyAtPin(m, pin.id)) } : null;
+          return pin ? { label: 'Gruppe hierher stellen', icon: <Flag size={14} />, hint: 'ohne Zeit', onSelect: () => { commit((m) => setPartyAtPin(m, pin.id)); if (pageId) placePartyHere(ws, pageId, pin); } } : null;
         case 'entrance':
           return pin ? { label: pin.entrance ? 'Kein Eingang mehr' : 'Eingang dieser Karte', icon: <DoorOpen size={14} />, onSelect: () => commit((m) => setEntrance(m, pin.id, !pin.entrance)) } : null;
         case 'passTime':

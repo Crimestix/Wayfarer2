@@ -3,7 +3,7 @@ import { newCalendar } from './calendar';
 import { newEvent } from './events';
 import { addPin, EMPTY_MAP, newPin, reviveMap, type MapPin, type PageMap } from './map';
 import { newPage } from './pages';
-import { addPinShown, autoPinKind, showKindsOf, isKindHidden, kindIndex, pageKind, pinKind, pinOpen, placeMapTab, setPinsKind, toggleHiddenKind } from './pinKind';
+import { addPinShown, autoPinKind, showKindsOf, isKindHidden, kindIndex, pageKind, partyPlaceOf, pinKind, pinOpen, placeMapTab, setPinsKind, toggleHiddenKind } from './pinKind';
 import { isEventCurrent, pinLooks } from './pinLook';
 import { presentAt } from './presence';
 import type { Page } from './types';
@@ -180,5 +180,16 @@ describe('„Hier sind“ nach derselben Regel', () => {
     expect(here.things.map((p) => p.id)).toEqual(['Laterne']);
     // Ohne Ereignisse zählt die Seite des Fests als Sache.
     expect(presentAt('Nebelgrund', at(1, 9), [...pages, dorf]).things.map((p) => p.id)).toEqual(['Erntefest', 'Laterne']);
+  });
+});
+
+describe('partyPlaceOf', () => {
+  const pages: Record<string, { deletedAt: string | null }> = { halle: { deletedAt: null }, alt: { deletedAt: '2026-01-01' } };
+  const get = (id: string) => (pages[id] ? ({ id, ...pages[id] } as unknown as Page) : undefined);
+  it('nimmt die Seite des Pins, sonst die Seite der Karte', () => {
+    expect(partyPlaceOf({ pageId: 'halle' }, 'karte', get)).toBe('halle');
+    expect(partyPlaceOf({ pageId: null }, 'karte', get)).toBe('karte');
+    expect(partyPlaceOf({ pageId: 'alt' }, 'karte', get)).toBe('karte');
+    expect(partyPlaceOf(null, 'karte', get)).toBe('karte');
   });
 });
