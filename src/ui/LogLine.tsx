@@ -3,6 +3,7 @@
  * Uhrzeit, Art und Ort, die Kopfzeile, der Text, der Stand (Abmachung, Gerücht) und die verknüpften Seiten. Der
  * Stift öffnet das Bearbeiten. Geschrieben wird sofort.
  */
+import { keyLabel } from '../domain/keys';
 import {
   ArrowRightLeft, BookOpen, CalendarDays, Check, Coins, Compass, Eye, Feather, Flag, Footprints, Gift, Handshake, HeartPulse, HelpCircle, Hourglass, KeyRound,
   Lightbulb, MapPin, MessageCircle, Moon, PawPrint, Pencil, Quote, RefreshCw, ScrollText, Search, Skull, Sparkles, Swords, ThumbsUp, Timer,
@@ -252,7 +253,7 @@ export function EntryDialog({ entry: e, onClose, onRemove }: { entry: LogEntry; 
             }
           }}
         />
-        <div className="tlog-form-hint">Strg+Eingabe speichert.</div>
+        <div className="tlog-form-hint">{keyLabel('Strg+Eingabe speichert.')}</div>
         {own && (
           <>
             <label className="tlog-form-label" htmlFor={`tlog-kind-${e.id}`}>Art</label>

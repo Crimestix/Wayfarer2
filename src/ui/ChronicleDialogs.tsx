@@ -2,6 +2,7 @@
  * Fenster der Chronik: eine frühere Session nachtragen und einen Eintrag mit frei gewählter Weltzeit nachtragen
  * (wie in Wayfarer 1). Dazu die Felder für einen Zeitpunkt der Welt.
  */
+import { keyLabel } from '../domain/keys';
 import { X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { primaryEra, type CalendarDef } from '../domain/calendar';
@@ -171,7 +172,7 @@ export function BackfillDialog({ request, onClose, onAdded }: { request: Backfil
               }
             }}
           />
-          <span className="chron-field-hint">Strg+Eingabe speichert.</span>
+          <span className="chron-field-hint">{keyLabel('Strg+Eingabe speichert.')}</span>
         </label>
         <label className="chron-field">
           <span>Art</span>

@@ -1,3 +1,4 @@
+import { keyLabel } from '../domain/keys';
 import { BookOpen, ChevronRight, Download, Ellipsis, FileInput, LayoutGrid, Moon, Plus, Search, Sun, Swords, Trash, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { flushEditors } from '../editor/flush';
@@ -420,7 +421,7 @@ ${ws.store.location}`} onClick={props.onLeave}>
       <nav className="left">
         <ResizeHandle width={leftWidth} onChange={setLeftWidth} />
         <button type="button" className="search-trigger" onClick={() => app.openSearch()}>
-          <Search size={14} /> <span>Suchen</span> <kbd>Strg K</kbd>
+          <Search size={14} /> <span>Suchen</span> <kbd>{keyLabel('Strg K')}</kbd>
         </button>
         <QuickTiles homeActive={props.mode === 'prep' && props.view === 'world' && !page} focusId={focus ? focus.id : null} onFocus={setFocusId} />
         {props.mode === 'play' && <TableTools compact />}

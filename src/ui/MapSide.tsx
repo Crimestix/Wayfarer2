@@ -3,6 +3,7 @@
  * Messen oder Route gewählt = deren Fläche (siehe `MapTravel`); nichts gewählt = der Text der Seite; ein Pin, eine Form oder eine Beschriftung = dessen Angaben
  * und die Vorschau der verknüpften Seite (wie „Peek“ in LegendKeeper); mehrere = gemeinsame Angaben.
  */
+import { keyLabel } from '../domain/keys';
 import { ArrowUpRight, Compass, Copy, Flag, FilePlus, Link2Off, Pentagon, Spline, Trash, Type, Waypoints, X } from 'lucide-react';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { PageEditor } from '../editor/Editor';
@@ -519,7 +520,7 @@ function LinksSection({ map, pin, commit }: { map: PageMap; pin: MapPin; commit:
                   <Waypoints size={13} className="muted" />
                   <span className="pin-link-name">{target ? (names.get(target.id) ?? pinView(target, get).name) : 'Pin'}</span>
                   {text && <span className="muted small">{text}</span>}
-                  <button type="button" className="icon-btn" title="Verbindung löschen (Strg+Z holt sie zurück)" onClick={() => commit((m) => removeLink(m, link.id))}>
+                  <button type="button" className="icon-btn" title={keyLabel('Verbindung löschen (Strg+Z holt sie zurück)')} onClick={() => commit((m) => removeLink(m, link.id))}>
                     <X size={14} />
                   </button>
                 </div>
@@ -765,7 +766,7 @@ function ManyPanel({ map, ids, onSelect, commit, zoomFraction }: PanelProps & { 
       />
 
       <div className="pin-section">
-        <button type="button" className="ghost-btn" title="Strg+D" onClick={duplicate}>
+        <button type="button" className="ghost-btn" title={keyLabel('Strg+D')} onClick={duplicate}>
           <Copy size={14} /> Duplizieren
         </button>
       </div>

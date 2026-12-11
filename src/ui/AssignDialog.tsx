@@ -1,4 +1,5 @@
 /** „Seiten zuweisen …“: vielen Seiten auf einmal eine Art geben (oder sie einer Handliste zuordnen). */
+import { keyLabel } from '../domain/keys';
 import { Check, Undo2, X } from 'lucide-react';
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { flushEditors } from '../editor/flush';
@@ -254,7 +255,7 @@ export function AssignDialog({ target, onClose }: { target: AssignTarget; onClos
         role="listbox"
         aria-multiselectable
         aria-label="Seiten zur Auswahl"
-        title="Tastatur: Pfeile bewegen, Leertaste kreuzt an, Umschalt+Leertaste wählt einen Bereich, Strg+A alle sichtbaren, Strg+Enter weist zu"
+        title={keyLabel('Tastatur: Pfeile bewegen, Leertaste kreuzt an, Umschalt+Leertaste wählt einen Bereich, Strg+A alle sichtbaren, Strg+Enter weist zu')}
         aria-activedescendant={activeIndex >= 0 ? `assign-${activeId}` : undefined}
         tabIndex={0}
         onKeyDown={onListKey}

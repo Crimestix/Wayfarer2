@@ -9,6 +9,7 @@ import {
   AlignCenter, AlignLeft, AlignRight, Baseline, Bold, Check, ChevronDown, Code, Globe, Italic, Link2, Link2Off, Plus, RemoveFormatting, Strikethrough, Underline,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { keyLabel } from '../domain/keys';
 import { displayTitle } from '../domain/pages';
 import { searchPages } from '../domain/search';
 import type { Page } from '../domain/types';
@@ -157,7 +158,7 @@ function BarButton({ children, onClick, title, active, wide }: { children: React
   return (
     <button
       type="button"
-      title={title}
+      title={keyLabel(title)}
       className={`bubble-btn${active ? ' active' : ''}${wide ? ' wide' : ''}`}
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}

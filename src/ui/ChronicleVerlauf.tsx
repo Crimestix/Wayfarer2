@@ -2,6 +2,7 @@
  * Ansicht „Verlauf“ der Chronik (wie in Wayfarer 1): Filter, Zeitstrahl aller Einträge und daneben die offenen
  * Abmachungen und wer am häufigsten genannt ist. Alles aus den Zeilen der Mitschrift abgeleitet.
  */
+import { keyLabel } from '../domain/keys';
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, BookOpen, Check, FilterX, Handshake, History, ListFilter, Search, X } from 'lucide-react';
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { dayIndexOf, formatLongDate } from '../domain/calendar';
@@ -118,7 +119,7 @@ function FilterBar({ filter, onChange }: { filter: ChronicleFilter; onChange: (f
   return (
     <div className="chron-filter">
       <div className="chron-filter-row">
-        <label className="chron-search" title="Sucht in Texten und in den Namen von Orten und Beteiligten (Strg+F)">
+        <label className="chron-search" title={keyLabel('Sucht in Texten und in den Namen von Orten und Beteiligten (Strg+F)')}>
           <Search size={14} aria-hidden />
           <input
             ref={search}

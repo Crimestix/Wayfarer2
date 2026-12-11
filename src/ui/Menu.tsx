@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { keyLabel } from '../domain/keys';
 import type { Point } from './context';
 
 export type MenuEntry =
@@ -104,7 +105,7 @@ export function Menu({ at, entries, onClose, align = 'left' }: { at: Point; entr
             {e.checked !== undefined && <span className="menu-check">{e.checked && <Check size={14} />}</span>}
             <span className="menu-icon">{e.icon}</span>
             <span className="menu-label">{e.label}</span>
-            {e.hint && <span className="menu-hint">{e.hint}</span>}
+            {e.hint && <span className="menu-hint">{keyLabel(e.hint)}</span>}
           </button>
         );
       })}

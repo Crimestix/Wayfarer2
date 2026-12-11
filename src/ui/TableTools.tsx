@@ -1,4 +1,5 @@
 /** Was sich am Spieltisch öffnen lässt: Karte der Gruppe, eine Seite, die Mitschrift, anstehende Ereignisse, eine Uhr – und die gemerkten Aufstellungen. */
+import { keyLabel } from '../domain/keys';
 import { CalendarClock, CircleDashed, LayoutGrid, Map as MapIcon, ScrollText, Search } from 'lucide-react';
 import { useState } from 'react';
 import { clockName, clockRef, EVENTS_REF, LOG_REF, mapRef, partyMap } from '../domain/table';
@@ -61,7 +62,7 @@ export function TableTools({ compact = false }: { compact?: boolean }) {
         <MapIcon size={size} /> {compact ? 'Karte' : 'Karte der Gruppe'}
       </button>
       {!compact && (
-        <button type="button" className={cls} title="Seite suchen und auf den Tisch legen (Strg K)" onClick={() => app.openSearch()}>
+        <button type="button" className={cls} title={keyLabel('Seite suchen und auf den Tisch legen (Strg K)')} onClick={() => app.openSearch()}>
           <Search size={size} /> Seite öffnen
         </button>
       )}

@@ -3,6 +3,7 @@
  * gemessene Strecke, Start und Ziel der Route, angetretene Reise) und die beiden Flächen dazu.
  * Gerechnet wird in `domain/travel`; die Route selbst wird nicht gespeichert.
  */
+import { keyLabel } from '../domain/keys';
 import { Compass, Flag, Ruler, Undo2, X } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { formatMeasure, isObjectVisible, pinView, setPartyAtPin, shapeName, type MapPin, type MapShape, type PageMap } from '../domain/map';
@@ -363,7 +364,7 @@ export function MeasurePanel({ map, travel, commit }: { map: PageMap; travel: Ma
               Maßstab neu eichen
             </button>
           )}
-          <button type="button" className="ghost-btn" title="Die Karte zeigt danach keine Längen mehr (Strg+Z holt den Maßstab zurück)" onClick={() => commit((m) => setScale(m, null))}>
+          <button type="button" className="ghost-btn" title={keyLabel('Die Karte zeigt danach keine Längen mehr (Strg+Z holt den Maßstab zurück)')} onClick={() => commit((m) => setScale(m, null))}>
             Maßstab entfernen
           </button>
         </div>
