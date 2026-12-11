@@ -3,13 +3,13 @@
  * Messen oder Route gewählt = deren Fläche (siehe `MapTravel`); nichts gewählt = der Text der Seite; ein Pin, eine Form oder eine Beschriftung = dessen Angaben
  * und die Vorschau der verknüpften Seite (wie „Peek“ in LegendKeeper); mehrere = gemeinsame Angaben.
  */
-import { ArrowUpRight, Copy, FilePlus, Link2Off, Pentagon, Spline, Trash, Type, X } from 'lucide-react';
-import { useRef, useState, type ReactNode } from 'react';
+import { ArrowUpRight, Compass, Copy, Flag, FilePlus, Link2Off, Pentagon, Spline, Trash, Type, Waypoints, X } from 'lucide-react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { PageEditor } from '../editor/Editor';
 import { flushEditors } from '../editor/flush';
 import {
-  addGroup, changeLabel, changePin, changeShape, duplicateObjects, formatMeasure, objectById, pathLength, PIN_COLORS, pinView, regionArea,
-  regionPerimeter, removeObjects, setObjectsColor, setObjectsGroup, setObjectsZoom, unlinkObjects, zoomSpan,
+  addGroup, addLink, changeLabel, changeLink, changePin, changeShape, duplicateObjects, formatMeasure, linksOf, objectById, pathLength, PIN_COLORS, pinNames, pinView, regionArea,
+  regionPerimeter, removeLink, removeObjects, setEntrance, setPartyAtPin, setObjectsColor, setObjectsGroup, setObjectsZoom, unlinkObjects, zoomSpan,
   type LabelSize, type LabelVisibility, type MapLabel, type MapObject, type MapPin, type MapShape, type PageMap, type PinShape, type ZoomRange,
 } from '../domain/map';
 import { displayTitle, makeId } from '../domain/pages';
@@ -21,8 +21,11 @@ import { PageSearch } from './Home';
 import { IconPicker } from './IconPicker';
 import { PageIcon } from './icons';
 import { groupName } from './MapList';
-import { MeasurePanel, RoutePanel, type MapTravelState } from './MapTravel';
-import { storyIcon } from '../domain/story';
+import { currentTravelMode, MeasurePanel, routeToPin, RoutePanel, type MapTravelState } from './MapTravel';
+import { playStateLabel, storyIcon } from '../domain/story';
+import { crawlStart, linkText, pinPath } from '../domain/pointcrawl';
+import { scenesStagedAt } from '../domain/scenes';
+import { PlayMark } from './StoryMarks';
 
 interface Props {
   page: Page;
@@ -43,6 +46,8 @@ interface Props {
 /** Was jede Fläche für ein einzelnes Objekt braucht. */
 interface PanelProps {
   page: Page;
+  /** Kartenreiter, zu dem die Karte gehört. */
+  tabId: string;
   map: PageMap;
   onSelect: Props['onSelect'];
   onOpen: Props['onOpen'];
@@ -50,6 +55,7 @@ interface PanelProps {
   zoomFraction: number;
   /** Am Spieltisch: ohne Vorschau der verknüpften Seite – sie öffnet dort als eigene Fläche. */
   compact: boolean;
+  travel: MapTravelState | undefined;
 }
 
 const SHAPES: { id: PinShape; label: string }[] = [
@@ -68,11 +74,11 @@ const SIZES: { id: LabelSize; label: string }[] = [
   { id: 'large', label: 'Groß' },
 ];
 
-export function MapSide({ page, map, selection, onSelect, onOpen, commit, zoomFraction, travel }: Props) {
+export function MapSide({ page, tabId, map, selection, onSelect, onOpen, commit, zoomFraction, travel }: Props) {
   if (travel?.tool === 'measure') return <MeasurePanel map={map} travel={travel} commit={commit} />;
   if (travel?.tool === 'route') return <RoutePanel map={map} travel={travel} commit={commit} />;
   const compact = travel?.atTable === true;
-  const shared: PanelProps = { page, map, onSelect, onOpen, commit, zoomFraction, compact };
+  const shared: PanelProps = { page, tabId, map, onSelect, onOpen, commit, zoomFraction, compact, travel };
   if (selection.length > 1) return <ManyPanel {...shared} ids={selection} />;
   const ref = selection.length === 1 ? objectById(map, selection[0] as string) : null;
   if (!ref) {
@@ -327,7 +333,7 @@ const CloseButton = ({ onSelect }: { onSelect: Props['onSelect'] }) => (
 
 // ---------------------------------------------------------------- Pin
 
-function PinPanel({ page, map, pin, onSelect, onOpen, commit, zoomFraction, compact }: PanelProps & { pin: MapPin }) {
+function PinPanel({ page, tabId, map, pin, onSelect, onOpen, commit, zoomFraction, compact, travel }: PanelProps & { pin: MapPin }) {
   const ws = useWorkspace();
   const createLinked = useCreateLinked(page);
   const [iconAt, setIconAt] = useState<Point | null>(null);
@@ -384,6 +390,10 @@ function PinPanel({ page, map, pin, onSelect, onOpen, commit, zoomFraction, comp
         )}
       </LinkSection>
 
+      {travel && <PartySection map={map} pin={pin} travel={travel} commit={commit} onSelect={onSelect} />}
+      <ScenesHere page={page} tabId={tabId} pinId={pin.id} onOpen={onOpen} />
+      <LinksSection map={map} pin={pin} commit={commit} />
+
       <Settings folded={linked !== null} title="Pin bearbeiten">
         <div className="pin-section">
           <span className="pin-label">Aussehen</span>
@@ -416,6 +426,135 @@ function PinPanel({ page, map, pin, onSelect, onOpen, commit, zoomFraction, comp
 
       {!compact && <Preview linked={linked} />}
       {iconAt && <IconPicker at={iconAt} current={pin.icon} onPick={(icon) => set({ icon })} onClose={() => setIconAt(null)} />}
+    </div>
+  );
+}
+
+/**
+ * Die Gruppe und dieser Pin (nur auf Karten mit Verbindungen): „Gruppe hierher stellen“ (ohne Zeit) und „Hierhin
+ * reisen“ (über die Verbindungen – die Leiste oben auf der Karte fragt nach).
+ */
+function PartySection({ map, pin, travel, commit, onSelect }: { map: PageMap; pin: MapPin; travel: MapTravelState; commit: MapCommit; onSelect: (ids: string[]) => void }) {
+  if (map.links.length === 0) return null;
+  const here = map.party !== null && map.partyPinId === pin.id;
+  const from = crawlStart(map);
+  const reachable = from !== null && from !== pin.id && pinPath(map, from, pin.id, { usable: travel.visible }) !== null;
+  return (
+    <div className="pin-section">
+      <span className="pin-label">Gruppe</span>
+      {here ? (
+        <p className="pin-help">Die Gruppe steht hier.</p>
+      ) : (
+        <div className="pin-party-actions">
+          {reachable && (
+            <button
+              type="button"
+              className="ghost-btn"
+              title="Über die Verbindungen hierher reisen – die Zeit vergeht, unterwegs hält die Reise, wo eine Szene wartet"
+              onClick={() => {
+                if (routeToPin(map, travel, pin.id)) onSelect([]);
+              }}
+            >
+              <Compass size={14} /> Hierhin reisen
+            </button>
+          )}
+          <button type="button" className="ghost-btn" title="Die Gruppe steht danach auf diesem Pin – ohne dass Zeit vergeht" onClick={() => commit((m) => setPartyAtPin(m, pin.id))}>
+            <Flag size={14} /> Gruppe hierher stellen
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** „Szenen hier“: Seiten der Geschichte, die an diesem Pin spielen – mit Spielstand. Nur, wenn es welche gibt. */
+function ScenesHere({ page, tabId, pinId, onOpen }: { page: Page; tabId: string; pinId: string; onOpen: (pageId: string) => void }) {
+  const ws = useWorkspace();
+  const all = ws.all();
+  const scenes = useMemo(() => scenesStagedAt({ mapPageId: page.id, mapTabId: tabId, pinId }, all), [all, page.id, tabId, pinId]);
+  if (scenes.length === 0) return null;
+  return (
+    <div className="pin-section">
+      <span className="pin-label">Szenen hier</span>
+      <div className="pin-scenes">
+        {scenes.map((s) => (
+          <button key={s.id} type="button" className={`pin-scene${s.playState ? ` is-${s.playState}` : ''}`} title={playStateLabel(s.playState)} onClick={() => onOpen(s.id)}>
+            <PlayMark state={s.playState} />
+            <PageIcon name={storyIcon(s)} size={14} />
+            <span>{displayTitle(s)}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Verbindungen eines Pins (Pointcrawl): Ziel, Länge und Dauer (mit Maßstab), Notiz; neue Verbindung über die Liste
+ * der übrigen Pins; dazu „Eingang dieser Karte“.
+ */
+function LinksSection({ map, pin, commit }: { map: PageMap; pin: MapPin; commit: MapCommit }) {
+  const ws = useWorkspace();
+  const get = (id: string) => ws.get(id);
+  const mine = linksOf(map, pin.id);
+  const mode = currentTravelMode();
+  const linkedIds = new Set(mine.map((x) => x.other));
+  // Unterscheidbare Namen: mehrere unbenannte Pins heißen „Pin 1“, „Pin 2“ …
+  const names = pinNames(map, get);
+  const others = map.pins
+    .filter((p) => p.id !== pin.id && !linkedIds.has(p.id))
+    .map((p) => ({ id: p.id, name: names.get(p.id) ?? pinView(p, get).name }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  return (
+    <div className="pin-section">
+      <span className="pin-label">Verbindungen</span>
+      {mine.length > 0 && (
+        <div className="pin-links">
+          {mine.map(({ link, other }) => {
+            const target = map.pins.find((p) => p.id === other);
+            const text = linkText(map, link, mode);
+            return (
+              <div key={link.id} className="pin-link-row">
+                <div className="pin-link-line">
+                  <Waypoints size={13} className="muted" />
+                  <span className="pin-link-name">{target ? (names.get(target.id) ?? pinView(target, get).name) : 'Pin'}</span>
+                  {text && <span className="muted small">{text}</span>}
+                  <button type="button" className="icon-btn" title="Verbindung löschen (Strg+Z holt sie zurück)" onClick={() => commit((m) => removeLink(m, link.id))}>
+                    <X size={14} />
+                  </button>
+                </div>
+                <input
+                  className="input small pin-link-note"
+                  placeholder="Notiz zur Verbindung"
+                  value={link.note}
+                  onChange={(e) => commit((m) => changeLink(m, link.id, { note: e.target.value }), { coalesce: `link-note:${link.id}` })}
+                />
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {others.length > 0 && (
+        <select
+          className="input small"
+          value=""
+          aria-label="Verbinden mit …"
+          onChange={(e) => {
+            const b = e.target.value;
+            if (b) commit((m) => addLink(m, { id: makeId(), a: pin.id, b }));
+          }}
+        >
+          <option value="">Verbinden mit …</option>
+          {others.map((o) => (
+            <option key={o.id} value={o.id}>{o.name}</option>
+          ))}
+        </select>
+      )}
+      {map.scale === null && mine.length > 0 && <p className="pin-help">Ohne Maßstab zählen die Schritte; Länge und Dauer kommen mit dem Maßstab (Messen).</p>}
+      <label className="pin-check">
+        <input type="checkbox" checked={pin.entrance} onChange={(e) => commit((m) => setEntrance(m, pin.id, e.target.checked))} />
+        Eingang dieser Karte
+      </label>
     </div>
   );
 }

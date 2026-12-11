@@ -99,9 +99,50 @@ export interface Page {
   placements: Placement[];
   banner: Banner | null;
   blocks: SidebarBlock[];
+  /**
+   * Aufenthalt: macht die Seite zu einer Person (oder etwas, das sich bewegt). null = kein Aufenthalt – die Seite ist
+   * dann einfach dort, wo ihre Pins stehen, wird aber nicht als Person geführt (siehe domain/presence).
+   */
+  presence: Presence | null;
+  /** Ort einer Seite der Geschichte: ein Pin auf einer Karte; null = ohne Ort. */
+  stage: PinRef | null;
+  /** Zeitfenster einer Seite der Geschichte (Wochentage und Uhrzeit); null = jederzeit. */
+  window: TimeWindow | null;
   createdAt: number;
   updatedAt: number;
 }
+
+/** Ein Pin auf einer bestimmten Karte (Seite und Kartenreiter). */
+export interface PinRef {
+  mapPageId: string;
+  mapTabId: string;
+  pinId: string;
+}
+
+/**
+ * Zeitfenster: an welchen Wochentagen (Nummern wie im Kalender, 0 = erster Wochentag; leer = jeden Tag) von wann bis
+ * wann („HH:MM“). Liegt „bis“ vor „von“, geht das Fenster über Mitternacht; gleiche Zeiten = den ganzen Tag.
+ */
+export interface TimeWindow {
+  days: number[];
+  from: string;
+  to: string;
+}
+
+/** Eine Zeile im Tagesablauf einer beweglichen Person: zu dieser Zeit an diesem Pin. */
+export interface RoutineEntry extends TimeWindow {
+  id: string;
+  placePinId: string;
+  mapPageId: string;
+  mapTabId: string;
+}
+
+/**
+ * Stationär = dort, wo die Pins der Seite stehen; beweglich = nach Tagesablauf (erste passende Zeile gilt).
+ * `setAside`: der Tagesablauf, der beim Wechsel zu „stationär“ beiseitegelegt wurde – er kommt beim Wechsel zurück
+ * zu „beweglich“ wieder (nie geht eine Zeile verloren).
+ */
+export type Presence = { mode: 'stationary'; setAside?: RoutineEntry[] } | { mode: 'moving'; routine: RoutineEntry[] };
 
 export type Section = 'world' | 'story' | 'templates';
 

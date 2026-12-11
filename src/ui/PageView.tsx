@@ -1,4 +1,4 @@
-import { ArrowUpRight, AtSign, CalendarPlus, ChevronDown, FileStack, ImagePlus, ListChecks, MoveVertical, PanelRight, Plus, Replace, Shapes, X } from 'lucide-react';
+import { ArrowUpRight, AtSign, CalendarPlus, ChevronDown, FileStack, ImagePlus, ListChecks, Map as MapIcon, MoveVertical, PanelRight, Plus, Replace, Shapes, UserRound, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { pickImageFile } from '../editor/commands';
 import { PageEditor } from '../editor/Editor';
@@ -6,7 +6,7 @@ import { dayIndexOf } from '../domain/calendar';
 import { newEvent, type WorldEvent } from '../domain/events';
 import { mentionedIn } from '../domain/links';
 import { clearLiveKinds, impliedKindIds, kindOptions, removeKind } from '../domain/kinds';
-import { aliasesText, displayTitle, fillFromTemplate, isBlankPage, kindsOf, makeId, parseAliases, setAliases, validTab } from '../domain/pages';
+import { aliasesText, displayTitle, fillFromTemplate, isBlankPage, kindsOf, makeId, nextTabName, parseAliases, setAliases, validTab } from '../domain/pages';
 import { placesOf, placeText } from '../domain/placements';
 import { ancestors, applyMove, planMove, sectionOf, type TreeIndex } from '../domain/tree';
 import { firstChildKind, KIND_ICONS, kindName, oneLineSummary, openQuestionsOf, participants, playStateLabel, STORY_KINDS, storyIcon, storyKindOf, storyOutline, suggestedChildKind, summaryPlaceholder, summaryText } from '../domain/story';
@@ -32,8 +32,11 @@ import { TemplateSyncButton } from './TemplateSync';
 import { MapView, type MapFocusRequest } from './MapView';
 import { MapList } from './MapList';
 import { MapSide } from './MapSide';
+import { MapTrip } from './MapTrip';
 import { useMapTravel } from './MapTravel';
-import { firstMapTab, objectById } from '../domain/map';
+import { addPlainMapTab, firstMapTab, hasCanvas, objectById } from '../domain/map';
+import { HereSection, LiegtInLine, PresenceSection, StageRow } from './WhereWhen';
+import { changePresence } from './whereOps';
 import { useMapHistory } from './useMapHistory';
 import { flushEditors } from '../editor/flush';
 
@@ -216,6 +219,15 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
   };
   const sideShown = mapTab ? mapSideOpen : sideOpen;
 
+  /** Schlichte Karte (ohne Bild) als neuer Reiter – damit sich Personen und Dinge an diesen Ort setzen lassen. */
+  const addPlainMap = () => {
+    const id = makeId();
+    flushEditors();
+    ws.update(page.id, (p) => addPlainMapTab(p, id, nextTabName(p, 'Karte')), { immediate: true });
+    setTab(id);
+  };
+  const hasMapTab = page.tabs.some((t) => t.map !== undefined);
+
   const addBanner = async () => {
     const f = await pickImageFile();
     if (!f) return;
@@ -296,6 +308,16 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
                 <ArrowUpRight size={14} /> Auch unter
               </button>
             )}
+            {!page.isTemplate && !isStory && page.presence === null && (
+              <button type="button" className="ghost-btn" title="Aufenthalt: die Seite wird als Person geführt – stationär an ihren Pins oder beweglich nach Tagesablauf" onClick={() => changePresence(app, page.id, { mode: 'stationary' })}>
+                <UserRound size={14} /> Aufenthalt
+              </button>
+            )}
+            {!page.isTemplate && !hasMapTab && (
+              <button type="button" className="ghost-btn" title="Schlichte Karte ohne Bild anlegen – eine ruhige Fläche, auf die du Pins für Personen, Räume und Dinge setzt" onClick={addPlainMap}>
+                <MapIcon size={14} /> Schlichte Karte
+              </button>
+            )}
             {!page.isTemplate && (
               <button type="button" className="ghost-btn" title="Ein Ereignis im Kalender anlegen, das zu dieser Seite gehört" onClick={addEvent}>
                 <CalendarPlus size={14} /> Ereignis
@@ -326,6 +348,9 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
           <TitleInput page={page} compact={mapTab !== undefined} />
         </div>
         {showSummary && <SummaryInput page={page} kind={storyKind} onFocus={() => setSummaryKeptFor(page.id)} />}
+        {isStory && <StageRow page={page} />}
+        {!page.isTemplate && <LiegtInLine page={page} />}
+        {!isStory && !page.isTemplate && <PresenceSection page={page} />}
         {!page.isTemplate && (page.aliases.length > 0 || aliasEdit || places.length > 0) && (
           <div className="page-also">
             {aliasEdit ? (
@@ -356,7 +381,7 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
       </header>
       {mapTab?.map ? (
         <div className="map-layout">
-          {mapListOpen && mapTab.map.file !== null && (
+          {mapListOpen && hasCanvas(mapTab.map) && (
             <MapList key={`list:${mapTab.id}`} map={mapTab.map} selection={selection} onSelect={selectFromList} onFocus={focusOnMap} commit={mapHistory.commit} onClose={toggleMapList} />
           )}
           <MapView
@@ -374,6 +399,7 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
             focusRequest={mapFocus}
             travel={travel}
             keysActive={!hidden}
+            topBar={<MapTrip pageId={page.id} tabId={mapTab.id} map={mapTab.map} travel={travel} commit={mapHistory.commit} />}
           />
           {!hidden && (mapSideOpen || travelTool) && (
             <>
@@ -402,6 +428,7 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
                 </button>
               )}
               {!hidden && <PageEditor key={`${page.id}:${tab ?? 'main'}:${editorRev}`} page={page} tabId={tab} />}
+              {!isStory && !page.isTemplate && <HereSection page={page} />}
               {isStory && <StoryInvolved page={page} />}
               {isStory && <StoryContents page={page} />}
               <MentionedIn page={page} />

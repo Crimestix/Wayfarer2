@@ -16,8 +16,9 @@ import { objectById } from '../domain/map';
 import { activePanel, enterMap, mapBack, panelTitle, pinTarget, type MapPanel } from '../domain/table';
 import { useApp, useWorkspace } from './context';
 import { MapSide } from './MapSide';
+import { MapTrip } from './MapTrip';
 import { MapView } from './MapView';
-import { useMapTravel } from './MapTravel';
+import { journeyLive, useMapTravel } from './MapTravel';
 import { changeTable, tableNow } from './tableOps';
 import { useMapHistory } from './useMapHistory';
 
@@ -68,7 +69,7 @@ export function TableMap({ pageId, tabId, panel, hostId }: Props) {
   // nichts ein Ziel, das man gerade anklicken will. Sonst nur, wenn ein Objekt gewählt ist.
   const side = travel.tool === 'measure' || travel.tool === 'route' || selection.length > 0;
   // Eine Route, von der noch nichts steht: in schmalen Flächen bleibt der Platz dann der Karte (siehe Styles).
-  const idle = travel.tool === 'route' && travel.ends.start === null && travel.ends.end === null && (travel.journey === null || travel.journey.undone);
+  const idle = travel.tool === 'route' && travel.ends.start === null && travel.ends.end === null && !journeyLive(travel.journey);
 
   const last = panel?.back[panel.back.length - 1];
   return (
@@ -91,6 +92,7 @@ export function TableMap({ pageId, tabId, panel, hostId }: Props) {
           onZoomFraction={setZoom}
           travel={travel}
           keysActive={activePanel(tableNow(ws))?.id === hostId}
+          topBar={<MapTrip pageId={pageId} tabId={tabId} map={map} travel={travel} commit={history.commit} />}
         />
         {side && (
           <aside className={`map-side tp-map-side${idle ? ' idle' : ''}`}>

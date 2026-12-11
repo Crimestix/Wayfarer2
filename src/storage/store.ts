@@ -1,5 +1,6 @@
 import { reviveMap } from '../domain/map';
 import { cleanAliases } from '../domain/pages';
+import { revivePinRef, revivePresence, reviveWindow } from '../domain/presence';
 import type { Page, Placement } from '../domain/types';
 
 /** Ablage einer geöffneten Kampagne. */
@@ -105,6 +106,9 @@ export function revivePage(raw: unknown): Page | null {
     placements: revivePlacements(r.placements),
     banner: r.banner && typeof r.banner.file === 'string' ? { file: r.banner.file, offsetY: Number(r.banner.offsetY) || 50 } : null,
     blocks: Array.isArray(r.blocks) ? r.blocks : [],
+    presence: revivePresence(r.presence),
+    stage: revivePinRef(r.stage),
+    window: reviveWindow(r.window),
     createdAt: typeof r.createdAt === 'number' ? r.createdAt : now,
     updatedAt: typeof r.updatedAt === 'number' ? r.updatedAt : now,
   };

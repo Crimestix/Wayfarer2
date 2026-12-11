@@ -28,6 +28,16 @@ export interface MapPin {
   note: string;
   zoom: ZoomRange;
   groupId: string | null;
+  /** Eingang der Karte (Pointcrawl): höchstens ein Pin je Karte. */
+  entrance: boolean;
+}
+
+/** Verbindung zwischen zwei Pins (Pointcrawl): eine gerade Linie von `a` nach `b`, in beide Richtungen begehbar. */
+export interface MapLink {
+  id: string;
+  a: string;
+  b: string;
+  note: string;
 }
 
 /** Weg (offene Linie) oder Fläche (geschlossen) auf der Karte. */
@@ -99,6 +109,12 @@ export interface PageMap {
   sourceRev: number;
   /** Gruppenmarke: wo die Gruppe auf dieser Karte steht (Bildpixel) – oder nirgends. */
   party: { x: number; y: number } | null;
+  /** Steht die Gruppe auf einem Pin, dessen Kennung (die Marke steht dann an seiner Stelle) – sonst null. */
+  partyPinId: string | null;
+  /** Verbindungen zwischen Pins (Pointcrawl). */
+  links: MapLink[];
+  /** Schlichte Karte ohne Bild: feste Größe, ruhige Fläche – damit sich Pins setzen lassen. */
+  plain: boolean;
 }
 
 export const PIN_COLORS = ['#d9a441', '#c0564b', '#7fa863', '#5b8fd6', '#a678d6', '#d9d6cf', '#3a3a3a'];
@@ -106,13 +122,33 @@ export const DEFAULT_PIN_COLOR = PIN_COLORS[0] as string;
 
 export const DEFAULT_LABEL_COLOR = '#d9d6cf';
 
-export const EMPTY_MAP: PageMap = { file: null, width: 0, height: 0, pins: [], shapes: [], labels: [], groups: [], scale: null, sourceId: null, sourceRev: 0, party: null };
+export const EMPTY_MAP: PageMap = {
+  file: null, width: 0, height: 0, pins: [], shapes: [], labels: [], groups: [], scale: null, sourceId: null, sourceRev: 0, party: null,
+  partyPinId: null, links: [], plain: false,
+};
+
+/** Größe einer schlichten Karte (Bildpixel). */
+export const PLAIN_MAP_SIZE = { width: 1600, height: 1000 } as const;
+
+/** Hat die Karte eine Fläche, auf der sich etwas setzen lässt (Bild oder schlichte Karte)? */
+export const hasCanvas = (m: Pick<PageMap, 'file' | 'plain'>): boolean => m.file !== null || m.plain;
+
+/** Aus einer leeren Karte eine schlichte machen (ohne Bild, feste Größe). Eine Karte mit Bild bleibt, wie sie ist. */
+export function makePlain(m: PageMap): PageMap {
+  if (m.file !== null || m.plain) return m;
+  return { ...m, plain: true, width: PLAIN_MAP_SIZE.width, height: PLAIN_MAP_SIZE.height };
+}
+
+/** Neuer Reiter mit schlichter Karte. */
+export function addPlainMapTab(page: Page, id: string, name: string): Page {
+  return updateMap(addMapTab(page, id, name), id, makePlain);
+}
 
 export const isMapTab = (t: PageTab): t is PageTab & { map: PageMap } => t.map !== undefined;
 
-/** Erster Kartenreiter der Seite (mit Bild), sonst null. */
+/** Erster Kartenreiter der Seite (mit Bild oder schlichter Fläche), sonst null. */
 export function firstMapTab(page: Pick<Page, 'tabs'>): string | null {
-  return page.tabs.find((t) => isMapTab(t) && t.map.file !== null)?.id ?? null;
+  return page.tabs.find((t) => isMapTab(t) && hasCanvas(t.map))?.id ?? null;
 }
 
 export function addMapTab(page: Page, id: string, name: string): Page {
@@ -139,6 +175,7 @@ export function newPin(input: { id: string; x: number; y: number; name?: string;
     note: '',
     zoom: FULL_ZOOM,
     groupId: null,
+    entrance: false,
   };
 }
 
@@ -147,7 +184,66 @@ export const changePin = (m: PageMap, id: string, patch: Partial<MapPin>): PageM
   ...m,
   pins: m.pins.map((p) => (p.id === id ? { ...p, ...patch, id } : p)),
 });
-export const removePin = (m: PageMap, id: string): PageMap => ({ ...m, pins: m.pins.filter((p) => p.id !== id) });
+export const removePin = (m: PageMap, id: string): PageMap => removeObjects(m, [id]);
+
+// ---------------------------------------------------------------- Verbindungen (Pointcrawl)
+
+const sameLink = (l: Pick<MapLink, 'a' | 'b'>, a: string, b: string) => (l.a === a && l.b === b) || (l.a === b && l.b === a);
+
+/** Gibt es schon eine Verbindung zwischen den beiden Pins (in welcher Richtung auch immer)? */
+export function findLink(m: Pick<PageMap, 'links'>, a: string, b: string): MapLink | null {
+  return m.links.find((l) => sameLink(l, a, b)) ?? null;
+}
+
+/**
+ * Zwei Pins verbinden. Nichts geschieht, wenn es einen der Pins nicht gibt, beide derselbe sind oder sie schon
+ * verbunden sind – dann bleibt die Karte dieselbe.
+ */
+export function addLink(m: PageMap, link: { id: string; a: string; b: string; note?: string }): PageMap {
+  if (link.a === link.b || findLink(m, link.a, link.b) || m.links.some((l) => l.id === link.id)) return m;
+  if (!m.pins.some((p) => p.id === link.a) || !m.pins.some((p) => p.id === link.b)) return m;
+  return { ...m, links: [...m.links, { id: link.id, a: link.a, b: link.b, note: link.note ?? '' }] };
+}
+
+export const changeLink = (m: PageMap, id: string, patch: Partial<Pick<MapLink, 'note'>>): PageMap => ({
+  ...m,
+  links: m.links.map((l) => (l.id === id ? { ...l, ...patch } : l)),
+});
+
+export function removeLink(m: PageMap, id: string): PageMap {
+  return m.links.some((l) => l.id === id) ? { ...m, links: m.links.filter((l) => l.id !== id) } : m;
+}
+
+/** Verbindungen eines Pins, in gespeicherter Reihenfolge; `other` ist der Pin am anderen Ende. */
+export function linksOf(m: Pick<PageMap, 'links'>, pinId: string): { link: MapLink; other: string }[] {
+  return m.links.flatMap((l) => (l.a === pinId ? [{ link: l, other: l.b }] : l.b === pinId ? [{ link: l, other: l.a }] : []));
+}
+
+/** Länge einer Verbindung in Bildpixeln (gerade Linie) – null, wenn ein Pin fehlt. */
+export function linkLength(m: Pick<PageMap, 'pins'>, link: Pick<MapLink, 'a' | 'b'>): number | null {
+  const a = m.pins.find((p) => p.id === link.a);
+  const b = m.pins.find((p) => p.id === link.b);
+  return a && b ? Math.hypot(b.x - a.x, b.y - a.y) : null;
+}
+
+/** Eingang der Karte festlegen (höchstens einer – die anderen verlieren ihn) oder wegnehmen. */
+export function setEntrance(m: PageMap, pinId: string, on: boolean): PageMap {
+  if (!m.pins.some((p) => p.id === pinId)) return m;
+  const want = (p: MapPin) => (on ? p.id === pinId : p.id === pinId ? false : p.entrance);
+  if (m.pins.every((p) => p.entrance === want(p))) return m;
+  return { ...m, pins: m.pins.map((p) => (p.entrance === want(p) ? p : { ...p, entrance: want(p) })) };
+}
+
+/** Der Eingang der Karte – oder null. */
+export const entranceOf = (m: Pick<PageMap, 'pins'>): MapPin | null => m.pins.find((p) => p.entrance) ?? null;
+
+/** Die Gruppe auf einen Pin stellen: die Marke steht an seiner Stelle, die Karte merkt sich den Pin. */
+export function setPartyAtPin(m: PageMap, pinId: string): PageMap {
+  const pin = m.pins.find((p) => p.id === pinId);
+  if (!pin) return m;
+  if (m.partyPinId === pinId && m.party && m.party.x === pin.x && m.party.y === pin.y) return m;
+  return { ...m, party: { x: pin.x, y: pin.y }, partyPinId: pinId };
+}
 
 /** Maßstab setzen oder entfernen. Ein unbrauchbarer Maßstab (nicht größer als null) zählt als keiner. */
 export function setScale(m: PageMap, scale: MapScale | null): PageMap {
@@ -155,11 +251,16 @@ export function setScale(m: PageMap, scale: MapScale | null): PageMap {
   return { ...m, scale: ok ? { perPixel: scale.perPixel, unit: scale.unit } : null };
 }
 
-/** Gruppenmarke setzen (aufs Bild beschränkt, wenn es eins gibt) oder wegnehmen. */
+/**
+ * Gruppenmarke setzen (aufs Bild beschränkt, wenn es eins gibt) oder wegnehmen. Steht die Gruppe auf einem Pin
+ * und landet die Marke woanders, steht sie danach auf keinem Pin mehr.
+ */
 export function setParty(m: PageMap, point: { x: number; y: number } | null): PageMap {
-  if (point === null || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return m.party === null ? m : { ...m, party: null };
+  if (point === null || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return m.party === null && m.partyPinId === null ? m : { ...m, party: null, partyPinId: null };
   const p = m.width > 0 && m.height > 0 ? clampToMap(m, point.x, point.y) : { x: point.x, y: point.y };
-  return m.party && m.party.x === p.x && m.party.y === p.y ? m : { ...m, party: p };
+  const pin = m.partyPinId !== null ? m.pins.find((q) => q.id === m.partyPinId) : undefined;
+  const partyPinId = pin && pin.x === p.x && pin.y === p.y ? pin.id : null;
+  return m.party && m.party.x === p.x && m.party.y === p.y && partyPinId === m.partyPinId ? m : { ...m, party: p, partyPinId };
 }
 
 /** Punkt auf das Bild beschränken. */
@@ -173,6 +274,25 @@ export function pinView(pin: MapPin, get: (id: string) => Page | undefined): { n
   const page = linked && linked.deletedAt === null ? linked : null;
   if (page && pin.sync) return { name: page.title.trim() || 'Ohne Titel', icon: page.icon, page };
   return { name: pin.name.trim() || (page ? page.title.trim() : '') || 'Pin', icon: pin.icon, page };
+}
+
+/**
+ * Namen aller Pins einer Karte für Listen, unterscheidbar: tragen mehrere denselben Namen (etwa unbenannte „Pin“),
+ * bekommen sie in der Reihenfolge der Karte eine Nummer („Pin 1“, „Pin 2“).
+ */
+export function pinNames(m: Pick<PageMap, 'pins'>, get: (id: string) => Page | undefined): Map<string, string> {
+  const base = m.pins.map((p) => [p.id, pinView(p, get).name] as const);
+  const count = new Map<string, number>();
+  for (const [, n] of base) count.set(n, (count.get(n) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  return new Map(
+    base.map(([id, n]) => {
+      if ((count.get(n) ?? 0) < 2) return [id, n];
+      const i = (seen.get(n) ?? 0) + 1;
+      seen.set(n, i);
+      return [id, `${n} ${i}`];
+    }),
+  );
 }
 
 /** Name einer Form: der eigene, sonst der Titel der verknüpften Seite. */
@@ -194,7 +314,7 @@ export function linkedPageIds(m: PageMap): string[] {
 
 /** Liegt etwas auf der Karte (Bild oder Eingezeichnetes), das beim Löschen verloren ginge? */
 export function isMapUsed(m: PageMap): boolean {
-  return m.file !== null || m.pins.length > 0 || m.shapes.length > 0 || m.labels.length > 0 || m.groups.length > 0;
+  return m.file !== null || m.plain || m.pins.length > 0 || m.shapes.length > 0 || m.labels.length > 0 || m.groups.length > 0;
 }
 
 /** Was auf der Karte eingezeichnet ist, als Aufzählung („3 Pins, 2 Flächen, 1 Weg“) – leer, wenn nichts. */
@@ -205,6 +325,7 @@ export function mapInventory(m: PageMap): string {
     ...count(m.shapes.filter((s) => s.kind === 'region').length, 'Fläche', 'Flächen'),
     ...count(m.shapes.filter((s) => s.kind === 'path').length, 'Weg', 'Wege'),
     ...count(m.labels.length, 'Beschriftung', 'Beschriftungen'),
+    ...count(m.links.length, 'Verbindung', 'Verbindungen'),
   ].join(', ');
 }
 
@@ -316,6 +437,7 @@ function mapObjects(
   };
 }
 
+/** Objekte entfernen; Verbindungen gelöschter Pins gehen mit, und die Gruppe steht dann auf keinem Pin mehr. */
 export function removeObjects(m: PageMap, ids: Ids): PageMap {
   const set = idSet(ids);
   if (set.size === 0) return m;
@@ -324,6 +446,8 @@ export function removeObjects(m: PageMap, ids: Ids): PageMap {
     pins: m.pins.filter((p) => !set.has(p.id)),
     shapes: m.shapes.filter((s) => !set.has(s.id)),
     labels: m.labels.filter((l) => !set.has(l.id)),
+    links: m.links.filter((l) => !set.has(l.a) && !set.has(l.b)),
+    partyPinId: m.partyPinId !== null && set.has(m.partyPinId) ? null : m.partyPinId,
   };
 }
 
@@ -378,11 +502,14 @@ export function moveDelta(m: PageMap, ids: Ids, dx: number, dy: number): { dx: n
 export function moveObjects(m: PageMap, ids: Ids, dx: number, dy: number): PageMap {
   const d = moveDelta(m, ids, dx, dy);
   if (d.dx === 0 && d.dy === 0) return m;
-  return mapObjects(m, ids, {
+  const moved = mapObjects(m, ids, {
     pin: (p) => ({ ...p, x: p.x + d.dx, y: p.y + d.dy }),
     shape: (s) => ({ ...s, points: s.points.map(([x, y]): [number, number] => [x + d.dx, y + d.dy]) }),
     label: (l) => ({ ...l, x: l.x + d.dx, y: l.y + d.dy }),
   });
+  // Steht die Gruppe auf einem verschobenen Pin, geht die Marke mit.
+  const on = moved.partyPinId !== null && idSet(ids).has(moved.partyPinId) ? moved.pins.find((p) => p.id === moved.partyPinId) : undefined;
+  return on ? { ...moved, party: { x: on.x, y: on.y } } : moved;
 }
 
 /** Objekte verdoppeln (leicht versetzt). Liefert die Karte und die Kennungen der Kopien. */
@@ -394,11 +521,23 @@ export function duplicateObjects(m: PageMap, ids: Ids, makeId: () => string, off
     made.push(n);
     return n;
   };
-  const pins = m.pins.filter((p) => set.has(p.id)).map((p) => movePoint(m, { ...p, id: id() }, offset, offset));
+  const copyOf = new Map<string, string>();
+  const pins = m.pins.filter((p) => set.has(p.id)).map((p) => {
+    const n = id();
+    copyOf.set(p.id, n);
+    // Eingang bleibt einer – die Kopie ist keiner.
+    return movePoint(m, { ...p, id: n, entrance: false }, offset, offset);
+  });
   const shapes = m.shapes.filter((s) => set.has(s.id)).map((s) => moveShape(m, { ...s, id: id() }, offset, offset));
   const labels = m.labels.filter((l) => set.has(l.id)).map((l) => movePoint(m, { ...l, id: id() }, offset, offset));
   if (made.length === 0) return { map: m, ids: [] };
-  return { map: { ...m, pins: [...m.pins, ...pins], shapes: [...m.shapes, ...shapes], labels: [...m.labels, ...labels] }, ids: made };
+  // Verbindungen, deren beide Pins mitkopiert werden, kommen als Verbindung der Kopien mit.
+  const links = m.links.flatMap((l) => {
+    const a = copyOf.get(l.a);
+    const b = copyOf.get(l.b);
+    return a !== undefined && b !== undefined ? [{ ...l, id: makeId(), a, b }] : [];
+  });
+  return { map: { ...m, pins: [...m.pins, ...pins], shapes: [...m.shapes, ...shapes], labels: [...m.labels, ...labels], links: [...m.links, ...links] }, ids: made };
 }
 
 export function setObjectsColor(m: PageMap, ids: Ids, color: string): PageMap {
@@ -754,9 +893,28 @@ export function reviveMap(raw: unknown): PageMap {
           note: str(q['note']),
           zoom: reviveZoom(q['zoom']),
           groupId: group(q['groupId']),
+          entrance: q['entrance'] === true,
         }];
       })
     : [];
+  // Höchstens ein Eingang: der erste gilt.
+  const firstEntrance = pins.findIndex((p) => p.entrance);
+  if (firstEntrance >= 0) pins.forEach((p, i) => {
+    if (p.entrance && i !== firstEntrance) pins[i] = { ...p, entrance: false };
+  });
+  const pinIds = new Set(pins.map((p) => p.id));
+  const links: MapLink[] = [];
+  if (Array.isArray(r['links'])) {
+    for (const l of r['links'] as unknown[]) {
+      if (typeof l !== 'object' || l === null) continue;
+      const q = l as Record<string, unknown>;
+      const a = q['a'];
+      const b = q['b'];
+      if (typeof q['id'] !== 'string' || typeof a !== 'string' || typeof b !== 'string' || a === b || !pinIds.has(a) || !pinIds.has(b)) continue;
+      if (links.some((x) => x.id === q['id'] || sameLink(x, a, b))) continue;
+      links.push({ id: q['id'], a, b, note: str(q['note']) });
+    }
+  }
   const shapes = Array.isArray(r['shapes'])
     ? r['shapes'].flatMap((p): MapShape[] => {
         if (typeof p !== 'object' || p === null) return [];
@@ -813,5 +971,8 @@ export function reviveMap(raw: unknown): PageMap {
     sourceId: typeof r['sourceId'] === 'string' ? r['sourceId'] : null,
     sourceRev: num(r['sourceRev']),
     party: reviveParty(r['party']),
+    partyPinId: typeof r['partyPinId'] === 'string' && pinIds.has(r['partyPinId']) && reviveParty(r['party']) !== null ? r['partyPinId'] : null,
+    links,
+    plain: r['plain'] === true,
   };
 }

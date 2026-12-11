@@ -8874,3 +8874,327 @@ button.ol-fold:hover {
 .questions-confirm .dialog-text {
   margin: 0 0 8px;
 }
+
+/* ── Ort und Zeit: Liegt in, Aufenthalt, Ort/Zeit einer Szene, Hier sind ─────────── */
+.liegt-in,
+.story-where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  margin: 6px 0 0 54px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.map-mode .liegt-in,
+.map-mode .story-where {
+  margin: 2px 0 0 40px;
+}
+
+.liegt-in-chain,
+.story-where-part {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+}
+
+.story-where-part + .story-where-part {
+  margin-left: 12px;
+}
+
+.liegt-in-sep,
+.liegt-in-or {
+  color: var(--text-3);
+}
+
+.liegt-in-or {
+  margin: 0 6px;
+}
+
+.also-item.also-edit,
+.also-item.also-more {
+  color: var(--text-3);
+}
+
+.icon-btn.small {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+}
+
+.story-window-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  width: 100%;
+  margin-top: 2px;
+}
+
+.day-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+
+.day-chip {
+  min-width: 26px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 12px;
+  color: var(--text-3);
+  background: var(--hover);
+}
+
+.day-chip:hover {
+  color: var(--text);
+  background: var(--active);
+}
+
+.day-chip.on {
+  color: var(--gold);
+  background: var(--gold-soft);
+}
+
+.day-chips-all {
+  margin-left: 6px;
+}
+
+.time-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.time-input {
+  width: 92px;
+  padding: 1px 6px;
+}
+
+/* Aufenthalt steht oben unter dem Titel – gleich sichtbar, sobald er gesetzt ist. */
+.presence-top {
+  margin: 6px 0 0 54px;
+  font-size: 12.5px;
+}
+
+.map-mode .presence-top {
+  margin: 2px 0 0 40px;
+}
+
+.presence-top .routine {
+  margin-top: 6px;
+}
+
+.presence-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+
+.presence-now {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.presence-remove {
+  margin-left: auto;
+  color: var(--text-3);
+}
+
+.routine {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.routine-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  font-size: 12.5px;
+}
+
+.routine-place {
+  margin: 0;
+  background: var(--hover);
+}
+
+.here-group {
+  font-size: 12px;
+  color: var(--text-3);
+  margin: 6px 0 4px;
+}
+
+.pin-picker {
+  width: 340px;
+  max-width: calc(100vw - 16px);
+}
+
+.pin-picker-input {
+  width: calc(100% - 12px);
+  margin: 2px 6px 6px;
+}
+
+.pin-picker-list {
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+/* Karte: schlichte Fläche, Verbindungen, Eingang */
+.leaflet-interactive.map-plain,
+path.map-plain {
+  fill: var(--surface);
+}
+
+.map-link {
+  cursor: default;
+}
+
+/* Eingang: ein feiner Ring um den Pin. */
+.map-pin.is-entrance {
+  position: relative;
+}
+
+.map-pin.is-entrance::after {
+  content: '';
+  position: absolute;
+  left: -3px;
+  top: -3px;
+  width: 32px;
+  height: 32px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid rgba(231, 228, 221, 0.75);
+  pointer-events: none;
+}
+
+.map-pin.shape-pin.is-entrance::after {
+  top: -4px;
+}
+
+.pin-links {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pin-link-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.pin-link-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.pin-link-name {
+  color: var(--text);
+}
+
+.pin-link-line .icon-btn {
+  margin-left: auto;
+}
+
+.pin-scenes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pin-scene {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--text-2);
+  text-align: left;
+}
+
+.pin-scene:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.pin-links,
+.pin-scenes {
+  align-self: stretch;
+}
+
+.pin-link-note {
+  width: 100%;
+}
+
+/* ---------------------------------------------------------------- Reisen über Verbindungen */
+
+/* Schmale Leiste oben auf der Karte: Weg und Dauer, Halt bei einer Szene, Ankunft. Ruhig, ohne Kasten im Kasten. */
+.map-trip {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 600;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 6px 8px 6px 12px;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--surface);
+  border-radius: 6px;
+  box-shadow: var(--shadow);
+}
+
+.map-trip-text {
+  line-height: 1.4;
+}
+
+.map-trip-note {
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.map-trip-scene {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.map-trip .btn,
+.map-trip .ghost-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* Am Tisch liegt oben links manchmal der Knopf „Zurück“ – dann rückt die Leiste darunter. */
+.tp-map-layout:has(.tp-map-back) .map-trip {
+  top: 48px;
+}
+
+.pin-party-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.pin-party-actions .ghost-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

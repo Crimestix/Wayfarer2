@@ -14,6 +14,7 @@ import { useApp, useWorkspace } from './context';
 import { PageIcon } from './icons';
 import { PageTabs } from './PageTabs';
 import { TitleInput } from './PageView';
+import { HereSection } from './WhereWhen';
 import { Sidebar } from './Sidebar';
 import { TableClock } from './TableClock';
 import { TableEvents } from './TableEvents';
@@ -122,6 +123,7 @@ function PagePanelView({ panel }: { panel: PagePanel }) {
           {!panel.brief && (
             <article className="tp-text">
               <PageEditor key={`${page.id}:${tab ?? 'main'}`} page={page} tabId={tab} />
+              {tab === null && !page.story && !page.isTemplate && <HereSection page={page} />}
             </article>
           )}
           {showBlocks && (

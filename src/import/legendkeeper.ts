@@ -583,6 +583,7 @@ export function convertLkMap(d: LkDocument, ids: ReadonlySet<string>, makeId: ()
       note: '',
       zoom: zoom(raw['visibilityRange']),
       groupId: null,
+      entrance: false,
     });
   }
 
@@ -600,6 +601,9 @@ export function convertLkMap(d: LkDocument, ids: ReadonlySet<string>, makeId: ()
     sourceId: d.id || null,
     sourceRev: LK_MAP_REV,
     party: null,
+    partyPinId: null,
+    links: [],
+    plain: false,
   };
 }
 
@@ -646,7 +650,10 @@ function repositionLkMap(map: PageMap, d: LkDocument): { map: PageMap; moved: bo
   const cal = isObj(d.presentation) && isObj(d.presentation['calibration']) ? d.presentation['calibration'] : null;
   const perUnit = cal ? numOr(cal['realUnitsPerMapUnit'], 0) : 0;
   const scale = map.scale && perUnit > 0 && Math.abs(map.scale.perPixel - perUnit / oldF) < 1e-9 ? { ...map.scale, perPixel: perUnit / (oldF * k) } : map.scale;
-  return { map: { ...done, pins, shapes, scale }, moved };
+  // Steht die Gruppe auf einem Pin, geht sie mit ihm mit – so bleibt sie darauf.
+  const partyPin = map.party && map.partyPinId !== null ? pins.find((p) => p.id === map.partyPinId) : undefined;
+  const party = partyPin && map.party ? { x: partyPin.x, y: partyPin.y } : map.party;
+  return { map: { ...done, pins, shapes, scale, party }, moved };
 }
 
 export interface MapCatchUp {

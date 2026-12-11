@@ -37,6 +37,9 @@ export function newPage(input: {
     placements: [],
     banner: null,
     blocks: [],
+    presence: null,
+    stage: null,
+    window: null,
     createdAt: input.now,
     updatedAt: input.now,
   };
@@ -76,7 +79,16 @@ export function pageFromTemplate(
     blocks: cloneBlocks(template.blocks, makeIdFn),
     // Eine Kurzfassung der Vorlage kommt mit – wie ihr Text.
     summary: template.summary,
+    // Eine Vorlage für Personen bringt die Art des Aufenthalts mit – den Tagesablauf (bestimmte Pins) nicht.
+    presence: templatePresence(template),
   };
+}
+
+/** Aufenthalt, den eine Seite aus einer Vorlage erbt: nur die Art, ohne Zeilen. */
+export function templatePresence(template: Pick<Page, 'presence'>): Page['presence'] {
+  const p = template.presence;
+  if (p === null) return null;
+  return p.mode === 'stationary' ? { mode: 'stationary' } : { mode: 'moving', routine: [] };
 }
 
 export function cloneTabs(tabs: PageTab[], makeIdFn: IdMaker): PageTab[] {
@@ -169,6 +181,7 @@ export function fillFromTemplate(page: Page, template: Page, makeIdFn: IdMaker, 
     kindIds: [template.id],
     banner: template.banner ? { ...template.banner } : null,
     blocks: cloneBlocks(template.blocks, makeIdFn),
+    presence: page.presence ?? templatePresence(template),
     updatedAt: now,
   };
 }

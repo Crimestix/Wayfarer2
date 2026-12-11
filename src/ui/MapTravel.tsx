@@ -5,18 +5,23 @@
  */
 import { Compass, Flag, Ruler, Undo2, X } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
-import { formatMeasure, isObjectVisible, pinView, shapeName, type MapPin, type MapShape, type PageMap } from '../domain/map';
+import { formatMeasure, isObjectVisible, pinView, setPartyAtPin, shapeName, type MapPin, type MapShape, type PageMap } from '../domain/map';
+import { crawlPins, crawlStart, pinPath, type PinPath } from '../domain/pointcrawl';
+import { historyStep, journeyUndone, takeBackParts, type JourneyPart } from '../domain/journeyParts';
 import { displayTitle } from '../domain/pages';
 import {
-  buildNetwork, CUSTOM_MODE_ID, customMode, formatDuration, journeyRecord, knownUnit, lengthInUnits, MAP_UNITS, measureLine, repeatJourney, route as findRoute, routeSteps,
-  setParty, setScale, startJourney, takeBackJourney, TRAVEL_MODES, travelMinutes, travelMode, UNIT_LABELS,
-  type JourneyRecord, type MapUnit, type RoadNetwork, type Route, type RouteStep, type TravelMode,
+  buildNetwork, CUSTOM_MODE_ID, customMode, formatDuration, journeyRecord, knownUnit, lengthInUnits, MAP_UNITS, measureLine, route as findRoute, routeSteps,
+  setParty, setScale, startJourney, TRAVEL_MODES, travelMinutes, travelMode, UNIT_LABELS,
+  type MapUnit, type RoadNetwork, type Route, type RouteStep, type TravelMode,
 } from '../domain/travel';
 import { readLocal, useWorkspace, writeLocal } from './context';
+import type { Workspace } from '../storage/workspace';
+import { linkText } from '../domain/pointcrawl';
 import { passWorld, takeBackWorld } from './tableOps';
 import { mapVisit, visitJourney, type MapCommit } from './useMapHistory';
 
-export type MapTool = 'select' | 'pin' | 'label' | 'region' | 'path' | 'measure' | 'route';
+/** `link`: Pins verbinden (Pointcrawl). */
+export type MapTool = 'select' | 'pin' | 'label' | 'region' | 'path' | 'link' | 'measure' | 'route';
 type XY = [number, number];
 
 /** Gemessene Strecke; `done`: beendet (Doppelklick/Enter) – der nächste Klick beginnt eine neue. */
@@ -38,14 +43,30 @@ export interface RouteEnds {
   end: RouteEnd | null;
 }
 
-/** Eine eben angetretene Reise – für die Meldung und „Zurücknehmen“. */
+/**
+ * Eine eben angetretene Reise – für die Meldung und „Zurücknehmen“. Eine Reise über die Verbindungen, die an einer
+ * Szene hielt und weiterging, hat mehrere Stücke; zurückgenommen wird sie als Ganzes (`domain/journeyParts`).
+ */
 export interface JourneyDone {
   text: string;
-  world: JourneyRecord;
-  partyBefore: { x: number; y: number } | null;
-  partyAfter: { x: number; y: number } | null;
-  /** Zurückgenommen (Knopf oder Strg+Z) – bleibt gemerkt, damit Strg+Z / Strg+Y Zeit und Ort wieder mitnehmen. */
-  undone: boolean;
+  parts: JourneyPart[];
+}
+
+/** Gilt (noch) ein Stück dieser Reise? */
+export const journeyLive = (j: JourneyDone | null): j is JourneyDone => j !== null && !journeyUndone(j.parts);
+
+/**
+ * Reise über die Verbindungen (Pointcrawl), die gerade unterwegs ist: angehalten an einem Pin, an dem eine Szene
+ * wartet, oder angekommen. Nur angezeigt, nie gespeichert.
+ */
+export interface TripStop {
+  /** Pin, an dem die Gruppe jetzt steht. */
+  pinId: string;
+  /** Ziel der ganzen Reise. */
+  destPinId: string;
+  /** Szenen, die dort warten. */
+  sceneIds: string[];
+  arrived: boolean;
 }
 
 export interface MapTravelState {
@@ -65,6 +86,14 @@ export interface MapTravelState {
   network: RoadNetwork | null;
   /** Route von Start nach Ziel, sobald beide stehen. */
   route: Route | null;
+  /** Weg über die Verbindungen (Pointcrawl), wenn Start und Ziel Pins sind und einer hinführt. */
+  crawl: PinPath | null;
+  /** Reise über die Verbindungen: Halt oder Ankunft (siehe `TripStop`). */
+  trip: TripStop | null;
+  setTrip: (trip: TripStop | null) => void;
+  /** Zählt hoch, wenn die Fortbewegung gewechselt wird – damit Dauern überall neu gerechnet werden. */
+  paceTick: number;
+  touchPace: () => void;
   /** Was für Route und Wegpunkte zählt: alles außer ausgeblendeten Gruppen. */
   visible: (obj: MapShape | MapPin) => boolean;
   journey: JourneyDone | null;
@@ -79,7 +108,6 @@ export interface MapTravelState {
 }
 
 type XYPoint = { x: number; y: number };
-const samePoint = (a: XYPoint | null, b: XYPoint | null) => (a === null || b === null ? a === b : a.x === b.x && a.y === b.y);
 
 const NO_MEASURE: MeasureState = { points: [], done: false };
 const NO_ENDS: RouteEnds = { start: null, end: null };
@@ -89,9 +117,11 @@ interface Stored {
   tool: MapTool;
   measure: MeasureState;
   ends: RouteEnds;
+  trip: TripStop | null;
+  paceTick: number;
 }
 
-const fresh = (scope: string, tool: MapTool = 'select'): Stored => ({ scope, tool, measure: NO_MEASURE, ends: NO_ENDS });
+const fresh = (scope: string, tool: MapTool = 'select'): Stored => ({ scope, tool, measure: NO_MEASURE, ends: NO_ENDS, trip: null, paceTick: 0 });
 
 /** Ein Pin oder die Gruppenmarke kann seit dem Klick gewandert oder verschwunden sein. */
 function currentEnd(map: PageMap, end: RouteEnd | null): RouteEnd | null {
@@ -141,6 +171,15 @@ export function useMapTravel(map: PageMap | undefined, scope: string, opts: { at
     () => (shapes && pins && network && ends.start && ends.end ? findRoute({ shapes, pins }, ends.start, ends.end, { network, visible }) : null),
     [shapes, pins, network, visible, ends],
   );
+  const links = map?.links;
+  const scale = map?.scale;
+  const partyPinId = map?.partyPinId;
+  const crawl = useMemo(() => {
+    if (!pins || !links || links.length === 0) return null;
+    const m = { pins, links, scale: scale ?? null, party: party ?? null, partyPinId: partyPinId ?? null };
+    const pair = crawlPins(m, ends);
+    return pair ? pinPath(m, pair.from, pair.to, { usable: visible }) : null;
+  }, [pins, links, scale, party, partyPinId, ends, visible]);
 
   return {
     atTable,
@@ -149,30 +188,70 @@ export function useMapTravel(map: PageMap | undefined, scope: string, opts: { at
     measure: st.measure,
     setMeasure: (measure) => patch({ measure }),
     ends,
-    setEnds: (next) => patch({ ends: next }),
+    // Ein neues Ziel beginnt eine neue Reise: Halt oder Ankunft der vorigen gelten dann nicht mehr.
+    setEnds: (next) => patch(next.end !== null ? { ends: next, trip: null } : { ends: next }),
     network,
     route,
+    crawl,
+    trip: st.trip,
+    setTrip: (trip) => patch({ trip }),
+    paceTick: st.paceTick,
+    touchPace: () => patch({ paceTick: st.paceTick + 1 }),
     visible,
     journey: visitJourney(ws, scope),
     setJourney,
     rest: () => {
-      if (st.tool !== 'select' || st.measure.points.length > 0 || st.ends.start || st.ends.end) patch({ tool: 'select', measure: NO_MEASURE, ends: NO_ENDS });
+      if (st.tool !== 'select' || st.measure.points.length > 0 || st.ends.start || st.ends.end || st.trip) patch({ tool: 'select', measure: NO_MEASURE, ends: NO_ENDS, trip: null });
     },
     afterHistoryStep: (before, after) => {
       const j = visitJourney(ws, scope);
-      if (!j || samePoint(j.partyBefore, j.partyAfter)) return;
+      if (!j) return;
       const world = ws.world;
-      if (!j.undone && samePoint(before, j.partyAfter) && samePoint(after, j.partyBefore)) {
-        const next = takeBackJourney(world, j.world);
-        if (next !== world) takeBackWorld(ws, next);
-        setJourney({ ...j, undone: true });
-      } else if (j.undone && samePoint(before, j.partyBefore) && samePoint(after, j.partyAfter)) {
-        const next = repeatJourney(world, j.world);
-        if (next !== world) ws.setWorld(next);
-        setJourney({ ...j, world: journeyRecord(world, next), undone: false });
+      const step = historyStep(world, j.parts, before, after);
+      if (!step) return;
+      if (step.world !== world) {
+        if (step.back) takeBackWorld(ws, step.world);
+        else ws.setWorld(step.world);
       }
+      setJourney({ ...j, parts: step.parts });
+      // Halt oder Ankunft gelten nicht mehr, sobald ein Stück zurückgeht.
+      if (st.trip && step.back) patch({ trip: null });
     },
   };
+}
+
+/**
+ * Die letzte Reise auf dieser Karte zurücknehmen: Zeit und Ort der Gruppe wie davor, die Gruppenmarke zurück – auf
+ * ihren alten Pin, wenn sie auf einem stand. Die Marke geht nur zurück, wenn sie noch dort steht, wo die Reise sie
+ * hingestellt hat.
+ */
+export function takeBackLastJourney(ws: Workspace, map: PageMap, travel: MapTravelState, commit: MapCommit): void {
+  const journey = travel.journey;
+  if (!journeyLive(journey)) return;
+  const r = takeBackParts(ws.world, journey.parts, map, (id) => map.pins.some((p) => p.id === id));
+  if (r.world !== ws.world) takeBackWorld(ws, r.world);
+  const back = r.party;
+  if (back !== null) commit((m) => ('pinId' in back ? setPartyAtPin(m, back.pinId) : setParty(m, back.point)));
+  // Gemerkt bleibt sie: nimmt Strg+Z diesen Schritt zurück, gelten Zeit und Ort der Reise wieder.
+  travel.setJourney({ ...journey, parts: r.parts });
+  // Halt oder Ankunft gelten nicht mehr.
+  travel.setTrip(null);
+}
+
+/**
+ * „Hierhin reisen“: Route über die Verbindungen von der Gruppe (oder dem Eingang) zu diesem Pin – die Leiste oben auf
+ * der Karte fragt dann nach (`MapTrip`). false, wenn kein Weg hinführt.
+ */
+export function routeToPin(map: PageMap, travel: MapTravelState, pinId: string): boolean {
+  const from = crawlStart(map);
+  const fromPin = from !== null ? map.pins.find((p) => p.id === from) : undefined;
+  const to = map.pins.find((p) => p.id === pinId);
+  if (!fromPin || !to || fromPin.id === to.id || !pinPath(map, fromPin.id, to.id, { usable: travel.visible })) return false;
+  const start: RouteEnd =
+    map.party && map.partyPinId === fromPin.id ? { x: map.party.x, y: map.party.y, pinId: null, party: true } : { x: fromPin.x, y: fromPin.y, pinId: fromPin.id, party: false };
+  travel.setTool('route');
+  travel.setEnds({ start, end: { x: to.x, y: to.y, pinId: to.id, party: false } });
+  return true;
 }
 
 // ---------------------------------------------------------------- Gemeinsame Bausteine
@@ -331,6 +410,11 @@ function paceMode(p: Pace): TravelMode | null {
   return speed !== null && hours !== null ? customMode(speed, p.unit, Math.min(24, hours)) : null;
 }
 
+/** Die zuletzt gewählte Fortbewegung (wie bei der Route) – für Dauern an Verbindungen. */
+export function currentTravelMode(): TravelMode | null {
+  return paceMode(readPace());
+}
+
 export function RoutePanel({ map, travel, commit }: { map: PageMap; travel: MapTravelState; commit: MapCommit }) {
   const ws = useWorkspace();
   const [pace, setPaceState] = useState<Pace>(readPace);
@@ -338,9 +422,10 @@ export function RoutePanel({ map, travel, commit }: { map: PageMap; travel: MapT
     const next = { ...pace, ...p };
     writeLocal('wf2:travel-pace', next);
     setPaceState(next);
+    travel.touchPace();
   };
   const { ends, route } = travel;
-  const journey = travel.journey && !travel.journey.undone ? travel.journey : null;
+  const journey = journeyLive(travel.journey) ? travel.journey : null;
   /** Eigene Einheit des Maßstabs, die sich nicht in Kilometer umrechnen lässt – dann gibt es keine Dauer. */
   const ownUnit = map.scale !== null && knownUnit(map.scale.unit) === null ? map.scale.unit.trim() : null;
   const getPage = (id: string) => ws.get(id);
@@ -394,7 +479,8 @@ export function RoutePanel({ map, travel, commit }: { map: PageMap; travel: MapT
     // Am Tisch nennt die Mitschrift den Anlass auch dann, wenn das Ziel keine Seite ist.
     if (after !== before) passWorld(ws, after, travel.atTable ? 'Reise' : undefined);
     const partyBefore = map.party;
-    const partyAfter = setParty(map, end).party;
+    const moved = setParty(map, end);
+    const partyAfter = moved.party;
     commit((m) => setParty(m, end));
     const arrived = place ? `Die Gruppe ist in ${displayTitle(place)} angekommen` : 'Die Gruppe ist angekommen';
     const passed = !hasCalendar
@@ -402,19 +488,53 @@ export function RoutePanel({ map, travel, commit }: { map: PageMap; travel: MapT
       : time === null
         ? '. Ohne Dauer ist keine Zeit vergangen.'
         : `: ${formatDuration(after.now - before.now)} vergangen.`;
-    travel.setJourney({ text: arrived + passed, world: journeyRecord(before, after), partyBefore, partyAfter, undone: false });
+    travel.setJourney({
+      text: arrived + passed,
+      parts: [{ world: journeyRecord(before, after), partyBefore, partyAfter, pinBefore: map.partyPinId, pinAfter: moved.partyPinId, undone: false }],
+    });
     // Die Route ist gegangen; die nächste beginnt bei der Gruppe (so tritt niemand dieselbe Reise doppelt an).
     travel.setEnds({ start: partyAfter ? { x: partyAfter.x, y: partyAfter.y, pinId: null, party: true } : null, end: null });
   };
 
-  const takeBack = () => {
-    if (!journey) return;
-    const next = takeBackJourney(ws.world, journey.world);
-    if (next !== ws.world) takeBackWorld(ws, next);
-    // Die Marke geht nur zurück, wenn sie noch dort steht, wo die Reise sie hingestellt hat.
-    commit((m) => (samePoint(m.party, journey.partyAfter) ? setParty(m, journey.partyBefore) : m));
-    // Gemerkt bleibt sie: nimmt Strg+Z diesen Schritt zurück, gelten Zeit und Ort der Reise wieder.
-    travel.setJourney({ ...journey, undone: true });
+  const takeBack = () => takeBackLastJourney(ws, map, travel, commit);
+
+  const paceSection = (
+      <div className="pin-section">
+        <span className="pin-label">Fortbewegung</span>
+        <select className="input small" value={pace.mode} aria-label="Fortbewegung" onChange={(e) => setPace({ mode: e.target.value })}>
+          {TRAVEL_MODES.map((m) => (
+            <option key={m.id} value={m.id}>{m.label}</option>
+          ))}
+          <option value={CUSTOM_MODE_ID}>Eigenes Tempo</option>
+        </select>
+        {pace.mode === CUSTOM_MODE_ID ? (
+          <>
+            <label className="travel-form">
+              <input className="input small travel-number" inputMode="decimal" aria-label="Tempo" value={pace.speed} onChange={(e) => setPace({ speed: e.target.value })} />
+              <UnitSelect value={pace.unit} units={PACE_UNITS} onChange={(unit) => setPace({ unit })} />
+              <span>je Stunde</span>
+            </label>
+            <label className="travel-form">
+              <input className="input small travel-number" inputMode="decimal" aria-label="Reisestunden am Tag" value={pace.hours} onChange={(e) => setPace({ hours: e.target.value })} />
+              <span>Stunden am Tag unterwegs</span>
+            </label>
+          </>
+        ) : (
+          mode && (
+            <p className="pin-help">
+              {lengthInUnits(mode.speedKmPerHour, { perPixel: 1, unit: 'km' }) && formatMeasure(mode.speedKmPerHour, { perPixel: 1, unit: 'km' }, 'length')} je Stunde,{' '}
+              {mode.hoursPerDay >= 24 ? 'Tag und Nacht' : `${mode.hoursPerDay} Stunden am Tag`}
+            </p>
+          )
+        )}
+      </div>
+  );
+
+  /** Weg über die Verbindungen (Pointcrawl): Pins der Reihe nach, je Verbindung Länge und Dauer. Gereist wird über die Leiste auf der Karte. */
+  const crawl = travel.crawl;
+  const pinName = (id: string) => {
+    const pin = map.pins.find((p) => p.id === id);
+    return pin ? pinView(pin, getPage).name : 'Pin';
   };
 
   const fromParty = map.party !== null && !ends.start?.party;
@@ -454,7 +574,29 @@ export function RoutePanel({ map, travel, commit }: { map: PageMap; travel: MapT
         )}
       </div>
 
-      {route && (
+      {crawl && (
+        <>
+          <div className="pin-section">
+            <span className="pin-label">Über die Verbindungen</span>
+            <ol className="travel-steps">
+              {crawl.pinIds.slice(1).map((id, i) => {
+                const link = map.links.find((l) => l.id === crawl.linkIds[i]);
+                const text = link ? linkText(map, link, mode) : null;
+                return (
+                  <li key={`${i}:${id}`} className="travel-step">
+                    <span>{pinName(id)}</span>
+                    {text !== null && <span className="travel-step-len">{text}</span>}
+                  </li>
+                );
+              })}
+            </ol>
+            <p className="pin-help">Gereist wird über die Leiste oben auf der Karte – Schritt für Schritt, mit Halt, wo eine Szene wartet.</p>
+          </div>
+          {paceSection}
+        </>
+      )}
+
+      {route && !crawl && (
         <>
           {length(route.length) !== null && (
             <div className="pin-measures">
@@ -475,35 +617,7 @@ export function RoutePanel({ map, travel, commit }: { map: PageMap; travel: MapT
             {!onRoads && map.shapes.some((s) => s.kind === 'path') && <p className="pin-help">Kein eingezeichneter Weg führt sinnvoll dorthin – die Route geht geradeaus.</p>}
           </div>
 
-          <div className="pin-section">
-            <span className="pin-label">Fortbewegung</span>
-            <select className="input small" value={pace.mode} aria-label="Fortbewegung" onChange={(e) => setPace({ mode: e.target.value })}>
-              {TRAVEL_MODES.map((m) => (
-                <option key={m.id} value={m.id}>{m.label}</option>
-              ))}
-              <option value={CUSTOM_MODE_ID}>Eigenes Tempo</option>
-            </select>
-            {pace.mode === CUSTOM_MODE_ID ? (
-              <>
-                <label className="travel-form">
-                  <input className="input small travel-number" inputMode="decimal" aria-label="Tempo" value={pace.speed} onChange={(e) => setPace({ speed: e.target.value })} />
-                  <UnitSelect value={pace.unit} units={PACE_UNITS} onChange={(unit) => setPace({ unit })} />
-                  <span>je Stunde</span>
-                </label>
-                <label className="travel-form">
-                  <input className="input small travel-number" inputMode="decimal" aria-label="Reisestunden am Tag" value={pace.hours} onChange={(e) => setPace({ hours: e.target.value })} />
-                  <span>Stunden am Tag unterwegs</span>
-                </label>
-              </>
-            ) : (
-              mode && (
-                <p className="pin-help">
-                  {lengthInUnits(mode.speedKmPerHour, { perPixel: 1, unit: 'km' }) && formatMeasure(mode.speedKmPerHour, { perPixel: 1, unit: 'km' }, 'length')} je Stunde,{' '}
-                  {mode.hoursPerDay >= 24 ? 'Tag und Nacht' : `${mode.hoursPerDay} Stunden am Tag`}
-                </p>
-              )
-            )}
-          </div>
+          {paceSection}
 
           {ownUnit !== null && (
             <p className="pin-help">
