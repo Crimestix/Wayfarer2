@@ -37,15 +37,16 @@ import {
 import { displayTitle, makeId, nextTabName } from '../domain/pages';
 import { copyObjects, copyUnlinked, pasteObjects, showGroupsOf } from '../domain/mapClip';
 import { canTakeBackPage, emptyMapMenu, KIND_OF_ITEM, newPageSpot, objectMenu, pathLinkEnds, pathToLink, PIN_ITEM_KIND, routeCanStepBack, shapeMeasureText, travelBuilding, undoLinkTo, type MapMenuItem, type MapMenuSection } from '../domain/mapMenu';
-import { presentAt, setStage } from '../domain/presence';
-import { KIND_ICONS, kindName } from '../domain/story';
+import { presentAt } from '../domain/presence';
+import { KIND_ICONS, kindName, playStateLabel, storyIcon } from '../domain/story';
+import { pinNameWithScenes, scenesForPin } from '../domain/scenes';
 import { mapRef } from '../domain/table';
 import { addPinShown, autoPinKind, kindIndex, PIN_KIND_LABELS, pinKind, pinOpen, placeMapTab, setPinsKind, showKindsOf } from '../domain/pinKind';
 import { pinLooks, type PinLook } from '../domain/pinLook';
 import { crawlStart, linkText, pathLine, pinPath } from '../domain/pointcrawl';
 import { legLines, measureLine, route as findRoute, scaleBar, type Route } from '../domain/travel';
 import { appendPoint, chainPoints, insertPoint, insertSpots, movePoint, NO_ENDS, popPoint, removePinPoint, removePoint, routeFromHere, routeHasPin, routeToHere } from '../domain/routeChain';
-import type { Page } from '../domain/types';
+import type { Page, PinRef } from '../domain/types';
 import { useApp, useWorkspace, type Point } from './context';
 import { PAGE_DRAG_TYPE } from './Home';
 import { PageIcon } from './icons';
@@ -54,6 +55,8 @@ import { IconPicker } from './IconPicker';
 import { groupName } from './MapList';
 import { mapClipboard } from './mapClipboard';
 import { NamePrompt, PagePrompt } from './MapPrompts';
+import { StagePrompt } from './StagePicker';
+import { createSceneAt, stageAt } from './whereOps';
 import { DurationDialog, passTime, timePassEntries } from './PlayBar';
 import { openOnTable } from './tableOps';
 import { currentTravelMode, routeToPin, type MapTool, type MapTravelState, type RouteEnd } from './MapTravel';
@@ -104,6 +107,7 @@ type Popup =
   | { kind: 'menu'; at: Point; entries: MenuEntry[] }
   | { kind: 'name'; at: Point; title: string; placeholder: string; initial?: string; allowEmpty?: boolean; onSubmit: (text: string) => void }
   | { kind: 'page'; at: Point; title: string; onPick: (page: Page) => void }
+  | { kind: 'stage'; at: Point; title: string; pin: PinRef; onPick: (page: Page) => void }
   | { kind: 'icon'; at: Point; current: string; onPick: (icon: string) => void }
   | { kind: 'duration' };
 
@@ -141,11 +145,11 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => HTML_ESCAPES[c] ?? c);
 
 /** Größe des Symbols im Pin je Art – die kleineren Formen tragen ein kleineres Symbol. */
 const GLYPH_SIZE: Record<PinKind, number> = { place: 14, person: 13, event: 11, thing: 11 };
-const NO_LOOK: PinLook = { kind: 'thing', muted: false, hidden: false };
+const NO_LOOK: PinLook = { kind: 'thing', muted: false, hidden: false, scene: false, scenes: 0 };
 
 function pinHtml(pin: MapPin, icon: string, active: boolean, look: PinLook): string {
   const glyph = renderToStaticMarkup(<PageIcon name={icon} size={GLYPH_SIZE[look.kind]} strokeWidth={2.2} />);
-  return `<div class="map-pin kind-${look.kind}${active ? ' active' : ''}${look.muted ? ' is-muted' : ''}${look.hidden ? ' is-kind-hidden' : ''}${pin.entrance ? ' is-entrance' : ''}" style="--pin:${esc(pin.color)}"><span class="map-pin-body">${glyph}</span></div>`;
+  return `<div class="map-pin kind-${look.kind}${active ? ' active' : ''}${look.muted ? ' is-muted' : ''}${look.hidden ? ' is-kind-hidden' : ''}${pin.entrance ? ' is-entrance' : ''}" style="--pin:${esc(pin.color)}"><span class="map-pin-body">${glyph}</span>${look.scene ? '<span class="map-pin-scene"></span>' : ''}</div>`;
 }
 
 /** Verbindungen (Pointcrawl): ruhig, gestrichelt, gedämpft – Gold bleibt Auswahl und Route. */
@@ -321,9 +325,9 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
   };
 
   /** Art und Aussehen jedes Pins (Form der Art; am Tisch gedämpfte Ereignisse; ausgeblendete Arten). */
-  const looks = pinLooks(map, ws.all(), ws.events, ws.world, { atTable: travel.atTable });
+  const looks = pinLooks(map, ws.all(), ws.events, ws.world, { atTable: travel.atTable, place: pageId !== undefined && tabId !== undefined ? { mapPageId: pageId, mapTabId: tabId } : undefined });
   const lookOf = (id: string): PinLook => looks.get(id) ?? NO_LOOK;
-  const looksKey = [...looks].map(([id, l]) => `${id}:${l.kind}:${l.muted ? 1 : 0}:${l.hidden ? 1 : 0}`).join(',');
+  const looksKey = [...looks].map(([id, l]) => `${id}:${l.kind}:${l.muted ? 1 : 0}:${l.hidden ? 1 : 0}:${l.scene ? 1 : 0}`).join(',');
   /**
    * Pin zu sehen? Ausgeblendete Arten zählen wie ausgeblendete Gruppen – ein gewählter Pin bleibt aber immer
    * sichtbar (blass), damit nie ein unsichtbarer Pin gewählt ist und unbemerkt gelöscht oder verdoppelt wird.
@@ -782,10 +786,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
   /** „Szene hier anlegen“: Seite der Geschichte (Art Szene) oben in der Geschichte, die an diesem Pin spielt – dann öffnen. */
   const sceneAt = (pinId: string, title: string) => {
     if (!pageId || !tabId) return;
-    const scene = app.createPage({ parentId: null, section: 'story', title, open: false, storyKind: 'scene' });
-    ws.update(scene.id, (p) => setStage(p, { mapPageId: pageId, mapTabId: tabId, pinId }, Date.now()), { immediate: true });
-    offerTakeBack(`${kindName(ws.story.kindNames, 'scene')} „${displayTitle(scene)}“ ist angelegt und spielt hier.`, scene, null);
-    app.openPage(scene.id);
+    createSceneAt(app, { mapPageId: pageId, mapTabId: tabId, pinId }, title);
   };
 
   /** Start einer Route bei der Gruppenmarke (für „Route hierher“ und „Hierhin reisen“ ohne Verbindungen). */
@@ -1653,8 +1654,12 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
         bubblingMouseEvents: true,
         zIndexOffset: active ? 1000 : 0,
       });
-      if (pin.label !== 'never') {
-        marker.bindTooltip(view.name, { permanent: pin.label === 'always', direction: 'bottom', offset: [0, 13], className: 'map-pin-label' });
+      // Wartet hier etwas aus der Geschichte, sagt es das Namensschild beim Darüberfahren (dauerhafte Schilder bleiben kurz).
+      const waiting = lookOf(pin.id).scenes;
+      if (pin.label === 'always') {
+        marker.bindTooltip(view.name, { permanent: true, direction: 'bottom', offset: [0, 13], className: 'map-pin-label' });
+      } else if (pin.label !== 'never' || waiting > 0) {
+        marker.bindTooltip(pinNameWithScenes(pin.label === 'never' ? '' : view.name, waiting), { direction: 'bottom', offset: [0, 13], className: 'map-pin-label' });
       }
       wire(marker, pin.id);
       wireDrag(marker, pin.id, pin.x, pin.y);
@@ -2025,6 +2030,8 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
     const way = pin ? travelWay(pin) : null;
     const pathEnds = shape?.kind === 'path' ? pathLinkEnds(map, shape.id, PATH_TO_LINK_PX / pixelScale()) : null;
     const synced = pin !== undefined && linked !== null && pin.sync;
+    const pinRef: PinRef | null = pin && pageId !== undefined && tabId !== undefined ? { mapPageId: pageId, mapTabId: tabId, pinId: pin.id } : null;
+    const scenesHere = pinRef ? scenesForPin(pinRef, ws.all(), ws.world, travel.atTable) : [];
     const sections = objectMenu({
       atTable: travel.atTable,
       pins: pins.length,
@@ -2040,6 +2047,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
             canStandHere: pin !== undefined && map.partyPinId !== pin.id,
             inRoute: pin !== undefined && tool === 'route' && routeHasPin(ends, pin.id),
             canStage: pageId !== undefined && tabId !== undefined,
+            scenesHere: scenesHere.length,
             pathToLink: pathEnds !== null,
           }
         : null,
@@ -2105,6 +2113,33 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
             onSelect: () => setPopup({ kind: 'name', at, title: `${name} an diesem Ort`, placeholder: 'Name (leer: Ohne Titel)', allowEmpty: true, onSubmit: (title) => sceneAt(pin.id, title) }),
           };
         }
+        case 'stageHere':
+          return pinRef
+            ? {
+                label: `${kindName(ws.story.kindNames, 'scene')} hier spielen lassen …`,
+                icon: <MapPinIcon size={14} />,
+                hint: 'vorhandene Seite',
+                onSelect: () => setPopup({ kind: 'stage', at, title: 'Hier spielen lassen', pin: pinRef, onPick: (p) => stageAt(app, p.id, pinRef) }),
+              }
+            : null;
+        case 'scenesHere':
+          return scenesHere.length > 0
+            ? {
+                label: `Spielt hier (${scenesHere.length}) …`,
+                icon: <PageIcon name={KIND_ICONS.scene} size={14} />,
+                onSelect: () =>
+                  subMenu(at, [
+                    { heading: 'Spielt hier' },
+                    ...scenesHere.map((s): MenuEntry => ({
+                      label: displayTitle(s.page),
+                      icon: <PageIcon name={storyIcon(s.page)} size={14} />,
+                      hint: [s.page.playState !== null ? playStateLabel(s.page.playState) : null, s.timeText].filter((t) => t !== null).join(' · ') || undefined,
+                      // Am Tisch daneben öffnen – sonst würde eine Seite mit eigener Karte die Karte hier ersetzen.
+                      onSelect: () => (travel.atTable ? app.openPage(s.page.id) : onOpen(s.page.id)),
+                    })),
+                  ]),
+              }
+            : null;
         case 'whoIsHere':
           return linked ? { label: 'Wer ist hier?', icon: <Users size={14} />, onSelect: () => subMenu(at, [{ heading: `In „${displayTitle(linked)}“` }, ...whoEntries(linked.id)]) } : null;
         case 'rename': {
@@ -2317,6 +2352,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
         <NamePrompt at={popup.at} title={popup.title} placeholder={popup.placeholder} initial={popup.initial} allowEmpty={popup.allowEmpty} onSubmit={popup.onSubmit} onClose={() => setPopup(null)} />
       )}
       {popup?.kind === 'page' && <PagePrompt at={popup.at} title={popup.title} onPick={popup.onPick} onClose={() => setPopup(null)} />}
+      {popup?.kind === 'stage' && <StagePrompt at={popup.at} title={popup.title} pin={popup.pin} onPick={popup.onPick} onClose={() => setPopup(null)} />}
       {popup?.kind === 'icon' && <IconPicker at={popup.at} current={popup.current} onPick={popup.onPick} onClose={() => setPopup(null)} />}
       {popup?.kind === 'duration' && <DurationDialog onPass={(minutes) => passTime(ws, minutes)} onClose={() => setPopup(null)} />}
       {offer && (

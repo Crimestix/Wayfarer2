@@ -21,7 +21,7 @@ export type MapMenuItem =
   // Pins: Art (bei einem Pin als zweites Menü „Art: …“, bei mehreren gleich hier)
   | 'kind' | 'kindAuto' | 'kindPlace' | 'kindPerson' | 'kindEvent' | 'kindThing'
   // Pins: Geschichte
-  | 'sceneHere' | 'whoIsHere'
+  | 'sceneHere' | 'stageHere' | 'scenesHere' | 'whoIsHere'
   // Bearbeiten
   | 'rename' | 'icon' | 'group' | 'color'
   // Pins: Reisen (Pointcrawl)
@@ -88,6 +88,8 @@ export interface SingleObjectContext {
   inRoute?: boolean;
   /** Pin: lässt sich eine Szene hier anlegen (die Karte gehört zu einer Seite)? */
   canStage: boolean;
+  /** Pin: wie viele Seiten der Geschichte hier spielen (fehlt: keine). */
+  scenesHere?: number;
   /** Weg: liegen seine beiden Enden auf zwei verschiedenen Pins? */
   pathToLink: boolean;
 }
@@ -130,7 +132,7 @@ export function objectMenu(c: ObjectMenuContext): MapMenuSection[] {
   if (s.type === 'pin') {
     return clean([
       { heading: null, items: openItems(c, s) },
-      { heading: 'Geschichte', items: [...when(s.canStage, 'sceneHere'), ...when(s.hasPage, 'whoIsHere')] },
+      { heading: 'Geschichte', items: [...when((s.scenesHere ?? 0) > 0, 'scenesHere'), ...when(s.canStage, 'sceneHere', 'stageHere'), ...when(s.hasPage, 'whoIsHere')] },
       // Die Art steht als „Art: …“ mit zweitem Menü – so bleibt das Menü eines Pins auch auf 900 Pixel Höhe ganz zu sehen.
       { heading: null, items: ['kind', 'rename', 'icon', 'group'] },
       { heading: 'Reisen', items: ['connect', ...when(s.canTravelHere, 'travelHere'), ...when(s.inRoute === true, 'routeOut'), ...when(s.canStandHere, 'partyToPin'), 'entrance', ...when(c.atTable, 'passTime')] },

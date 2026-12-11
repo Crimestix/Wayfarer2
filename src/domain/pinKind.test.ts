@@ -55,7 +55,7 @@ describe('Art eines Pins', () => {
     const dorf = withMap(page('Nebelgrund'), 'karte', map);
     expect(presentAt('Nebelgrund', at(1, 9), [...all, dorf], [raub]).things.map((p) => p.id)).toEqual(['Amulett']);
     // Am Tisch bleibt es eine Sache und wird nie gedämpft.
-    expect(pinLooks(map, all, [raub], at(1, 9), { atTable: true }).get('1')).toEqual({ kind: 'thing', muted: false, hidden: false });
+    expect(pinLooks(map, all, [raub], at(1, 9), { atTable: true }).get('1')).toEqual({ kind: 'thing', muted: false, hidden: false, scene: false, scenes: 0 });
   });
 
   it('ohne Seite oder mit gelöschter Seite: Sache', () => {
@@ -162,9 +162,9 @@ describe('Ereignisse am Spieltisch', () => {
     const wiki = pinLooks(m, pages, events, at(1, 9), { atTable: false });
     expect([...wiki.values()].some((l) => l.muted)).toBe(false);
     const tisch = pinLooks(m, pages, events, at(1, 9), { atTable: true });
-    expect(tisch.get('fest')).toEqual({ kind: 'event', muted: true, hidden: false });
-    expect(tisch.get('mühle')).toEqual({ kind: 'place', muted: false, hidden: true });
-    expect(tisch.get('laterne')).toEqual({ kind: 'event', muted: true, hidden: false });
+    expect(tisch.get('fest')).toEqual({ kind: 'event', muted: true, hidden: false, scene: false, scenes: 0 });
+    expect(tisch.get('mühle')).toEqual({ kind: 'place', muted: false, hidden: true, scene: false, scenes: 0 });
+    expect(tisch.get('laterne')).toEqual({ kind: 'event', muted: true, hidden: false, scene: false, scenes: 0 });
     expect(pinLooks(m, pages, events, at(3, 20), { atTable: true }).get('fest')?.muted).toBe(false);
   });
 });

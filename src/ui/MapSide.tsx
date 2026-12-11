@@ -4,7 +4,7 @@
  * und die Vorschau der verknüpften Seite (wie „Peek“ in LegendKeeper); mehrere = gemeinsame Angaben.
  */
 import { keyLabel } from '../domain/keys';
-import { ArrowUpRight, Compass, Copy, Flag, FilePlus, Link2Off, Pentagon, Spline, Trash, Type, Waypoints, X } from 'lucide-react';
+import { ArrowUpRight, Compass, Copy, Flag, FilePlus, Link2Off, MapPin as MapPinIcon, Pentagon, Spline, Trash, Type, Waypoints, X } from 'lucide-react';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { PageEditor } from '../editor/Editor';
 import { flushEditors } from '../editor/flush';
@@ -25,11 +25,13 @@ import { PageIcon } from './icons';
 import { groupName } from './MapList';
 import { currentTravelMode, MeasurePanel, routeToPin, RoutePanel, type MapTravelState } from './MapTravel';
 import { partyElsewhere, placePartyHere, transitFromTo, transitToPin } from './MapTransit';
-import { playStateLabel, storyIcon } from '../domain/story';
+import { kindName, playStateLabel, storyIcon } from '../domain/story';
 import { crawlStart, fixedMinutes, linkText, pinPath } from '../domain/pointcrawl';
 import { addLine, changeLine, formatExactMinutes, lineById, lineLabel, linkMinutes, parseMinutes } from '../domain/transit';
 import { formatDuration } from '../domain/travel';
-import { scenesStagedAt } from '../domain/scenes';
+import { scenesForPin } from '../domain/scenes';
+import { StageSearch } from './StagePicker';
+import { createSceneAt, releaseStage, stageAt } from './whereOps';
 import { PlayMark } from './StoryMarks';
 
 interface Props {
@@ -428,7 +430,7 @@ function PinPanel({ page, tabId, map, pin, onSelect, onOpen, commit, zoomFractio
       </div>
 
       {travel && <PartySection pageId={page.id} tabId={tabId} map={map} pin={pin} travel={travel} commit={commit} onSelect={onSelect} />}
-      <ScenesHere page={page} tabId={tabId} pinId={pin.id} onOpen={onOpen} />
+      <ScenesHere page={page} tabId={tabId} pinId={pin.id} onOpen={onOpen} atTable={travel?.atTable === true} />
       <LinksSection map={map} pin={pin} commit={commit} />
 
       <Settings folded={linked !== null} title="Pin bearbeiten">
@@ -520,23 +522,82 @@ function PartySection({
   );
 }
 
-/** „Szenen hier“: Seiten der Geschichte, die an diesem Pin spielen – mit Spielstand. Nur, wenn es welche gibt. */
-function ScenesHere({ page, tabId, pinId, onOpen }: { page: Page; tabId: string; pinId: string; onOpen: (pageId: string) => void }) {
+/**
+ * „Spielt hier“: Seiten der Geschichte, die an diesem Pin spielen – wartende zuerst, mit Spielstand und Zeit; „×“
+ * löst eine vom Ort (mit „Zurücknehmen“). Darunter, klein: eine Szene hier anlegen oder eine vorhandene hier spielen
+ * lassen. Ohne Szenen bleibt nur diese eine Zeile.
+ */
+function ScenesHere({ page, tabId, pinId, onOpen, atTable }: { page: Page; tabId: string; pinId: string; onOpen: (pageId: string) => void; atTable: boolean }) {
+  const app = useApp();
   const ws = useWorkspace();
   const all = ws.all();
-  const scenes = useMemo(() => scenesStagedAt({ mapPageId: page.id, mapTabId: tabId, pinId }, all), [all, page.id, tabId, pinId]);
-  if (scenes.length === 0) return null;
+  const world = ws.world;
+  const pin = useMemo(() => ({ mapPageId: page.id, mapTabId: tabId, pinId }), [page.id, tabId, pinId]);
+  const scenes = useMemo(() => scenesForPin(pin, all, world, atTable), [pin, all, world, atTable]);
+  const [mode, setMode] = useState<'none' | 'new' | 'pick'>('none');
+  const [title, setTitle] = useState('');
+  const sceneName = kindName(ws.story.kindNames, 'scene');
   return (
     <div className="pin-section">
-      <span className="pin-label">Szenen hier</span>
-      <div className="pin-scenes">
-        {scenes.map((s) => (
-          <button key={s.id} type="button" className={`pin-scene${s.playState ? ` is-${s.playState}` : ''}`} title={playStateLabel(s.playState)} onClick={() => onOpen(s.id)}>
-            <PlayMark state={s.playState} />
-            <PageIcon name={storyIcon(s)} size={14} />
-            <span>{displayTitle(s)}</span>
-          </button>
-        ))}
+      <span className="pin-label">Spielt hier</span>
+      {scenes.length > 0 && (
+        <div className="pin-scenes">
+          {scenes.map(({ page: s, timeText, waiting }) => (
+            <div key={s.id} className={`pin-scene-row${waiting ? ' is-waiting' : ''}`}>
+              <button type="button" className={`pin-scene${s.playState ? ` is-${s.playState}` : ''}`} title={playStateLabel(s.playState)} onClick={() => (atTable ? app.openPage(s.id) : onOpen(s.id))}>
+                <PlayMark state={s.playState} />
+                <PageIcon name={storyIcon(s)} size={14} />
+                <span className="pin-scene-text">
+                  <span className="pin-scene-title">{displayTitle(s)}</span>
+                  {timeText && <span className="muted small pin-scene-time">{timeText}</span>}
+                </span>
+              </button>
+              <button type="button" className="icon-btn pin-scene-off" title="Lösen – spielt dann an keinem Ort" aria-label="Vom Ort lösen" onClick={() => releaseStage(app, s.id)}>
+                <X size={13} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      {mode === 'new' && (
+        <input
+          autoFocus
+          className="input small"
+          placeholder="Name (leer: Ohne Titel)"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          onBlur={() => setMode('none')}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              setMode('none');
+            } else if (e.key === 'Enter') {
+              e.preventDefault();
+              createSceneAt(app, pin, title.trim());
+              setTitle('');
+              setMode('none');
+            }
+          }}
+        />
+      )}
+      {mode === 'pick' && (
+        <StageSearch
+          autoFocus
+          pin={pin}
+          onCancel={() => setMode('none')}
+          onPick={(p) => {
+            stageAt(app, p.id, pin);
+            setMode('none');
+          }}
+        />
+      )}
+      <div className="pin-scene-add">
+        <button type="button" className="ghost-btn" title={`Neue Seite der Geschichte (${sceneName}), die an diesem Ort spielt`} onMouseDown={(e) => e.preventDefault()} onClick={() => setMode(mode === 'new' ? 'none' : 'new')}>
+          <FilePlus size={13} /> {sceneName} hier anlegen …
+        </button>
+        <button type="button" className="ghost-btn" title="Eine vorhandene Seite der Geschichte an diesem Ort spielen lassen" onMouseDown={(e) => e.preventDefault()} onClick={() => setMode(mode === 'pick' ? 'none' : 'pick')}>
+          <MapPinIcon size={13} /> Hier spielen lassen …
+        </button>
       </div>
     </div>
   );

@@ -9,7 +9,7 @@ import type { Point } from './context';
 import { PageSearch } from './Home';
 
 /** Schwebende Fläche im Stil der Menüs, bleibt im Fenster und schließt bei einem Klick daneben. */
-function Floating({ at, onClose, className = '', children }: { at: Point; onClose: () => void; className?: string; children: ReactNode }) {
+export function Floating({ at, onClose, className = '', children }: { at: Point; onClose: () => void; className?: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState(at);
   useLayoutEffect(() => {

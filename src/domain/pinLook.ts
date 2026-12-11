@@ -12,9 +12,9 @@ import { dayIndexOf, type World } from './calendar';
 import { occurrenceEnd, occurrences, occurrenceStart, type WorldEvent } from './events';
 import { isKindHidden, kindIndex, pinKind, pinPage, type KindIndex } from './pinKind';
 import type { MapPin, PageMap, PinKind } from './map';
-import { sceneTimeMatches } from './scenes';
+import { sceneTimeMatches, waitingSceneCounts } from './scenes';
 import { sectionOf } from './tree';
-import type { Page } from './types';
+import type { Page, PinRef } from './types';
 
 type WorldNow = Pick<World, 'calendar' | 'now'>;
 
@@ -50,6 +50,13 @@ export interface PinLook {
   muted: boolean;
   /** Seine Art ist auf dieser Karte ausgeblendet. */
   hidden: boolean;
+  /**
+   * Hier wartet eine Szene (eine Seite der Geschichte spielt an diesem Pin und ist noch nicht gespielt; am Spieltisch
+   * nur, wenn ihr Zeitfenster jetzt gilt) – ein kleines Zeichen am Pin. Ohne `place` nie.
+   */
+  scene: boolean;
+  /** Wie viele Seiten der Geschichte hier warten (0 = keine) – für den Hinweis im Namensschild. */
+  scenes: number;
 }
 
 /** Aussehen aller Pins einer Karte, nach Kennung. */
@@ -58,14 +65,15 @@ export function pinLooks(
   pages: readonly Page[],
   events: readonly WorldEvent[],
   world: WorldNow,
-  opts: { atTable: boolean },
+  opts: { atTable: boolean; /** Seite und Reiter dieser Karte – für das Zeichen „hier wartet eine Szene“. */ place?: Pick<PinRef, 'mapPageId' | 'mapTabId'> },
 ): Map<string, PinLook> {
   const ix = kindIndex(pages, events);
+  const waiting = opts.place ? waitingSceneCounts(opts.place, pages, world, opts.atTable) : new Map<string, number>();
   return new Map(
     m.pins.map((pin) => {
       const kind = pinKind(pin, ix);
       const muted = opts.atTable && kind === 'event' && !currentWith(pin, world, ix, events);
-      return [pin.id, { kind, muted, hidden: isKindHidden(m, kind) }];
+      return [pin.id, { kind, muted, hidden: isKindHidden(m, kind), scene: waiting.has(pin.id), scenes: waiting.get(pin.id) ?? 0 }];
     }),
   );
 }
