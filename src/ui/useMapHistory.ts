@@ -120,3 +120,20 @@ export function useMapHistory(ws: Workspace, pageId: string, tabId: string | nul
     return { commit, undo: step(undo), redo: step(redo) };
   }, [ws, pageId, tabId, scope]);
 }
+
+/**
+ * Eine Karte ändern, die gerade nicht (oder in einer anderen Ansicht) gezeigt wird – etwa die Gruppenmarke bei einer
+ * Reise über mehrere Karten. Läuft ein Besuch dieser Karte, wandert der Stand davor in dessen Verlauf (Strg+Z).
+ */
+export function commitMapAt(ws: Workspace, pageId: string, tabId: string, change: (m: PageMap) => PageMap): void {
+  const before = ws.get(pageId)?.tabs.find((t) => t.id === tabId)?.map;
+  if (!before) return;
+  const after = change(before);
+  if (after === before) return;
+  const visit = visits.get(ws)?.get(mapScope(pageId, tabId));
+  if (visit) {
+    visit.history = pushHistory(visit.history, before);
+    visit.last = null;
+  }
+  ws.update(pageId, (p) => updateMap(p, tabId, () => after), { immediate: true });
+}

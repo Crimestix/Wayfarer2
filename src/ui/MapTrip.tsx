@@ -14,7 +14,7 @@
 import { Check, Flag, Undo2, X } from 'lucide-react';
 import { pinView, setPartyAtPin, type PageMap } from '../domain/map';
 import { displayTitle } from '../domain/pages';
-import { chainRest, planTripChain, tripText, walkTrip } from '../domain/pointcrawl';
+import { chainRest, planTripChain, timeWeight, tripText, walkTrip } from '../domain/pointcrawl';
 import { formatDuration, journeyRecord } from '../domain/travel';
 import type { Page } from '../domain/types';
 import { flushEditors } from '../editor/flush';
@@ -26,6 +26,7 @@ import { storyIcon } from '../domain/story';
 import { changePlayState } from './storyOps';
 import { PlayMark } from './StoryMarks';
 import { passWorld } from './tableOps';
+import { TransitBar, useTransitView } from './MapTransit';
 import type { MapCommit } from './useMapHistory';
 
 interface Props {
@@ -35,11 +36,17 @@ interface Props {
   map: PageMap;
   travel: MapTravelState;
   commit: MapCommit;
+  /** Die Kartenfläche auf eine andere Karte wechseln (Reise über mehrere Karten, siehe `MapTransit`). */
+  showMap: (pageId: string, tabId: string, opts?: { back?: boolean }) => void;
 }
 
-export function MapTrip({ pageId, tabId, map, travel, commit }: Props) {
+export function MapTrip({ pageId, tabId, map, travel, commit, showMap }: Props) {
   const ws = useWorkspace();
   const app = useApp();
+  // Eine Reise über das Netz (auch über mehrere Karten), die diese Karte berührt, geht vor. Wird auf der Karte eine
+  // neue Route gewählt, endet sie (`useMapTravel`: setEnds / setTrip).
+  const transit = useTransitView(pageId, tabId);
+  if (transit) return <TransitBar pageId={pageId} tabId={tabId} atTable={travel.atTable} showMap={showMap} view={transit} />;
   const get = (id: string) => ws.get(id);
   const pinName = (id: string) => {
     const pin = map.pins.find((p) => p.id === id);
@@ -51,7 +58,7 @@ export function MapTrip({ pageId, tabId, map, travel, commit }: Props) {
   };
   const where = { map, mapPageId: pageId, mapTabId: tabId };
   /** Reise über die Pins der Reihe nach: Start, Zwischenpunkte, Ziel. */
-  const plan = (chain: readonly string[]) => planTripChain(where, chain, ws.world, ws.all(), currentTravelMode(), { usable: travel.visible });
+  const plan = (chain: readonly string[]) => planTripChain(where, chain, ws.world, ws.all(), currentTravelMode(), { usable: travel.visible, timed: timeWeight(map, currentTravelMode()) });
 
   /**
    * Das nächste Stück gehen: bis zum Halt oder Ziel. `onward`: es geht nach einem Halt weiter – das Stück gehört dann

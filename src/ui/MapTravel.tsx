@@ -7,7 +7,7 @@ import { keyLabel } from '../domain/keys';
 import { Compass, Flag, Ruler, Undo2, X } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { formatMeasure, isObjectVisible, pinView, setPartyAtPin, shapeName, type MapPin, type MapShape, type PageMap } from '../domain/map';
-import { chainPinPath, crawlChain, crawlStart, linkLegRoute, pinPath, type ChainPath } from '../domain/pointcrawl';
+import { chainPinPath, crawlChain, crawlStart, linkLegRoute, pinPath, timeWeight, type ChainPath } from '../domain/pointcrawl';
 import { chainPoints, chainRoute, NO_ENDS, setStartPoint, viaText, type ChainRoute, type RouteEnds, type RoutePoint } from '../domain/routeChain';
 import { historyStep, journeyUndone, takeBackParts, type JourneyPart } from '../domain/journeyParts';
 import { displayTitle } from '../domain/pages';
@@ -21,6 +21,7 @@ import type { Workspace } from '../storage/workspace';
 import { linkText } from '../domain/pointcrawl';
 import { passWorld, takeBackWorld } from './tableOps';
 import { mapVisit, visitJourney, type MapCommit } from './useMapHistory';
+import { setTransitTrip, TransitPicker } from './MapTransit';
 
 /** `link`: Pins verbinden (Pointcrawl). */
 export type MapTool = 'select' | 'pin' | 'label' | 'region' | 'path' | 'link' | 'measure' | 'route';
@@ -175,15 +176,19 @@ export function useMapTravel(map: PageMap | undefined, scope: string, opts: { at
   const route = useMemo(() => {
     if (!shapes || !pins || !network) return null;
     const m = { pins, links: links ?? [], scale: scale ?? null, party: party ?? null, partyPinId: partyPinId ?? null };
-    const viaLinks = m.links.length > 0 ? (a: RouteEnd, b: RouteEnd) => linkLegRoute(m, a, b, { usable: visible }) : undefined;
+    // Feste Zeiten an Verbindungen: dann zählt die Dauer statt der Länge (`timeWeight`).
+    const weight = timeWeight(m, currentTravelMode());
+    const viaLinks = m.links.length > 0 ? (a: RouteEnd, b: RouteEnd) => linkLegRoute(m, a, b, { usable: visible, timed: weight }) : undefined;
     return chainRoute({ shapes, pins }, points, { network, visible }, viaLinks);
-  }, [shapes, pins, links, scale, party, partyPinId, network, visible, points]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shapes, pins, links, scale, party, partyPinId, network, visible, points, st.paceTick]);
   const crawl = useMemo(() => {
     if (!pins || !links || links.length === 0) return null;
     const m = { pins, links, scale: scale ?? null, party: party ?? null, partyPinId: partyPinId ?? null };
     const chain = crawlChain(m, points);
-    return chain ? chainPinPath(m, chain, { usable: visible }) : null;
-  }, [pins, links, scale, party, partyPinId, points, visible]);
+    return chain ? chainPinPath(m, chain, { usable: visible, timed: timeWeight(m, currentTravelMode()) }) : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pins, links, scale, party, partyPinId, points, visible, st.paceTick]);
 
   return {
     atTable,
@@ -194,12 +199,19 @@ export function useMapTravel(map: PageMap | undefined, scope: string, opts: { at
     ends,
     points,
     // Ein neues Ziel beginnt eine neue Reise: Halt oder Ankunft der vorigen gelten dann nicht mehr.
-    setEnds: (next) => patch(next.end !== null ? { ends: next, trip: null } : { ends: next }),
+    // Eine Reise über das Netz (`MapTransit`) endet dann auch – sonst verdeckte ihre Leiste die neue.
+    setEnds: (next) => {
+      if (next.end !== null) setTransitTrip(ws, null);
+      patch(next.end !== null ? { ends: next, trip: null } : { ends: next });
+    },
     network,
     route,
     crawl,
     trip: st.trip,
-    setTrip: (trip) => patch({ trip }),
+    setTrip: (trip) => {
+      if (trip !== null) setTransitTrip(ws, null);
+      patch({ trip });
+    },
     paceTick: st.paceTick,
     touchPace: () => patch({ paceTick: st.paceTick + 1 }),
     visible,
@@ -420,7 +432,7 @@ export function currentTravelMode(): TravelMode | null {
   return paceMode(readPace());
 }
 
-export function RoutePanel({ map, travel, commit }: { map: PageMap; travel: MapTravelState; commit: MapCommit }) {
+export function RoutePanel({ map, travel, commit, pageId, tabId }: { map: PageMap; travel: MapTravelState; commit: MapCommit; pageId: string; tabId: string }) {
   const ws = useWorkspace();
   const [pace, setPaceState] = useState<Pace>(readPace);
   const setPace = (p: Partial<Pace>) => {
@@ -554,6 +566,8 @@ export function RoutePanel({ map, travel, commit }: { map: PageMap; travel: MapT
   return (
     <div className="map-side-body">
       <Head icon={<Compass size={20} strokeWidth={2.1} />} title="Route" onClose={() => travel.setTool('select')} />
+
+      <TransitPicker pageId={pageId} tabId={tabId} />
 
       {map.scale === null && (
         <div className="pin-section">

@@ -24,8 +24,11 @@ import { IconPicker } from './IconPicker';
 import { PageIcon } from './icons';
 import { groupName } from './MapList';
 import { currentTravelMode, MeasurePanel, routeToPin, RoutePanel, type MapTravelState } from './MapTravel';
+import { partyElsewhere, transitFromTo, transitToPin } from './MapTransit';
 import { playStateLabel, storyIcon } from '../domain/story';
-import { crawlStart, linkText, pinPath } from '../domain/pointcrawl';
+import { crawlStart, fixedMinutes, linkText, pinPath } from '../domain/pointcrawl';
+import { addLine, changeLine, formatExactMinutes, lineById, lineLabel, linkMinutes, parseMinutes } from '../domain/transit';
+import { formatDuration } from '../domain/travel';
 import { scenesStagedAt } from '../domain/scenes';
 import { PlayMark } from './StoryMarks';
 
@@ -73,7 +76,7 @@ const SIZES: { id: LabelSize; label: string }[] = [
 
 export function MapSide({ page, tabId, map, selection, onSelect, onOpen, commit, zoomFraction, travel }: Props) {
   if (travel?.tool === 'measure') return <MeasurePanel map={map} travel={travel} commit={commit} />;
-  if (travel?.tool === 'route') return <RoutePanel map={map} travel={travel} commit={commit} />;
+  if (travel?.tool === 'route') return <RoutePanel map={map} travel={travel} commit={commit} pageId={page.id} tabId={tabId} />;
   const compact = travel?.atTable === true;
   const shared: PanelProps = { page, tabId, map, onSelect, onOpen, commit, zoomFraction, compact, travel };
   if (selection.length > 1) return <ManyPanel {...shared} ids={selection} />;
@@ -424,7 +427,7 @@ function PinPanel({ page, tabId, map, pin, onSelect, onOpen, commit, zoomFractio
         <KindRow value={pin.kind} auto={autoPinKind(pin, kindIndex(ws.all(), ws.events))} onPick={(kind) => commit((m) => setPinsKind(m, [pin.id], kind))} />
       </div>
 
-      {travel && <PartySection map={map} pin={pin} travel={travel} commit={commit} onSelect={onSelect} />}
+      {travel && <PartySection pageId={page.id} tabId={tabId} map={map} pin={pin} travel={travel} commit={commit} onSelect={onSelect} />}
       <ScenesHere page={page} tabId={tabId} pinId={pin.id} onOpen={onOpen} />
       <LinksSection map={map} pin={pin} commit={commit} />
 
@@ -461,11 +464,34 @@ function PinPanel({ page, tabId, map, pin, onSelect, onOpen, commit, zoomFractio
  * Die Gruppe und dieser Pin (nur auf Karten mit Verbindungen): „Gruppe hierher stellen“ (ohne Zeit) und „Hierhin
  * reisen“ (über die Verbindungen – die Leiste oben auf der Karte fragt nach).
  */
-function PartySection({ map, pin, travel, commit, onSelect }: { map: PageMap; pin: MapPin; travel: MapTravelState; commit: MapCommit; onSelect: (ids: string[]) => void }) {
-  if (map.links.length === 0) return null;
-  const here = map.party !== null && map.partyPinId === pin.id;
+function PartySection({
+  pageId,
+  tabId,
+  map,
+  pin,
+  travel,
+  commit,
+  onSelect,
+}: {
+  pageId: string;
+  tabId: string;
+  map: PageMap;
+  pin: MapPin;
+  travel: MapTravelState;
+  commit: MapCommit;
+  onSelect: (ids: string[]) => void;
+}) {
+  const ws = useWorkspace();
+  // Ist die Gruppe nach ihrem Ort auf einer anderen Karte, zählt eine hier zurückgelassene Marke nicht.
+  const elsewhere = partyElsewhere(ws, pageId, tabId);
+  const here = !elsewhere && map.party !== null && map.partyPinId === pin.id;
   const from = crawlStart(map);
-  const reachable = from !== null && from !== pin.id && pinPath(map, from, pin.id, { usable: travel.visible }) !== null;
+  // Steht die Gruppe auf dieser Karte, über deren Verbindungen; sonst über das Netz (auch von einer anderen Karte her –
+  // dann immer, die Leiste oben sagt, falls kein Weg hinführt).
+  const crawl = !elsewhere && map.party !== null && from !== null && from !== pin.id && pinPath(map, from, pin.id, { usable: travel.visible }) !== null;
+  const transit = elsewhere || (!crawl && !here && transitFromTo(ws, pageId, tabId, pin.id) !== null);
+  const reachable = crawl || transit;
+  if (map.links.length === 0 && !transit) return null;
   return (
     <div className="pin-section">
       <span className="pin-label">Gruppe</span>
@@ -479,7 +505,7 @@ function PartySection({ map, pin, travel, commit, onSelect }: { map: PageMap; pi
               className="ghost-btn"
               title="Über die Verbindungen hierher reisen – die Zeit vergeht, unterwegs hält die Reise, wo eine Szene wartet"
               onClick={() => {
-                if (routeToPin(map, travel, pin.id)) onSelect([]);
+                if (crawl ? routeToPin(map, travel, pin.id) : transitToPin(ws, pageId, tabId, pin.id)) onSelect([]);
               }}
             >
               <Compass size={14} /> Hierhin reisen
@@ -594,7 +620,8 @@ function LinkPanel({ map, link, onSelect, commit }: PanelProps & { link: MapLink
   const get = (id: string) => ws.get(id);
   const names = pinNames(map, get);
   const name = (id: string) => names.get(id) ?? 'Pin';
-  const text = linkText(map, link, currentTravelMode());
+  const mode = currentTravelMode();
+  const text = linkText(map, link, mode);
   const remove = () => {
     onSelect([]);
     commit((m) => removeLink(m, link.id));
@@ -602,7 +629,7 @@ function LinkPanel({ map, link, onSelect, commit }: PanelProps & { link: MapLink
   return (
     <div className="map-side-body">
       <div className="pin-head">
-        <span className="pin-icon-btn" title="Verbindung">
+        <span className="pin-icon-btn" title="Verbindung" style={lineById(ws.transit, link.lineId) ? { color: lineById(ws.transit, link.lineId)?.color } : undefined}>
           <Waypoints size={20} strokeWidth={2.1} />
         </span>
         <span className="pin-link-title">
@@ -613,10 +640,12 @@ function LinkPanel({ map, link, onSelect, commit }: PanelProps & { link: MapLink
       {text && (
         <div className="pin-measures">
           <span className="pin-measure">
-            <span className="pin-label">Länge</span> {text}
+            <span className="pin-label">{map.scale ? 'Länge' : 'Dauer'}</span> {text}
           </span>
         </div>
       )}
+      <LineSection link={link} commit={commit} />
+      <DurationSection map={map} link={link} commit={commit} />
       <div className="pin-section">
         <span className="pin-label">Notiz</span>
         <input
@@ -631,6 +660,148 @@ function LinkPanel({ map, link, onSelect, commit }: PanelProps & { link: MapLink
         </p>
       </div>
       <DeleteButton label="Verbindung löschen" onDelete={remove} />
+    </div>
+  );
+}
+
+const NEW_LINE = '\u0000neu';
+
+/**
+ * Linie einer Verbindung: projektweit benannte Linien mit Farbe („Händlerweg“). Sie zeigen nur, womit man fährt –
+ * gereist wird über jede Verbindung, mit oder ohne Linie.
+ */
+function LineSection({ link, commit }: { link: MapLink; commit: MapCommit }) {
+  const ws = useWorkspace();
+  const lines = ws.transit.lines;
+  const line = lineById(ws.transit, link.lineId);
+  const [making, setMaking] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [color, setColor] = useState<string>(PIN_COLORS[3] ?? '#5b8fd6');
+  const make = () => {
+    const id = makeId();
+    ws.setTransit(addLine(ws.transit, { id, name: draft, color }));
+    commit((m) => changeLink(m, link.id, { lineId: id }));
+    setMaking(false);
+    setDraft('');
+  };
+  return (
+    <div className="pin-section">
+      <span className="pin-label">Linie</span>
+      <select
+        className="input small"
+        aria-label="Linie"
+        value={making ? NEW_LINE : line ? line.id : ''}
+        onChange={(e) => {
+          const v = e.target.value;
+          if (v === NEW_LINE) {
+            setMaking(true);
+            return;
+          }
+          setMaking(false);
+          commit((m) => changeLink(m, link.id, { lineId: v === '' ? null : v }));
+        }}
+      >
+        <option value="">Keine Linie</option>
+        {lines.map((l) => (
+          <option key={l.id} value={l.id}>
+            {lineLabel(l)}
+          </option>
+        ))}
+        <option value={NEW_LINE}>Neue Linie …</option>
+      </select>
+      {making && (
+        <form
+          className="travel-form line-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            make();
+          }}
+        >
+          <input className="input small" placeholder="Name der Linie, z. B. Händlerweg" aria-label="Name der Linie" value={draft} autoFocus onChange={(e) => setDraft(e.target.value)} />
+          <ColorRow value={color} onPick={(c) => setColor(c)} />
+          <button type="submit" className="btn primary">
+            Anlegen
+          </button>
+        </form>
+      )}
+      {line && !making && (
+        <>
+          <input
+            className="input small"
+            aria-label="Name der Linie"
+            placeholder="Name der Linie"
+            value={line.name}
+            title="Der Name gilt für alle Verbindungen dieser Linie, auf allen Karten"
+            onChange={(e) => ws.setTransit(changeLine(ws.transit, line.id, { name: e.target.value }))}
+          />
+          <ColorRow value={line.color} onPick={(c) => ws.setTransit(changeLine(ws.transit, line.id, { color: c }))} />
+        </>
+      )}
+      <p className="pin-help">Linien gelten auf allen Karten. Sie zeigen, womit man fährt – gereist wird über jede Verbindung.</p>
+    </div>
+  );
+}
+
+/** Dauer einer Verbindung: automatisch (aus Länge, Maßstab und Fortbewegung) oder eine feste Zeit. */
+function DurationSection({ map, link, commit }: { map: PageMap; link: MapLink; commit: MapCommit }) {
+  const fixed = fixedMinutes(link);
+  const auto = linkMinutes({ ...link, minutes: null }, map, currentTravelMode());
+  // Das Feld zeigt die Zeit genau (`formatExactMinutes`) und speichert nur, was hier getippt wurde: ändert sich die
+  // Zeit von außen (Strg+Z), folgt das Feld – nie schreibt ein bloßes Verlassen des Felds etwas anderes zurück.
+  const shown = fixed !== null ? formatExactMinutes(fixed) : '';
+  const [draft, setDraft] = useState<{ text: string; base: number | null } | null>(null);
+  const editing = draft !== null && draft.base === fixed;
+  const text = editing ? draft.text : shown;
+  const parsed = parseMinutes(text);
+  const save = () => {
+    if (!editing) return setDraft(null);
+    // Unlesbares bleibt stehen (mit Hinweis darunter), statt still verworfen zu werden.
+    if (parsed === null) return;
+    if (parsed !== fixed) commit((m) => changeLink(m, link.id, { minutes: parsed }));
+    setDraft(null);
+  };
+  return (
+    <div className="pin-section">
+      <span className="pin-label">Dauer</span>
+      <select
+        className="input small"
+        aria-label="Dauer"
+        value={fixed === null ? 'auto' : 'fixed'}
+        onChange={(e) => {
+          if (e.target.value === 'auto') {
+            commit((m) => changeLink(m, link.id, { minutes: null }));
+            return;
+          }
+          const start = auto ?? 60;
+          setDraft(null);
+          commit((m) => changeLink(m, link.id, { minutes: start }));
+        }}
+      >
+        <option value="auto">Automatisch</option>
+        <option value="fixed">Feste Zeit …</option>
+      </select>
+      {fixed !== null ? (
+        <>
+          <input
+            className="input small travel-number"
+            aria-label="Feste Dauer"
+            placeholder="z. B. 20 Min. oder 1 Std. 30"
+            value={text}
+            onChange={(e) => setDraft({ text: e.target.value, base: fixed })}
+            onBlur={save}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                save();
+              }
+              if (e.key === 'Escape') setDraft(null);
+            }}
+          />
+          {text.trim() !== '' && parsed === null && <p className="pin-help">Schreib die Dauer etwa so: „20 Min.“, „1 Std. 30“ oder „2 Tage“.</p>}
+        </>
+      ) : (
+        <p className="pin-help">{auto !== null ? `Aus Länge, Maßstab und Fortbewegung: ${formatDuration(auto)}.` : 'Ohne Maßstab lässt sich keine Dauer rechnen – eine feste Zeit geht immer.'}</p>
+      )}
     </div>
   );
 }

@@ -424,20 +424,33 @@ function CategoryList({ category, onBack, onEdit }: { category: HomeCategory; on
 }
 
 /** Seite suchen und auswählen. */
-export function PageSearch({ placeholder, exclude = [], onPick, autoFocus = false }: { placeholder: string; exclude?: string[]; onPick: (p: Page) => void; autoFocus?: boolean }) {
+export function PageSearch({
+  placeholder,
+  exclude = [],
+  onPick,
+  autoFocus = false,
+  only,
+}: {
+  placeholder: string;
+  exclude?: string[];
+  onPick: (p: Page) => void;
+  autoFocus?: boolean;
+  /** Nur diese Seiten kommen in Frage – dann stehen sie auch ohne Suchwort schon da (die ersten acht). */
+  only?: (p: Page) => boolean;
+}) {
   const ws = useWorkspace();
   const pathOf = usePath();
   const [query, setQuery] = useState('');
   const all = ws.all();
   const found = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return [];
+    if (!q && !only) return [];
     const skip = new Set(exclude);
     return all
-      .filter((p) => !p.isTemplate && p.deletedAt === null && !skip.has(p.id) && (displayTitle(p).toLowerCase().includes(q) || p.aliases.some((a) => a.toLowerCase().includes(q))))
-      .sort((a, b) => displayTitle(a).length - displayTitle(b).length)
+      .filter((p) => !p.isTemplate && p.deletedAt === null && !skip.has(p.id) && (!only || only(p)) && (!q || displayTitle(p).toLowerCase().includes(q) || p.aliases.some((a) => a.toLowerCase().includes(q))))
+      .sort((a, b) => (q ? displayTitle(a).length - displayTitle(b).length : displayTitle(a).localeCompare(displayTitle(b), 'de')))
       .slice(0, 8);
-  }, [all, query, exclude]);
+  }, [all, query, exclude, only]);
   // Pfeiltasten wählen unter den Treffern, Enter nimmt den gewählten (sonst den ersten).
   const [active, setActive] = useState(0);
   const current = Math.min(active, Math.max(0, found.length - 1));

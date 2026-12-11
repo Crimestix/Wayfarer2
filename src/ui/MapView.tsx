@@ -57,6 +57,8 @@ import { NamePrompt, PagePrompt } from './MapPrompts';
 import { DurationDialog, passTime, timePassEntries } from './PlayBar';
 import { openOnTable } from './tableOps';
 import { currentTravelMode, routeToPin, type MapTool, type MapTravelState, type RouteEnd } from './MapTravel';
+import { partyElsewhere, transitFromTo, transitToPin } from './MapTransit';
+import { addLine, lineById, lineLabel } from '../domain/transit';
 import type { MapCommit } from './useMapHistory';
 
 type Tool = MapTool;
@@ -800,13 +802,53 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
     travel.setEnds(next);
   };
 
+  /** „Linie: …“ im Rechtsklick-Menü einer Verbindung: Linie wählen, keine – oder eine neue anlegen. */
+  const lineMenuEntry = (linkId: string, at: Point): MenuEntry[] => {
+    const link = map.links.find((l) => l.id === linkId);
+    if (!link) return [];
+    const current = lineById(ws.transit, link.lineId);
+    const setLine = (lineId: string | null) => commit((m) => changeLink(m, linkId, { lineId }));
+    const create = (name: string) => {
+      const used = new Set(ws.transit.lines.map((l) => l.color));
+      const color = PIN_COLORS.slice(1).find((c) => !used.has(c)) ?? (PIN_COLORS[3] as string);
+      const id = makeId();
+      ws.setTransit(addLine(ws.transit, { id, name, color }));
+      setLine(id);
+    };
+    const entries: MenuEntry[] = [
+      { heading: 'Linie' },
+      { label: 'Keine Linie', checked: current === null, onSelect: () => setLine(null) },
+      ...ws.transit.lines.map((l): MenuEntry => ({
+        label: lineLabel(l),
+        icon: <span className="menu-swatch" style={{ background: l.color }} />,
+        checked: current?.id === l.id,
+        onSelect: () => setLine(l.id),
+      })),
+      'separator',
+      { label: 'Neue Linie …', onSelect: () => setPopup({ kind: 'name', at, title: 'Neue Linie', placeholder: 'Name, z. B. Händlerweg', onSubmit: create }) },
+    ];
+    return [
+      {
+        label: `Linie: ${current ? lineLabel(current) : 'keine'} …`,
+        icon: current ? <span className="menu-swatch" style={{ background: current.color }} /> : <Waypoints size={14} />,
+        onSelect: () => subMenu(at, entries),
+      },
+    ];
+  };
+
   /** Wie man zu diesem Pin reist: über die Verbindungen, ohne Verbindungen als Route von der Gruppe – oder gar nicht. */
-  const travelWay = (pin: MapPin): 'crawl' | 'route' | null => {
+  const travelWay = (pin: MapPin): 'crawl' | 'route' | 'transit' | null => {
+    // Ist die Gruppe auf einer anderen Karte (nach ihrem Ort – eine zurückgelassene Marke hier zählt dann nicht), geht
+    // es immer über das Netz; führt kein Weg hin, sagt die Leiste oben, warum.
+    if (pageId !== undefined && tabId !== undefined && partyElsewhere(ws, pageId, tabId)) return 'transit';
+    // Über das Netz (auch über andere Karten): wenn die Gruppe nicht auf dieser Karte steht oder hier kein Weg hinführt.
+    const transit = () => (pageId !== undefined && tabId !== undefined && map.partyPinId !== pin.id && transitFromTo(ws, pageId, tabId, pin.id) !== null ? 'transit' : null);
+    if (map.party === null && transit()) return 'transit';
     if (map.links.length > 0) {
       const from = crawlStart(map);
-      return from !== null && from !== pin.id && pinPath(map, from, pin.id, { usable: travel.visible }) ? 'crawl' : null;
+      return from !== null && from !== pin.id && pinPath(map, from, pin.id, { usable: travel.visible }) ? 'crawl' : transit();
     }
-    return map.party && (map.party.x !== pin.x || map.party.y !== pin.y) ? 'route' : null;
+    return map.party && (map.party.x !== pin.x || map.party.y !== pin.y) ? 'route' : transit();
   };
 
   /** Zweites Menü an derselben Stelle (Farbe, Gruppe, Zeit, Wer ist hier). */
@@ -1681,6 +1723,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
     g.clearLayers();
     const chosen = new Set(selection);
     const mode = currentTravelMode();
+    const transit = ws.transit;
     for (const l of map.links) {
       const a = map.pins.find((p) => p.id === l.a);
       const b = map.pins.find((p) => p.id === l.b);
@@ -1691,11 +1734,17 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
       const lls = full.map(([x, y]) => toLatLng(x, y));
       const lines: L.Polyline[] = [];
       if (active) lines.push(L.polyline(lls, { pane: LINK_PANE, weight: 7, opacity: 0.9, interactive: false, className: 'map-shape-halo' }));
-      lines.push(L.polyline(lls, { pane: LINK_PANE, color: LINK_COLOR, weight: near ? 2.5 : 2, opacity: near ? 1 : 0.7, dashArray: '5 7', interactive: false, className: 'map-link' }));
+      // Gehört die Verbindung zu einer Linie, zeigt sie deren Farbe – durchgezogen wie auf einem Liniennetz.
+      const line = lineById(transit, l.lineId);
+      lines.push(
+        line
+          ? L.polyline(lls, { pane: LINK_PANE, color: line.color, weight: near ? 4 : 3, opacity: near ? 1 : 0.85, interactive: false, className: 'map-link line' })
+          : L.polyline(lls, { pane: LINK_PANE, color: LINK_COLOR, weight: near ? 2.5 : 2, opacity: near ? 1 : 0.7, dashArray: '5 7', interactive: false, className: 'map-link' }),
+      );
       // Breite, unsichtbare Linie darüber: so trifft man die dünne Verbindung leicht.
       const hit = L.polyline(lls, { pane: LINK_PANE, color: LINK_COLOR, weight: 12, opacity: 0, bubblingMouseEvents: true, className: 'map-link-hit' });
       lines.push(hit);
-      const text = [linkText(map, l, mode), l.note.trim()].filter((t): t is string => t !== null && t !== '').join(' · ');
+      const text = [line ? lineLabel(line) : null, linkText(map, l, mode), l.note.trim()].filter((t): t is string => t !== null && t !== '').join(' · ');
       if (text) hit.bindTooltip(text, { sticky: true, direction: 'top', className: 'map-pin-label' });
       hit.on('click', (e) => {
         if (act.current.linkClick(l.id, e.originalEvent)) L.DomEvent.stopPropagation(e);
@@ -1763,7 +1812,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map.links, map.pins, map.groups, looksKey, map.scale, map.file, map.plain, selection, redraw, tool]);
+  }, [map.links, map.pins, map.groups, looksKey, map.scale, map.file, map.plain, selection, redraw, tool, ws.transit]);
 
   // Wer das Werkzeug „Verbinden“ verlässt, setzt beim nächsten Mal neu an.
   useEffect(() => {
@@ -2092,9 +2141,11 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
             ? {
                 label: 'Hierhin reisen',
                 icon: <Compass size={14} />,
-                hint: way === 'crawl' ? 'über die Verbindungen' : 'von der Gruppe',
+                hint: way === 'crawl' ? 'über die Verbindungen' : way === 'transit' ? 'auch über andere Karten' : 'von der Gruppe',
                 onSelect: () => {
-                  if (way === 'crawl') {
+                  if (way === 'transit') {
+                    if (pageId !== undefined && tabId !== undefined && transitToPin(ws, pageId, tabId, pin.id)) onSelect([]);
+                  } else if (way === 'crawl') {
                     if (routeToPin(map, travel, pin.id)) onSelect([]);
                   } else {
                     // Ohne Verbindungen: eine Route von der Gruppe zum Pin – die rechte Fläche bietet dann die Reise an.
@@ -2248,6 +2299,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
         <Menu
           at={linkMenu.at}
           entries={[
+            ...lineMenuEntry(linkMenu.id, linkMenu.at),
             ...(map.links.find((l) => l.id === linkMenu.id)?.points.length
               ? [{ label: 'Gerade machen', icon: <Waypoints size={14} />, hint: 'ohne Knickpunkte', onSelect: () => commit((m) => changeLink(m, linkMenu.id, { points: [] })) }]
               : []),

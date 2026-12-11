@@ -2,6 +2,7 @@ import { reviveWorld } from '../domain/calendar';
 import { reviveEvents } from '../domain/events';
 import { reviveLayout } from '../domain/home';
 import { reviveStory } from '../domain/questions';
+import { reviveTransit } from '../domain/transit';
 import { reviveLog } from '../domain/sessionLog';
 import { reviveTable } from '../domain/table';
 import { useCallback, useEffect, useState } from 'react';
@@ -70,7 +71,8 @@ export function App() {
         const log = reviveLog(await loadSetting(store, 'log'));
         const events = reviveEvents(await loadSetting(store, 'events'));
         const story = reviveStory(await loadSetting(store, 'story'));
-        setWs(new Workspace(store, pages, undefined, world, layout, table, log, events, story));
+        const transit = reviveTransit(await loadSetting(store, 'transit'));
+        setWs(new Workspace(store, pages, undefined, world, layout, table, log, events, story, transit));
         remember(store);
         if (!isTauri()) writeLocal(PREVIEW_KEY, true);
       } catch (e) {

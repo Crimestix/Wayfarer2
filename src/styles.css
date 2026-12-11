@@ -9351,3 +9351,19 @@ path.map-plain {
   font-size: 13px;
   cursor: pointer;
 }
+
+/* Neue Linie anlegen (Verbindung): Name über die ganze Breite, darunter die Farben. */
+.line-form .input {
+  flex: 1 1 100%;
+}
+
+/* Reiseziel: Suche mit Schließen daneben */
+.transit-search {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.transit-search > :first-child {
+  flex: 1;
+  min-width: 0;
+}

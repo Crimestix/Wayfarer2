@@ -13,13 +13,14 @@ import { ArrowLeft } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { flushEditors } from '../editor/flush';
 import { hasCanvas, validSelection } from '../domain/map';
-import { activePanel, enterMap, mapBack, panelTitle, pinTarget, type MapPanel } from '../domain/table';
+import { activePanel, enterMap, mapBack, mapRef, panelTitle, pinTarget, type MapPanel } from '../domain/table';
 import { useApp, useWorkspace } from './context';
 import { MapSide } from './MapSide';
 import { MapTrip } from './MapTrip';
+import { transitAfterHistoryStep } from './MapTransit';
 import { MapView } from './MapView';
 import { journeyLive, useMapTravel } from './MapTravel';
-import { changeTable, tableNow } from './tableOps';
+import { changeTable, openOnTable, tableNow } from './tableOps';
 import { useMapHistory } from './useMapHistory';
 
 interface Props {
@@ -51,7 +52,10 @@ export function TableMap({ pageId, tabId, panel, hostId }: Props) {
   const step = (run: () => boolean) => () => {
     const party = () => ws.get(pageId)?.tabs.find((t) => t.id === tabId)?.map?.party ?? null;
     const before = party();
-    if (run()) travel.afterHistoryStep(before, party());
+    if (!run()) return;
+    const after = party();
+    // Gehörte der Schritt zu einer Reise über mehrere Karten, geht die ganze Reise zurück – sonst wie bei einer Karte.
+    if (!transitAfterHistoryStep(ws, pageId, tabId, before, after)) travel.afterHistoryStep(before, after);
   };
 
   /**
@@ -73,6 +77,16 @@ export function TableMap({ pageId, tabId, panel, hostId }: Props) {
     if (panel && 'map' in to && !(to.map.pageId === pageId && to.map.tabId === tabId)) changeTable(ws, (t) => enterMap(t, panel.id, to.map));
     else if (wantedTab) app.openPage(id, { tabId: wantedTab.id });
     else app.openPage(id);
+  };
+
+  /** Reise über mehrere Karten: die Kartenfläche wechselt mit (oder die Karte kommt als eigene Fläche auf den Tisch). */
+  const showMap = (toPage: string, toTab: string, opts?: { back?: boolean }) => {
+    if (panel) {
+      // Zurück zur Karte, von der die Reise kam (Zurücknehmen): als Schritt „Zurück“, damit kein Umweg im Verlauf bleibt.
+      const last = panel.back[panel.back.length - 1];
+      const stepBack = opts?.back === true && last !== undefined && last.pageId === toPage && last.tabId === toTab;
+      changeTable(ws, (t) => (stepBack ? mapBack(t, panel.id) : enterMap(t, panel.id, { pageId: toPage, tabId: toTab })));
+    } else openOnTable(ws, mapRef(toPage, toTab), { activate: true });
   };
 
   // Beim Messen und bei der Route stehen die Angaben von Anfang an neben der Karte – so verdeckt später
@@ -102,7 +116,7 @@ export function TableMap({ pageId, tabId, panel, hostId }: Props) {
           onZoomFraction={setZoom}
           travel={travel}
           keysActive={activePanel(tableNow(ws))?.id === hostId}
-          topBar={<MapTrip pageId={pageId} tabId={tabId} map={map} travel={travel} commit={history.commit} />}
+          topBar={<MapTrip pageId={pageId} tabId={tabId} map={map} travel={travel} commit={history.commit} showMap={showMap} />}
           pageId={pageId}
           tabId={tabId}
         />

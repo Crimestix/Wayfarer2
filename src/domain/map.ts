@@ -56,10 +56,14 @@ export interface MapLink {
   note: string;
   /** Knickpunkte in der Richtung von `a` nach `b` (Bildpixel) – leer = gerade Linie. */
   points: [number, number][];
+  /** Linie, zu der die Verbindung gehört (`domain/transit`, projektweit benannt) – fehlt oder null: keine. */
+  lineId?: string | null;
+  /** Feste Dauer in Minuten – fehlt oder null: aus Länge, Maßstab und Fortbewegung gerechnet. */
+  minutes?: number | null;
 }
 
 /** Was es braucht, um eine Verbindung zu zeichnen oder zu messen (Knickpunkte dürfen fehlen = gerade). */
-export type LinkGeometry = Pick<MapLink, 'a' | 'b'> & { points?: readonly (readonly [number, number])[] };
+export type LinkGeometry = Pick<MapLink, 'a' | 'b'> & { points?: readonly (readonly [number, number])[]; minutes?: number | null };
 
 /** Weg (offene Linie) oder Fläche (geschlossen) auf der Karte. */
 export interface MapShape {
@@ -256,7 +260,7 @@ export function addLink(m: PageMap, link: { id: string; a: string; b: string; no
   return { ...m, links: [...m.links, { id: link.id, a: link.a, b: link.b, note: link.note ?? '', points }] };
 }
 
-export const changeLink = (m: PageMap, id: string, patch: Partial<Pick<MapLink, 'note' | 'points'>>): PageMap => ({
+export const changeLink = (m: PageMap, id: string, patch: Partial<Pick<MapLink, 'note' | 'points' | 'lineId' | 'minutes'>>): PageMap => ({
   ...m,
   links: m.links.map((l) => (l.id === id ? { ...l, ...patch } : l)),
 });
@@ -1068,7 +1072,11 @@ export function reviveMap(raw: unknown): PageMap {
         ? (q['points'] as unknown[]).flatMap((pt): [number, number][] =>
             Array.isArray(pt) && typeof pt[0] === 'number' && typeof pt[1] === 'number' && Number.isFinite(pt[0]) && Number.isFinite(pt[1]) ? [[pt[0], pt[1]]] : [])
         : [];
-      links.push({ id: q['id'], a, b, note: str(q['note']), points });
+      const link: MapLink = { id: q['id'], a, b, note: str(q['note']), points };
+      // Linie und feste Dauer nur, wenn brauchbar – sonst fehlen sie (wie bei älteren Karten).
+      if (typeof q['lineId'] === 'string' && q['lineId'] !== '') link.lineId = q['lineId'];
+      if (typeof q['minutes'] === 'number' && Number.isFinite(q['minutes']) && q['minutes'] >= 0) link.minutes = Math.round(q['minutes']);
+      links.push(link);
     }
   }
   const shapes = Array.isArray(r['shapes'])

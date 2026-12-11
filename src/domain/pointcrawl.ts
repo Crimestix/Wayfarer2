@@ -4,9 +4,10 @@
  * dem bei Ankunft eine Szene spielt. Reine Rechnung.
  */
 import type { World } from './calendar';
-import { formatMeasure, linkLength, linkLineFrom, type LinkGeometry, type MapLink, type MapPin, type PageMap } from './map';
+import { fastestPath, type PathStep } from './fastest';
+import { convertLength, formatMeasure, knownUnit, linkLength, linkLineFrom, type LinkGeometry, type MapLink, type MapPin, type PageMap } from './map';
 import { scenesAt } from './scenes';
-import { formatDuration, lengthInUnits, startJourney, travelMinutes, type Route, type RouteWaypoint, type TravelMode } from './travel';
+import { formatDuration, lengthInUnits, startJourney, TRAVEL_MODES, travelMinutes, type Route, type RouteWaypoint, type TravelMode } from './travel';
 import type { Page } from './types';
 
 export interface PinPath {
@@ -24,6 +25,57 @@ export interface PathOptions {
   byHops?: boolean;
   /** Nur diese Pins sind begehbar (etwa ohne ausgeblendete Gruppen); Start und Ziel zählen immer. */
   usable?: (pin: MapPin) => boolean;
+  /**
+   * Nach Dauer suchen statt nach Länge oder Schritten (wenn feste Zeiten eingetragen sind) – siehe `timeWeight` und
+   * `fastestPath`.
+   */
+  timed?: TimedSearch;
+}
+
+/** Wie eine Suche nach Dauer die Verbindungen einer Karte zählt. */
+export interface TimedSearch {
+  step: (link: MapLink, pixels: number) => PathStep;
+  /** Vergangene Minuten für eine Strecke in km (Rast eingeschlossen). */
+  elapsed: (km: number) => number;
+}
+
+/** Feste Dauer einer Verbindung – oder null, wenn keine eingetragen ist. */
+export function fixedMinutes(link: Pick<MapLink, 'minutes'>): number | null {
+  const m = link.minutes;
+  return typeof m === 'number' && Number.isFinite(m) && m >= 0 ? Math.round(m) : null;
+}
+
+/** Strecke in Kilometern (Bildpixel über den Maßstab) – null ohne Maßstab oder mit einer Einheit, die sich nicht umrechnen lässt. */
+export function kmOf(pixels: number, map: Pick<PageMap, 'scale'>): number | null {
+  const len = lengthInUnits(pixels, map.scale);
+  if (len === null) return null;
+  const unit = knownUnit(map.scale?.unit ?? '');
+  return unit === null ? null : convertLength(len.value, unit, 'km');
+}
+
+/** Fortbewegung für die Suche: die gewählte, sonst die erste der Liste (gesucht wird immer nach einer Dauer). */
+export const searchMode = (mode: TravelMode | null): TravelMode => mode ?? (TRAVEL_MODES[0] as TravelMode);
+
+/** Vergangene Minuten für eine Strecke in km, Rast eingeschlossen – wie beim Reisen. */
+export const elapsedKm = (km: number, mode: TravelMode): number => travelMinutes(km, 'km', mode.speedKmPerHour, mode.hoursPerDay)?.elapsedMinutes ?? 0;
+
+/** Was eine Verbindung zur Suche nach Dauer beiträgt: feste Zeit, sonst Strecke – ohne Maßstab ein Schritt ohne Zeit. */
+export function linkStep(link: Pick<MapLink, 'minutes'>, pixels: number | null, map: Pick<PageMap, 'scale'>): PathStep {
+  const fixed = fixedMinutes(link);
+  if (fixed !== null) return { fixed, km: 0, untimed: 0 };
+  const km = pixels === null ? null : kmOf(pixels, map);
+  return km === null ? { fixed: 0, km: 0, untimed: 1 } : { fixed: 0, km, untimed: 0 };
+}
+
+/**
+ * Suche nach Dauer, sobald eine Verbindung der Karte eine feste Zeit hat: feste Zeiten addiert, die Strecke der
+ * übrigen zusammen mit Rast – genau wie die Reise dann rechnet (`fastestPath`). Ohne feste Zeiten undefined – dann
+ * bleibt alles wie bisher (nach Länge).
+ */
+export function timeWeight(map: Pick<PageMap, 'links' | 'scale'>, mode: TravelMode | null): TimedSearch | undefined {
+  if (!map.links.some((l) => fixedMinutes(l) !== null)) return undefined;
+  const m = searchMode(mode);
+  return { step: (link, pixels) => linkStep(link, pixels, map), elapsed: (km) => elapsedKm(km, m) };
 }
 
 /**
@@ -47,10 +99,17 @@ export function pinPath(map: Pick<PageMap, 'pins' | 'links' | 'scale'>, fromPinI
     edges.set(l.a, [...(edges.get(l.a) ?? []), { to: l.b, link: l, length }]);
     edges.set(l.b, [...(edges.get(l.b) ?? []), { to: l.a, link: l, length }]);
   }
-  const cost = new Map<string, number>([[fromPinId, 0]]);
   const prev = new Map<string, { from: string; link: MapLink; length: number }>();
+  if (opts.timed) {
+    const timed = opts.timed;
+    type Arc = { from: string; to: string; link: MapLink; length: number };
+    const arcs = (id: string): Arc[] => (edges.get(id) ?? []).map((e) => ({ from: id, ...e }));
+    const found = fastestPath<Arc>(fromPinId, (id) => id === toPinId, arcs, (e) => timed.step(e.link, e.length), timed.elapsed);
+    for (const e of found ?? []) prev.set(e.to, { from: e.from, link: e.link, length: e.length });
+  }
+  const cost = new Map<string, number>([[fromPinId, 0]]);
   const done = new Set<string>();
-  for (;;) {
+  for (; !opts.timed; ) {
     // Einfaches Dijkstra: Pointcrawls haben wenige Pins.
     let cur: string | null = null;
     let best = Infinity;
@@ -127,9 +186,11 @@ export function elapsedFor(pixels: number, map: Pick<PageMap, 'scale'>, mode: Tr
 /** Länge und Dauer einer Verbindung als Text („1,2 km · 25 Min.“) – ohne Maßstab null. */
 export function linkText(map: Pick<PageMap, 'pins' | 'scale'>, link: LinkGeometry, mode: TravelMode | null): string | null {
   const px = linkLength(map, link);
-  if (px === null) return null;
-  const length = formatMeasure(px, map.scale, 'length');
-  if (length === null) return null;
+  const length = px === null ? null : formatMeasure(px, map.scale, 'length');
+  const fixed = fixedMinutes(link);
+  // Eine feste Zeit gilt auch ohne Maßstab.
+  if (fixed !== null) return `${length !== null ? `${length} · ` : ''}${formatDuration(fixed)} (feste Zeit)`;
+  if (px === null || length === null) return null;
   const minutes = elapsedFor(px, map, mode);
   return minutes === null ? length : `${length} · ${formatDuration(minutes)}`;
 }
@@ -211,15 +272,19 @@ export function planTripAlong<P extends PinPath>(
 ): TripPlan & { path: P } {
   const legs: TripLeg[] = [];
   let walked = 0;
+  // Feste Zeiten werden addiert; die Länge der übrigen Verbindungen zählt zusammen (so stimmen Rasten).
+  let fixed = 0;
   let elapsedBefore = 0;
   let timed = path.linkIds.length > 0;
   for (let i = 0; i < path.linkIds.length; i++) {
     const link = where.map.links.find((l) => l.id === path.linkIds[i]);
     const pixels = link ? (linkLength(where.map, link) ?? 0) : 0;
-    walked += pixels;
-    const total = elapsedFor(walked, where.map, mode);
-    if (total === null) timed = false;
-    const elapsed = total ?? 0;
+    const own = link ? fixedMinutes(link) : null;
+    if (own !== null) fixed += own;
+    else walked += pixels;
+    const lengthPart = walked > 0 ? elapsedFor(walked, where.map, mode) : 0;
+    if (lengthPart === null) timed = false;
+    const elapsed = fixed + (lengthPart ?? 0);
     const minutes = Math.max(0, elapsed - elapsedBefore);
     elapsedBefore = Math.max(elapsedBefore, elapsed);
     // Ohne Kalender vergeht beim Reisen keine Zeit (`walkTrip`) – Szenen werden dann zur jetzigen Zeit gesucht.

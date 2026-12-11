@@ -33,6 +33,7 @@ import { MapView, type MapFocusRequest } from './MapView';
 import { MapList } from './MapList';
 import { MapSide } from './MapSide';
 import { MapTrip } from './MapTrip';
+import { transitAfterHistoryStep } from './MapTransit';
 import { useMapTravel } from './MapTravel';
 import { addPlainMapTab, firstMapTab, hasCanvas, validSelection } from '../domain/map';
 import { HereSection, LiegtInLine, PresenceSection, StageRow } from './WhereWhen';
@@ -169,7 +170,10 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
   const mapStep = (step: () => boolean) => () => {
     const party = () => ws.get(page.id)?.tabs.find((t) => t.id === mapTab?.id)?.map?.party ?? null;
     const before = party();
-    if (step()) travel.afterHistoryStep(before, party());
+    if (!step()) return;
+    const after = party();
+    // Gehörte der Schritt zu einer Reise über mehrere Karten, geht die ganze Reise zurück – sonst wie bei einer Karte.
+    if (!(mapTab && transitAfterHistoryStep(ws, page.id, mapTab.id, before, after))) travel.afterHistoryStep(before, after);
   };
   /** Aus der Liste gewählt: das gilt dem Objekt, nicht mehr dem Messen oder der Route. */
   const selectFromList = (ids: string[]) => {
@@ -399,7 +403,7 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
             focusRequest={mapFocus}
             travel={travel}
             keysActive={!hidden}
-            topBar={<MapTrip pageId={page.id} tabId={mapTab.id} map={mapTab.map} travel={travel} commit={mapHistory.commit} />}
+            topBar={<MapTrip pageId={page.id} tabId={mapTab.id} map={mapTab.map} travel={travel} commit={mapHistory.commit} showMap={(id, tabId) => app.openPage(id, { tabId })} />}
             pageId={page.id}
             tabId={mapTab.id}
           />

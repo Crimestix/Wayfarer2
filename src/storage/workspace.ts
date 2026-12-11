@@ -6,13 +6,14 @@ import { EMPTY_LAYOUT, type Layout } from '../domain/home';
 import { EMPTY_LOG, type SessionLog } from '../domain/sessionLog';
 import { EMPTY_STORY, questionIndex, type QuestionUse, type StoryData } from '../domain/questions';
 import { EMPTY_TABLE, type Table } from '../domain/table';
+import { EMPTY_TRANSIT, type TransitData } from '../domain/transit';
 import type { Page } from '../domain/types';
 import type { CampaignStore } from './store';
 
 export type SaveState = 'saved' | 'pending' | 'saving' | 'error';
 
 /** Schlüssel der Projekt-Einstellungen in der Ablage. */
-export type SettingKey = 'world' | 'layout' | 'table' | 'log' | 'events' | 'story';
+export type SettingKey = 'world' | 'layout' | 'table' | 'log' | 'events' | 'story' | 'transit';
 
 /**
  * Hält alle Seiten einer Kampagne im Speicher und schreibt Änderungen gesammelt in die Ablage.
@@ -51,6 +52,8 @@ export class Workspace {
     public events: WorldEvent[] = EMPTY_EVENTS,
     /** Geschichte: Fragen, die an vielen Stellen im Text stehen können. */
     public story: StoryData = EMPTY_STORY,
+    /** Liniennetz: benannte Linien für Verbindungen auf allen Karten. */
+    public transit: TransitData = EMPTY_TRANSIT,
   ) {
     for (const p of pages) this.pages.set(p.id, p);
   }
@@ -184,6 +187,15 @@ export class Workspace {
     this.emit(false);
   }
 
+  /** Linien des Netzes ändern; wird sofort geschrieben. */
+  setTransit(transit: TransitData): void {
+    if (transit === this.transit) return;
+    this.transit = transit;
+    this.dirtySettings.add('transit');
+    this.schedule(true);
+    this.emit(false);
+  }
+
   private settingValue(key: SettingKey): unknown {
     switch (key) {
       case 'world':
@@ -198,6 +210,8 @@ export class Workspace {
         return this.events;
       case 'story':
         return this.story;
+      case 'transit':
+        return this.transit;
     }
   }
 
