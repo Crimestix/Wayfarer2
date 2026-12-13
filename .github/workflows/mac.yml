@@ -29,7 +29,7 @@ jobs:
         run: |
           npm run tauri -- build --target universal-apple-darwin --bundles app -c testversion.json
           APP="src-tauri/target/universal-apple-darwin/release/bundle/macos/Weltwerk Test 0.1.9.app"
-          lipo -verify_arch arm64 x86_64 "$APP/Contents/MacOS/wayfarer2"
+          lipo "$APP/Contents/MacOS/wayfarer2" -verify_arch arm64 x86_64
           codesign --verify --deep --strict --verbose=2 "$APP"
           mkdir image
           ditto "$APP" "image/Weltwerk Test 0.1.9.app"
