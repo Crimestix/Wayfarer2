@@ -7,6 +7,11 @@ export const PAGE_LINK = 'pageLink';
 export function linkedIds(doc: DocNode): Set<string> {
   const out = new Set<string>();
   const walk = (n: DocNode) => {
+    if(n.type==='wwBlock'){
+      const d=n.attrs?.data as {source?:{page?:string};inn?:{rule?:{source?:{page?:string}}}}|undefined;
+      const id=d?.source?.page??d?.inn?.rule?.source?.page;
+      if(id)out.add(id);
+    }
     if (n.type === PAGE_LINK) {
       const id = n.attrs?.['id'];
       if (typeof id === 'string' && id !== '') out.add(id);
@@ -36,6 +41,12 @@ export function plainText(doc: DocNode, opts: { skipSecrets?: boolean } = {}): s
     if (opts.skipSecrets && n.type === 'secret') return;
     if (n.type === 'text' && typeof n.text === 'string') parts.push(n.text);
     else if (n.type === PAGE_LINK) parts.push(String(n.attrs?.['label'] ?? ''));
+    else if(n.type==='wwBlock'){
+      const b=n.attrs?.data as {inn?:{original:DocNode};rows?:{name:string;value:string}[];label?:string}|undefined;
+      if(b?.inn?.original)walk(b.inn.original);
+      if(b?.rows)b.rows.forEach(r=>parts.push(r.name+' '+r.value+'\n'));
+      if(b?.label)parts.push(b.label+'\n');
+    }
     else if (n.type === 'hardBreak') parts.push('\n');
     n.content?.forEach(walk);
     if (BLOCK_TYPES.has(n.type)) parts.push('\n');

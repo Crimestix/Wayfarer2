@@ -87,7 +87,7 @@ export function SelectionToolbar({ editor, app, selfId }: { editor: Editor; app:
     <BubbleMenu
       editor={editor}
       pluginKey="textMenu"
-      shouldShow={({ editor: ed, from, to }) => from !== to && ed.isEditable && !ed.isActive('pageLink') && !ed.isActive('scale') && !ed.isActive('question') && !ed.isActive('image') && !ed.isActive('table')}
+      shouldShow={({ editor: ed, from, to }) => from !== to && ed.isEditable && !ed.isActive('pageLink') && !ed.isActive('wwBlock') && ed.state.selection.$from.parent.isTextblock && !ed.isActive('scale') && !ed.isActive('question') && !ed.isActive('image') && !ed.isActive('table')}
       options={{ placement: 'top-start', offset: 8, flip: true }}
       className="bubble sel-bar"
     >

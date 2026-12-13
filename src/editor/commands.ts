@@ -1,3 +1,5 @@
+import { makeId } from '../domain/pages';
+import { Columns2, Gauge, ListPlus, Link2, BedDouble } from 'lucide-react';
 import type { Editor, Range } from '@tiptap/core';
 import {
   AtSign, ChevronRight, CircleQuestionMark, Diamond, Code, EyeOff, Heading1, Heading2, Heading3, Image, Info, List, ListOrdered, ListTodo, Minus, Pilcrow, Quote, Table,
@@ -28,6 +30,10 @@ export function pickImageFile(): Promise<File | null> {
 }
 
 export function slashItems(saveImage: (f: File) => Promise<string>): SlashItem[] {
+  const smart=(kind:'fields'|'meter'|'embed')=>(e:Editor,r:Range)=>{
+    const data={kind,id:makeId(),...(kind==='fields'?{rows:[{id:makeId(),name:'',value:''}]}:kind==='meter'?{style:'bar',label:'',value:5,max:10}:{})};
+    e.chain().focus().deleteRange(r).insertContent({type:'wwBlock',attrs:{data}}).run();
+  };
   return [
     { title: 'Text', keywords: 'absatz paragraph text', icon: Pilcrow, run: (e, r) => e.chain().focus().deleteRange(r).setParagraph().run() },
     { title: 'Überschrift 1', hint: '#', keywords: 'h1 titel heading', icon: Heading1, run: (e, r) => e.chain().focus().deleteRange(r).setHeading({ level: 1 }).run() },
@@ -50,6 +56,11 @@ export function slashItems(saveImage: (f: File) => Promise<string>): SlashItem[]
       },
     },
     { title: 'Tabelle', hint: '===', keywords: 'table raster', icon: Table, run: (e, r) => e.chain().focus().deleteRange(r).insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
+    {title:'Spalten',keywords:'layout nebeneinander zweispaltig columns',icon:Columns2,run:(e,r)=>e.chain().focus().deleteRange(r).insertContent({type:'wwColumns',content:[0,1].map(()=>({type:'wwColumn',content:[{type:'paragraph'}]}))}).run()},
+    {title:'Felder',keywords:'steckbrief details werte',icon:ListPlus,run:smart('fields')},
+    {title:'Meter',keywords:'zähler fortschritt ressourcen balken zaehler',icon:Gauge,run:smart('meter')},
+    {title:'Einbetten',keywords:'block quelle spiegeln referenz',icon:Link2,run:smart('embed')},
+    {title:'Unterkunft',keywords:'gasthaus hotel zimmer buchen übernachtung',icon:BedDouble,hint:'Tabelle → Bett',run:(e,r)=>e.chain().focus().deleteRange(r).insertContent({type:'table',content:[['Raum','Bestand','Kosten'],['Doppelzimmer','4','2 SM pro Nacht']].map((row,i)=>({type:'tableRow',content:row.map(text=>({type:i?'tableCell':'tableHeader',content:[{type:'paragraph',content:[{type:'text',text}]}]}))}))}).run()},
     { title: 'Zitat', hint: '>', keywords: 'quote blockquote', icon: Quote, run: (e, r) => e.chain().focus().deleteRange(r).toggleBlockquote().run() },
     { title: 'Trennlinie', hint: '---', keywords: 'linie divider hr', icon: Minus, run: (e, r) => e.chain().focus().deleteRange(r).setHorizontalRule().run() },
     { title: 'Code', hint: '```', keywords: 'codeblock', icon: Code, run: (e, r) => e.chain().focus().deleteRange(r).toggleCodeBlock().run() },
@@ -73,5 +84,9 @@ export function slashItems(saveImage: (f: File) => Promise<string>): SlashItem[]
 export function filterSlash(items: SlashItem[], query: string): SlashItem[] {
   const q = normalize(query.trim());
   if (q === '') return items;
-  return items.filter((i) => normalize(`${i.title} ${i.keywords}`).includes(q));
+  const rank=(i:SlashItem)=>{
+    const t=normalize(i.title), words=normalize(i.keywords).split(' ');
+    return t===q?0:t.startsWith(q)?1:words.includes(q)?2:words.some(w=>w.startsWith(q))?3:[t,...words].some(w=>w.includes(q))?4:5;
+  };
+  return items.filter(i=>rank(i)<5).sort((a,b)=>rank(a)-rank(b));
 }

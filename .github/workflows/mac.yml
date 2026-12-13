@@ -1,56 +1,45 @@
-name: Mac-Paket
-
-# Baut Weltwerk für macOS (Apple Silicon und Intel in einem Paket).
-# Start von Hand unter „Actions → Mac-Paket → Run workflow“ oder bei jedem Versions-Tag (v…).
+name: Spielleitertisch Mac 0.1.9
 on:
   workflow_dispatch:
   push:
-    tags: ['v*']
-
+    branches: ['codex/spielleitertisch-mac-019']
 permissions:
-  contents: write
-
+  contents: read
 jobs:
   mac:
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
-
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
-
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-
       - run: npm ci
-
-      - name: Prüfen
+      - run: npm test
+      - name: Universal-App bauen und prüfen
         run: |
-          npx tsc --noEmit -p .
-          npx vitest run
-
-      - name: Bauen
-        run: npx tauri build --target universal-apple-darwin --bundles dmg
-
+          npm run tauri -- build --target universal-apple-darwin --bundles app -c testversion.json
+          APP="src-tauri/target/universal-apple-darwin/release/bundle/macos/Weltwerk Test 0.1.9.app"
+          lipo -verify_arch arm64 x86_64 "$APP/Contents/MacOS/wayfarer2"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          mkdir image
+          ditto "$APP" "image/Weltwerk Test 0.1.9.app"
+          ln -s /Applications image/Programme
+          hdiutil create -volname "Weltwerk Test 0.1.9" -srcfolder image -format UDZO Weltwerk-0.1.9-Universal.dmg
+          hdiutil verify Weltwerk-0.1.9-Universal.dmg
+          shasum -a 256 Weltwerk-0.1.9-Universal.dmg
       - uses: actions/upload-artifact@v4
         with:
-          name: Weltwerk-Mac
-          path: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          name: Weltwerk-0.1.9-Mac
+          path: Weltwerk-0.1.9-Universal.dmg
           if-no-files-found: error
           retention-days: 30
-
-      # Bei einer Versionsmarke: als Release ablegen – dort lädt man ohne Anmeldung herunter.
-      - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          name: Weltwerk ${{ github.ref_name }}
-          files: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg

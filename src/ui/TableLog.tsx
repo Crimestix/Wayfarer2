@@ -4,7 +4,7 @@
  * festhalten kann man trotzdem. Zeilen entstehen auch von selbst (siehe `watchWorld`). Zu Beginn einer Session
  * steht oben „Letztes Mal“. Gespeichert wird sofort.
  */
-import { Feather, Play, X } from 'lucide-react';
+import { Copy, Feather, Play, X } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import { dayIndexOf, formatLongDate, MINUTES_PER_DAY } from '../domain/calendar';
 import { openPromises, tableRecap, type Recap } from '../domain/chronicle';
@@ -22,7 +22,7 @@ import { beginSession } from './tableOps';
 /** So viele Einträge zeigt die Mitschrift; ältere stehen in der Chronik. */
 const SHOWN = 60;
 
-export function TableLog() {
+export function TableLog({copy}:{copy?:()=>void}={}) {
   const ws = useWorkspace();
   const app = useApp();
   const log = ws.log;
@@ -56,7 +56,7 @@ export function TableLog() {
       <div className="tlog-head">
         <span className="tlog-head-name">Mitschrift</span>
         {view.session && <span className="tlog-head-session" title={sessionLabel(view.session)}>Session {view.session.number}</span>}
-        <span className="tlog-head-grow" />
+        <span className="tlog-head-grow" />{copy&&<button className="icon-btn" title="Mitschrift kopieren" onClick={copy}><Copy size={14}/></button>}
         <button type="button" className="ghost-btn" title="Die ganze Chronik öffnen" onClick={() => app.openChronicle()}>Chronik</button>
       </div>
       {!view.session && (

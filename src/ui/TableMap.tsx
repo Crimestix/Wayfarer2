@@ -86,7 +86,7 @@ export function TableMap({ pageId, tabId, panel, hostId }: Props) {
       const last = panel.back[panel.back.length - 1];
       const stepBack = opts?.back === true && last !== undefined && last.pageId === toPage && last.tabId === toTab;
       changeTable(ws, (t) => (stepBack ? mapBack(t, panel.id) : enterMap(t, panel.id, { pageId: toPage, tabId: toTab })));
-    } else openOnTable(ws, mapRef(toPage, toTab), { activate: true });
+    } else if(hostId==="live") app.openPage(toPage,{tabId:toTab}); else openOnTable(ws, mapRef(toPage, toTab), { activate: true });
   };
 
   // Beim Messen und bei der Route stehen die Angaben von Anfang an neben der Karte – so verdeckt später
@@ -115,7 +115,7 @@ export function TableMap({ pageId, tabId, panel, hostId }: Props) {
           onRedo={step(history.redo)}
           onZoomFraction={setZoom}
           travel={travel}
-          keysActive={activePanel(tableNow(ws))?.id === hostId}
+          keysActive={hostId==="live"||activePanel(tableNow(ws))?.id === hostId}
           topBar={<MapTrip pageId={pageId} tabId={tabId} map={map} travel={travel} commit={history.commit} showMap={showMap} />}
           pageId={pageId}
           tabId={tabId}

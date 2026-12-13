@@ -34,6 +34,7 @@ import { newStoryEntries, StoryKindNamesDialog } from './StoryMarks';
 import { changeTable, openOnTable, tableNow, watchWorld } from './tableOps';
 import { SetupOffer } from './TableSetups';
 import { TableTools } from './TableTools';
+import { LiveDesk } from './LiveDesk';
 import { TableView } from './TableView';
 import { TrashDialog } from './TrashDialog';
 import { Tree } from './Tree';
@@ -57,6 +58,8 @@ interface Props {
 /** Arbeitsfläche einer geöffneten Kampagne: Baum links, Seite in der Mitte, Seitenleiste rechts. */
 export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
   const key = `wf2:ui:${ws.store.location}`;
+  const [classic,setClassic]=useState(()=>readLocal(key+':classic',false));
+  const [request,requestPage]=useState<{id:string;tab:string|null}|null>(null);
   const saved = readLocal<{ current: string | null; expanded: string[]; recent: string[]; templatesOpen: boolean; storyOpen?: boolean; mode?: Mode; view?: PrepView }>(key, {
     current: null,
     expanded: [],
@@ -122,6 +125,7 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
       if (mode === 'play') {
         // Am Spieltisch ersetzt nichts etwas: die Seite kommt als Fläche daneben (oder nach vorn, wenn sie schon offen ist).
         if (!id) return;
+        if(!classic){ requestPage({id,tab:tabId});setRecent(r=>pushRecent(r,id));return; }
         const ref = pageRef(id, tabId);
         openOnTable(ws, ref, { activate: true });
         // Ein Verweis-Eintrag mit Zielreiter zeigt ihn auch dann, wenn die Seite schon offen lag.
@@ -145,13 +149,13 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
         reveal(id);
       }
     },
-    [ws, expand, mode],
+    [ws, expand, mode, classic],
   );
 
   // Von einer Seite aus zur Zeile der Mitschrift: die Chronik liegt beim Vorbereiten.
   const openChronicle = useCallback<AppApi['openChronicle']>((entryId) => {
     flushEditors();
-    setMode('prep');
+    requestPage(null);setMode('prep');
     setView('chronicle');
     setChronicleRequest(entryId ? { entryId, n: ++tabSeq.current } : null);
   }, []);
@@ -265,6 +269,7 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
   return (
     <AppContext.Provider value={api}>
       <ShellBody
+        prepared={currentId??undefined} classic={classic} request={request} toggleDesk={()=>{flushEditors();requestPage(null);writeLocal(key+':classic',!classic);setClassic(!classic)}}
         theme={theme}
         onToggleTheme={onToggleTheme}
         onLeave={onLeave}
@@ -284,7 +289,7 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
         }}
         onToggleMode={() => {
           flushEditors();
-          setMode((m) => (m === 'prep' ? 'play' : 'prep'));
+          requestPage(null);setMode((m) => (m === 'prep' ? 'play' : 'prep'));
         }}
         setupOffer={setupOffer}
         onSetupOfferDone={() => setSetupOffer(null)}
@@ -300,6 +305,7 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
 }
 
 function ShellBody(props: {
+  prepared?:string;classic:boolean;request:{id:string;tab:string|null}|null;toggleDesk:()=>void;
   theme: Theme;
   onToggleTheme: () => void;
   onLeave: () => void;
@@ -394,7 +400,7 @@ function ShellBody(props: {
   // Hervorgehoben im Baum ist die offene Seite nur, wenn sie auch in der Mitte steht.
   const showCurrent = props.mode === 'play' || props.view === 'world';
   return (
-    <div className="shell" style={{ '--left-w': `${leftWidth}px` } as React.CSSProperties}>
+    <div className={props.mode==="play"&&!props.classic?"shell desk-shell":"shell"} style={{ '--left-w': `${leftWidth}px` } as React.CSSProperties}>
       <header className={`topbar mode-${props.mode}`}>
         <button type="button" className="project-btn" title={`Zur Projektübersicht
 ${ws.store.location}`} onClick={props.onLeave}>
@@ -410,7 +416,7 @@ ${ws.store.location}`} onClick={props.onLeave}>
             ))}
           </nav>
         ) : (
-          <PlayBar />
+          <><PlayBar />{props.classic&&<button className="btn" onClick={props.toggleDesk}>Neuer Tisch</button>}</>
         )}
         <button
           type="button"
@@ -421,7 +427,7 @@ ${ws.store.location}`} onClick={props.onLeave}>
           {props.mode === 'prep' ? <><Swords size={15} /> Leiten</> : <><BookOpen size={15} /> Vorbereiten</>}
         </button>
       </header>
-      <nav className="left">
+      {(props.mode!=="play"||props.classic)&&<nav className="left">
         <ResizeHandle width={leftWidth} onChange={setLeftWidth} />
         <button type="button" className="search-trigger" onClick={() => app.openSearch()}>
           <Search size={14} /> <span>Suchen</span> <kbd>{keyLabel('Strg K')}</kbd>
@@ -524,11 +530,11 @@ ${ws.store.location}`} onClick={props.onLeave}>
             {props.theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
           </button>
         </div>
-      </nav>
+      </nav>}
       <main className="center">
-        {props.mode === 'play' && <TableView />}
+        {props.mode === 'play' && (props.classic?<TableView />:<LiveDesk request={props.request} initial={props.prepared} classic={props.toggleDesk}/>)}
         {/* Die Seite des Wikis bleibt beim Leiten ausgeblendet stehen – so steht sie nach dem Abstecher da wie zuvor. */}
-        {props.view === 'calendar' ? (
+        {props.mode==='play'&&!props.classic?null:props.view === 'calendar' ? (
           props.mode === 'play' ? null : <CalendarView />
         ) : props.view === 'chronicle' ? (
           props.mode === 'play' ? null : <ChronicleView />

@@ -114,7 +114,7 @@ function ImageBlock({ block, onChange }: { block: Of<'image'>; onChange: (b: Of<
   );
 }
 
-function FieldsBlock({ block, onChange }: { block: Of<'fields'>; onChange: (b: Of<'fields'>) => void }) {
+export function FieldsBlock({ block, onChange }: { block: Of<'fields'>; onChange: (b: Of<'fields'>) => void }) {
   const [focusId, setFocusId] = useState<string | null>(null);
   const setRow = (id: string, patch: Partial<FieldRow>) => onChange({ ...block, rows: block.rows.map((r) => (r.id === id ? { ...r, ...patch } : r)) });
   const addAfter = (idx: number) => {
@@ -160,7 +160,7 @@ function FieldsBlock({ block, onChange }: { block: Of<'fields'>; onChange: (b: O
   );
 }
 
-function MeterBlock({ block, onChange }: { block: Of<'meter'>; onChange: (b: Of<'meter'>) => void }) {
+export function MeterBlock({ block, onChange }: { block: Of<'meter'>; onChange: (b: Of<'meter'>) => void }) {
   const c = clampMeter(block.value, block.max, block.style);
   const set = (value: number) => onChange({ ...block, value: clampMeter(value, c.max, block.style).value });
   return (
