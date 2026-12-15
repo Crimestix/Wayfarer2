@@ -3,12 +3,14 @@
  * immer der Text der Seite: ist sie in einem Editor offen, ändert der den Block an Ort und Stelle (Schreibmarke und
  * Rollstand bleiben) und speichert gleich; sonst wird die Seite direkt geändert.
  */
-import { inlineBlock, replaceInlineBlockInPage, type BlockData } from '../domain/blocks';
+import { inlineBlock, type BlockData } from '../domain/blocks';
 import { useWorkspace } from '../ui/context';
 import { ScaleView } from '../ui/ScaleView';
 import { FieldsBlock, MeterBlock } from '../ui/Sidebar';
 import { Rooms } from './Blocks';
-import { flushEditors, reloadEditors, writeBlockInEditors } from './flush';
+import { EncounterBlock } from './EncounterBlock';
+import { StatsBlock } from './StatsBlock';
+import { writeInlineBlock } from './inlineWrite';
 
 export function InlineBlockPanel({ pageId, blockId }: { pageId: string; blockId: string }) {
   const ws = useWorkspace();
@@ -16,13 +18,7 @@ export function InlineBlockPanel({ pageId, blockId }: { pageId: string; blockId:
   const block = page ? inlineBlock(page, blockId) : undefined;
   if (!page || !block) return <p className="ww-missing">Dieser Block steht nicht mehr auf der Seite.</p>;
   const write = (data: BlockData) => {
-    if (writeBlockInEditors(page.id, blockId, data)) {
-      flushEditors();
-      return;
-    }
-    flushEditors();
-    ws.update(page.id, (p) => replaceInlineBlockInPage(p, blockId, data) ?? p, { immediate: true });
-    reloadEditors(page.id);
+    writeInlineBlock(ws, page.id, blockId, data);
   };
   switch (block.kind) {
     case 'fields':
@@ -53,6 +49,18 @@ export function InlineBlockPanel({ pageId, blockId }: { pageId: string; blockId:
       return (
         <div className="ww-block">
           <Rooms inn={block.inn} set={(inn) => write({ ...block, inn })} />
+        </div>
+      );
+    case 'stats':
+      return (
+        <div className="ww-block">
+          <StatsBlock stats={block.stats} set={(stats) => write({ ...block, stats })} pageId={page.id} blockId={block.id} />
+        </div>
+      );
+    case 'encounter':
+      return (
+        <div className="ww-block">
+          <EncounterBlock enc={block.enc} set={(enc) => write({ ...block, enc })} at={{ pageId: page.id, blockId: block.id }} />
         </div>
       );
     default:

@@ -68,6 +68,8 @@ export interface Page {
   isTemplate: boolean;
   /** Seite im Bereich „Geschichte“ (nie zugleich Vorlage). */
   story: boolean;
+  /** Eigener Bereich im Baum (Gruppe, Bestiarium …); null = Welt. Nie zugleich Vorlage oder Geschichte. */
+  area: ShelfArea | null;
   /** Spielstand einer Seite der Geschichte; null = noch nicht gespielt. */
   playState: PlayState | null;
   /** Unterseiten zur freien Wahl (true) oder der Reihe nach (false) – nur ein Hinweis, nichts wird erzwungen. */
@@ -144,7 +146,10 @@ export interface RoutineEntry extends TimeWindow {
  */
 export type Presence = { mode: 'stationary'; setAside?: RoutineEntry[] } | { mode: 'moving'; routine: RoutineEntry[] };
 
-export type Section = 'world' | 'story' | 'templates';
+/** Eigene Bereiche im Baum neben Welt, Geschichte und Vorlagen – normale Seiten, nur an eigener Stelle. */
+export type ShelfArea = 'party' | 'bestiary' | 'items' | 'spells' | 'rules';
+
+export type Section = 'world' | 'story' | 'templates' | ShelfArea;
 
 /** Spielstand einer Seite der Geschichte (null = noch nicht gespielt). */
 export type PlayState = 'played' | 'skipped' | 'other';

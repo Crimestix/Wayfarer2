@@ -1,4 +1,6 @@
+import { AREA_INFO, flagsFor } from './areas';
 import { cloneBlocks, cloneTabs, cloneJson, type IdMaker } from './pages';
+import { freshInlineBlocks } from './encounter';
 import type { PlacementIndex } from './placements';
 import type { DropPosition, Page, Placement, Section } from './types';
 
@@ -10,17 +12,20 @@ export interface TreeIndex {
 
 const rootKey = (section: Section) => `#root:${section}`;
 
-/** Bereich einer Seite: Vorlagen, Geschichte oder Welt. Eine Vorlage ist nie zugleich Geschichte. */
-export function sectionOf(page: Pick<Page, 'isTemplate' | 'story'>): Section {
+/**
+ * Bereich einer Seite: Vorlagen, Geschichte, ein eigener Bereich (Gruppe, Bestiarium …) oder Welt.
+ * Die Kennzeichen schließen sich aus.
+ */
+export function sectionOf(page: Pick<Page, 'isTemplate' | 'story' | 'area'>): Section {
   if (page.isTemplate) return 'templates';
-  return page.story ? 'story' : 'world';
+  if (page.story) return 'story';
+  return page.area ?? 'world';
 }
 
-/** Die Seite in einem Bereich – nur die beiden Kennzeichen ändern sich, sonst nichts. */
+/** Die Seite in einem Bereich – nur die Kennzeichen des Bereichs ändern sich, sonst nichts. */
 export function inSection(page: Page, section: Section): Page {
-  const isTemplate = section === 'templates';
-  const story = section === 'story';
-  return page.isTemplate === isTemplate && page.story === story ? page : { ...page, isTemplate, story };
+  const { isTemplate, story, area } = flagsFor(section);
+  return page.isTemplate === isTemplate && page.story === story && page.area === area ? page : { ...page, isTemplate, story, area };
 }
 
 export function buildTree(pages: Iterable<Page>): TreeIndex {
@@ -181,19 +186,17 @@ export function undoMove(before: readonly Page[], get: (id: string) => Page | un
   for (const old of before) {
     const cur = get(old.id);
     if (!cur) continue;
-    out.push({ ...cur, parentId: old.parentId, order: old.order, isTemplate: old.isTemplate, story: old.story, updatedAt: now });
+    out.push({ ...cur, parentId: old.parentId, order: old.order, isTemplate: old.isTemplate, story: old.story, area: old.area, updatedAt: now });
   }
   return out;
 }
-
-const SECTION_NAMES: Record<Section, string> = { world: 'in der Welt', story: 'in der Geschichte', templates: 'bei den Vorlagen' };
 
 /** Hinweis nach einem Zug in einen anderen Bereich; null, wenn der Bereich bleibt. */
 export function sectionChangeText(title: string, from: Section, to: Section): string | null {
   if (from === to) return null;
   const name = title.trim() === '' ? 'Ohne Titel' : title.trim();
   const kindHint = from === 'templates' ? ' Als Vorlage und Art wird sie nicht mehr angeboten.' : '';
-  return `„${name}“ steht jetzt ${SECTION_NAMES[to]}.${kindHint}`;
+  return `„${name}“ steht jetzt ${AREA_INFO[to].where}.${kindHint}`;
 }
 
 export interface VisibleRow {
@@ -352,12 +355,14 @@ export function duplicate(
     title: i === 0 && opts.titleSuffix ? `${p.title}${opts.titleSuffix}` : p.title,
     isTemplate: toTemplate ? true : p.isTemplate,
     story: toTemplate ? false : p.story,
+    area: toTemplate ? null : p.area,
     // Die Kopie ist noch nicht gespielt; eine Vorlage trägt keine Angaben der Geschichte.
     playState: null,
     branching: toTemplate ? false : p.branching,
     storyKind: toTemplate ? null : p.storyKind,
-    content: cloneJson(p.content),
-    tabs: cloneTabs(p.tabs, makeId),
+    // Wie bei Vorlagen: Begegnungen ohne Spielstand, ein Feldsatz wird kein zweiter (er folgt dem Original).
+    content: freshInlineBlocks(cloneJson(p.content), p.id),
+    tabs: cloneTabs(p.tabs, makeId).map((t) => ({ ...t, content: freshInlineBlocks(t.content, p.id) })),
     kindIds: toTemplate ? [] : [...p.kindIds],
     aliases: toTemplate ? [] : [...p.aliases],
     // Die Kopie ist eine eigene Seite: Sie erscheint nur an ihrem Platz, nicht an den weiteren Stellen des Originals.

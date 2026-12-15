@@ -1,13 +1,21 @@
 import { Clock, Plus, Search } from 'lucide-react';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { AREA_INFO } from '../domain/areas';
 import { displayTitle } from '../domain/pages';
 import { searchPages } from '../domain/search';
 import { storyIcon } from '../domain/story';
-import { ancestors } from '../domain/tree';
+import { ancestors, sectionOf } from '../domain/tree';
 import type { Page } from '../domain/types';
 import { useApp, useWorkspace } from './context';
 import { PageIcon } from './icons';
 import { Dialog } from './Menu';
+
+/** Bereich als leises Schild hinter dem Titel – nur außerhalb der Welt. Nichts wird gefiltert. */
+function sectionBadge(page: Page): string | null {
+  const section = sectionOf(page);
+  if (section === 'world') return null;
+  return section === 'templates' ? 'Vorlage' : AREA_INFO[section].name;
+}
 
 type Entry = { kind: 'page'; page: Page; snippet: string | null; alias: string | null } | { kind: 'create'; title: string };
 
@@ -99,8 +107,7 @@ export function SearchDialog({ recent, onClose }: { recent: string[]; onClose: (
                     ) : (
                       displayTitle(e.page)
                     )}
-                    {e.page.isTemplate && <span className="badge small">Vorlage</span>}
-                    {e.page.story && !e.page.isTemplate && <span className="badge small">Geschichte</span>}
+                    {sectionBadge(e.page) !== null && <span className="badge small">{sectionBadge(e.page)}</span>}
                   </span>
                   {e.snippet ? (
                     <span className="search-snippet">{e.snippet}</span>

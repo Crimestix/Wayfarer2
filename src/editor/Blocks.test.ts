@@ -189,3 +189,59 @@ it('gibt kopierten und älteren Skalen eigene Schlüssel, die erste behält ihre
   expect(keys.every((k) => k !== '')).toBe(true);
   e.destroy();
 });
+
+const dataOf = (e: Editor) => {
+  const all: { id: string; kind: string; [k: string]: unknown }[] = [];
+  e.state.doc.descendants((n) => {
+    if (n.type.name === 'wwBlock') all.push(n.attrs.data);
+  });
+  return all;
+};
+
+it('trägt Werte und Begegnungen über HTML und die Zwischenablage', () => {
+  for (const q of ['werte', 'begegnung']) {
+    const a = create();
+    run(a, q);
+    const html = a.getHTML();
+    const data = a.state.doc.firstChild?.attrs.data;
+    expect(data.kind).toBe(q === 'werte' ? 'stats' : 'encounter');
+    a.destroy();
+    const b = create();
+    b.commands.setContent(html);
+    expect(b.state.doc.firstChild?.attrs.data).toEqual(data);
+    b.destroy();
+  }
+});
+
+it('setzt eine kopierte Begegnung zurück und macht einen kopierten Feldsatz zu einem gewöhnlichen Werte-Block', () => {
+  const enc = {
+    groups: [{ id: 'g', page: 'flinkzahn', count: 2 }],
+    foes: [
+      { id: 'f1', group: 'g', n: 1, hp: 3, down: true },
+      { id: 'f2', group: 'g', n: 2, hp: null },
+    ],
+  };
+  const stats = { title: 'Wesen', define: true, def: null, fields: [{ id: 'tp', name: 'TP', type: 'pool' }], values: {} };
+  const e = create({
+    type: 'doc',
+    content: [{ type: 'wwBlock', attrs: { data: { id: 'b', kind: 'encounter', enc } } }, { type: 'wwBlock', attrs: { data: { id: 's', kind: 'stats', stats } } }, { type: 'paragraph' }],
+  });
+  const html = e.getHTML();
+  e.commands.focus('end');
+  e.commands.insertContent(html);
+  const all = dataOf(e);
+  expect(all).toHaveLength(4);
+  expect(all[0]).toMatchObject({ id: 'b', enc });
+  const copy = all[2] as unknown as { id: string; enc: typeof enc };
+  expect(copy.id).not.toBe('b');
+  expect(copy.enc.foes.map((f) => [f.hp, 'down' in f])).toEqual([
+    [null, false],
+    [null, false],
+  ]);
+  expect((all[1] as unknown as { stats: typeof stats }).stats.define).toBe(true);
+  const setCopy = all[3] as unknown as { id: string; stats: Partial<typeof stats> };
+  expect(setCopy.id).not.toBe('s');
+  expect(setCopy.stats.define).toBeUndefined();
+  expect(setCopy.stats.fields).toEqual(stats.fields);
+  e.destroy();
+});

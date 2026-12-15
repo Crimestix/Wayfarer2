@@ -1,3 +1,4 @@
+import { isShelfArea } from '../domain/areas';
 import { reviveMap } from '../domain/map';
 import { cleanAliases } from '../domain/pages';
 import { revivePinRef, revivePresence, reviveWindow } from '../domain/presence';
@@ -84,6 +85,7 @@ export function revivePage(raw: unknown): Page | null {
     icon: typeof r.icon === 'string' ? r.icon : 'file',
     isTemplate: r.isTemplate === true,
     story: r.story === true && r.isTemplate !== true,
+    area: isShelfArea(r.area) && r.isTemplate !== true && r.story !== true ? r.area : null,
     playState: r.playState === 'played' || r.playState === 'skipped' || r.playState === 'other' ? r.playState : null,
     branching: r.branching === true,
     storyKind: r.storyKind === 'act' || r.storyKind === 'chapter' || r.storyKind === 'scene' ? r.storyKind : null,

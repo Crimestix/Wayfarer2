@@ -3,12 +3,21 @@
  * „Als eigene Fläche“ am Tisch, damit alle Wege dieselben Blöcke finden.
  */
 import { pageDocs } from './pages';
+import type { Encounter } from './encounter';
 import type { Inn, Ref } from './rooms';
 import type { ScaleData } from './scale';
+import type { Stats } from './stats';
 import type { DocNode, Page, SidebarBlock } from './types';
 
 /** Daten eines Blocks im Text (und der Seitenleiste, wenn er von dort stammt). */
-export type BlockData = SidebarBlock | { kind: 'inn'; id: string; inn: Inn } | { kind: 'embed'; id: string; source?: Ref };
+export type BlockData =
+  | SidebarBlock
+  | { kind: 'inn'; id: string; inn: Inn }
+  | { kind: 'embed'; id: string; source?: Ref }
+  /** Werte nach dem Regelwerk des Spielleiters (siehe domain/stats). */
+  | { kind: 'stats'; id: string; stats: Stats }
+  /** Begegnung: Wesen mit Anzahl, am Tisch jedes mit eigenen Trefferpunkten (siehe domain/encounter). */
+  | { kind: 'encounter'; id: string; enc: Encounter };
 
 /** Blöcke einer Seite, die sich einbetten oder als Fläche zeigen lassen: Seitenleiste, Skalen und Blöcke im Text (ohne Einbettungen). */
 export function blockSources(p: Pick<Page, 'blocks' | 'content' | 'tabs'>): BlockData[] {

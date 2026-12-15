@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  activeScene, addDeskNote, defaultSideWidths, destinations, hitPoints, linkedPlaces, mergeLegacyDesk, nextScene, pinOfPlace, placeBrief, recentPlaces,
+  activeScene, addDeskNote, defaultSideWidths, destinations, hitPoints, lifeOfPage, linkedPlaces, mergeLegacyDesk, nextScene, pinOfPlace, placeBrief, recentPlaces,
   removeDeskNote, scenesHere, setDeskScene, suggestionAt, toggleDeskNote, storedDeskView, toggleMember,
 } from './desk';
 import { newPage } from './pages';
@@ -151,6 +151,22 @@ describe('Kleinigkeiten', () => {
     const p = page('held', { blocks: [{ id: 'm', kind: 'meter', style: 'bar', label: ' TP ', value: 3, max: 9 }] });
     expect(hitPoints(p)?.id).toBe('m');
     expect(hitPoints(page('x'))).toBeUndefined();
+  });
+
+  it('nimmt die Lebenspunkte vom Meter der Seitenleiste, sonst vom Werte-Block', () => {
+    const stats = { title: '', def: null, fields: [{ id: 'tp', name: 'TP', type: 'pool' as const }], values: { tp: { cur: 4, max: 11 } } };
+    const content = { type: 'doc', content: [{ type: 'wwBlock', attrs: { data: { id: 'w', kind: 'stats', stats } } }] };
+    const both = page('held', { content, blocks: [{ id: 'm', kind: 'meter', style: 'bar', label: 'HP', value: 3, max: 9 }] });
+    expect(lifeOfPage(both, [])).toEqual({ name: 'HP', cur: 3, max: 9, write: { kind: 'meter', blockId: 'm' } });
+    const onlyStats = page('wesen', { content });
+    expect(lifeOfPage(onlyStats, [])).toEqual({ name: 'TP', cur: 4, max: 11, write: { kind: 'stats', blockId: 'w', fieldId: 'tp', pool: true } });
+    // Gebunden: die Felder kommen aus dem Feldsatz.
+    const bound = { title: '', def: { page: 'r', key: 'k' }, fields: [], values: { x: { cur: 2, max: 5 } } };
+    const set = { ref: { page: 'r', key: 'k' }, title: '', pageTitle: 'Regeln', inRules: true, fields: [{ id: 'x', name: 'Leben', type: 'pool' as const }] };
+    const p = page('w2', { content: { type: 'doc', content: [{ type: 'wwBlock', attrs: { data: { id: 'b', kind: 'stats', stats: bound } } }] } });
+    expect(lifeOfPage(p, [set])).toMatchObject({ name: 'Leben', cur: 2 });
+    expect(lifeOfPage(p, [])).toBeNull();
+    expect(lifeOfPage(undefined, [])).toBeNull();
   });
 
   it('kürzt den Text zum Ort', () => {

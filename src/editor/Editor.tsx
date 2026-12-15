@@ -19,7 +19,10 @@ import type { DocNode, Page } from '../domain/types';
 import { innProblem, looksLikeInnHead } from '../domain/rooms';
 import { useApp, type AppApi } from '../ui/context';
 import { PageIcon } from '../ui/icons';
+import { emptyStats } from '../domain/stats';
+import { sectionOf } from '../domain/tree';
 import { Column, Columns, convertTable, Smart } from './Blocks';
+import { fieldSetsOf } from './fieldSets';
 import { filterSlash, slashInsertPos, slashItems, slashSections, type SlashItem } from './commands';
 import { DragSelect } from './dragSelect';
 import { registerBlockWriter, registerFlusher, registerReloader } from './flush';
@@ -77,7 +80,14 @@ export function PageEditor({ page, tabId, addButton = true, onEdit }: { page: Pa
   const editorRef = useRef<TiptapEditor | null>(null);
 
   const { extensions, items } = useMemo(() => {
-    const items = slashItems((f) => appRef.current.saveImageFile(f));
+    const items = slashItems(
+      (f) => appRef.current.saveImageFile(f),
+      // Auf einer Seite im Regelwerk wird ein neuer Werte-Block gleich zum Feldsatz; sonst folgt er dem einzigen.
+      () => {
+        const ws = appRef.current.ws;
+        return emptyStats(fieldSetsOf(ws), sectionOf(ws.get(page.id) ?? page) === 'rules');
+      },
+    );
     const SlashMenu = Extension.create({
       name: 'slashMenu',
       addProseMirrorPlugins() {

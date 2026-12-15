@@ -13,16 +13,20 @@ import { Plus } from 'lucide-react';
 import { Fragment, useState, type KeyboardEvent } from 'react';
 import { dayIndexOf, formatLongDate } from '../domain/calendar';
 import { blockSources, type BlockData } from '../domain/blocks';
+import { resetEncounter, reviveEncounter } from '../domain/encounter';
 import { displayTitle, makeId } from '../domain/pages';
 import { addRoom, bookingLine, cancelLine, editRoom, parseInn, parseNewRoom, quote, remaining, reserve, type Inn, type Ref, type Room } from '../domain/rooms';
 import { stepLabel } from '../domain/scale';
+import { reviveStats } from '../domain/stats';
 import { normalize } from '../domain/search';
 import { addNote } from '../domain/sessionLog';
 import type { DocNode } from '../domain/types';
 import { useApp, useWorkspace } from '../ui/context';
 import { MeterView } from '../ui/Meter';
+import { EncounterBlock } from './EncounterBlock';
 import { formSafe } from './formSafe';
 import { PopOut } from './PopOut';
+import { StatsBlock } from './StatsBlock';
 import { ScaleView } from '../ui/ScaleView';
 import { FieldsBlock, MeterBlock } from '../ui/Sidebar';
 import { logStamp } from '../ui/tableOps';
@@ -75,13 +79,16 @@ function ColumnView({ node, updateAttributes, getPos, editor }: NodeViewProps) {
 
 export type { BlockData };
 
-const KINDS = new Set(['image', 'fields', 'meter', 'scale', 'inn', 'embed']);
+const KINDS = new Set(['image', 'fields', 'meter', 'scale', 'inn', 'embed', 'stats', 'encounter']);
 
 /** Daten eines Blocks aus der Zwischenablage – nur, was wie ein Block aussieht. */
 export function reviveBlockData(raw: unknown): BlockData | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const r = raw as { id?: unknown; kind?: unknown };
   if (typeof r.id !== 'string' || r.id === '' || typeof r.kind !== 'string' || !KINDS.has(r.kind)) return null;
+  // Werte und Begegnungen werden repariert, statt sie unbesehen zu übernehmen.
+  if (r.kind === 'stats') return { id: r.id, kind: 'stats', stats: reviveStats((raw as { stats?: unknown }).stats) };
+  if (r.kind === 'encounter') return { id: r.id, kind: 'encounter', enc: reviveEncounter((raw as { enc?: unknown }).enc, makeId) };
   return raw as BlockData;
 }
 
@@ -91,6 +98,21 @@ function blockDataOf(el: HTMLElement): BlockData | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Eine Kopie eines Blocks mit neuer Kennung: eine Unterkunft ohne die Buchungen des Originals, eine Begegnung ohne
+ * Spielstand (alle Wesen voll), ein Feldsatz als gewöhnlicher Werte-Block (es entsteht nie still ein zweiter).
+ */
+export function copiedBlock(data: BlockData, id: string): BlockData {
+  if (data.kind === 'inn') return { ...data, id, inn: { ...data.inn, stays: [] } };
+  if (data.kind === 'encounter') return { ...data, id, enc: resetEncounter(data.enc) };
+  if (data.kind === 'stats' && data.stats.define) {
+    const stats = { ...data.stats };
+    delete stats.define;
+    return { ...data, id, stats };
+  }
+  return { ...data, id };
 }
 
 /** Steht dieselbe Kennung mehrmals im Text (eine eingefügte Kopie), bekommt jede weitere eine neue. */
@@ -108,7 +130,7 @@ const uniqueIds = () => new Plugin({
         return;
       }
       // Eine kopierte Unterkunft übernimmt Räume und Preise, aber nicht die Buchungen des Originals.
-      const copy: BlockData = data.kind === 'inn' ? { ...data, id: makeId(), inn: { ...data.inn, stays: [] } } : { ...data, id: makeId() };
+      const copy = copiedBlock(data, makeId());
       tr.setNodeMarkup(pos, undefined, { ...node.attrs, data: copy });
     });
     return tr.docChanged ? tr : null;
@@ -170,6 +192,10 @@ export function blockName(b: BlockData): string {
       return named('Bild', b.caption);
     case 'inn':
       return named('Unterkunft', b.inn.rooms[0]?.name ?? '');
+    case 'stats':
+      return b.stats.title.trim() || 'Werte';
+    case 'encounter':
+      return 'Begegnung';
     default:
       return '';
   }
@@ -237,6 +263,8 @@ function Embed({ source, set }: { source?: Ref; set: (s?: Ref) => void }) {
       {b?.kind === 'scale' && <ScaleView data={b} editable={false} wide onChange={() => {}} />}
       {b?.kind === 'image' && b.file && <img alt={b.caption} src={app.imageUrl(b.file)} />}
       {b?.kind === 'inn' && <Rooms inn={b.inn} />}
+      {b?.kind === 'stats' && source && <StatsBlock stats={b.stats} pageId={source.page} blockId={b.id} />}
+      {b?.kind === 'encounter' && <EncounterBlock enc={b.enc} />}
     </div>
   );
 }
@@ -256,6 +284,8 @@ function BlockView({ node, updateAttributes, getPos, editor, extension }: NodeVi
       {b?.kind === 'meter' && <MeterBlock block={b} onChange={change} />}
       {b?.kind === 'embed' && <Embed source={b.source} set={(source) => change({ ...b, source })} />}
       {b?.kind === 'inn' && <Rooms inn={b.inn} set={(inn) => change({ ...b, inn })} restore={() => restore(b.inn.original)} />}
+      {b?.kind === 'stats' && <StatsBlock stats={b.stats} set={(stats) => change({ ...b, stats })} pageId={pageId} blockId={b.id} />}
+      {b?.kind === 'encounter' && <EncounterBlock enc={b.enc} set={(enc) => change({ ...b, enc })} at={pageId ? { pageId, blockId: b.id } : undefined} />}
     </NodeViewWrapper>
   );
 }

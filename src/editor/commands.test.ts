@@ -4,21 +4,22 @@ import { BLOCK_INFO, filterSlash, SLASH_GROUPS, slashInsertPos, slashItems, slas
 
 const items = slashItems(async () => 'bild');
 const titles = (q: string) => filterSlash(items, q).map((i) => i.title);
-const INTERACTIVE = ['Skala', 'Meter', 'Felder', 'Unterkunft', 'Frage', 'Einbetten'];
+const INTERACTIVE = ['Skala', 'Meter', 'Felder', 'Werte', 'Begegnung', 'Unterkunft', 'Frage', 'Einbetten'];
 
 it('zeigt ohne Suchwort die interaktiven Bausteine zuerst', () => {
   expect(titles('')[0]).toBe('Skala');
-  expect(titles('').slice(0, 6)).toEqual(INTERACTIVE);
+  expect(titles('').slice(0, INTERACTIVE.length)).toEqual(INTERACTIVE);
   expect(items.filter((i) => i.group === 'interactive').every((i) => i.description)).toBe(true);
 });
 
 it('findet mit „interaktiv“ genau die interaktiven, mit „block“ sie zuerst', () => {
   expect(titles('interaktiv')).toEqual(INTERACTIVE);
-  expect(titles('block').slice(0, 6).sort()).toEqual([...INTERACTIVE].sort());
+  expect(titles('block').slice(0, INTERACTIVE.length).sort()).toEqual([...INTERACTIVE].sort());
 });
 
 it('findet Lebenspunkte, Spalten, Tavernen und Rätsel', () => {
-  for (const q of ['hp', 'tp', 'leben']) expect(titles(q)[0]).toBe('Meter');
+  for (const q of ['hp', 'tp', 'leben', 'werte', 'statblock', 'attribute']) expect(titles(q)[0]).toBe('Werte');
+  expect(titles('balken')[0]).toBe('Meter');
   expect(titles('spalte')[0]).toBe('Spalten');
   expect(titles('taverne')[0]).toBe('Unterkunft');
   expect(titles('rätsel')[0]).toBe('Frage');
@@ -59,4 +60,25 @@ it('legt die Unterkunft mit einem Befehl an – „Tabelle“ bleibt die leere T
   expect(items.filter((i) => i.title === 'Unterkunft')).toHaveLength(1);
   expect(titles('unterkunft')[0]).toBe('Unterkunft');
   expect(titles('tabelle')[0]).toBe('Tabelle');
+});
+
+it('findet Werte und Begegnung je nur einmal, beide unter „Interaktiv“', () => {
+  for (const q of ['begegnung', 'kampf', 'gegner', 'hinterhalt']) expect(titles(q)[0]).toBe('Begegnung');
+  expect(titles('monster').slice(0, 2).sort()).toEqual(['Begegnung', 'Werte']);
+  expect(titles('trefferpunkte').slice(0, 2).sort()).toEqual(['Begegnung', 'Werte']);
+  expect(items.find((i) => i.title === 'Werte')?.group).toBe('interactive');
+  expect(items.find((i) => i.title === 'Begegnung')?.group).toBe('interactive');
+  // Felder und Meter melden sich für Werte nicht mehr doppelt.
+  expect(titles('werte').includes('Felder')).toBe(false);
+  expect(titles('tp').includes('Meter')).toBe(false);
+});
+
+it('legt einen Werte-Block mit den Daten des Editors an', () => {
+  let made = 0;
+  const own = slashItems(async () => 'bild', () => {
+    made++;
+    return { title: '', define: true, def: null, fields: [], values: {} };
+  });
+  expect(own.find((i) => i.title === 'Werte')).toBeDefined();
+  expect(made).toBe(0);
 });

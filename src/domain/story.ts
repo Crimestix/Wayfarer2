@@ -25,7 +25,7 @@ export function playStateLabel(state: PlayState | null): string {
 }
 
 /** Liegt die Seite im Bereich „Geschichte“? */
-export const isStoryPage = (page: Pick<Page, 'isTemplate' | 'story'>): boolean => sectionOf(page) === 'story';
+export const isStoryPage = (page: Pick<Page, 'isTemplate' | 'story'>): boolean => !page.isTemplate && page.story;
 
 /** Spielstand setzen; gleich bleibender Stand gibt dieselbe Seite zurück. */
 export function setPlayState(page: Page, state: PlayState | null, now: number): Page {

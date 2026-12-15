@@ -7,7 +7,7 @@ import { displayTitle, makeId, newPage, pageFromTemplate } from '../domain/pages
 import { pushRecent } from '../domain/search';
 import { activePanel, blockRef } from '../domain/table';
 import { ancestors, orderAfterLast, sectionOf, subtree, trash, trashEntries } from '../domain/tree';
-import type { Page, Section } from '../domain/types';
+import type { Page, Section, ShelfArea } from '../domain/types';
 import { baseName, exportFileName, ONLY_IN_APP } from '../storage/projectFile';
 import { extensionOf } from '../storage/store';
 import { exportProject, isTauri } from '../storage/tauriStore';
@@ -36,9 +36,22 @@ import { LiveDesk } from './LiveDesk';
 import { SaveIndicator } from './SaveIndicator';
 import { TrashDialog } from './TrashDialog';
 import { Tree } from './Tree';
+import { AreaSection } from './AreaSection';
+import { flagsFor, isShelfArea, SHELF_AREAS } from '../domain/areas';
 import { kindName, STORY_KINDS, storyIcon } from '../domain/story';
 
 export type Theme = 'dark' | 'light';
+
+/** Welche eigenen Bereiche aufgeklappt sind; fehlt ein Bereich, ist er zu. */
+type AreasOpen = Partial<Record<ShelfArea, boolean>>;
+
+/** Gemerkte Klappzustände lesen – Unbekanntes fällt still weg. */
+function cleanAreasOpen(raw: unknown): AreasOpen {
+  const out: AreasOpen = {};
+  if (typeof raw !== 'object' || raw === null) return out;
+  for (const [k, v] of Object.entries(raw)) if (isShelfArea(k) && v === true) out[k] = true;
+  return out;
+}
 
 /** Vorbereiten (Kopfleiste = Menü) oder Leiten (Kopfleiste = Zeit usw.). */
 export type Mode = 'prep' | 'play';
@@ -64,7 +77,18 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
     localStorage.removeItem(`${key}:classic`);
     localStorage.removeItem(`${key}:desk-tree`);
   }, [key]);
-  const saved = readLocal<{ current: string | null; expanded: string[]; recent: string[]; templatesOpen: boolean; storyOpen?: boolean; mode?: Mode; view?: PrepView }>(key, {
+  const saved = readLocal<{
+    current: string | null;
+    expanded: string[];
+    recent: string[];
+    templatesOpen: boolean;
+    storyOpen?: boolean;
+    /** Eigene Bereiche (Gruppe, Bestiarium …): aufgeklappt beim Vorbereiten bzw. am Tisch; fehlt = zu. */
+    areasOpen?: AreasOpen;
+    areasOpenPlay?: AreasOpen;
+    mode?: Mode;
+    view?: PrepView;
+  }>(key, {
     current: null,
     expanded: [],
     recent: [],
@@ -78,6 +102,8 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
   const [recent, setRecent] = useState<string[]>(saved.recent);
   const [templatesOpen, setTemplatesOpen] = useState(saved.templatesOpen);
   const [storyOpen, setStoryOpen] = useState(saved.storyOpen !== false);
+  const [areasOpen, setAreasOpen] = useState<AreasOpen>(() => cleanAreasOpen(saved.areasOpen));
+  const [areasOpenPlay, setAreasOpenPlay] = useState<AreasOpen>(() => cleanAreasOpen(saved.areasOpenPlay));
   const [searchOpen, setSearchOpen] = useState(false);
   const [trashOpen, setTrashOpen] = useState(false);
   const [assignTarget, setAssignTarget] = useState<AssignTarget | null>(null);
@@ -87,8 +113,14 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
   const focusTitleFor = useRef<string | null>(null);
 
   useEffect(() => {
-    writeLocal(key, { current: currentId, expanded: [...expanded], recent, templatesOpen, storyOpen, mode, view });
-  }, [key, currentId, expanded, recent, templatesOpen, storyOpen, mode, view]);
+    writeLocal(key, { current: currentId, expanded: [...expanded], recent, templatesOpen, storyOpen, areasOpen, areasOpenPlay, mode, view });
+  }, [key, currentId, expanded, recent, templatesOpen, storyOpen, areasOpen, areasOpenPlay, mode, view]);
+
+  /** Bereich auf- oder zuklappen – beim Vorbereiten und am Tisch getrennt gemerkt. */
+  const setAreaOpen = useCallback(
+    (area: ShelfArea, open: boolean) => (mode === 'play' ? setAreasOpenPlay : setAreasOpen)((cur) => (cur[area] === open ? cur : { ...cur, [area]: open })),
+    [mode],
+  );
 
   const setExpanded = useCallback((fn: (prev: Set<string>) => Set<string>) => setExpandedState((prev) => fn(new Set(prev))), []);
 
@@ -160,11 +192,11 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
     ({ parentId, section, templateId, title, open = true, storyKind = null }) => {
       flushEditors();
       const tree = ws.tree();
-      // Eine Unterseite steht immer im Bereich ihrer Elternseite (Welt, Geschichte oder Vorlagen).
+      // Eine Unterseite steht immer im Bereich ihrer Elternseite (Welt, Geschichte, Vorlagen, Bestiarium …).
       const parent = parentId ? tree.get(parentId) : undefined;
       const area = parent && parent.deletedAt === null ? sectionOf(parent) : section;
       const order = orderAfterLast(tree.children(parentId, area));
-      const base = { id: makeId(), parentId, order, now: Date.now(), title: title ?? '', isTemplate: area === 'templates', story: area === 'story' };
+      const base = { id: makeId(), parentId, order, now: Date.now(), title: title ?? '', ...flagsFor(area) };
       const template = templateId ? ws.get(templateId) : undefined;
       // Fragen aus der Vorlage werden eigene Fragen der neuen Seite – sonst hinge jede Seite an derselben Antwort.
       const page: Page = template ? (withOwnQuestions(ws, [pageFromTemplate(template, base, makeId)])[0] as Page) : newPage(base);
@@ -173,6 +205,8 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
       if (area === 'story') page.storyKind = storyKind;
       ws.put([page], { immediate: true });
       if (parentId) expand([parentId, ...ancestors(ws.tree(), parentId).map((p) => p.id)]);
+      // Auch ohne Öffnen (etwa ein Wesen aus der Begegnung) zeigt sich die neue Seite im Baum.
+      if (isShelfArea(area)) setAreaOpen(area, true);
       if (open) {
         focusTitleFor.current = page.id;
         // Am Tisch wird eine eben angelegte Seite behalten, nicht beim nächsten Nachschlagen ersetzt.
@@ -180,7 +214,7 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
       }
       return page;
     },
-    [ws, expand, openPage],
+    [ws, expand, openPage, setAreaOpen],
   );
 
   const requestNewPage = useCallback(
@@ -290,6 +324,8 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
         setTemplatesOpen={setTemplatesOpen}
         storyOpen={storyOpen}
         setStoryOpen={setStoryOpen}
+        areasOpen={mode === 'play' ? areasOpenPlay : areasOpen}
+        setAreaOpen={setAreaOpen}
         onTrash={() => setTrashOpen(true)}
         mode={mode}
         view={view}
@@ -330,6 +366,9 @@ function ShellBody(props: {
   setTemplatesOpen: (v: boolean) => void;
   storyOpen: boolean;
   setStoryOpen: (v: boolean) => void;
+  /** Eigene Bereiche, die gerade aufgeklappt sind (je Modus). */
+  areasOpen: AreasOpen;
+  setAreaOpen: (area: ShelfArea, open: boolean) => void;
   onTrash: () => void;
   mode: Mode;
   view: PrepView;
@@ -410,6 +449,7 @@ function ShellBody(props: {
     const r = e.currentTarget.getBoundingClientRect();
     if (section === 'templates') props.setTemplatesOpen(true);
     if (section === 'story') props.setStoryOpen(true);
+    if (isShelfArea(section)) props.setAreaOpen(section, true);
     app.requestNewPage({ parentId, section, at: { x: r.left, y: r.bottom + 4 } });
   };
 
@@ -517,6 +557,19 @@ ${ws.store.location}`} onClick={props.onLeave}>
             </span>
           </div>
           {props.storyOpen && <Tree section="story" expanded={props.expanded} setExpanded={props.setExpanded} showCurrent={showCurrent} />}
+          {SHELF_AREAS.map((area) => (
+            <AreaSection
+              key={area}
+              area={area}
+              open={props.areasOpen[area] === true}
+              setOpen={(open) => props.setAreaOpen(area, open)}
+              playing={desk}
+              onAdd={addRoot(area)}
+              expanded={props.expanded}
+              setExpanded={props.setExpanded}
+              showCurrent={showCurrent}
+            />
+          ))}
           <div className="section-head">
             <button type="button" className="section-toggle" onClick={() => props.setTemplatesOpen(!props.templatesOpen)}>
               <ChevronRight size={13} className={props.templatesOpen ? 'open' : ''} /> Vorlagen

@@ -1,5 +1,6 @@
 import { CornerLeftUp } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { AREA_INFO, SECTION_ORDER } from '../domain/areas';
 import { displayTitle } from '../domain/pages';
 import { normalize } from '../domain/search';
 import { ancestors, isInside, sectionOf } from '../domain/tree';
@@ -51,7 +52,7 @@ export function MoveDialog({
           <button key={t.id} type="button" className="pick-row" onClick={() => onMove(t.id, 'inside', sectionOf(t))}>
             <PageIcon name={storyIcon(t)} size={15} />
             <span>{displayTitle(t)}</span>
-            <span className="pick-path">{[AREA_NAMES[sectionOf(t)], path(t)].filter((x) => x !== '').join(' › ')}</span>
+            <span className="pick-path">{[areaName(sectionOf(t)), path(t)].filter((x) => x !== '').join(' › ')}</span>
           </button>
         ))}
       </div>
@@ -59,11 +60,8 @@ export function MoveDialog({
   );
 }
 
-const ROOTS: [Section, string][] = [
-  ['world', 'Oberste Ebene der Seiten'],
-  ['story', 'Oberste Ebene der Geschichte'],
-  ['templates', 'Oberste Ebene der Vorlagen'],
-];
+/** Oberste Ebene jedes Bereichs, in der Reihenfolge des Baums. */
+const ROOTS: [Section, string][] = SECTION_ORDER.map((section) => [section, `Oberste Ebene ${AREA_INFO[section].where}`]);
 
-/** Vor dem Pfad steht der Bereich – nur bei Geschichte und Vorlagen, die Welt ist der Normalfall. */
-const AREA_NAMES: Record<Section, string> = { world: '', story: 'Geschichte', templates: 'Vorlagen' };
+/** Vor dem Pfad steht der Bereich – nur außerhalb der Welt, die Welt ist der Normalfall. */
+const areaName = (section: Section): string => (section === 'world' ? '' : AREA_INFO[section].name);

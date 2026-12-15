@@ -4,6 +4,7 @@ import {
   applyMove,
   buildTree,
   duplicate,
+  inSection,
   planMove,
   purgeIds,
   restore,
@@ -267,5 +268,132 @@ describe('Bereich Geschichte', () => {
     const map = new Map(pages.map((p) => [p.id, p]));
     const undone = undoMove([before], (id) => map.get(id), 6);
     expect(undone[0]).toMatchObject({ id: 'ort', title: 'Ort (neu)', isTemplate: true, story: false, parentId: null, order: before.order });
+  });
+});
+
+describe('Eigene Bereiche', () => {
+  const AREAS = ['party', 'bestiary', 'items', 'spells', 'rules'] as const;
+  const text = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Beißt gern.' }] }] };
+
+  function shelf(): Page[] {
+    // Erfundene Welt: Moor > Flinkzahn > Flinkzahn-Junges ; Bestiarium: Schlammwurm > Larve ; Vorlage: Ort
+    return [
+      ...world(),
+      newPage({ id: 'moor', parentId: null, order: 2, now: 1, title: 'Moor' }),
+      { ...newPage({ id: 'flink', parentId: 'moor', order: 0, now: 1, title: 'Flinkzahn' }), content: text, storyKind: 'scene' },
+      newPage({ id: 'junges', parentId: 'flink', order: 0, now: 1, title: 'Flinkzahn-Junges' }),
+      newPage({ id: 'wurm', parentId: null, order: 0, now: 1, title: 'Schlammwurm', area: 'bestiary' }),
+      newPage({ id: 'larve', parentId: 'wurm', order: 0, now: 1, title: 'Larve', area: 'bestiary' }),
+    ];
+  }
+
+  it('sectionOf und inSection passen für jeden Bereich zusammen; Kennzeichen schließen sich aus', () => {
+    const p = { ...newPage({ id: 'p', parentId: null, order: 0, now: 1, title: 'Moorschleicher' }), content: text };
+    for (const a of [...AREAS, 'world', 'story', 'templates'] as const) {
+      const q = inSection(p, a);
+      expect(sectionOf(q)).toBe(a);
+      expect([q.isTemplate, q.story, q.area !== null].filter(Boolean).length).toBeLessThanOrEqual(1);
+      expect(q.content).toBe(p.content);
+      expect(q.blocks).toBe(p.blocks);
+      // Nichts ändert sich: dieselbe Seite.
+      expect(inSection(q, a)).toBe(q);
+      // Zurück in die Welt: wie vorher.
+      expect(inSection(q, 'world')).toEqual(p);
+    }
+  });
+
+  it('der Baum gruppiert die oberste Ebene je Bereich', () => {
+    const t = buildTree(shelf());
+    expect(t.children(null, 'bestiary').map((p) => p.id)).toEqual(['wurm']);
+    expect(t.children('wurm', 'bestiary').map((p) => p.id)).toEqual(['larve']);
+    expect(t.children(null, 'world').map((p) => p.id)).toEqual(['reich', 'wald', 'moor']);
+    expect(t.children(null, 'party')).toEqual([]);
+    expect(visibleRows(t, 'bestiary', new Set(['wurm'])).map((r) => r.page.id)).toEqual(['wurm', 'larve']);
+  });
+
+  it('ein ganzer Zweig zieht von der Welt ins Bestiarium – Text, Bausteine und Art bleiben', () => {
+    const pages = shelf();
+    const t = buildTree(pages);
+    const plan = planMove(t, 'flink', null, 'after', 'bestiary')!;
+    expect(plan).toMatchObject({ parentId: null, section: 'bestiary', order: 1 });
+    const moved = applyMove(t, 'flink', plan, 5);
+    expect(moved.map((p) => [p.id, p.area])).toEqual([['flink', 'bestiary'], ['junges', 'bestiary']]);
+    const old = t.get('flink') as Page;
+    const now = moved[0] as Page;
+    expect(now.content).toBe(old.content);
+    expect(now.blocks).toBe(old.blocks);
+    expect(now.storyKind).toBe('scene');
+    expect(now.title).toBe('Flinkzahn');
+    const after = buildTree(apply(pages, moved));
+    expect(after.children(null, 'bestiary').map((p) => p.id)).toEqual(['wurm', 'flink']);
+    expect(after.children('flink', 'bestiary').map((p) => p.id)).toEqual(['junges']);
+  });
+
+  it('auf eine Seite im Bestiarium gezogen, wechselt die Seite in dessen Bereich', () => {
+    const t = buildTree(shelf());
+    const plan = planMove(t, 'wald', 'wurm', 'inside', 'world')!;
+    expect(plan.section).toBe('bestiary');
+    expect(applyMove(t, 'wald', plan, 5)[0]).toMatchObject({ area: 'bestiary', parentId: 'wurm' });
+  });
+
+  it('Zurücknehmen stellt auch den Bereich wieder her (auch die Welt)', () => {
+    const pages = shelf();
+    const t = buildTree(pages);
+    const moved = applyMove(t, 'flink', planMove(t, 'flink', null, 'after', 'bestiary')!, 5);
+    const before = moved.map((p) => t.get(p.id) as Page);
+    const map = new Map(apply(pages, moved).map((p) => [p.id, p]));
+    const undone = undoMove(before, (id) => map.get(id), 6);
+    expect(undone.map((p) => [p.id, p.area, p.parentId])).toEqual([['flink', null, 'moor'], ['junges', null, 'flink']]);
+
+    const t2 = buildTree(pages);
+    const out = applyMove(t2, 'wurm', planMove(t2, 'wurm', null, 'after', 'world')!, 5);
+    expect(out.every((p) => p.area === null)).toBe(true);
+    const map2 = new Map(apply(pages, out).map((p) => [p.id, p]));
+    expect(undoMove(out.map((p) => t2.get(p.id) as Page), (id) => map2.get(id), 6).map((p) => p.area)).toEqual(['bestiary', 'bestiary']);
+  });
+
+  it('aus dem Papierkorb zurück: unter die alte Elternseite oder oben ins Bestiarium', () => {
+    let pages = shelf();
+    pages = apply(pages, trash(buildTree(pages), 'larve', 3));
+    const back = restore(pages, 'larve', 4);
+    expect(back[0]).toMatchObject({ id: 'larve', parentId: 'wurm', area: 'bestiary', deletedAt: null });
+
+    let p2 = shelf();
+    p2 = apply(p2, trash(buildTree(p2), 'larve', 3));
+    p2 = p2.filter((p) => p.id !== 'wurm');
+    const back2 = restore(p2, 'larve', 4);
+    expect(back2[0]).toMatchObject({ id: 'larve', parentId: null, area: 'bestiary' });
+  });
+
+  it('Hinweis nennt den Bereich', () => {
+    expect(sectionChangeText('Flinkzahn', 'world', 'bestiary')).toBe('„Flinkzahn“ steht jetzt im Bestiarium.');
+    expect(sectionChangeText('Feuerball', 'bestiary', 'spells')).toBe('„Feuerball“ steht jetzt bei den Zaubern.');
+    expect(sectionChangeText('Regel', 'templates', 'rules')).toBe('„Regel“ steht jetzt im Regelwerk. Als Vorlage und Art wird sie nicht mehr angeboten.');
+    expect(sectionChangeText('Larve', 'bestiary', 'bestiary')).toBeNull();
+  });
+
+  it('Duplizieren behält den Bereich; als Vorlage gespeichert ist er weg', () => {
+    const t = buildTree(shelf());
+    expect(duplicate(t, 'wurm', 5, ids).map((p) => p.area)).toEqual(['bestiary', 'bestiary']);
+    const tpl = duplicate(t, 'wurm', 5, ids, { asTemplate: true });
+    expect(tpl.every((p) => p.isTemplate && p.area === null)).toBe(true);
+  });
+
+  it('Duplizieren macht keine zweite Feldliste und keinen Begegnungs-Spielstand', () => {
+    const stats = { title: '', define: true, def: null, fields: [], values: {} };
+    const enc = { groups: [{ id: 'g', page: 'x', count: 1 }], foes: [{ id: 'f', group: 'g', n: 1, hp: 2, down: true }] };
+    const content = {
+      type: 'doc',
+      content: [
+        { type: 'wwBlock', attrs: { data: { id: 'w', kind: 'stats', stats } } },
+        { type: 'wwBlock', attrs: { data: { id: 'e', kind: 'encounter', enc } } },
+      ],
+    };
+    const t = buildTree([{ ...newPage({ id: 'regel', parentId: null, order: 0, now: 0, title: 'Regel', area: 'rules' }), content }]);
+    const [copy] = duplicate(t, 'regel', 5, ids);
+    const blocks = (copy?.content.content ?? []).map((n) => n.attrs?.['data'] as Record<string, Record<string, unknown>>);
+    expect(blocks[0]?.['stats']?.['define']).toBeUndefined();
+    expect(blocks[0]?.['stats']?.['def']).toEqual({ page: 'regel', key: 'w' });
+    expect(blocks[1]?.['enc']?.['foes']).toEqual([{ id: 'f', group: 'g', n: 1, hp: null }]);
   });
 });

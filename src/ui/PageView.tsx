@@ -640,6 +640,20 @@ export function TitleInput({ page, compact }: { page: Page; compact: boolean }) 
     el.style.height = `${el.scrollHeight}px`;
   };
   useLayoutEffect(resize, [page.title, compact]);
+  // Verborgen gemessen (etwa beim Wechsel Leiten → Vorbereiten) wäre die Höhe 0: bei jeder neuen Breite neu messen.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let width = el.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      resize();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     if (app.focusTitleFor.current === page.id) {
       app.focusTitleFor.current = null;

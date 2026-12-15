@@ -21,9 +21,11 @@ import {
 } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import {
-  activeScene, addDeskNote, defaultSideWidths, destinations, hitPoints, linkedPlaces, mapTabOf, mergeLegacyDesk, pinOfPlace, placeBrief, recentPlaces,
+  activeScene, addDeskNote, defaultSideWidths, destinations, lifeOfPage, linkedPlaces, mapTabOf, mergeLegacyDesk, pinOfPlace, placeBrief, recentPlaces,
   removeDeskNote, scenesHere, storedDeskView, suggestionAt, toggleDeskNote, toggleMember, usablePage,
 } from '../domain/desk';
+import { areaFirst } from '../domain/areas';
+import { inlineBlock } from '../domain/blocks';
 import { keyLabel } from '../domain/keys';
 import { setPartyAtPin } from '../domain/map';
 import { displayTitle as title, makeId, validTab } from '../domain/pages';
@@ -33,7 +35,10 @@ import { activePanel, addClock, clockName, isEmptyTable, newClock, openRefFor, p
 import type { Page } from '../domain/types';
 import { entryPlainLine } from '../domain/logLine';
 import { journal } from '../domain/sessions';
+import { writeInlineBlock } from '../editor/inlineWrite';
 import { flushEditors } from '../editor/flush';
+import { fieldSetsOf } from '../editor/fieldSets';
+import { StatsBlock } from '../editor/StatsBlock';
 import { readLocal, useApp, useWorkspace, writeLocal } from './context';
 import { SaveIndicator } from './SaveIndicator';
 import { Sidebar } from './Sidebar';
@@ -233,7 +238,8 @@ export function LiveDesk(props: Props) {
       const story = all.filter((p) => p.story).sort((a, b) => a.order - b.order);
       return [...new Set([...(scene ? [scene] : []), ...nearby, ...story.filter((p) => p.storyKind === 'scene'), ...story])];
     }
-    if (dialog?.kind === 'party') return [...new Set([...party, ...all.filter((p) => !p.story)])];
+    // Seiten der Gruppe zuerst – nur ein Hinweis, alle anderen bleiben wählbar.
+    if (dialog?.kind === 'party') return [...new Set([...party, ...areaFirst(all.filter((p) => !p.story), 'party')])];
     if (dialog?.kind === 'place') return [...new Set([...goals, ...all.filter((p) => !p.story && mapTabOf(p)), ...all.filter((p) => !p.story)])];
     return [];
   })();
@@ -261,8 +267,10 @@ export function LiveDesk(props: Props) {
     }
   };
 
+  const sets = fieldSetsOf(ws);
   const member = dialog?.kind === 'member' ? get(dialog.id) : undefined;
-  const memberHp = member ? hitPoints(member) : undefined;
+  const memberLife = member ? lifeOfPage(member, sets) : null;
+  const memberStats = member && memberLife?.write.kind === 'stats' ? inlineBlock(member, memberLife.write.blockId) : undefined;
   const brief = place ? placeBrief(place) : '';
   const others = here ? [...here.events, ...here.things] : [];
   // Die Seitenspalten werden nie so schmal, dass Mitschrift und Ort umbrechen – auch nicht neben dem Baum.
@@ -470,7 +478,7 @@ export function LiveDesk(props: Props) {
       <footer className="ld-party">
         <div className="ld-members">
           {party.map((p) => {
-            const m = hitPoints(p);
+            const m = lifeOfPage(p, sets);
             return (
               <button type="button" key={p.id} className="ld-item" onClick={() => open({ kind: 'member', id: p.id })} title={title(p)}>
                 <Avatar p={p} />
@@ -479,10 +487,10 @@ export function LiveDesk(props: Props) {
                   {m ? (
                     <>
                       <small>
-                        {m.value} / {m.max}
+                        {m.cur} / {m.max}
                       </small>
                       <i>
-                        <em style={{ width: `${Math.min(100, (m.value * 100) / Math.max(1, m.max))}%` }} />
+                        <em style={{ width: `${Math.min(100, (m.cur * 100) / Math.max(1, m.max))}%` }} />
                       </i>
                     </>
                   ) : (
@@ -566,8 +574,18 @@ export function LiveDesk(props: Props) {
         {member && (
           <>
             <Avatar p={member} />
-            {memberHp ? (
-              <Sidebar page={member} only={memberHp.id} />
+            {memberLife?.write.kind === 'meter' ? (
+              <Sidebar page={member} only={memberLife.write.blockId} />
+            ) : memberStats?.kind === 'stats' ? (
+              // Die Werte der Figur, Lebenspunkte vorn – derselbe Block wie auf ihrer Seite.
+              <div className="ww-block">
+                <StatsBlock
+                  stats={memberStats.stats}
+                  set={(stats) => writeInlineBlock(ws, member.id, memberStats.id, { ...memberStats, stats })}
+                  pageId={member.id}
+                  blockId={memberStats.id}
+                />
+              </div>
             ) : (
               <form
                 onSubmit={(e) => {

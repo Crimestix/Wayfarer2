@@ -6,7 +6,9 @@
  * Drei Dinge sind voneinander unabhängig: der Ort der Gruppe (`World.placeId`), die aktive Szene (`DeskData.scene`)
  * und das, was der Spielleiter gerade ansieht (die Flächen des Tisches). Keines ändert ein anderes von selbst.
  */
+import { blockSources } from './blocks';
 import { linksOf, type PageMap } from './map';
+import { boundDef, fieldsOf, LIFE_NAME, lifeOf, type FieldSet } from './stats';
 import { sceneTimeMatches } from './scenes';
 import type { DeskData } from './table';
 import type { TreeIndex } from './tree';
@@ -126,7 +128,34 @@ export function recentPlaces(recent: readonly string[], previous: string | null,
 
 /** Der Meter der Lebenspunkte einer Figur: ein Meter namens TP, HP, LP, Leben … */
 export function hitPoints(page: Pick<Page, 'blocks'>): Extract<SidebarBlock, { kind: 'meter' }> | undefined {
-  return page.blocks.find((b): b is Extract<SidebarBlock, { kind: 'meter' }> => b.kind === 'meter' && /^(tp|hp|lp|leben|lebenspunkte|trefferpunkte)$/i.test(b.label.trim()));
+  return page.blocks.find((b): b is Extract<SidebarBlock, { kind: 'meter' }> => b.kind === 'meter' && LIFE_NAME.test(b.label.trim()));
+}
+
+/** Wohin eine Änderung der Lebenspunkte geht: der Meter der Seitenleiste oder ein Feld eines Werte-Blocks im Text. */
+export type LifeTarget = { kind: 'meter'; blockId: string } | { kind: 'stats'; blockId: string; fieldId: string; pool: boolean };
+
+export interface PageLife {
+  /** Name der Lebenspunkte auf dieser Seite (Beschriftung des Meters bzw. Name des Feldes). */
+  name: string;
+  cur: number;
+  max: number;
+  write: LifeTarget;
+}
+
+/**
+ * Lebenspunkte einer Seite: der Meter TP/HP … der Seitenleiste (wie bisher), sonst das Lebensfeld des ersten
+ * Werte-Blocks, der eines hat. null = keine.
+ */
+export function lifeOfPage(page: Pick<Page, 'blocks' | 'content' | 'tabs'> | undefined, sets: readonly FieldSet[]): PageLife | null {
+  if (!page) return null;
+  const m = hitPoints(page);
+  if (m) return { name: m.label.trim(), cur: m.value, max: m.max, write: { kind: 'meter', blockId: m.id } };
+  for (const b of blockSources(page)) {
+    if (b.kind !== 'stats') continue;
+    const life = lifeOf(b.stats, fieldsOf(b.stats, boundDef(b.stats, sets)));
+    if (life) return { name: life.name, cur: life.cur, max: life.max, write: { kind: 'stats', blockId: b.id, fieldId: life.fieldId, pool: life.pool } };
+  }
+  return null;
 }
 
 const nodeText = (n: DocNode): string => n.text ?? (n.content ? n.content.map(nodeText).join('') : String(n.attrs?.label ?? ''));

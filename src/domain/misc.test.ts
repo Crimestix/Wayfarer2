@@ -223,3 +223,24 @@ describe('Leere Seite aus Vorlage füllen', () => {
     expect(fillFromTemplate(page, template, ids(), 9)).toBe(page);
   });
 });
+
+describe('Bereich beim Laden', () => {
+  it('alte Seiten ohne Bereich stehen in der Welt, Unbekanntes auch', async () => {
+    const { revivePage } = await import('../storage/store');
+    expect(revivePage({ id: 'a', title: 'Flinkzahn' })?.area).toBeNull();
+    expect(revivePage({ id: 'a', area: 'bestiary' })?.area).toBe('bestiary');
+    expect(revivePage({ id: 'a', area: 'xyz' })?.area).toBeNull();
+    expect(revivePage({ id: 'a', area: 7 })?.area).toBeNull();
+  });
+
+  it('Vorlage und Geschichte gehen vor', async () => {
+    const { revivePage } = await import('../storage/store');
+    const { sectionOf } = await import('./tree');
+    const tpl = revivePage({ id: 'a', area: 'bestiary', isTemplate: true });
+    expect(tpl?.area).toBeNull();
+    expect(tpl && sectionOf(tpl)).toBe('templates');
+    const story = revivePage({ id: 'b', area: 'rules', story: true });
+    expect(story?.area).toBeNull();
+    expect(story && sectionOf(story)).toBe('story');
+  });
+});

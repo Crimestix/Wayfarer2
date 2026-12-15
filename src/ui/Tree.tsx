@@ -2,13 +2,14 @@ import {
   ArrowUpRight, ChevronRight, Columns2, ChevronsDownUp, ChevronsUpDown, Copy, Ellipsis, EyeOff, Eye, FolderInput, House, LayoutTemplate, ListChecks, Pencil, Pin, PinOff, Plus, Shapes, Tags, Trash, Unlink,
 } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
+import { AREA_INFO } from '../domain/areas';
 import { toggleQuickLink } from '../domain/home';
 import { keyLabel } from '../domain/keys';
 import { displayTitle, MAIN_TAB_NAME, makeId } from '../domain/pages';
 import { dropSlot, movePlacement, placementLabel, placementTab, placementTabName, renamePlacement } from '../domain/placements';
-import { ancestors, applyMove, duplicate, isInside, planMove, rowKey, sectionChangeText, sectionOf, subtree, undoMove, visibleRows, type VisibleRow } from '../domain/tree';
+import { ancestors, applyMove, duplicate, isInside, planMove, rowKey, sectionChangeText, sectionOf, subtree, undoMove, visibleRows, type TreeIndex, type VisibleRow } from '../domain/tree';
 import type { DropPosition, Page, Placement, Section } from '../domain/types';
-import { useApp, useWorkspace, type Point } from './context';
+import { useApp, useWorkspace, type AppApi, type Point } from './context';
 import { CategoryAssign, PAGE_DRAG_TYPE } from './Home';
 import { IconPicker } from './IconPicker';
 import { PageIcon } from './icons';
@@ -41,10 +42,71 @@ interface DropTarget {
  */
 const sharedDrag: { current: { pageId: string; placementId?: string } | null } = { current: null };
 
+/**
+ * Schreibt einen Zug. Wechselt die Seite dabei den Bereich, sagt ein Hinweis es – mit „Zurücknehmen“.
+ * `moved[0]` ist die gezogene Seite.
+ */
+function putMove(app: AppApi, tree: TreeIndex, moved: Page[], to: Section) {
+  const ws = app.ws;
+  const before = moved.map((p) => tree.get(p.id)).filter((p): p is Page => p !== undefined);
+  ws.put(moved, { immediate: true });
+  const old = before[0];
+  const text = old ? sectionChangeText(old.title, sectionOf(old), to) : null;
+  if (text) app.notify({ text, undo: () => ws.put(undoMove(before, (id) => ws.get(id), Date.now()), { immediate: true }) });
+}
+
+/**
+ * Ablegen auf der Überschrift eines Bereichs (auch zugeklappt oder leer): die gezogene Seite kommt samt Zweig ans Ende
+ * der obersten Ebene dieses Bereichs. Verweis-Einträge lassen sich dort nicht ablegen – sie stehen nur unter einer Seite.
+ */
+export function useAreaDrop(section: Section, onMoved?: () => void): {
+  over: boolean;
+  handlers: Pick<React.HTMLAttributes<HTMLElement>, 'onDragOver' | 'onDragLeave' | 'onDrop'>;
+} {
+  const app = useApp();
+  const [over, setOver] = useState(false);
+  const canTake = () => sharedDrag.current !== null && sharedDrag.current.placementId === undefined;
+  return {
+    over,
+    handlers: {
+      onDragOver: (e) => {
+        if (!canTake()) return;
+        e.preventDefault();
+        if (!over) setOver(true);
+      },
+      onDragLeave: (e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false);
+      },
+      onDrop: (e) => {
+        setOver(false);
+        const drag = sharedDrag.current;
+        if (!drag || drag.placementId !== undefined) return;
+        e.preventDefault();
+        sharedDrag.current = null;
+        const tree = app.ws.tree();
+        const plan = planMove(tree, drag.pageId, null, 'after', section);
+        if (!plan) return;
+        putMove(app, tree, applyMove(tree, drag.pageId, plan, Date.now()), plan.section);
+        // Ein zugeklappter (oder leerer) Bereich geht auf – die Seite verschwindet nicht aus dem Blick.
+        onMoved?.();
+      },
+    },
+  };
+}
+
+/** Text eines leeren Bereichs. */
+function emptyText(section: Section, rootId: string | null): string {
+  if (rootId) return 'Noch keine Unterseiten.';
+  if (section === 'world') return 'Noch keine Seiten.';
+  if (section === 'story') return 'Noch keine Geschichte.';
+  if (section === 'templates') return 'Noch keine Vorlagen.';
+  return `Noch keine Seiten ${AREA_INFO[section].where}.`;
+}
+
 /** Eine Zeile, auf die sich Menü, Ziehen oder Umbenennen beziehen: die Seite, bei einem Verweis-Eintrag samt Eintrag. */
 type RowRef = Pick<VisibleRow, 'page' | 'placement'>;
 
-/** Ein Bereich des Seitenbaums (Welt, Geschichte oder Vorlagen). */
+/** Ein Bereich des Seitenbaums (Welt, Geschichte, Vorlagen oder ein eigener Bereich wie das Bestiarium). */
 export function Tree({ section, expanded, setExpanded, rootId = null, showCurrent = true }: Props) {
   const app = useApp();
   const ws = useWorkspace();
@@ -229,24 +291,16 @@ export function Tree({ section, expanded, setExpanded, rootId = null, showCurren
       // Eine echte Seite neben einen Verweis-Eintrag: sie zieht unter dessen Ort, an genau diese Stelle.
       const slot = dropSlot(worldKids, placed, row, position);
       if (!slot || !tree.get(drag.pageId) || isInside(tree, slot.parentId, drag.pageId)) return;
-      putMove(applyMove(tree, drag.pageId, { parentId: slot.parentId, order: slot.order, section: 'world' }, Date.now()), 'world');
+      putMove(app, tree, applyMove(tree, drag.pageId, { parentId: slot.parentId, order: slot.order, section: 'world' }, Date.now()), 'world');
       return;
     }
     const targetId = row ? row.page.id : rootId;
     const plan = planMove(tree, drag.pageId, targetId, row ? position : rootId ? 'inside' : 'after', section);
     if (!plan) return;
-    putMove(applyMove(tree, drag.pageId, plan, Date.now()), plan.section);
+    putMove(app, tree, applyMove(tree, drag.pageId, plan, Date.now()), plan.section);
     if (row && position === 'inside') toggle(row.page.id, true);
   };
 
-  /** Schreibt einen Zug. Wechselt die Seite dabei den Bereich, sagt ein Hinweis es – mit „Zurücknehmen“. */
-  const putMove = (moved: Page[], to: Section) => {
-    const before = moved.map((p) => tree.get(p.id)).filter((p): p is Page => p !== undefined);
-    ws.put(moved, { immediate: true });
-    const old = before[0];
-    const text = old ? sectionChangeText(old.title, sectionOf(old), to) : null;
-    if (text) app.notify({ text, undo: () => ws.put(undoMove(before, (id) => ws.get(id), Date.now()), { immediate: true }) });
-  };
 
   // ---------- Tastatur ----------
   const currentKey = activeRef !== null && rows.some((r) => rowKey(r) === activeRef && r.page.id === app.currentId) ? activeRef : app.currentId;
@@ -330,7 +384,7 @@ export function Tree({ section, expanded, setExpanded, rootId = null, showCurren
         onDrop(null, 'after');
       }}
     >
-      {rows.length === 0 && <div className="tree-empty">{rootId ? 'Noch keine Unterseiten.' : section === 'world' ? 'Noch keine Seiten.' : section === 'story' ? 'Noch keine Geschichte.' : 'Noch keine Vorlagen.'}</div>}
+      {rows.length === 0 && <div className="tree-empty">{emptyText(section, rootId)}</div>}
       {rows.map((row) => {
         const { page, depth, hasChildren, expanded: isOpen, placement } = row;
         const key = rowKey(row);
@@ -479,7 +533,8 @@ export function Tree({ section, expanded, setExpanded, rootId = null, showCurren
           onClose={() => setMoving(null)}
           onMove={(targetId, position, targetSection) => {
             const plan = planMove(tree, moving.id, targetId, position, targetSection);
-            if (plan) ws.put(applyMove(tree, moving.id, plan, Date.now()), { immediate: true });
+            // Wechselt der Bereich, sagt es ein Hinweis – mit „Zurücknehmen“, wie beim Ziehen.
+            if (plan) putMove(app, tree, applyMove(tree, moving.id, plan, Date.now()), plan.section);
             if (targetId && position === 'inside') toggle(targetId, true);
             setMoving(null);
           }}

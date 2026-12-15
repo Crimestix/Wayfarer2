@@ -1,13 +1,17 @@
 import type { Editor, JSONContent, Range } from '@tiptap/core';
 import {
-  AtSign, BedDouble, ChevronRight, CircleQuestionMark, Columns2, Diamond, Code, EyeOff, Gauge, Heading1, Heading2, Heading3, Image, Info, Link2, List, ListOrdered, ListPlus, ListTodo, Minus, Pilcrow, Quote, Table,
+  AtSign, BedDouble, ChevronRight, CircleQuestionMark, ClipboardList, Columns2, Diamond, Code, EyeOff, Gauge, Heading1, Heading2, Heading3, Image, Info, Link2, List, ListOrdered, ListPlus, ListTodo, Minus, Pilcrow, Quote,
+  Swords, Table,
   type LucideIcon,
 } from 'lucide-react';
+import { emptyEncounter } from '../domain/encounter';
 import { makeId } from '../domain/pages';
 import { emptyInn } from '../domain/rooms';
 import { newScale } from '../domain/scale';
 import { normalize } from '../domain/search';
+import { emptyStats, type Stats } from '../domain/stats';
 import type { DocNode } from '../domain/types';
+import { requestEncounterFocus } from './EncounterBlock';
 import { requestPickerFocus } from './QuestionView';
 
 export type SlashGroup = 'interactive' | 'text' | 'structure' | 'insert';
@@ -63,7 +67,11 @@ export function pickImageFile(): Promise<File | null> {
   });
 }
 
-export function slashItems(saveImage: (f: File) => Promise<string>): SlashItem[] {
+/**
+ * `newStats`: Daten eines neuen Werte-Blocks – der Editor kennt die Feldsätze der Kampagne und weiß, ob die Seite im
+ * Regelwerk steht.
+ */
+export function slashItems(saveImage: (f: File) => Promise<string>, newStats: () => Stats = () => emptyStats([], false)): SlashItem[] {
   /** Ein Block kommt an die Stelle, dahinter eine leere Zeile mit der Schreibmarke – weitergeschrieben wird darunter. */
   const insertBlock = (e: Editor, r: Range, node: JSONContent) => e.chain().focus().deleteRange(r).insertContent([node, { type: 'paragraph' }]).run();
   const smart = (kind: 'fields' | 'meter' | 'embed') => (e: Editor, r: Range) => {
@@ -84,7 +92,7 @@ export function slashItems(saveImage: (f: File) => Promise<string>): SlashItem[]
       title: BLOCK_INFO.meter.label,
       group: 'interactive',
       description: BLOCK_INFO.meter.note,
-      keywords: `zähler fortschritt ressourcen balken zaehler tp hp lp leben trefferpunkte lebensbalken zauberplätze munition vorrat countdown uhr kreis halbkreis marken bewertung sterne ${INTERACTIVE}`,
+      keywords: `zähler fortschritt ressourcen balken zaehler lebensbalken zauberplätze munition countdown uhr kreis halbkreis marken bewertung sterne ${INTERACTIVE}`,
       icon: BLOCK_INFO.meter.icon,
       run: smart('meter'),
     },
@@ -92,9 +100,28 @@ export function slashItems(saveImage: (f: File) => Promise<string>): SlashItem[]
       title: BLOCK_INFO.fields.label,
       group: 'interactive',
       description: BLOCK_INFO.fields.note,
-      keywords: `steckbrief details werte eigenschaften attribute info name wert ${INTERACTIVE}`,
+      keywords: `steckbrief details eigenschaften info name wert ${INTERACTIVE}`,
       icon: BLOCK_INFO.fields.icon,
       run: smart('fields'),
+    },
+    {
+      title: 'Werte',
+      group: 'interactive',
+      description: 'Werte nach deinem Regelwerk – Zahlen, Texte und Vorräte wie Lebenspunkte',
+      keywords: `werte statblock spielwerte kennwerte attribute rk tp hp lp leben trefferpunkte ressource vorrat min max feldliste feldsatz regelwerk wesen monster gegenstand ${INTERACTIVE}`,
+      icon: ClipboardList,
+      run: (e, r) => insertBlock(e, r, { type: 'wwBlock', attrs: { data: { kind: 'stats', id: makeId(), stats: newStats() } } }),
+    },
+    {
+      title: 'Begegnung',
+      group: 'interactive',
+      description: 'Wesen aus dem Bestiarium mit Anzahl – am Spieltisch jedes mit eigenen Lebenspunkten',
+      keywords: `begegnung kampf gegner monster wesen kreaturen feinde encounter bestiarium hinterhalt trefferpunkte ${INTERACTIVE}`,
+      icon: Swords,
+      run: (e, r) => {
+        requestEncounterFocus();
+        insertBlock(e, r, { type: 'wwBlock', attrs: { data: { kind: 'encounter', id: makeId(), enc: emptyEncounter() } } });
+      },
     },
     {
       title: 'Unterkunft',

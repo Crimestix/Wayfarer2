@@ -67,3 +67,18 @@ it('liefert die Attribute und die Kennung eines Blocks im Text', () => {
   expect(inlineBlockId('wwBlock', { data: { kind: 'embed', id: 'e' } })).toBeNull();
   expect(inlineBlockId('paragraph', {})).toBeNull();
 });
+
+it('findet und ersetzt Werte und Begegnungen im Text wie andere Blöcke', () => {
+  const stats: BlockData = { id: 'w', kind: 'stats', stats: { title: 'Wesen', def: null, fields: [], values: {} } };
+  const enc: BlockData = { id: 'b', kind: 'encounter', enc: { groups: [], foes: [] } };
+  const p = page(doc(text, { type: 'wwBlock', attrs: { data: stats } }), [{ id: 't', name: 'Szene', content: doc({ type: 'wwBlock', attrs: { data: enc } }) }]);
+  expect(blockSources(p).map((b) => b.kind)).toEqual(['fields', 'stats', 'encounter']);
+  const nextStats = replaceInlineBlockInPage(p, 'w', { ...stats, stats: { title: 'Wesen', def: null, fields: [], values: { a: 3 } } })!;
+  expect((inlineBlock(nextStats, 'w') as Extract<BlockData, { kind: 'stats' }>).stats.values).toEqual({ a: 3 });
+  const g = { id: 'g', page: 'flink', count: 1 };
+  const nextEnc = replaceInlineBlockInPage(p, 'b', { ...enc, enc: { groups: [g], foes: [{ id: 'f', group: 'g', n: 1, hp: 2 }] } })!;
+  expect(nextEnc.content).toBe(p.content);
+  expect((inlineBlock(nextEnc, 'b') as Extract<BlockData, { kind: 'encounter' }>).enc.foes[0]?.hp).toBe(2);
+  // Falsche Art: nichts ändern.
+  expect(replaceInlineBlockInPage(p, 'w', { ...enc, id: 'w' })).toBeNull();
+});

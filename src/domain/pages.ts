@@ -1,4 +1,5 @@
-import { DEFAULT_ICON, EMPTY_DOC, type DocNode, type Page, type PageTab, type SidebarBlock, type StoryKind } from './types';
+import { freshInlineBlocks } from './encounter';
+import { DEFAULT_ICON, EMPTY_DOC, type DocNode, type Page, type PageTab, type ShelfArea, type SidebarBlock, type StoryKind } from './types';
 
 export type IdMaker = () => string;
 
@@ -12,6 +13,8 @@ export function newPage(input: {
   title?: string;
   isTemplate?: boolean;
   story?: boolean;
+  /** Eigener Bereich (Gruppe, Bestiarium …); gilt nicht für Vorlagen und Geschichte. */
+  area?: ShelfArea | null;
   icon?: string;
   storyKind?: StoryKind | null;
 }): Page {
@@ -23,6 +26,7 @@ export function newPage(input: {
     icon: input.icon ?? DEFAULT_ICON,
     isTemplate: input.isTemplate ?? false,
     story: input.isTemplate === true ? false : input.story ?? false,
+    area: input.isTemplate === true || input.story === true ? null : input.area ?? null,
     playState: null,
     branching: false,
     storyKind: input.isTemplate === true ? null : input.storyKind ?? null,
@@ -72,8 +76,10 @@ export function pageFromTemplate(
 ): Page {
   return {
     ...newPage({ ...input, icon: template.icon }),
-    content: cloneJson<DocNode>(template.content),
-    tabs: cloneTabs(template.tabs, makeIdFn),
+    // Begegnungen kommen ohne Spielstand mit (alle Wesen voll), ein Feldsatz als Werte-Block, der ihm folgt; alles
+    // andere wie in der Vorlage.
+    content: freshInlineBlocks(cloneJson<DocNode>(template.content), template.id),
+    tabs: cloneTabs(template.tabs, makeIdFn).map((t) => ({ ...t, content: freshInlineBlocks(t.content, template.id) })),
     kindIds: input.isTemplate ? [] : [template.id],
     banner: template.banner ? { ...template.banner } : null,
     blocks: cloneBlocks(template.blocks, makeIdFn),

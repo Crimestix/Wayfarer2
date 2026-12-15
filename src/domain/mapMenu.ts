@@ -277,10 +277,11 @@ export function routeCanStepBack(ends: { start: { party: boolean } | null; end: 
 }
 
 /**
- * Wohin eine neue Seite aus der Karte kommt: unter die Seite der Karte, wenn diese in der Welt liegt – sonst
- * (Geschichte, Vorlagen) oben in die Welt.
+ * Wohin eine neue Seite aus der Karte kommt: unter die Seite der Karte, wenn diese in der Welt oder einem eigenen
+ * Bereich (Gruppe, Bestiarium …) liegt – sonst (Geschichte, Vorlagen) oben in die Welt.
  */
-export function newPageSpot(mapPage: Pick<Page, 'id' | 'isTemplate' | 'story'> | null): { parentId: string | null; section: Section } {
-  if (mapPage && sectionOf(mapPage) === 'world') return { parentId: mapPage.id, section: 'world' };
+export function newPageSpot(mapPage: Pick<Page, 'id' | 'isTemplate' | 'story' | 'area'> | null): { parentId: string | null; section: Section } {
+  const section = mapPage ? sectionOf(mapPage) : 'world';
+  if (mapPage && section !== 'story' && section !== 'templates') return { parentId: mapPage.id, section };
   return { parentId: null, section: 'world' };
 }
