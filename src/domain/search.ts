@@ -36,6 +36,21 @@ function snippetAround(text: string, normText: string, q: string): string {
   return `${start > 0 ? '… ' : ''}${text.slice(start, end).replace(/\s+/g, ' ').trim()}${end < text.length ? ' …' : ''}`;
 }
 
+/**
+ * Text einer Seite zum Durchsuchen, einmal je Stand der Seite (Seiten sind unveränderliche Objekte) – so bleibt die
+ * Suche auch mit einem übernommenen Regelwerk (über 1.500 Seiten) bei jedem Tastendruck schnell.
+ */
+const textCache = new WeakMap<Page, { content: Page['content']; tabs: Page['tabs']; summary: string; text: string; normText: string }>();
+function pageText(page: Page): { text: string; normText: string } {
+  const hit = textCache.get(page);
+  if (hit && hit.content === page.content && hit.tabs === page.tabs && hit.summary === page.summary) return hit;
+  // Die Kurzfassung (Geschichte) zählt wie Text.
+  const text = [page.summary, ...pageDocs(page).map((d) => plainText(d))].filter((t) => t !== '').join(' ');
+  const entry = { content: page.content, tabs: page.tabs, summary: page.summary, text, normText: normalize(text) };
+  textCache.set(page, entry);
+  return entry;
+}
+
 /** Sucht in Titeln, Zweitnamen und Text. Alle Wörter der Suche müssen vorkommen. */
 export function searchPages(pages: Iterable<Page>, query: string, limit = 30): SearchHit[] {
   const words = normalize(query).trim().split(/\s+/).filter(Boolean);
@@ -62,9 +77,7 @@ export function searchPages(pages: Iterable<Page>, query: string, limit = 30): S
     }
     if (score === 0) {
       const names = normalize(page.aliases.join(' '));
-      // Die Kurzfassung (Geschichte) zählt wie Text.
-      const text = [page.summary, ...pageDocs(page).map((d) => plainText(d))].filter((t) => t !== '').join(' ');
-      const normText = normalize(text);
+      const { text, normText } = pageText(page);
       const haystack = `${title} ${names} ${normText}`;
       if (words.every((w) => haystack.includes(w))) {
         score = 10;

@@ -1,0 +1,779 @@
+{
+ "format": 1,
+ "source": "srd-5.2.1",
+ "lang": "de",
+ "category": "conditions",
+ "entries": [
+  {
+   "id": "srd-5.2.1:conditions:stunned",
+   "category": "conditions",
+   "name": "Betäubt",
+   "nameEn": "Stunned",
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Wenn du den Zustand Betäubt hast, wirken folgende Effekte auf dich:"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Kampfunfähig:"
+      },
+      " Du hast den Zustand ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:conditions:incapacitated",
+       "text": "Kampfunfähig"
+      },
+      "."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Beeinträchtigte Rettungswürfe:"
+      },
+      " Du scheiterst bei Stärke- und Geschicklichkeitsrettungswürfen automatisch."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Beeinträchtigte Angriffe:"
+      },
+      " Angriffswürfe gegen dich sind im Vorteil."
+     ]
+    }
+   ],
+   "pdfPage": 205,
+   "parent": "srd-5.2.1:group:conditions",
+   "order": 0
+  },
+  {
+   "id": "srd-5.2.1:conditions:unconscious",
+   "category": "conditions",
+   "name": "Bewusstlos",
+   "nameEn": "Unconscious",
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Wenn du den Zustand Bewusstlos hast, wirken folgende Effekte auf dich:"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Inert:"
+      },
+      " Du hast die Zustände ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:conditions:incapacitated",
+       "text": "Kampfunfähig"
+      },
+      " und ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:conditions:prone",
+       "text": "Liegend"
+      },
+      ", und du lässt fallen, was immer du gehalten hast. Wenn dieser Zustand endet, bist du weiterhin liegend."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Keine Bewegungsrate:"
+      },
+      " Deine Bewegungsrate beträgt 0 und kann nicht erhöht werden."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Beeinträchtigte Angriffe:"
+      },
+      " Angriffswürfe gegen dich sind im Vorteil."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Beeinträchtigte Rettungswürfe:"
+      },
+      " Du scheiterst bei Stärke- und Geschicklichkeitsrettungswürfen automatisch."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Automatische kritische Treffer:"
+      },
+      " Jeder Angriffswurf, der dich trifft, ist ein kritischer Treffer, sofern der Angreifer sich im Abstand von bis zu 1,5 Metern von dir befindet."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Ohne Bewusstsein:"
+      },
+      " Du nimmst deine Umgebung nicht wahr."
+     ]
+    }
+   ],
+   "pdfPage": 205,
+   "parent": "srd-5.2.1:group:conditions",
+   "order": 1
+  },
+  {
+   "id": "srd-5.2.1:conditions:charmed",
+   "category": "conditions",
+   "name": "Bezaubert",
+   "nameEn": "Charmed",
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Wenn du den Zustand Bezaubert hast, wirken folgende Effekte auf dich:"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Kein Schaden am Zauberwirker:"
+      },
+      " Du kannst den Zauberwirker weder angreifen noch als Ziel schädigender Fähigkeiten und magischer Effekte auswählen."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Sozialer Vorteil:"
+      },
+      " Der Zauberwirker ist bei Attributswürfen, die soziale Interaktionen mit dir betreffen, im Vorteil."
+     ]
+    }
+   ],
+   "pdfPage": 205,
+   "parent": "srd-5.2.1:group:conditions",
+   "order": 2
+  },
+  {
+   "id": "srd-5.2.1:conditions:blinded",
+   "category": "conditions",
+   "name": "Blind",
+   "nameEn": "Blinded",
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Wenn du den Zustand Blind hast, wirken folgende Effekte auf dich:"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Nicht sehfähig:"
+      },
+      " Eine blinde Kreatur kann nicht sehen, und jeder Attributswurf, der Sicht erfordert, misslingt automatisch."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Beeinträchtigte Angriffe:"
+      },
+      " Angriffswürfe gegen dich sind im Vorteil, und deine Angriffswürfe sind im Nachteil."
+     ]
+    }
+   ],
+   "pdfPage": 205,
+   "parent": "srd-5.2.1:group:conditions",
+   "order": 3
+  },
+  {
+   "id": "srd-5.2.1:conditions:exhaustion",
+   "category": "conditions",
+   "name": "Erschöpfung",
+   "nameEn": "Exhaustion",
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Wenn du den Zustand Erschöpft hast, wirken folgende Effekte auf dich:"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Erschöpfungsstufen:"
+      },
+      " Dieser Zustand ist kumulativ. Wann immer er auf dich wirkt, erhältst du 1 Erschöpfungsstufe hinzu. Wenn du sechs Erschöpfungsstufen hast, stirbst du."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Beeinträchtigte W20-Prüfungen:"
+      },
+      " Wenn du eine W20-Prüfung ausführst, ist das Ergebnis um einen Betrag in doppelter Höhe deiner Erschöpfungsstufen verringert."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Verringerte Bewegungsrate:"
+      },
+      " Deine Bewegungsrate ist um eine Anzahl von Metern in Höhe des 1,5-Fachen deiner Erschöpfungsstufe verringert."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Erschöpfungsstufen entfernen:"
+      },
+      " Wenn du eine lange Rast abschließt, wird eine deiner Erschöpfungsstufen entfernt. Sobald du keine Erschöpfungsstufen mehr hast, endet der Zustand."
+     ]
+    }
+   ],
+   "pdfPage": 206,
+   "parent": "srd-5.2.1:group:conditions",
+   "order": 4
+  },
+  {
+   "id": "srd-5.2.1:conditions:restrained",
+   "category": "conditions",
+   "name": "Festgesetzt",
+   "nameEn": "Restrained",
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Wenn du den Zustand Festgesetzt hast, wirken folgende Effekte auf dich:"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Keine Bewegungsrate:"
+      },
+      " Deine Bewegungsrate beträgt 0 und kann nicht erhöht werden."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Beeinträchtigte Angriffe:"
+      },
+      " Angriffswürfe gegen dich sind im Vorteil, und deine Angriffswürfe sind im Nachteil."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Beeinträchtigte Rettungswürfe:"
+      },
+      " Du bist bei Geschicklichkeitsrettungswürfen im Nachteil."
+     ]
+    }
+   ],
+   "pdfPage": 207,
+   "parent": "srd-5.2.1:group:conditions",
+   "order": 5
+  },
+  {
+   "id": "srd-5.2.1:conditions:paralyzed",
+   "category": "conditions",
+   "name": "Gelähmt",
+   "nameEn": "Paralyzed",
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Wenn du den Zustand Gelähmt hast, wirken folgende Effekte auf dich:"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Kampfunfähig:"
+      },
+      " Du hast den Zustand ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:conditions:incapacitated",
+       "text": "Kampfunfähig"
+      },
+      "."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Keine Bewegungsrate:"
+      },
+      " Deine Bewegungsrate beträgt 0 und kann nicht erhöht werden."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Beeinträchtigte Rettungswürfe:"
+      },
+      " Du scheiterst bei Stärke- und Geschicklichkeitsrettungswürfen automatisch."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Beeinträchtigte Angriffe:"
+      },
+      " Angriffswürfe gegen dich sind im Vorteil."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Automatische kritische Treffer:"
+      },
+      " Jeder Angriffswurf, der dich trifft, ist ein kritischer Treffer, sofern der Angreifer sich im Abstand von bis zu 1,5 Metern von dir befindet."
+     ]
+    }
+   ],
+   "pdfPage": 208,
+   "parent": "srd-5.2.1:group:conditions",
+   "order": 6
+  },
+  {
+   "id": "srd-5.2.1:conditions:grappled",
+   "category": "conditions",
+   "name": "Gepackt",
+   "nameEn": "Grappled",
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Wenn du den Zustand Gepackt hast, wirken folgende Effekte auf dich:"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Keine Bewegungsrate:"
+      },
+      " Deine Bewegungsrate beträgt 0 und kann nicht erhöht werden."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Beeinträchtigte Angriffe:"
+      },
+      " Du bist bei Angriffswürfen gegen alle Ziele außer der Kreatur, die dich gepackt hält, im Nachteil."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Beweglich:"
+      },
+      " Die Kreatur, die dich gepackt hält, kann dich ziehen oder tragen, wenn sie sich bewegt. Allerdings kostet sie dies doppelt so viel Bewegung, sofern du nicht winzig oder um mindestens zwei Kategorien kleiner als sie bist."
+     ]
+    }
+   ],
+   "pdfPage": 208,
+   "parent": "srd-5.2.1:group:conditions",
+   "order": 7
+  },
+  {
+   "id": "srd-5.2.1:conditions:incapacitated",
+   "category": "conditions",
+   "name": "Kampfunfähig",
+   "nameEn": "Incapacitated",
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Wenn du den Zustand Kampfunfähig hast, wirken folgende Effekte auf dich:"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Inaktiv:"
+      },
+      " Du kannst keine Aktionen, Bonusaktionen oder Reaktionen ausführen."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Keine Konzentration:"
+      },
+      " Deine Konzentration ist unterbrochen."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Stumm:"
+      },
+      " Du kannst nicht sprechen."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Überrascht:"
+      },
+      " Wenn du beim Auswürfeln der Initiative kampfunfähig bist, so bist du bei diesem Wurf im Nachteil."
+     ]
+    }
+   ],
+   "pdfPage": 210,
+   "parent": "srd-5.2.1:group:conditions",
+   "order": 8
+  },
+  {
+   "id": "srd-5.2.1:conditions:prone",
+   "category": "conditions",
+   "name": "Liegend",
+   "nameEn": "Prone",
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Wenn du den Zustand Liegend hast, wirken folgende Effekte auf dich:"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Eingeschränkte Bewegung:"
+      },
+      " Deine einzigen Bewegungsmöglichkeiten bestehen darin, entweder zu kriechen oder Bewegung in Höhe der Hälfte deiner Bewegungsrate (abgerundet) zu verbrauchen, um aufzustehen und den Zustand damit zu beenden. Wenn deine Bewegungsrate 0 beträgt, kannst du nicht aufstehen."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Beeinträchtigte Angriffe:"
+      },
+      " Du bist bei Angriffswürfen im Nachteil. Angriffswürfe gegen dich sind im Vorteil, wenn der Angreifer sich im Abstand von bis zu 1,5 Metern von dir befindet. Anderenfalls sind Angriffswürfe gegen dich im Nachteil."
+     ]
+    }
+   ],
+   "pdfPage": 212,
+   "parent": "srd-5.2.1:group:conditions",
+   "order": 9
+  },
+  {
+   "id": "srd-5.2.1:conditions:deafened",
+   "category": "conditions",
+   "name": "Taub",
+   "nameEn": "Deafened",
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Wenn du den Zustand Taub hast, wirkt folgender Effekt auf dich:"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Nicht hörfähig:"
+      },
+      " Du kannst nicht hören, und jeder Attributswurf, der Hörvermögen erfordert, misslingt automatisch."
+     ]
+    }
+   ],
+   "pdfPage": 216,
+   "parent": "srd-5.2.1:group:conditions",
+   "order": 10
+  },
+  {
+   "id": "srd-5.2.1:conditions:invisible",
+   "category": "conditions",
+   "name": "Unsichtbar",
+   "nameEn": "Invisible",
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Wenn du den Zustand Unsichtbar hast, wirken folgende Effekte auf dich:"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Überraschung:"
+      },
+      " Wenn du beim Auswürfeln der Initiative unsichtbar bist, so bist du bei diesem Wurf im Vorteil."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Verborgen:"
+      },
+      " Du bist nicht von Effekten betroffen, die erfordern, dass du gesehen wirst, sofern der Effektwirker keine Möglichkeiten hat, dich trotz deiner Unsichtbarkeit zu sehen. Ausrüstung, die du trägst oder hältst, ist ebenfalls verborgen."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Beeinträchtigte Angriffe:"
+      },
+      " Angriffswürfe gegen dich sind im Nachteil, und du bist bei deinen Angriffswürfen im Vorteil. Wenn eine Kreatur Möglichkeiten hat, dich trotz deiner Unsichtbarkeit zu sehen, erhältst du diesen Vorzug gegen diese Kreatur nicht."
+     ]
+    }
+   ],
+   "pdfPage": 217,
+   "parent": "srd-5.2.1:group:conditions",
+   "order": 11
+  },
+  {
+   "id": "srd-5.2.1:conditions:frightened",
+   "category": "conditions",
+   "name": "Verängstigt",
+   "nameEn": "Frightened",
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Wenn du den Zustand Verängstigt hast, wirken folgende Effekte auf dich:"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Beeinträchtigte Attributs- und Angriffswürfe:"
+      },
+      " Du bist bei Attributs- und Angriffswürfen im Nachteil, solange du dich in der Sichtlinie der Quelle deiner Furcht befindest."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Keine Annäherung möglich:"
+      },
+      " Du kannst dich nicht willentlich auf die Quelle deiner Furcht zubewegen."
+     ]
+    }
+   ],
+   "pdfPage": 217,
+   "parent": "srd-5.2.1:group:conditions",
+   "order": 12
+  },
+  {
+   "id": "srd-5.2.1:conditions:poisoned",
+   "category": "conditions",
+   "name": "Vergiftet",
+   "nameEn": "Poisoned",
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Wenn du den Zustand Vergiftet hast, wirkt folgender Effekt auf dich:"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Beeinträchtigte Attributs- und Angriffswürfe:"
+      },
+      " Du bist bei Angriffs- und Attributswürfen im Nachteil."
+     ]
+    }
+   ],
+   "pdfPage": 218,
+   "parent": "srd-5.2.1:group:conditions",
+   "order": 13
+  },
+  {
+   "id": "srd-5.2.1:conditions:petrified",
+   "category": "conditions",
+   "name": "Versteinert",
+   "nameEn": "Petrified",
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Wenn du den Zustand Versteinert hast, wirken folgende Effekte auf dich:"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "In unbelebte Substanz verwandelt:"
+      },
+      " Du wirst mit allen nichtmagischen Gegenständen, die du trägst oder hältst, in eine massive unbelebte Substanz (normalerweise Stein) verwandelt. Dein Gewicht erhöht sich auf das Zehnfache, und du hörst auf zu altern."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Kampfunfähig:"
+      },
+      " Du hast den Zustand ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:conditions:incapacitated",
+       "text": "Kampfunfähig"
+      },
+      "."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Keine Bewegungsrate:"
+      },
+      " Deine Bewegungsrate beträgt 0 und kann nicht erhöht werden."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Beeinträchtigte Angriffe:"
+      },
+      " Angriffswürfe gegen dich sind im Vorteil."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Beeinträchtigte Rettungswürfe:"
+      },
+      " Du scheiterst bei Stärke- und Geschicklichkeitsrettungswürfen automatisch."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Resistenz gegen Schaden:"
+      },
+      " Du bist gegen alle Schadensarten resistent."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Immunität gegen Gift:"
+      },
+      " Du bist gegen den Zustand ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:conditions:poisoned",
+       "text": "Vergiftet"
+      },
+      " immun."
+     ]
+    }
+   ],
+   "pdfPage": 218,
+   "parent": "srd-5.2.1:group:conditions",
+   "order": 14
+  }
+ ]
+}

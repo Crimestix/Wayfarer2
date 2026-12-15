@@ -1,10 +1,11 @@
 import type { Editor, JSONContent, Range } from '@tiptap/core';
 import {
   AtSign, BedDouble, ChevronRight, CircleQuestionMark, ClipboardList, Columns2, Diamond, Code, EyeOff, Gauge, Heading1, Heading2, Heading3, Image, Info, Link2, List, ListOrdered, ListPlus, ListTodo, Minus, Pilcrow, Quote,
-  Swords, Table,
+  Swords, Table, TableProperties,
   type LucideIcon,
 } from 'lucide-react';
 import { emptyEncounter } from '../domain/encounter';
+import { emptyLevels } from '../domain/levels';
 import { makeId } from '../domain/pages';
 import { emptyInn } from '../domain/rooms';
 import { newScale } from '../domain/scale';
@@ -111,6 +112,14 @@ export function slashItems(saveImage: (f: File) => Promise<string>, newStats: ()
       keywords: `werte statblock spielwerte kennwerte attribute rk tp hp lp leben trefferpunkte ressource vorrat min max feldliste feldsatz regelwerk wesen monster gegenstand ${INTERACTIVE}`,
       icon: ClipboardList,
       run: (e, r) => insertBlock(e, r, { type: 'wwBlock', attrs: { data: { kind: 'stats', id: makeId(), stats: newStats() } } }),
+    },
+    {
+      title: 'Stufen',
+      group: 'interactive',
+      description: 'Tabelle nach Stufe – Spalten mit Zahlen, Text oder Verweisen auf Seiten',
+      keywords: `stufen stufe level tabelle klasse unterklasse merkmale übungsbonus zauberplätze rang ränge aufstieg fortschritt ${INTERACTIVE}`,
+      icon: TableProperties,
+      run: (e, r) => insertBlock(e, r, { type: 'wwBlock', attrs: { data: { kind: 'levels', id: makeId(), levels: emptyLevels() } } }),
     },
     {
       title: 'Begegnung',

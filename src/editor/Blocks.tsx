@@ -14,6 +14,7 @@ import { Fragment, useState, type KeyboardEvent } from 'react';
 import { dayIndexOf, formatLongDate } from '../domain/calendar';
 import { blockSources, type BlockData } from '../domain/blocks';
 import { resetEncounter, reviveEncounter } from '../domain/encounter';
+import { reviveLevels } from '../domain/levels';
 import { displayTitle, makeId } from '../domain/pages';
 import { addRoom, bookingLine, cancelLine, editRoom, parseInn, parseNewRoom, quote, remaining, reserve, type Inn, type Ref, type Room } from '../domain/rooms';
 import { stepLabel } from '../domain/scale';
@@ -24,6 +25,7 @@ import type { DocNode } from '../domain/types';
 import { useApp, useWorkspace } from '../ui/context';
 import { MeterView } from '../ui/Meter';
 import { EncounterBlock } from './EncounterBlock';
+import { LevelsBlock } from './LevelsBlock';
 import { formSafe } from './formSafe';
 import { PopOut } from './PopOut';
 import { StatsBlock } from './StatsBlock';
@@ -79,16 +81,17 @@ function ColumnView({ node, updateAttributes, getPos, editor }: NodeViewProps) {
 
 export type { BlockData };
 
-const KINDS = new Set(['image', 'fields', 'meter', 'scale', 'inn', 'embed', 'stats', 'encounter']);
+const KINDS = new Set(['image', 'fields', 'meter', 'scale', 'inn', 'embed', 'stats', 'encounter', 'levels']);
 
 /** Daten eines Blocks aus der Zwischenablage – nur, was wie ein Block aussieht. */
 export function reviveBlockData(raw: unknown): BlockData | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const r = raw as { id?: unknown; kind?: unknown };
   if (typeof r.id !== 'string' || r.id === '' || typeof r.kind !== 'string' || !KINDS.has(r.kind)) return null;
-  // Werte und Begegnungen werden repariert, statt sie unbesehen zu übernehmen.
+  // Werte, Begegnungen und Stufen werden repariert, statt sie unbesehen zu übernehmen.
   if (r.kind === 'stats') return { id: r.id, kind: 'stats', stats: reviveStats((raw as { stats?: unknown }).stats) };
   if (r.kind === 'encounter') return { id: r.id, kind: 'encounter', enc: reviveEncounter((raw as { enc?: unknown }).enc, makeId) };
+  if (r.kind === 'levels') return { id: r.id, kind: 'levels', levels: reviveLevels((raw as { levels?: unknown }).levels) };
   return raw as BlockData;
 }
 
@@ -196,6 +199,8 @@ export function blockName(b: BlockData): string {
       return b.stats.title.trim() || 'Werte';
     case 'encounter':
       return 'Begegnung';
+    case 'levels':
+      return b.levels.title.trim() || 'Stufen';
     default:
       return '';
   }
@@ -265,6 +270,7 @@ function Embed({ source, set }: { source?: Ref; set: (s?: Ref) => void }) {
       {b?.kind === 'inn' && <Rooms inn={b.inn} />}
       {b?.kind === 'stats' && source && <StatsBlock stats={b.stats} pageId={source.page} blockId={b.id} />}
       {b?.kind === 'encounter' && <EncounterBlock enc={b.enc} />}
+      {b?.kind === 'levels' && <LevelsBlock levels={b.levels} />}
     </div>
   );
 }
@@ -286,6 +292,7 @@ function BlockView({ node, updateAttributes, getPos, editor, extension }: NodeVi
       {b?.kind === 'inn' && <Rooms inn={b.inn} set={(inn) => change({ ...b, inn })} restore={() => restore(b.inn.original)} />}
       {b?.kind === 'stats' && <StatsBlock stats={b.stats} set={(stats) => change({ ...b, stats })} pageId={pageId} blockId={b.id} />}
       {b?.kind === 'encounter' && <EncounterBlock enc={b.enc} set={(enc) => change({ ...b, enc })} at={pageId ? { pageId, blockId: b.id } : undefined} />}
+      {b?.kind === 'levels' && <LevelsBlock levels={b.levels} set={(levels) => change({ ...b, levels })} pageId={pageId} />}
     </NodeViewWrapper>
   );
 }

@@ -19,7 +19,7 @@ import type { DocNode, Page } from '../domain/types';
 import { innProblem, looksLikeInnHead } from '../domain/rooms';
 import { useApp, type AppApi } from '../ui/context';
 import { PageIcon } from '../ui/icons';
-import { emptyStats } from '../domain/stats';
+import { emptyStats, usualFieldSet } from '../domain/stats';
 import { sectionOf } from '../domain/tree';
 import { Column, Columns, convertTable, Smart } from './Blocks';
 import { fieldSetsOf } from './fieldSets';
@@ -82,10 +82,13 @@ export function PageEditor({ page, tabId, addButton = true, onEdit }: { page: Pa
   const { extensions, items } = useMemo(() => {
     const items = slashItems(
       (f) => appRef.current.saveImageFile(f),
-      // Auf einer Seite im Regelwerk wird ein neuer Werte-Block gleich zum Feldsatz; sonst folgt er dem einzigen.
+      // Auf einer Seite im Regelwerk wird ein neuer Werte-Block gleich zum Feldsatz; sonst folgt er dem einzigen – bei
+      // mehreren der Feldliste, der im selben Bereich die meisten Blöcke folgen.
       () => {
         const ws = appRef.current.ws;
-        return emptyStats(fieldSetsOf(ws), sectionOf(ws.get(page.id) ?? page) === 'rules');
+        const sets = fieldSetsOf(ws);
+        const section = sectionOf(ws.get(page.id) ?? page);
+        return emptyStats(sets, section === 'rules', usualFieldSet(sets, ws.all(), section));
       },
     );
     const SlashMenu = Extension.create({

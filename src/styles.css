@@ -657,6 +657,21 @@ button.area-name:hover {
   opacity: 1;
 }
 
+.area-hint {
+  display: block;
+  margin: 0 0 4px 20px;
+  padding: 1px 0;
+  color: var(--text-3);
+  font-size: 12px;
+  opacity: 0.7;
+  text-align: left;
+}
+
+.area-hint:hover {
+  color: var(--text-2);
+  opacity: 1;
+}
+
 .area-count {
   margin-left: 6px;
   color: var(--text-3);
@@ -9640,6 +9655,27 @@ path.map-plain {
   cursor: pointer;
 }
 
+/* ---------- Regelwerk übernehmen (SRD 5.2.1) ---------- */
+
+.srd-import-list {
+  margin: 0 0 14px;
+  padding-left: 18px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.srd-import-list li {
+  margin: 2px 0;
+}
+
+.srd-import-license {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 /* Neue Linie anlegen (Verbindung): Name über die ganze Breite, darunter die Farben. */
 .line-form .input {
   flex: 1 1 100%;
@@ -9893,6 +9929,7 @@ path.map-plain {
 }
 .stats-def,
 .stats input,
+.stats textarea,
 .stats select,
 .enc input {
   font: inherit;
@@ -9958,6 +9995,17 @@ path.map-plain {
 .stats-out {
   text-decoration: underline dotted var(--text-3);
 }
+/* Langer Text (Fertigkeiten, Anfangsausrüstung, Sinne …) bricht um statt abgeschnitten zu werden. */
+.stats textarea.stats-text {
+  display: block;
+  /* Nicht auf die Zeilenhöhe des Nachbarfelds strecken – sonst misst „fit“ die gestreckte Höhe mit. */
+  align-self: center;
+  resize: none;
+  overflow: hidden;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .stats-pool {
   display: flex;
   align-items: center;
@@ -10020,6 +10068,148 @@ path.map-plain {
   font-size: 13px;
   color: var(--text-2);
   padding: 4px 0;
+}
+
+/* Rechnung im Werte-Block: nur zum Ablesen; ohne Ergebnis ein ruhiger Strich mit Hinweis */
+.stats-grid .stats-calc {
+  padding: 3px 6px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.stats-calc-off {
+  color: var(--text-3);
+  text-decoration: underline dotted var(--text-3);
+}
+.stats-calc-hint {
+  flex-basis: 100%;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+/* Stufen (editor/LevelsBlock): Tabelle nach Stufe, wie Werte ruhig auf einer Fläche */
+.levels-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+/* Stärker als „.prose table“ (feste Spaltenbreiten für Texttabellen): hier richten sich die Spalten nach dem Inhalt,
+   breite Tabellen (Magier: 14 Spalten) lassen sich waagerecht schieben. */
+.levels-table,
+.prose .levels-table {
+  table-layout: auto;
+  width: auto;
+  min-width: 100%;
+  margin: 0;
+  overflow: visible;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.levels-table th,
+.prose .levels-table th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--text-2);
+  background: none;
+  padding: 2px 6px;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+  /* Lange Köpfe („Zauberplätze 1. Grad“) brechen um, damit die Spalten nach dem Inhalt schmal bleiben. */
+  white-space: normal;
+  vertical-align: bottom;
+}
+.levels-table td,
+.prose .levels-table td {
+  padding: 0 2px;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+  vertical-align: middle;
+}
+.levels-table tr:last-child td,
+.prose .levels-table tr:last-child td {
+  border-bottom: none;
+}
+.levels-table .levels-level,
+.prose .levels-table .levels-level {
+  width: 1%;
+  min-width: 2.5em;
+  white-space: nowrap;
+  padding: 2px 8px 2px 4px;
+  color: var(--text-3);
+  text-align: right;
+}
+.levels-note {
+  margin-left: 0.3em;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.stats .levels-value {
+  width: 100%;
+  min-width: 2.5em;
+  border-color: transparent;
+  background: transparent;
+  padding: 2px 4px;
+}
+.stats .levels-value::placeholder {
+  color: var(--text-3);
+  opacity: 0.4;
+}
+.stats .levels-value:focus {
+  border-color: var(--line-strong);
+  background: var(--surface);
+}
+.levels-refs {
+  padding: 2px 4px;
+}
+.levels-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
+}
+.levels-link {
+  display: inline-flex;
+  align-items: center;
+}
+.levels-link .page-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.ww-block .levels-unlink,
+.ww-block .levels-add {
+  padding: 1px 3px;
+  color: var(--text-3);
+  opacity: 0;
+}
+.levels-link:hover .levels-unlink,
+.levels-refs:hover .levels-add,
+.levels-add:focus-visible,
+.levels-unlink:focus-visible {
+  opacity: 1;
+}
+.levels-pick {
+  position: relative;
+  display: inline-block;
+}
+.levels-hits {
+  position: absolute;
+  z-index: 20;
+  top: 100%;
+  left: 0;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 2px;
+}
+.levels-hits button {
+  text-align: left;
 }
 
 /* Begegnung (editor/EncounterBlock): Gruppen beim Vorbereiten, am Tisch jedes Wesen einzeln */

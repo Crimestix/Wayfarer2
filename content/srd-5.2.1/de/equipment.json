@@ -1,0 +1,8290 @@
+{
+ "format": 1,
+ "source": "srd-5.2.1",
+ "lang": "de",
+ "category": "equipment",
+ "entries": [
+  {
+   "id": "srd-5.2.1:equipment:padded-armor",
+   "category": "equipment",
+   "name": "Gepolsterte Rüstung",
+   "nameEn": "Padded Armor",
+   "parent": "srd-5.2.1:group:equipment-armor",
+   "order": 1,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Rüstungsklasse:"
+      },
+      " 11 + GES-Modifikator"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Anlegen:"
+      },
+      " 1 Minute",
+      " · ",
+      {
+       "type": "b",
+       "text": "Ablegen:"
+      },
+      " 1 Minute"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Heimlichkeit:"
+      },
+      " Nachteil"
+     ]
+    }
+   ],
+   "pdfPage": 104,
+   "kind": "armor",
+   "categoryText": "Leichte Rüstung",
+   "price": "5 GM",
+   "priceCp": 500,
+   "weight": "4 kg",
+   "weightKg": 4,
+   "armor": {
+    "kind": "light",
+    "ac": "11 + GES-Modifikator",
+    "strength": null,
+    "stealthDisadvantage": true,
+    "don": "1 Minute",
+    "doff": "1 Minute"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:leather-armor",
+   "category": "equipment",
+   "name": "Lederrüstung",
+   "nameEn": "Leather Armor",
+   "parent": "srd-5.2.1:group:equipment-armor",
+   "order": 2,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Rüstungsklasse:"
+      },
+      " 11 + GES-Modifikator"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Anlegen:"
+      },
+      " 1 Minute",
+      " · ",
+      {
+       "type": "b",
+       "text": "Ablegen:"
+      },
+      " 1 Minute"
+     ]
+    }
+   ],
+   "pdfPage": 104,
+   "kind": "armor",
+   "categoryText": "Leichte Rüstung",
+   "price": "10 GM",
+   "priceCp": 1000,
+   "weight": "5 kg",
+   "weightKg": 5,
+   "armor": {
+    "kind": "light",
+    "ac": "11 + GES-Modifikator",
+    "strength": null,
+    "stealthDisadvantage": false,
+    "don": "1 Minute",
+    "doff": "1 Minute"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:studded-leather-armor",
+   "category": "equipment",
+   "name": "Beschlagene Lederrüstung",
+   "nameEn": "Studded Leather Armor",
+   "parent": "srd-5.2.1:group:equipment-armor",
+   "order": 3,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Rüstungsklasse:"
+      },
+      " 12 + GES-Modifikator"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Anlegen:"
+      },
+      " 1 Minute",
+      " · ",
+      {
+       "type": "b",
+       "text": "Ablegen:"
+      },
+      " 1 Minute"
+     ]
+    }
+   ],
+   "pdfPage": 104,
+   "kind": "armor",
+   "categoryText": "Leichte Rüstung",
+   "price": "45 GM",
+   "priceCp": 4500,
+   "weight": "6,5 kg",
+   "weightKg": 6.5,
+   "armor": {
+    "kind": "light",
+    "ac": "12 + GES-Modifikator",
+    "strength": null,
+    "stealthDisadvantage": false,
+    "don": "1 Minute",
+    "doff": "1 Minute"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:hide-armor",
+   "category": "equipment",
+   "name": "Fellrüstung",
+   "nameEn": "Hide Armor",
+   "parent": "srd-5.2.1:group:equipment-armor",
+   "order": 4,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Rüstungsklasse:"
+      },
+      " 12 + GES-Modifikator (max. 2)"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Anlegen:"
+      },
+      " 5 Minuten",
+      " · ",
+      {
+       "type": "b",
+       "text": "Ablegen:"
+      },
+      " 1 Minute"
+     ]
+    }
+   ],
+   "pdfPage": 104,
+   "kind": "armor",
+   "categoryText": "Mittelschwere Rüstung",
+   "price": "10 GM",
+   "priceCp": 1000,
+   "weight": "6 kg",
+   "weightKg": 6,
+   "armor": {
+    "kind": "medium",
+    "ac": "12 + GES-Modifikator (max. 2)",
+    "strength": null,
+    "stealthDisadvantage": false,
+    "don": "5 Minuten",
+    "doff": "1 Minute"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:chain-shirt",
+   "category": "equipment",
+   "name": "Kettenhemd",
+   "nameEn": "Chain Shirt",
+   "parent": "srd-5.2.1:group:equipment-armor",
+   "order": 5,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Rüstungsklasse:"
+      },
+      " 13 + GES-Modifikator (max. 2)"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Anlegen:"
+      },
+      " 5 Minuten",
+      " · ",
+      {
+       "type": "b",
+       "text": "Ablegen:"
+      },
+      " 1 Minute"
+     ]
+    }
+   ],
+   "pdfPage": 104,
+   "kind": "armor",
+   "categoryText": "Mittelschwere Rüstung",
+   "price": "50 GM",
+   "priceCp": 5000,
+   "weight": "10 kg",
+   "weightKg": 10,
+   "armor": {
+    "kind": "medium",
+    "ac": "13 + GES-Modifikator (max. 2)",
+    "strength": null,
+    "stealthDisadvantage": false,
+    "don": "5 Minuten",
+    "doff": "1 Minute"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:scale-mail",
+   "category": "equipment",
+   "name": "Schuppenpanzer",
+   "nameEn": "Scale Mail",
+   "parent": "srd-5.2.1:group:equipment-armor",
+   "order": 6,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Rüstungsklasse:"
+      },
+      " 14 + GES-Modifikator (max. 2)"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Anlegen:"
+      },
+      " 5 Minuten",
+      " · ",
+      {
+       "type": "b",
+       "text": "Ablegen:"
+      },
+      " 1 Minute"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Heimlichkeit:"
+      },
+      " Nachteil"
+     ]
+    }
+   ],
+   "pdfPage": 104,
+   "kind": "armor",
+   "categoryText": "Mittelschwere Rüstung",
+   "price": "50 GM",
+   "priceCp": 5000,
+   "weight": "22,5 kg",
+   "weightKg": 22.5,
+   "armor": {
+    "kind": "medium",
+    "ac": "14 + GES-Modifikator (max. 2)",
+    "strength": null,
+    "stealthDisadvantage": true,
+    "don": "5 Minuten",
+    "doff": "1 Minute"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:breastplate",
+   "category": "equipment",
+   "name": "Brustplatte",
+   "nameEn": "Breastplate",
+   "parent": "srd-5.2.1:group:equipment-armor",
+   "order": 7,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Rüstungsklasse:"
+      },
+      " 14 + GES-Modifikator (max. 2)"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Anlegen:"
+      },
+      " 5 Minuten",
+      " · ",
+      {
+       "type": "b",
+       "text": "Ablegen:"
+      },
+      " 1 Minute"
+     ]
+    }
+   ],
+   "pdfPage": 104,
+   "kind": "armor",
+   "categoryText": "Mittelschwere Rüstung",
+   "price": "400 GM",
+   "priceCp": 40000,
+   "weight": "10 kg",
+   "weightKg": 10,
+   "armor": {
+    "kind": "medium",
+    "ac": "14 + GES-Modifikator (max. 2)",
+    "strength": null,
+    "stealthDisadvantage": false,
+    "don": "5 Minuten",
+    "doff": "1 Minute"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:half-plate-armor",
+   "category": "equipment",
+   "name": "Plattenpanzer",
+   "nameEn": "Half Plate Armor",
+   "parent": "srd-5.2.1:group:equipment-armor",
+   "order": 8,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Rüstungsklasse:"
+      },
+      " 15 + GES-Modifikator (max. 2)"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Anlegen:"
+      },
+      " 5 Minuten",
+      " · ",
+      {
+       "type": "b",
+       "text": "Ablegen:"
+      },
+      " 1 Minute"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Heimlichkeit:"
+      },
+      " Nachteil"
+     ]
+    }
+   ],
+   "pdfPage": 104,
+   "kind": "armor",
+   "categoryText": "Mittelschwere Rüstung",
+   "price": "750 GM",
+   "priceCp": 75000,
+   "weight": "20 kg",
+   "weightKg": 20,
+   "armor": {
+    "kind": "medium",
+    "ac": "15 + GES-Modifikator (max. 2)",
+    "strength": null,
+    "stealthDisadvantage": true,
+    "don": "5 Minuten",
+    "doff": "1 Minute"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:ring-mail",
+   "category": "equipment",
+   "name": "Ringpanzer",
+   "nameEn": "Ring Mail",
+   "parent": "srd-5.2.1:group:equipment-armor",
+   "order": 9,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Rüstungsklasse:"
+      },
+      " 14"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Anlegen:"
+      },
+      " 10 Minuten",
+      " · ",
+      {
+       "type": "b",
+       "text": "Ablegen:"
+      },
+      " 5 Minuten"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Heimlichkeit:"
+      },
+      " Nachteil"
+     ]
+    }
+   ],
+   "pdfPage": 104,
+   "kind": "armor",
+   "categoryText": "Schwere Rüstung",
+   "price": "30 GM",
+   "priceCp": 3000,
+   "weight": "20 kg",
+   "weightKg": 20,
+   "armor": {
+    "kind": "heavy",
+    "ac": "14",
+    "strength": null,
+    "stealthDisadvantage": true,
+    "don": "10 Minuten",
+    "doff": "5 Minuten"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:chain-mail",
+   "category": "equipment",
+   "name": "Kettenpanzer",
+   "nameEn": "Chain Mail",
+   "parent": "srd-5.2.1:group:equipment-armor",
+   "order": 10,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Rüstungsklasse:"
+      },
+      " 16"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Anlegen:"
+      },
+      " 10 Minuten",
+      " · ",
+      {
+       "type": "b",
+       "text": "Ablegen:"
+      },
+      " 5 Minuten"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Stärke:"
+      },
+      " 13"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Heimlichkeit:"
+      },
+      " Nachteil"
+     ]
+    }
+   ],
+   "pdfPage": 104,
+   "kind": "armor",
+   "categoryText": "Schwere Rüstung",
+   "price": "75 GM",
+   "priceCp": 7500,
+   "weight": "27,5 kg",
+   "weightKg": 27.5,
+   "armor": {
+    "kind": "heavy",
+    "ac": "16",
+    "strength": 13,
+    "stealthDisadvantage": true,
+    "don": "10 Minuten",
+    "doff": "5 Minuten"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:splint-armor",
+   "category": "equipment",
+   "name": "Schienenpanzer",
+   "nameEn": "Splint Armor",
+   "parent": "srd-5.2.1:group:equipment-armor",
+   "order": 11,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Rüstungsklasse:"
+      },
+      " 17"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Anlegen:"
+      },
+      " 10 Minuten",
+      " · ",
+      {
+       "type": "b",
+       "text": "Ablegen:"
+      },
+      " 5 Minuten"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Stärke:"
+      },
+      " 15"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Heimlichkeit:"
+      },
+      " Nachteil"
+     ]
+    }
+   ],
+   "pdfPage": 104,
+   "kind": "armor",
+   "categoryText": "Schwere Rüstung",
+   "price": "200 GM",
+   "priceCp": 20000,
+   "weight": "30 kg",
+   "weightKg": 30,
+   "armor": {
+    "kind": "heavy",
+    "ac": "17",
+    "strength": 15,
+    "stealthDisadvantage": true,
+    "don": "10 Minuten",
+    "doff": "5 Minuten"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:plate-armor",
+   "category": "equipment",
+   "name": "Ritterrüstung",
+   "nameEn": "Plate Armor",
+   "parent": "srd-5.2.1:group:equipment-armor",
+   "order": 12,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Rüstungsklasse:"
+      },
+      " 18"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Anlegen:"
+      },
+      " 10 Minuten",
+      " · ",
+      {
+       "type": "b",
+       "text": "Ablegen:"
+      },
+      " 5 Minuten"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Stärke:"
+      },
+      " 15"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Heimlichkeit:"
+      },
+      " Nachteil"
+     ]
+    }
+   ],
+   "pdfPage": 104,
+   "kind": "armor",
+   "categoryText": "Schwere Rüstung",
+   "price": "1.500 GM",
+   "priceCp": 150000,
+   "weight": "32,5 kg",
+   "weightKg": 32.5,
+   "armor": {
+    "kind": "heavy",
+    "ac": "18",
+    "strength": 15,
+    "stealthDisadvantage": true,
+    "don": "10 Minuten",
+    "doff": "5 Minuten"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:shield",
+   "category": "equipment",
+   "name": "Schild",
+   "nameEn": "Shield",
+   "parent": "srd-5.2.1:group:equipment-armor",
+   "order": 13,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Rüstungsklasse:"
+      },
+      " +2"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Anlegen:"
+      },
+      " Verwenden-Aktion",
+      " · ",
+      {
+       "type": "b",
+       "text": "Ablegen:"
+      },
+      " Verwenden-Aktion"
+     ]
+    }
+   ],
+   "pdfPage": 104,
+   "kind": "armor",
+   "categoryText": "Schild",
+   "price": "10 GM",
+   "priceCp": 1000,
+   "weight": "3 kg",
+   "weightKg": 3,
+   "armor": {
+    "kind": "shield",
+    "ac": "+2",
+    "strength": null,
+    "stealthDisadvantage": false,
+    "don": "Verwenden-Aktion",
+    "doff": "Verwenden-Aktion"
+   },
+   "effect": "RK +2"
+  },
+  {
+   "id": "srd-5.2.1:equipment:lantern-hooded",
+   "category": "equipment",
+   "name": "Abdeckbare Laterne",
+   "nameEn": "Lantern, Hooded",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 1,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Eine abdeckbare Laterne spendet in einem Radius von neun Metern helles Licht und in einem Radius von weiteren neun Metern dämmriges Licht. Als Bonusaktion kannst du die Haube entweder absenken und so das Licht auf dämmriges Licht in einem Radius von 1,5 Metern verringern, oder du kannst die Haube wieder anheben."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "aliases": [
+    "Laterne, abdeckbar"
+   ],
+   "categoryText": "Abenteurerausrüstung",
+   "price": "5 GM",
+   "priceCp": 500,
+   "weight": "1 kg",
+   "weightKg": 1,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:alchemists-fire",
+   "category": "equipment",
+   "name": "Alchemistenfeuer",
+   "nameEn": "Alchemist’s Fire",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 2,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Wenn du die Angriffsaktion ausführst, kannst du einen deiner Angriffe dadurch ersetzen, dass du eine Flasche mit Alchemistenfeuer wirfst. Wähle ein Ziel (Kreatur oder Gegenstand) im Abstand von bis zu sechs Metern von dir aus, das du sehen kannst. Das Ziel muss einen Geschicklichkeitsrettungswurf (SG 8 plus dein Geschicklichkeitsmodifikator plus dein Übungsbonus) bestehen, oder es erleidet 1W4 Feuerschaden und beginnt zu brennen (siehe „Regelglossar“)."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "50 GM",
+   "priceCp": 5000,
+   "weight": "0,5 kg",
+   "weightKg": 0.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:arcane-focus",
+   "category": "equipment",
+   "name": "Arkaner Fokus",
+   "nameEn": "Arcane Focus",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 3,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Ein Arkaner Fokus hat eine der Formen, die in der Tabelle „Arkane Fokusse“ aufgeführt sind. Er ist mit Juwelen besetzt oder mit Schnitzereien versehen, um arkane Magie zu kanalisieren. Hexenmeister, Magier und Zauberer können diese Gegenstände als Zauberfokus verwenden."
+     ]
+    },
+    {
+     "type": "table",
+     "title": "Arkane Fokusse",
+     "head": [
+      [
+       "Fokus"
+      ],
+      [
+       "Gewicht"
+      ],
+      [
+       "Kosten"
+      ]
+     ],
+     "rows": [
+      [
+       [
+        "Kristall"
+       ],
+       [
+        "0,5 kg"
+       ],
+       [
+        "10 GM"
+       ]
+      ],
+      [
+       [
+        "Kugel"
+       ],
+       [
+        "1,5 kg"
+       ],
+       [
+        "20 GM"
+       ]
+      ],
+      [
+       [
+        "Rute"
+       ],
+       [
+        "1 kg"
+       ],
+       [
+        "10 GM"
+       ]
+      ],
+      [
+       [
+        "Stab (auch Kampfstab)"
+       ],
+       [
+        "2 kg"
+       ],
+       [
+        "5 GM"
+       ]
+      ],
+      [
+       [
+        "Zauberstab"
+       ],
+       [
+        "0,5 kg"
+       ],
+       [
+        "10 GM"
+       ]
+      ]
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "focus",
+   "aliases": [
+    "Kristall",
+    "Kugel",
+    "Rute",
+    "Stab",
+    "Zauberstab"
+   ],
+   "categoryText": "Zauberfokus",
+   "price": "Variiert",
+   "priceCp": null,
+   "weight": "Variiert",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:case-crossbow-bolt",
+   "category": "equipment",
+   "name": "Behälter (Armbrustbolzen)",
+   "nameEn": "Case, Crossbow Bolt",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 4,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Ein Behälter für Armbrustbolzen fasst bis zu 20 Bolzen."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "aliases": [
+    "Behälter, Armbrustbolzen"
+   ],
+   "categoryText": "Abenteurerausrüstung",
+   "price": "1 GM",
+   "priceCp": 100,
+   "weight": "0,5 kg",
+   "weightKg": 0.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:case-map-or-scroll",
+   "category": "equipment",
+   "name": "Behälter (Karte oder Schriftrolle)",
+   "nameEn": "Case, Map or Scroll",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 5,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Ein Karten- oder Schriftrollenbehälter fasst bis zu zehn Papierbögen oder fünf Pergamentbögen."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "aliases": [
+    "Behälter, Karten oder Schriftrollen"
+   ],
+   "categoryText": "Abenteurerausrüstung",
+   "price": "1 GM",
+   "priceCp": 100,
+   "weight": "0,5 kg",
+   "weightKg": 0.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:pouch",
+   "category": "equipment",
+   "name": "Beutel",
+   "nameEn": "Pouch",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 6,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Ein Beutel fasst bis zu drei Kilogramm in einem Volumen von 5,6 Litern."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "5 SM",
+   "priceCp": 50,
+   "weight": "0,5 kg",
+   "weightKg": 0.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:lantern-bullseye",
+   "category": "equipment",
+   "name": "Blendlaterne",
+   "nameEn": "Lantern, Bullseye",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 7,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Eine Blendlaterne spendet in einem Kegel von 18 Metern helles Licht und in weiteren 18 Metern dämmriges Licht."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "10 GM",
+   "priceCp": 1000,
+   "weight": "1 kg",
+   "weightKg": 1,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:crowbar",
+   "category": "equipment",
+   "name": "Brechstange",
+   "nameEn": "Crowbar",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 8,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Wenn du eine Brechstange verwendest, bist du bei Stärkewürfen im Vorteil, bei denen sich die Hebelwirkung der Brechstange anwenden lässt."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "2 GM",
+   "priceCp": 200,
+   "weight": "2,5 kg",
+   "weightKg": 2.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:book",
+   "category": "equipment",
+   "name": "Buch",
+   "nameEn": "Book",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 9,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Ein Buch enthält Belletristik oder Sachtexte. Wenn du ein korrektes Sachbuch zu einem Thema liest, erhältst du einen Bonus von +5 auf Intelligenzwürfe (Arkane Kunde, Geschichte, Naturkunde oder Religion) zu diesem Thema."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "25 GM",
+   "priceCp": 2500,
+   "weight": "2,5 kg",
+   "weightKg": 2.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:blanket",
+   "category": "equipment",
+   "name": "Decke",
+   "nameEn": "Blanket",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 10,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "In eine Decke gewickelt bist du bei Rettungswürfen gegen extreme Kälte (siehe „Werkzeugkasten fürs Spiel“) im Vorteil."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "5 SM",
+   "priceCp": 50,
+   "weight": "1,5 kg",
+   "weightKg": 1.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:diplomats-pack",
+   "category": "equipment",
+   "name": "Diplomatenausrüstung",
+   "nameEn": "Diplomat’s Pack",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 11,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Eine Diplomatenausrüstung enthält folgende Gegenstände: zwei Karten- oder Schriftrollenbehälter, feine Kleidung, Lampe, vier Flaschen Öl, fünf Bögen Papier, Parfüm, fünf Bögen Pergament, Tinte, fünf Tintenfüller, Truhe und Zunderkästchen."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "pack",
+   "categoryText": "Ausrüstungspaket",
+   "price": "39 GM",
+   "priceCp": 3900,
+   "weight": "19,5 kg",
+   "weightKg": 19.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:druidic-focus",
+   "category": "equipment",
+   "name": "Druidischer Fokus",
+   "nameEn": "Druidic Focus",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 12,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Ein Druidischer Fokus hat eine der Formen, die in der Tabelle „Druidische Fokusse“ aufgeführt sind."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      "Er ist mit Schnitzereien, Bändern oder Malereien versehen, um Urmagie zu kanalisieren. Ein Druide oder Waldläufer kann einen solchen Gegenstand als Zauberfokus verwenden."
+     ]
+    },
+    {
+     "type": "table",
+     "title": "Druidische Fokusse",
+     "head": [
+      [
+       "Fokus"
+      ],
+      [
+       "Gewicht"
+      ],
+      [
+       "Kosten"
+      ]
+     ],
+     "rows": [
+      [
+       [
+        "Holzstab (auch Kampfstab)"
+       ],
+       [
+        "2 kg"
+       ],
+       [
+        "5 GM"
+       ]
+      ],
+      [
+       [
+        "Mistelzweig"
+       ],
+       [],
+       [
+        "1 GM"
+       ]
+      ],
+      [
+       [
+        "Zauberstab aus Eibe"
+       ],
+       [
+        "0,5 kg"
+       ],
+       [
+        "10 GM"
+       ]
+      ]
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "focus",
+   "aliases": [
+    "Holzstab",
+    "Mistelzweig",
+    "Zauberstab aus Eibe"
+   ],
+   "categoryText": "Zauberfokus",
+   "price": "Variiert",
+   "priceCp": null,
+   "weight": "Variiert",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:bucket",
+   "category": "equipment",
+   "name": "Eimer",
+   "nameEn": "Bucket",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 13,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Ein Eimer fasst bis zu 14 Liter."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "5 KM",
+   "priceCp": 5,
+   "weight": "1 kg",
+   "weightKg": 1,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:burglars-pack",
+   "category": "equipment",
+   "name": "Einbrecherausrüstung",
+   "nameEn": "Burglar’s Pack",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 14,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Eine Einbrecherausrüstung enthält folgende Gegenstände: Abdeckbare Laterne, Brechstange, Glocke, zehn Kerzen, Metallkügelchen, sieben Flaschen Öl, Rucksack, Seil, fünf Tagesrationen, Trinkschlauch und Zunderkästchen."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "pack",
+   "categoryText": "Ausrüstungspaket",
+   "price": "16 GM",
+   "priceCp": 1600,
+   "weight": "21 kg",
+   "weightKg": 21,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:explorers-pack",
+   "category": "equipment",
+   "name": "Entdeckerausrüstung",
+   "nameEn": "Explorer’s Pack",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 15,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Eine Entdeckerausrüstung enthält folgende Gegenstände: zehn Fackeln, zwei Flaschen Öl, Rucksack, Schlafsack, Seil, zehn Tagesrationen, Trinkschlauch und Zunderkästchen."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "pack",
+   "categoryText": "Ausrüstungspaket",
+   "price": "10 GM",
+   "priceCp": 1000,
+   "weight": "27,5 kg",
+   "weightKg": 27.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:grappling-hook",
+   "category": "equipment",
+   "name": "Enterhaken",
+   "nameEn": "Grappling Hook",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 16,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Als Verwenden-Aktion kannst du den Enterhaken nach einer Reling, einem Sims oder einem anderen geeigneten Gegenstand im Abstand von bis zu 15 Metern von dir werfen. Er greift, wenn du einen SG-13-Geschicklichkeitswurf (Akrobatik) bestehst. Wenn du ein Seil am Haken befestigt hast, kannst du daran hochklettern."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "2 GM",
+   "priceCp": 200,
+   "weight": "2 kg",
+   "weightKg": 2,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:torch",
+   "category": "equipment",
+   "name": "Fackel",
+   "nameEn": "Torch",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 17,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Eine Fackel brennt eine Stunde lang. Sie spendet in einem Radius von sechs Metern helles Licht und in einem Radius von weiteren sechs Metern dämmriges Licht. Mithilfe der Angriffsaktion kannst du mit der Fackel angreifen, wobei du sie als einfache Nahkampfwaffe verwendest. Bei einem Treffer erleidet das Ziel 1 Feuerschaden."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "1 KM",
+   "priceCp": 1,
+   "weight": "0,5 kg",
+   "weightKg": 0.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:barrel",
+   "category": "equipment",
+   "name": "Fass",
+   "nameEn": "Barrel",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 18,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Ein Fass bietet ein Volumen von 112 Litern und kann Flüssigkeiten oder trockene Güter fassen."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "2 GM",
+   "priceCp": 200,
+   "weight": "35 kg",
+   "weightKg": 35,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:spyglass",
+   "category": "equipment",
+   "name": "Fernrohr",
+   "nameEn": "Spyglass",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 19,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Durch ein Fernrohr erscheint alles doppelt so groß."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "1.000 GM",
+   "priceCp": 100000,
+   "weight": "0,5 kg",
+   "weightKg": 0.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:bottle-glass",
+   "category": "equipment",
+   "name": "Flasche (Glas)",
+   "nameEn": "Bottle, Glass",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 20,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Eine Glasflasche fasst bis zu 0,75 Liter."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "aliases": [
+    "Flasche, Glas"
+   ],
+   "categoryText": "Abenteurerausrüstung",
+   "price": "2 GM",
+   "priceCp": 200,
+   "weight": "1 kg",
+   "weightKg": 1,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:block-and-tackle",
+   "category": "equipment",
+   "name": "Flaschenzug",
+   "nameEn": "Block and Tackle",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 21,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Mit einem Flaschenzug kannst du das Vierfache des Gewichts anheben, das du auf normale Weise heben könntest."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "1 GM",
+   "priceCp": 100,
+   "weight": "2,5 kg",
+   "weightKg": 2.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:flask",
+   "category": "equipment",
+   "name": "Flasche",
+   "nameEn": "Flask",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 22,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Eine Flasche fasst bis zu 0,5 Liter."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "2 KM",
+   "priceCp": 2,
+   "weight": "0,5 kg",
+   "weightKg": 0.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:antitoxin",
+   "category": "equipment",
+   "name": "Gegengift",
+   "nameEn": "Antitoxin",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 23,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Als Bonusaktion kannst du eine Phiole mit Gegengift zu dir nehmen, damit deine Rettungswürfe zum Vermeiden oder Beenden des Zustands ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:conditions:poisoned",
+       "text": "Vergiftet"
+      },
+      " eine Stunde lang im Vorteil sind."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "50 GM",
+   "priceCp": 5000,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:scholars-pack",
+   "category": "equipment",
+   "name": "Gelehrtenausrüstung",
+   "nameEn": "Scholar’s Pack",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 24,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Eine Gelehrtenausrüstung enthält folgende Gegenstände: Buch, Lampe, zehn Flaschen Öl, zehn Bögen Pergament, Rucksack, Tinte, Tintenfüller und Zunderkästchen."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "pack",
+   "categoryText": "Ausrüstungspaket",
+   "price": "40 GM",
+   "priceCp": 4000,
+   "weight": "11 kg",
+   "weightKg": 11,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:ammunition",
+   "category": "equipment",
+   "name": "Geschosse",
+   "nameEn": "Ammunition",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 25,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Geschosse werden für Waffen mit der Eigenschaft Geschosse benötigt. Die jeweils erforderliche Art der Geschosse ist in der Waffenbeschreibung angegeben. In der Tabelle „Geschosse“ sind die verschiedenen Arten sowie die Mengen aufgeführt, die du beim Kauf erhältst. Außerdem ist der Gegenstand genannt, der üblicherweise zur Aufbewahrung der Geschosse verwendet wird (er muss separat erworben werden)."
+     ]
+    },
+    {
+     "type": "table",
+     "title": "Geschosse",
+     "head": [
+      [
+       "Typ"
+      ],
+      [
+       "Anzahl"
+      ],
+      [
+       "Aufbewahrung"
+      ],
+      [
+       "Gewicht"
+      ],
+      [
+       "Kosten"
+      ]
+     ],
+     "rows": [
+      [
+       [
+        "Bolzen"
+       ],
+       [
+        "20"
+       ],
+       [
+        "Behälter"
+       ],
+       [
+        "0,75 kg"
+       ],
+       [
+        "1 GM"
+       ]
+      ],
+      [
+       [
+        "Munition (Feuerwaffe)"
+       ],
+       [
+        "10"
+       ],
+       [
+        "Beutel"
+       ],
+       [
+        "1 kg"
+       ],
+       [
+        "3 GM"
+       ]
+      ],
+      [
+       [
+        "Munition (Schleuder)"
+       ],
+       [
+        "20"
+       ],
+       [
+        "Beutel"
+       ],
+       [
+        "0,75 kg"
+       ],
+       [
+        "4 KM"
+       ]
+      ],
+      [
+       [
+        "Pfeile (Blasrohr)"
+       ],
+       [
+        "50"
+       ],
+       [
+        "Beutel"
+       ],
+       [
+        "0,5 kg"
+       ],
+       [
+        "1 GM"
+       ]
+      ],
+      [
+       [
+        "Pfeile"
+       ],
+       [
+        "20"
+       ],
+       [
+        "Köcher"
+       ],
+       [
+        "0,5 kg"
+       ],
+       [
+        "1 GM"
+       ]
+      ]
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "ammunition",
+   "aliases": [
+    "Bolzen",
+    "Munition (Feuerwaffe)",
+    "Munition (Schleuder)",
+    "Pfeile (Blasrohr)",
+    "Pfeile"
+   ],
+   "categoryText": "Geschosse",
+   "price": "Variiert",
+   "priceCp": null,
+   "weight": "Variiert",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:dungeoneers-pack",
+   "category": "equipment",
+   "name": "Gewölbeforscherausrüstung",
+   "nameEn": "Dungeoneer’s Pack",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 26,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Eine Gewölbeforscherausrüstung enthält folgende Gegenstände: Brechstange, zehn Fackeln, Krähenfüße, zwei Flaschen Öl, Rucksack, Seil, zehn Tagesrationen, Trinkschlauch und Zunderkästchen."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "pack",
+   "categoryText": "Ausrüstungspaket",
+   "price": "12 GM",
+   "priceCp": 1200,
+   "weight": "27,5 kg",
+   "weightKg": 27.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:poison-basic",
+   "category": "equipment",
+   "name": "Gift (einfach)",
+   "nameEn": "Poison, Basic",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 27,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Als Bonusaktion kannst du mit einer Phiole einfachen Gifts eine Waffe oder bis zu drei Geschosse behandeln. Eine Kreatur, die durch die vergiftete Waffe oder ein vergiftetes Geschoss Hieb- oder Stichschaden erleidet, erleidet zusätzlich 1W4 Giftschaden. Wenn das Gift aufgetragen wurde, bleibt es wirksam, bis eine Minute vergangen ist oder sein Schaden bewirkt wurde, je nachdem, was zuerst eintritt."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "aliases": [
+    "Gift, einfach"
+   ],
+   "categoryText": "Abenteurerausrüstung",
+   "price": "100 GM",
+   "priceCp": 10000,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:bell",
+   "category": "equipment",
+   "name": "Glocke",
+   "nameEn": "Bell",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 28,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Wenn eine Glocke mit der Verwenden-Aktion geläutet wird, ist ihr Läuten bis zu 18 Meter weit zu hören."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "1 GM",
+   "priceCp": 100,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:manacles",
+   "category": "equipment",
+   "name": "Handschellen",
+   "nameEn": "Manacles",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 29,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Als Verwenden-Aktion kannst du mit Handschellen eine nicht bereitwillige, kleine oder mittelgroße Kreatur im Abstand von bis zu 1,5 Metern von dir fesseln, die gepackt, kampfunfähig oder festgesetzt ist, sofern du einen SG-13-Geschicklichkeitswurf (Fingerfertigkeit) bestehst. Eine auf diese Art gefesselte Kreatur ist bei Angriffswürfen im Nachteil. Außerdem ist sie festgesetzt, sofern die Handschellen an einem fixierten Gegenstand wie einer Kette oder einem Haken befestigt sind. Aus den Handschellen zu entkommen erfordert einen erfolgreichen SG-20-Geschicklichkeitswurf (Fingerfertigkeit) als Aktion. Die Handschellen zu sprengen erfordert einen erfolgreichen SG-25-Stärkewurf (Athletik) als Aktion."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      "Zu jedem Paar Handschellen gehört ein Schlüssel. Ohne den Schlüssel kann eine Kreatur versuchen, das Schloss der Handschellen mit Diebeswerkzeug und einem erfolgreichen SG-15-Geschicklichkeitswurf (Fingerfertigkeit) zu knacken."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "2 GM",
+   "priceCp": 200,
+   "weight": "3 kg",
+   "weightKg": 3,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:healers-kit",
+   "category": "equipment",
+   "name": "Heilerausrüstung",
+   "nameEn": "Healer’s Kit",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 30,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Eine Heilerausrüstung reicht für zehn Anwendungen. Als Verwenden-Aktion kannst du eine der Anwendungen verbrauchen, um eine bewusstlose Kreatur mit 0 Trefferpunkten zu stabilisieren, ohne dass du dazu einen Weisheitswurf (Heilkunde) ausführen musst."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "5 GM",
+   "priceCp": 500,
+   "weight": "1,5 kg",
+   "weightKg": 1.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:holy-symbol",
+   "category": "equipment",
+   "name": "Heiliges Symbol",
+   "nameEn": "Holy Symbol",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 31,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Ein heiliges Symbol hat eine der Formen, die in der Tabelle „Heilige Symbole“ aufgeführt sind. Es ist mit Juwelen besetzt oder mit Malereien versehen, um göttliche Magie zu kanalisieren. Kleriker und Paladine können ein heiliges Symbol als Zauberfokus verwenden."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      "In der Tabelle ist angegeben, ob ein heiliges Symbol gehalten oder getragen werden oder sich auf Stoff (wie ein Wappenrock oder Banner) oder einem Schild befinden muss."
+     ]
+    },
+    {
+     "type": "table",
+     "title": "Heilige Symbole",
+     "head": [
+      [
+       "Symbol"
+      ],
+      [
+       "Gewicht"
+      ],
+      [
+       "Kosten"
+      ]
+     ],
+     "rows": [
+      [
+       [
+        "Amulett (getragen oder gehalten)"
+       ],
+       [
+        "0,5 kg"
+       ],
+       [
+        "5 GM"
+       ]
+      ],
+      [
+       [
+        "Emblem (auf Stoff oder Schild)"
+       ],
+       [],
+       [
+        "5 GM"
+       ]
+      ],
+      [
+       [
+        "Reliquie (gehalten)"
+       ],
+       [
+        "1 kg"
+       ],
+       [
+        "5 GM"
+       ]
+      ]
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "focus",
+   "aliases": [
+    "Amulett",
+    "Emblem",
+    "Reliquie"
+   ],
+   "categoryText": "Zauberfokus",
+   "price": "Variiert",
+   "priceCp": null,
+   "weight": "Variiert",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:potion-of-healing",
+   "category": "equipment",
+   "name": "Heiltrank",
+   "nameEn": "Potion of Healing",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 32,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Dieser Trank ist ein magischer Gegenstand. Als Bonusaktion kannst du ihn zu dir nehmen oder einer anderen Kreatur im Abstand von bis zu 1,5 Metern von dir verabreichen. Eine Kreatur, die die magische rote Flüssigkeit in dieser Phiole trinkt, erhält 2W4+2 Trefferpunkte zurück."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "50 GM",
+   "priceCp": 5000,
+   "weight": "0,25 kg",
+   "weightKg": 0.25,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:hunting-trap",
+   "category": "equipment",
+   "name": "Jagdfalle",
+   "nameEn": "Hunting Trap",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 33,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Als Verwenden-Aktion kannst du eine Jagdfalle stellen – einen gezahnten Stahlring, der zuschnappt, wenn eine Kreatur auf die Druckplatte in der Mitte tritt. Die Falle ist mit einer schweren Kette an einem Fixpunkt wie einem Baum oder einem in den Boden gerammten Pfahl befestigt. Eine Kreatur, die auf die Platte tritt, muss einen SG-13-Geschicklichkeitsrettungswurf bestehen, oder sie erleidet 1W4 Stichschaden, und ihre Bewegungsrate ist bis zum Beginn ihres nächsten Zugs auf 0 verringert. Anschließend ist die Bewegung der Kreatur durch die Länge der Kette (üblicherweise ein Meter) begrenzt, bis die Kreatur sich aus der Falle befreien kann. Eine Kreatur kann ihre Aktion verwenden, um einen SG-13-Stärkewurf (Athletik) auszuführen. Bei einem Erfolg befreit es sich selbst oder eine andere Kreatur in Reichweite aus der Falle. Jeder misslungene Wurf fügt der Kreatur in der Falle 1 Stichschaden zu."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "5 GM",
+   "priceCp": 500,
+   "weight": "12,5 kg",
+   "weightKg": 12.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:map",
+   "category": "equipment",
+   "name": "Karte",
+   "nameEn": "Map",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 34,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Wenn du eine korrekte Karte konsultierst, hast du einen Bonus von +5 auf Weisheitswürfe (Überlebenskunst), die du ausführst, um dich im auf der Karte dargestellten Gebiet zurechtzufinden."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "1 GM",
+   "priceCp": 100,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:candle",
+   "category": "equipment",
+   "name": "Kerze",
+   "nameEn": "Candle",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 35,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Eine brennende Kerze spendet eine Stunde lang in einem Radius von 1,5 Metern helles Licht und in einem Radius von weiteren 1,5 Metern dämmriges Licht."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "1 KM",
+   "priceCp": 1,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:chain",
+   "category": "equipment",
+   "name": "Kette",
+   "nameEn": "Chain",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 36,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Als Verwenden-Aktion kannst du eine Kette um eine nicht bereitwillige Kreatur im Abstand von bis zu 1,5 Metern von dir schlingen, die gepackt, kampfunfähig oder festgesetzt ist, sofern du einen SG-13-Stärkewurf (Athletik) bestehst. Werden die Beine der Kreatur gefesselt, so ist die Kreatur festgesetzt, bis sie entkommt. Um die Kette abzustreifen, muss die Kreatur als Aktion einen SG-18-Geschicklichkeitswurf (Akrobatik) bestehen. Die Kette zu sprengen erfordert einen erfolgreichen SG-20-Stärkewurf (Athletik) als Aktion."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "5 GM",
+   "priceCp": 500,
+   "weight": "5 kg",
+   "weightKg": 5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:clothes-fine",
+   "category": "equipment",
+   "name": "Kleidung, fein",
+   "nameEn": "Clothes, Fine",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 37,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Feine Kleidung besteht aus teuren Stoffen und ist mit kunstvollen Details verziert. Manche Veranstaltungen und Orte können nur in feiner Kleidung besucht werden."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "15 GM",
+   "priceCp": 1500,
+   "weight": "3 kg",
+   "weightKg": 3,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:clothes-travelers",
+   "category": "equipment",
+   "name": "Kleidung, Reise",
+   "nameEn": "Clothes, Traveler’s",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 38,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Reisekleidung besteht aus belastbarem Material und eignet sich zum Reisen durch verschiedene Umgebungen."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "2 GM",
+   "priceCp": 200,
+   "weight": "2 kg",
+   "weightKg": 2,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:climbers-kit",
+   "category": "equipment",
+   "name": "Kletterausrüstung",
+   "nameEn": "Climber’s Kit",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 39,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Zur Kletterausrüstung gehören Gurtzeug, Handschuhe, Kletterhaken und Steigeisen. Als Verwenden-Aktion kannst du dich mit der Kletterausrüstung durch Verankern sichern, um vom Ankerpunkt nicht tiefer als 7,5 Meter stürzen zu können. In diesem Fall kannst du dich höchstens 7,5 Meter weit bewegen, ohne den Anker als Bonusaktion zu lösen."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "25 GM",
+   "priceCp": 2500,
+   "weight": "6 kg",
+   "weightKg": 6,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:quiver",
+   "category": "equipment",
+   "name": "Köcher",
+   "nameEn": "Quiver",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 40,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Ein Köcher fasst bis zu 20 Pfeile."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "1 GM",
+   "priceCp": 100,
+   "weight": "0,5 kg",
+   "weightKg": 0.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:basket",
+   "category": "equipment",
+   "name": "Korb",
+   "nameEn": "Basket",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 41,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Ein Korb fasst bis zu 20 Kilogramm in einem Volumen von 56 Litern."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "4 SM",
+   "priceCp": 40,
+   "weight": "1 kg",
+   "weightKg": 1,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:costume",
+   "category": "equipment",
+   "name": "Kostüm",
+   "nameEn": "Costume",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 42,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Wenn du ein Kostüm trägst, bist du bei allen Attributswürfen im Vorteil, die du ausführst, um dich als die entsprechende Person oder Art von Person zu tarnen."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "5 GM",
+   "priceCp": 500,
+   "weight": "2 kg",
+   "weightKg": 2,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:caltrops",
+   "category": "equipment",
+   "name": "Krähenfüße",
+   "nameEn": "Caltrops",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 43,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Als Verwenden-Aktion kannst du Krähenfüße aus ihrem Beutel nehmen und in einem Bereich von 2,3 Quadratmetern im Abstand von bis zu 1,5 Metern von dir auslegen. Eine Kreatur, die diesen Bereich erstmals in einem Zug betritt, muss einen SG-15-Geschicklichkeitsrettungswurf bestehen, oder sie erleidet 1 Stichschaden, und ihre Bewegungsrate ist bis zum Beginn ihres nächsten Zugs auf 0 verringert. Es dauert zehn Minuten, die Krähenfüße wieder einzusammeln."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "1 GM",
+   "priceCp": 100,
+   "weight": "1 kg",
+   "weightKg": 1,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:jug",
+   "category": "equipment",
+   "name": "Krug",
+   "nameEn": "Jug",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 44,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Ein Krug fasst bis zu 4 Liter."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "2 KM",
+   "priceCp": 2,
+   "weight": "2 kg",
+   "weightKg": 2,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:lamp",
+   "category": "equipment",
+   "name": "Lampe",
+   "nameEn": "Lamp",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 45,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Eine Lampe brennt mit Öl und spendet in einem Radius von 4,5 Metern helles Licht und in einem Radius von weiteren neun Metern dämmriges Licht."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "5 SM",
+   "priceCp": 50,
+   "weight": "0,5 kg",
+   "weightKg": 0.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:ladder",
+   "category": "equipment",
+   "name": "Leiter",
+   "nameEn": "Ladder",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 46,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Eine Leiter ist drei Meter lang. Du musst klettern, um dich an ihr hinauf- oder hinabzubewegen."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "1 SM",
+   "priceCp": 10,
+   "weight": "12,5 kg",
+   "weightKg": 12.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:magnifying-glass",
+   "category": "equipment",
+   "name": "Lupe",
+   "nameEn": "Magnifying Glass",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 47,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Mit einer Lupe bist du bei allen Attributswürfen zum Einschätzen oder Untersuchen kleiner oder detailreicher Gegenstände im Vorteil. Wenn du mit einer Lupe ein Feuer entfachen willst, benötigst du Sonnenlicht oder vergleichbar helles Licht zum Bündeln, Zunder zum Anzünden und etwa fünf Minuten Zeit."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "100 GM",
+   "priceCp": 10000,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:component-pouch",
+   "category": "equipment",
+   "name": "Materialkomponentenbeutel",
+   "nameEn": "Component Pouch",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 48,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Ein Materialkomponentenbeutel ist wasserdicht und so unterteilt, dass er alle kostenlosen Materialkomponenten deiner Zauber aufnehmen kann."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "25 GM",
+   "priceCp": 2500,
+   "weight": "1 kg",
+   "weightKg": 1,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:ball-bearings",
+   "category": "equipment",
+   "name": "Metallkügelchen",
+   "nameEn": "Ball Bearings",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 49,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Als Verwenden-Aktion kannst du Metallkügelchen aus ihrem Beutel schütten. Sie verteilen sich und bedecken einen 1 Quadratmeter großen ebenen Bereich im Abstand von bis zu drei Metern von dir. Eine Kreatur, die diesen Bereich erstmals in einem Zug betritt, muss einen SG-10-Geschicklichkeitsrettungswurf bestehen, oder sie stürzt und hat den Zustand ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:conditions:prone",
+       "text": "Liegend"
+      },
+      ". Es dauert zehn Minuten, die Metallkügelchen wieder einzusammeln."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "1 GM",
+   "priceCp": 100,
+   "weight": "1 kg",
+   "weightKg": 1,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:net",
+   "category": "equipment",
+   "name": "Netz",
+   "nameEn": "Net",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 50,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Wenn du die Angriffsaktion ausführst, kannst du einen deiner Angriffe dadurch ersetzen, dass du ein Netz wirfst. Ziele auf eine Kreatur im Abstand von bis zu 4,5 Metern von dir, die du sehen kannst. Das Ziel muss einen Geschicklichkeitsrettungswurf (SG 8 plus dein Geschicklichkeitsmodifikator plus dein Übungsbonus) bestehen, oder es ist festgesetzt, bis es entkommt. Es besteht den Rettungswurf automatisch, wenn es von mindestens riesiger Größe ist."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      "Zum Entkommen muss das Ziel eine Aktion ausführen und einen SG-10-Stärkewurf (Athletik) bestehen. Alternativ kann eine andere Kreatur im Abstand von bis zu 1,5 Metern vom Ziel auf die gleiche Weise versuchen, das festgesetzte Ziel zu befreien. Durch Zerstören des Netzes (RK 10, 5 TP, Immunität gegen Gift-, psychischen und Wuchtschaden) wird das Ziel ebenfalls befreit, und der Effekt endet."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "1 GM",
+   "priceCp": 100,
+   "weight": "1,5 kg",
+   "weightKg": 1.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:oil",
+   "category": "equipment",
+   "name": "Öl",
+   "nameEn": "Oil",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 51,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Du kannst eine Kreatur, einen Gegenstand oder einen Bereich mit Öl bedecken oder das Öl als Brennstoff verwenden wie unten beschrieben."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      "Eine Kreatur oder einen Gegenstand bedecken:"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      "Wenn du die Angriffsaktion ausführst, kannst du einen deiner Angriffe dadurch ersetzen, dass du eine Flasche Öl wirfst. Wähle ein Ziel (Kreatur oder Gegenstand) im Abstand von bis zu sechs Metern von dir aus. Das Ziel muss einen Geschicklichkeitsrettungswurf (SG 8 plus dein Geschicklichkeitsmodifikator plus dein Übungsbonus) bestehen, oder es wird mit Öl bedeckt. Wenn das Ziel Feuerschaden erleidet, bevor das Öl (nach einer Minute) getrocknet ist, bewirkt das brennende Öl zusätzlich 5 Feuerschaden."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Einen Bereich bedecken:"
+      },
+      " ",
+      "Als Verwenden-Aktion kannst du eine Ölflasche auf ebenem Boden ausgießen. Das Öl bedeckt einen Bereich von 2,3 Quadratmetern im Abstand von bis zu 1,5 Metern von dir. Wenn das Öl angezündet wird, brennt es bis zum Ende des Zugs zwei Runden nach dem Entzünden (oder zwölf Sekunden lang) und fügt jeder Kreatur, die den Bereich betritt oder ihren Zug darin beendet, 5 Feuerschaden zu. Eine Kreatur kann diesen Schaden nur einmal pro Zug erleiden."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Brennstoff:"
+      },
+      " ",
+      "Öl dient als Brennstoff für Lampen und Laternen. Eine Flasche Öl brennt sechs Stunden lang in einer Lampe oder Laterne. Diese Brenndauer muss nicht am Stück erfolgen. Das brennende Öl kann (als Verwenden-Aktion) gelöscht und später erneut entzündet werden, bis es insgesamt sechs Stunden lang gebrannt hat."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "1 SM",
+   "priceCp": 10,
+   "weight": "0,5 kg",
+   "weightKg": 0.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:paper",
+   "category": "equipment",
+   "name": "Papier",
+   "nameEn": "Paper",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 52,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Ein Bogen Papier bietet Platz für etwa 250 handgeschriebene Wörter."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "2 SM",
+   "priceCp": 20,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:perfume",
+   "category": "equipment",
+   "name": "Parfüm",
+   "nameEn": "Perfume",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 53,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Parfüm gibt es in Phiolen zu je 120 ml. Wenn du dich parfümierst, bist du eine Stunde lang bei Charismawürfen (Überzeugen) zum Beeinflussen von Humanoiden im Vorteil, die sich im Abstand von bis zu 1,5 Metern von dir befinden und dir gegenüber gleichgültig sind."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "5 GM",
+   "priceCp": 500,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:parchment",
+   "category": "equipment",
+   "name": "Pergament",
+   "nameEn": "Parchment",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 54,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Ein Bogen Pergament bietet Platz für etwa 250 handgeschriebene Wörter."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "1 SM",
+   "priceCp": 10,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:vial",
+   "category": "equipment",
+   "name": "Phiole",
+   "nameEn": "Vial",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 55,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Eine Phiole fasst bis zu 120 Milliliter."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "1 GM",
+   "priceCp": 100,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:priests-pack",
+   "category": "equipment",
+   "name": "Priesterausrüstung",
+   "nameEn": "Priest’s Pack",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 56,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Eine Priesterausrüstung enthält folgende Gegenstände: Decke, Lampe, Rucksack, Robe, sieben Tagesrationen, Weihwasser und Zunderkästchen."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "pack",
+   "categoryText": "Ausrüstungspaket",
+   "price": "33 GM",
+   "priceCp": 3300,
+   "weight": "14,5 kg",
+   "weightKg": 14.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:ram-portable",
+   "category": "equipment",
+   "name": "Rammbock (tragbar)",
+   "nameEn": "Ram, Portable",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 57,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Mit einem tragbaren Rammbock kannst du Türen aufbrechen. Dabei erhältst du einen Bonus von +4 auf den Stärkewurf. Wenn ein anderer Charakter dir hilft, den Rammbock zu verwenden, bist du bei diesem Wurf im Vorteil."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "aliases": [
+    "Rammbock, tragbar"
+   ],
+   "categoryText": "Abenteurerausrüstung",
+   "price": "4 GM",
+   "priceCp": 400,
+   "weight": "17,5 kg",
+   "weightKg": 17.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:rations",
+   "category": "equipment",
+   "name": "Rationen",
+   "nameEn": "Rations",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 58,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Rationen enthalten reisetaugliche Nahrung wie Trockenfleisch, Trockenfrüchte, Zwieback und Nüsse. Nahrungsmangel führt zu Risiken, die unter „Unterernährung“ unter „Regelglossar“ aufgeführt sind."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "5 SM",
+   "priceCp": 50,
+   "weight": "1 kg",
+   "weightKg": 1,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:robe",
+   "category": "equipment",
+   "name": "Robe",
+   "nameEn": "Robe",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 59,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Eine Robe hat eine berufliche oder zeremonielle Bedeutung. Manche Veranstaltungen und Orte können nur in Roben von bestimmter Farbe oder mit bestimmten Symbolen besucht werden."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "1 GM",
+   "priceCp": 100,
+   "weight": "2 kg",
+   "weightKg": 2,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:backpack",
+   "category": "equipment",
+   "name": "Rucksack",
+   "nameEn": "Backpack",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 60,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Ein Rucksack fasst bis zu 15 Kilogramm in einem Volumen von 28 Litern. Kann auch als Satteltasche dienen."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "2 GM",
+   "priceCp": 200,
+   "weight": "2,5 kg",
+   "weightKg": 2.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:sack",
+   "category": "equipment",
+   "name": "Sack",
+   "nameEn": "Sack",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 61,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Ein Sack fasst bis zu 15 Kilogramm in einem Volumen von 28 Litern."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "1 KM",
+   "priceCp": 1,
+   "weight": "0,25 kg",
+   "weightKg": 0.25,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:acid",
+   "category": "equipment",
+   "name": "Säure",
+   "nameEn": "Acid",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 62,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Wenn du die Angriffsaktion ausführst, kannst du einen deiner Angriffe dadurch ersetzen, dass du eine Phiole mit Säure wirfst. Wähle ein Ziel (Kreatur oder Gegenstand) im Abstand von bis zu sechs Metern von dir aus, das du sehen kannst. Das Ziel muss einen Geschicklichkeitsrettungswurf (SG 8 plus dein Geschicklichkeitsmodifikator plus dein Übungsbonus) bestehen, oder es erleidet 2W6 Säureschaden."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "25 GM",
+   "priceCp": 2500,
+   "weight": "0,5 kg",
+   "weightKg": 0.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:shovel",
+   "category": "equipment",
+   "name": "Schaufel",
+   "nameEn": "Shovel",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 63,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Mit der Schaufel kannst du in einer Stunde Arbeit ein Loch von 1,5 Metern Kantenlänge in die Erde (oder vergleichbares Material) graben."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "2 GM",
+   "priceCp": 200,
+   "weight": "2,5 kg",
+   "weightKg": 2.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:bedroll",
+   "category": "equipment",
+   "name": "Schlafsack",
+   "nameEn": "Bedroll",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 64,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "In einem Schlafsack kann eine kleine oder mittelgroße Kreatur schlafen. Im Schlafsack bestehst du Rettungswürfe gegen extreme Kälte (siehe „Werkzeugkasten fürs Spiel“) automatisch."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "1 GM",
+   "priceCp": 100,
+   "weight": "3,5 kg",
+   "weightKg": 3.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:lock",
+   "category": "equipment",
+   "name": "Schloss",
+   "nameEn": "Lock",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 65,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Zu einem Schloss gehört ein Schlüssel. Ohne den Schlüssel kann eine Kreatur versuchen, das Schloss mit Diebeswerkzeug und einem erfolgreichen SG-15-Geschicklichkeitswurf (Fingerfertigkeit) zu knacken."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "10 GM",
+   "priceCp": 1000,
+   "weight": "0,5 kg",
+   "weightKg": 0.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:string",
+   "category": "equipment",
+   "name": "Schnur",
+   "nameEn": "String",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 66,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Ein Stück Schnur misst drei Meter. Du kannst als Verwenden-Aktion einen Knoten in die Schnur knüpfen."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "1 SM",
+   "priceCp": 10,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:rope",
+   "category": "equipment",
+   "name": "Seil",
+   "nameEn": "Rope",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 67,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Als Verwenden-Aktion kannst du mit einem erfolgreichen SG-10-Geschicklichkeitswurf (Fingerfertigkeit) einen Knoten in ein Seil knüpfen. Das Seil kann mit einem erfolgreichen SG-20-Stärkewurf (Athletik) zerrissen werden."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      "Du kannst eine Kreatur, die nicht bereitwillig ist, nur dann mit dem Seil fesseln, wenn die Kreatur gepackt, kampfunfähig oder festgesetzt ist. Werden die Beine der Kreatur gefesselt, so ist die Kreatur festgesetzt, bis sie entkommt. Um das Seil abzustreifen, muss die Kreatur als Aktion einen SG-15-Geschicklichkeitswurf (Akrobatik) bestehen."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "1 GM",
+   "priceCp": 100,
+   "weight": "2,5 kg",
+   "weightKg": 2.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:signal-whistle",
+   "category": "equipment",
+   "name": "Signalpfeife",
+   "nameEn": "Signal Whistle",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 68,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Wenn eine Signalpfeife mit der Verwenden-Aktion geblasen wird, erzeugt sie einen Ton, der 180 Meter weit zu hören ist."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "5 KM",
+   "priceCp": 5,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:mirror",
+   "category": "equipment",
+   "name": "Spiegel",
+   "nameEn": "Mirror",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 69,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Ein stählerner Handspiegel ist nicht nur zu kosmetischen Zwecken nützlich, sondern auch zum Spähen um Ecken und zum Übermitteln von Lichtsignalen."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "5 GM",
+   "priceCp": 500,
+   "weight": "0,25 kg",
+   "weightKg": 0.25,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:spikes-iron",
+   "category": "equipment",
+   "name": "Stachel, Eisen",
+   "nameEn": "Spikes, Iron",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 70,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Eisenstachel gibt es in Bündeln zu je zehn Stück. Als Verwenden-Aktion kannst du einen Eisenstachel mit einem stumpfen Gegenstand wie einem leichten Hammer in Holz, Erde oder ähnliches Material treiben. So kannst du eine Tür verrammeln, oder du kannst ein Seil oder eine Kette am Stachel befestigen."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "1 GM",
+   "priceCp": 100,
+   "weight": "2,5 kg",
+   "weightKg": 2.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:pole",
+   "category": "equipment",
+   "name": "Stange",
+   "nameEn": "Pole",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 71,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Eine Stange ist drei Meter lang. Du kannst sie verwenden, um etwas zu berühren, das bis zu drei Meter weit entfernt ist. Wenn du im Rahmen eines Hoch- oder Weitsprungs einen Stärkewurf (Athletik) ausführen musst und beim Springen die Stange verwenden kannst, bist du beim Wurf im Vorteil."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "5 KM",
+   "priceCp": 5,
+   "weight": "3,5 kg",
+   "weightKg": 3.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:ink-pen",
+   "category": "equipment",
+   "name": "Tintenfüller",
+   "nameEn": "Ink Pen",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 72,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Um mit Tinte zu schreiben oder zu zeichnen, ist ein Tintenfüller erforderlich."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "2 KM",
+   "priceCp": 2,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:ink",
+   "category": "equipment",
+   "name": "Tinte",
+   "nameEn": "Ink",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 73,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Tinte gibt es in Flaschen zu je 30 ml (ausreichend für etwa 500 Seiten)."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "10 GM",
+   "priceCp": 1000,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:pot-iron",
+   "category": "equipment",
+   "name": "Topf, Eisen",
+   "nameEn": "Pot, Iron",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 74,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Ein Eisentopf fasst bis zu 4 Liter."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "2 GM",
+   "priceCp": 200,
+   "weight": "5 kg",
+   "weightKg": 5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:waterskin",
+   "category": "equipment",
+   "name": "Trinkschlauch",
+   "nameEn": "Waterskin",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 75,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Ein Trinkschlauch fasst bis zu zwei Liter. Wenn du nicht genügend Wasser trinkst, riskierst du Dehydrierung (siehe „Regelglossar“)."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "2 SM",
+   "priceCp": 20,
+   "weight": "2,5 kg (voll)",
+   "weightKg": 2.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:chest",
+   "category": "equipment",
+   "name": "Truhe",
+   "nameEn": "Chest",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 76,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Eine Truhe bietet ein Volumen von 324 Litern."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "5 GM",
+   "priceCp": 500,
+   "weight": "12,5 kg",
+   "weightKg": 12.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:entertainers-pack",
+   "category": "equipment",
+   "name": "Unterhaltungskünstler-Ausrüstung",
+   "nameEn": "Entertainer’s Pack",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 77,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Eine Unterhaltungskünstler-Ausrüstung enthält folgende Gegenstände: Blendlaterne, Glocke, drei Kostüme, acht Flaschen Öl, Rucksack, Schlafsack, Spiegel, neun Tagesrationen, Trinkschlauch und Zunderkästchen."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "pack",
+   "categoryText": "Ausrüstungspaket",
+   "price": "40 GM",
+   "priceCp": 4000,
+   "weight": "29,25 kg",
+   "weightKg": 29.25,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:holy-water",
+   "category": "equipment",
+   "name": "Weihwasser",
+   "nameEn": "Holy Water",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 78,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Wenn du die Angriffsaktion ausführst, kannst du einen deiner Angriffe dadurch ersetzen, dass du eine Flasche mit Weihwasser wirfst. Ziele auf eine Kreatur im Abstand von bis zu sechs Metern von dir, die du sehen kannst. Wenn das Ziel ein Unhold oder ein Untoter ist, muss es einen Geschicklichkeitsrettungswurf (SG 8 plus dein Geschicklichkeitsmodifikator plus dein Übungsbonus) bestehen, oder es erleidet 2W8 gleißenden Schaden."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "25 GM",
+   "priceCp": 2500,
+   "weight": "0,5 kg",
+   "weightKg": 0.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:spell-scroll-level-1",
+   "category": "equipment",
+   "name": "Zauberschriftrolle (1. Grad)",
+   "nameEn": "Spell Scroll (Level 1)",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 79,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Eine Zauberschriftrolle (Zaubertrick) oder Zauberschriftrolle (1. Grad) ist ein magischer Gegenstand mit den Worten eines Zaubertricks beziehungsweise Zaubers des 1. Grades nach Wahl des Schöpfers der Schriftrolle. Wenn sich der Zauber in der Liste deiner Klasse befindet, kannst du die Schriftrolle lesen und den Zauber mit normalem Zeitaufwand wirken, ohne Materialkomponenten zu benötigen. Wenn der Zauber einen Rettungs- oder Angriffswurf erfordert, beträgt der Zauberrettungswurf-SG 13 und der Angriffsbonus +5. Die Schriftrolle löst sich auf, wenn der Zauber gewirkt wurde."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "50 GM",
+   "priceCp": 5000,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:spell-scroll-cantrip",
+   "category": "equipment",
+   "name": "Zauberschriftrolle (Zaubertrick)",
+   "nameEn": "Spell Scroll (Cantrip)",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 80,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Eine Zauberschriftrolle (Zaubertrick) oder Zauberschriftrolle (1. Grad) ist ein magischer Gegenstand mit den Worten eines Zaubertricks beziehungsweise Zaubers des 1. Grades nach Wahl des Schöpfers der Schriftrolle. Wenn sich der Zauber in der Liste deiner Klasse befindet, kannst du die Schriftrolle lesen und den Zauber mit normalem Zeitaufwand wirken, ohne Materialkomponenten zu benötigen. Wenn der Zauber einen Rettungs- oder Angriffswurf erfordert, beträgt der Zauberrettungswurf-SG 13 und der Angriffsbonus +5. Die Schriftrolle löst sich auf, wenn der Zauber gewirkt wurde."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "30 GM",
+   "priceCp": 3000,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:tent",
+   "category": "equipment",
+   "name": "Zelt",
+   "nameEn": "Tent",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 81,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "In einem Zelt können bis zu zwei kleine oder mittelgroße Kreaturen schlafen."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "2 GM",
+   "priceCp": 200,
+   "weight": "10 kg",
+   "weightKg": 10,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:tinderbox",
+   "category": "equipment",
+   "name": "Zunderkästchen",
+   "nameEn": "Tinderbox",
+   "parent": "srd-5.2.1:group:equipment-gear",
+   "order": 82,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Ein Zunderkästchen ist ein kleiner Behälter mit Feuerstahl, Feuerstein und Zunder (meist ein ölgetränktes Stoffstück), um ein Feuer zu entfachen. Soll damit eine Fackel, eine Kerze, eine Lampe, eine Laterne oder ein anderer Gegenstand mit freiliegendem Brennstoff entzündet werden, so ist dafür eine Bonusaktion erforderlich. Das Entfachen jedes anderen Feuers dauert eine Minute."
+     ]
+    }
+   ],
+   "pdfPage": 107,
+   "kind": "gear",
+   "categoryText": "Abenteurerausrüstung",
+   "price": "5 SM",
+   "priceCp": 50,
+   "weight": "0,5 kg",
+   "weightKg": 0.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:mastiff",
+   "category": "equipment",
+   "name": "Dogge",
+   "nameEn": "Mastiff",
+   "parent": "srd-5.2.1:group:equipment-mounts",
+   "order": 1,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Traglast:"
+      },
+      " 97,5 kg"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Wertekasten",
+     "items": [
+      {
+       "id": "srd-5.2.1:creatures:mastiff"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 113,
+   "kind": "mount",
+   "categoryText": "Reittiere und andere Tiere",
+   "price": "25 GM",
+   "priceCp": 2500,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:elephant",
+   "category": "equipment",
+   "name": "Elefant",
+   "nameEn": "Elephant",
+   "parent": "srd-5.2.1:group:equipment-mounts",
+   "order": 2,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Traglast:"
+      },
+      " 660 kg"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Wertekasten",
+     "items": [
+      {
+       "id": "srd-5.2.1:creatures:elephant"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 113,
+   "kind": "mount",
+   "categoryText": "Reittiere und andere Tiere",
+   "price": "200 GM",
+   "priceCp": 20000,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:camel",
+   "category": "equipment",
+   "name": "Kamel",
+   "nameEn": "Camel",
+   "parent": "srd-5.2.1:group:equipment-mounts",
+   "order": 3,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Traglast:"
+      },
+      " 225 kg"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Wertekasten",
+     "items": [
+      {
+       "id": "srd-5.2.1:creatures:camel"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 113,
+   "kind": "mount",
+   "categoryText": "Reittiere und andere Tiere",
+   "price": "50 GM",
+   "priceCp": 5000,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:mule",
+   "category": "equipment",
+   "name": "Maultier",
+   "nameEn": "Mule",
+   "parent": "srd-5.2.1:group:equipment-mounts",
+   "order": 4,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Traglast:"
+      },
+      " 210 kg"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Wertekasten",
+     "items": [
+      {
+       "id": "srd-5.2.1:creatures:mule"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 113,
+   "kind": "mount",
+   "categoryText": "Reittiere und andere Tiere",
+   "price": "8 GM",
+   "priceCp": 800,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:pony",
+   "category": "equipment",
+   "name": "Pony",
+   "nameEn": "Pony",
+   "parent": "srd-5.2.1:group:equipment-mounts",
+   "order": 5,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Traglast:"
+      },
+      " 112,5 kg"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Wertekasten",
+     "items": [
+      {
+       "id": "srd-5.2.1:creatures:pony"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 113,
+   "kind": "mount",
+   "categoryText": "Reittiere und andere Tiere",
+   "price": "30 GM",
+   "priceCp": 3000,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:horse-riding",
+   "category": "equipment",
+   "name": "Reitpferd",
+   "nameEn": "Horse, Riding",
+   "parent": "srd-5.2.1:group:equipment-mounts",
+   "order": 6,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Traglast:"
+      },
+      " 240 kg"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Wertekasten",
+     "items": [
+      {
+       "id": "srd-5.2.1:creatures:riding-horse"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 113,
+   "kind": "mount",
+   "categoryText": "Reittiere und andere Tiere",
+   "price": "75 GM",
+   "priceCp": 7500,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:warhorse",
+   "category": "equipment",
+   "name": "Streitross",
+   "nameEn": "Warhorse",
+   "parent": "srd-5.2.1:group:equipment-mounts",
+   "order": 7,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Traglast:"
+      },
+      " 270 kg"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Wertekasten",
+     "items": [
+      {
+       "id": "srd-5.2.1:creatures:warhorse"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 113,
+   "kind": "mount",
+   "categoryText": "Reittiere und andere Tiere",
+   "price": "400 GM",
+   "priceCp": 40000,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:horse-draft",
+   "category": "equipment",
+   "name": "Zugpferd",
+   "nameEn": "Horse, Draft",
+   "parent": "srd-5.2.1:group:equipment-mounts",
+   "order": 8,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Traglast:"
+      },
+      " 270 kg"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Wertekasten",
+     "items": [
+      {
+       "id": "srd-5.2.1:creatures:draft-horse"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 113,
+   "kind": "mount",
+   "categoryText": "Reittiere und andere Tiere",
+   "price": "50 GM",
+   "priceCp": 5000,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:cart",
+   "category": "equipment",
+   "name": "Karren",
+   "nameEn": "Cart",
+   "parent": "srd-5.2.1:group:equipment-mounts",
+   "order": 9,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Als Zugtier einer Kutsche, eines Karrens, Streitwagens, Schlittens oder Wagens kann ein Tier höchstens das Fünffache seiner Grundtraglast ziehen. Wenn mehrere Tiere dasselbe Fahrzeug ziehen, wird ihre Traglast addiert."
+     ]
+    }
+   ],
+   "pdfPage": 113,
+   "kind": "vehicle",
+   "categoryText": "Fuhrwerk",
+   "price": "15 GM",
+   "priceCp": 1500,
+   "weight": "100 kg",
+   "weightKg": 100,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:carriage",
+   "category": "equipment",
+   "name": "Kutsche",
+   "nameEn": "Carriage",
+   "parent": "srd-5.2.1:group:equipment-mounts",
+   "order": 10,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Als Zugtier einer Kutsche, eines Karrens, Streitwagens, Schlittens oder Wagens kann ein Tier höchstens das Fünffache seiner Grundtraglast ziehen. Wenn mehrere Tiere dasselbe Fahrzeug ziehen, wird ihre Traglast addiert."
+     ]
+    }
+   ],
+   "pdfPage": 113,
+   "kind": "vehicle",
+   "categoryText": "Fuhrwerk",
+   "price": "100 GM",
+   "priceCp": 10000,
+   "weight": "300 kg",
+   "weightKg": 300,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:saddle-exotic",
+   "category": "equipment",
+   "name": "Exotischer Sattel",
+   "nameEn": "Saddle, Exotic",
+   "parent": "srd-5.2.1:group:equipment-mounts",
+   "order": 11,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Zu einem Sattel gehört Zaumzeug und jede sonstige Ausrüstung, die zum Verwenden des Sattels erforderlich ist. Mit einem Militärsattel bist du bei allen Attributswürfen im Vorteil, die du ausführst, um dich auf dem Reittier zu halten. Bei Wasserreittieren oder fliegenden Reittieren sind exotische Sättel erforderlich."
+     ]
+    }
+   ],
+   "pdfPage": 113,
+   "kind": "gear",
+   "categoryText": "Sattel und Zaumzeug",
+   "price": "60 GM",
+   "priceCp": 6000,
+   "weight": "20 kg",
+   "weightKg": 20,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:saddle-military",
+   "category": "equipment",
+   "name": "Militärsattel",
+   "nameEn": "Saddle, Military",
+   "parent": "srd-5.2.1:group:equipment-mounts",
+   "order": 12,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Zu einem Sattel gehört Zaumzeug und jede sonstige Ausrüstung, die zum Verwenden des Sattels erforderlich ist. Mit einem Militärsattel bist du bei allen Attributswürfen im Vorteil, die du ausführst, um dich auf dem Reittier zu halten. Bei Wasserreittieren oder fliegenden Reittieren sind exotische Sättel erforderlich."
+     ]
+    }
+   ],
+   "pdfPage": 113,
+   "kind": "gear",
+   "categoryText": "Sattel und Zaumzeug",
+   "price": "20 GM",
+   "priceCp": 2000,
+   "weight": "15 kg",
+   "weightKg": 15,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:saddle-riding",
+   "category": "equipment",
+   "name": "Reitsattel",
+   "nameEn": "Saddle, Riding",
+   "parent": "srd-5.2.1:group:equipment-mounts",
+   "order": 13,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Zu einem Sattel gehört Zaumzeug und jede sonstige Ausrüstung, die zum Verwenden des Sattels erforderlich ist. Mit einem Militärsattel bist du bei allen Attributswürfen im Vorteil, die du ausführst, um dich auf dem Reittier zu halten. Bei Wasserreittieren oder fliegenden Reittieren sind exotische Sättel erforderlich."
+     ]
+    }
+   ],
+   "pdfPage": 113,
+   "kind": "gear",
+   "categoryText": "Sattel und Zaumzeug",
+   "price": "10 GM",
+   "priceCp": 1000,
+   "weight": "12,5 kg",
+   "weightKg": 12.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:sled",
+   "category": "equipment",
+   "name": "Schlitten",
+   "nameEn": "Sled",
+   "parent": "srd-5.2.1:group:equipment-mounts",
+   "order": 14,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Als Zugtier einer Kutsche, eines Karrens, Streitwagens, Schlittens oder Wagens kann ein Tier höchstens das Fünffache seiner Grundtraglast ziehen. Wenn mehrere Tiere dasselbe Fahrzeug ziehen, wird ihre Traglast addiert."
+     ]
+    }
+   ],
+   "pdfPage": 113,
+   "kind": "vehicle",
+   "categoryText": "Fuhrwerk",
+   "price": "20 GM",
+   "priceCp": 2000,
+   "weight": "150 kg",
+   "weightKg": 150,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:chariot",
+   "category": "equipment",
+   "name": "Streitwagen",
+   "nameEn": "Chariot",
+   "parent": "srd-5.2.1:group:equipment-mounts",
+   "order": 15,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Als Zugtier einer Kutsche, eines Karrens, Streitwagens, Schlittens oder Wagens kann ein Tier höchstens das Fünffache seiner Grundtraglast ziehen. Wenn mehrere Tiere dasselbe Fahrzeug ziehen, wird ihre Traglast addiert."
+     ]
+    }
+   ],
+   "pdfPage": 113,
+   "kind": "vehicle",
+   "categoryText": "Fuhrwerk",
+   "price": "250 GM",
+   "priceCp": 25000,
+   "weight": "50 kg",
+   "weightKg": 50,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:wagon",
+   "category": "equipment",
+   "name": "Wagen",
+   "nameEn": "Wagon",
+   "parent": "srd-5.2.1:group:equipment-mounts",
+   "order": 16,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Als Zugtier einer Kutsche, eines Karrens, Streitwagens, Schlittens oder Wagens kann ein Tier höchstens das Fünffache seiner Grundtraglast ziehen. Wenn mehrere Tiere dasselbe Fahrzeug ziehen, wird ihre Traglast addiert."
+     ]
+    }
+   ],
+   "pdfPage": 113,
+   "kind": "vehicle",
+   "categoryText": "Fuhrwerk",
+   "price": "35 GM",
+   "priceCp": 3500,
+   "weight": "200 kg",
+   "weightKg": 200,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:galley",
+   "category": "equipment",
+   "name": "Galeere",
+   "nameEn": "Galley",
+   "parent": "srd-5.2.1:group:equipment-mounts",
+   "order": 17,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Bewegungsrate:"
+      },
+      " 6,4 km/h"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Besatzung:"
+      },
+      " 80"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Passagiere:"
+      },
+      " −"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Fracht (Tonnen):"
+      },
+      " 150"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "RK:"
+      },
+      " 15"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "TP:"
+      },
+      " 500"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schadensschwellenwert:"
+      },
+      " 20"
+     ]
+    }
+   ],
+   "pdfPage": 114,
+   "kind": "vehicle",
+   "categoryText": "Luft- und Wasserfahrzeug",
+   "price": "30.000 GM",
+   "priceCp": 3000000,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:keelboat",
+   "category": "equipment",
+   "name": "Kielboot",
+   "nameEn": "Keelboat",
+   "parent": "srd-5.2.1:group:equipment-mounts",
+   "order": 18,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Bewegungsrate:"
+      },
+      " 1,6 km/h"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Besatzung:"
+      },
+      " 1"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Passagiere:"
+      },
+      " 6"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Fracht (Tonnen):"
+      },
+      " 1/2"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "RK:"
+      },
+      " 15"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "TP:"
+      },
+      " 100"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schadensschwellenwert:"
+      },
+      " 10"
+     ]
+    }
+   ],
+   "pdfPage": 114,
+   "kind": "vehicle",
+   "categoryText": "Luft- und Wasserfahrzeug",
+   "price": "3.000 GM",
+   "priceCp": 300000,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:warship",
+   "category": "equipment",
+   "name": "Kriegsschiff",
+   "nameEn": "Warship",
+   "parent": "srd-5.2.1:group:equipment-mounts",
+   "order": 19,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Bewegungsrate:"
+      },
+      " 4 km/h"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Besatzung:"
+      },
+      " 60"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Passagiere:"
+      },
+      " 60"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Fracht (Tonnen):"
+      },
+      " 200"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "RK:"
+      },
+      " 15"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "TP:"
+      },
+      " 500"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schadensschwellenwert:"
+      },
+      " 20"
+     ]
+    }
+   ],
+   "pdfPage": 114,
+   "kind": "vehicle",
+   "categoryText": "Luft- und Wasserfahrzeug",
+   "price": "25.000 GM",
+   "priceCp": 2500000,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:longship",
+   "category": "equipment",
+   "name": "Langschiff",
+   "nameEn": "Longship",
+   "parent": "srd-5.2.1:group:equipment-mounts",
+   "order": 20,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Bewegungsrate:"
+      },
+      " 4,8 km/h"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Besatzung:"
+      },
+      " 40"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Passagiere:"
+      },
+      " 150"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Fracht (Tonnen):"
+      },
+      " 10"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "RK:"
+      },
+      " 15"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "TP:"
+      },
+      " 300"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schadensschwellenwert:"
+      },
+      " 15"
+     ]
+    }
+   ],
+   "pdfPage": 114,
+   "kind": "vehicle",
+   "categoryText": "Luft- und Wasserfahrzeug",
+   "price": "10.000 GM",
+   "priceCp": 1000000,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:airship",
+   "category": "equipment",
+   "name": "Luftschiff",
+   "nameEn": "Airship",
+   "parent": "srd-5.2.1:group:equipment-mounts",
+   "order": 21,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Bewegungsrate:"
+      },
+      " 12,8 km/h"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Besatzung:"
+      },
+      " 10"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Passagiere:"
+      },
+      " 20"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Fracht (Tonnen):"
+      },
+      " 1"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "RK:"
+      },
+      " 13"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "TP:"
+      },
+      " 300"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schadensschwellenwert:"
+      },
+      " −"
+     ]
+    }
+   ],
+   "pdfPage": 114,
+   "kind": "vehicle",
+   "categoryText": "Luft- und Wasserfahrzeug",
+   "price": "40.000 GM",
+   "priceCp": 4000000,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:rowboat",
+   "category": "equipment",
+   "name": "Ruderboot",
+   "nameEn": "Rowboat",
+   "parent": "srd-5.2.1:group:equipment-mounts",
+   "order": 22,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Bewegungsrate:"
+      },
+      " 2,4 km/h"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Besatzung:"
+      },
+      " 1"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Passagiere:"
+      },
+      " 3"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Fracht (Tonnen):"
+      },
+      " −"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "RK:"
+      },
+      " 11"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "TP:"
+      },
+      " 50"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schadensschwellenwert:"
+      },
+      " −"
+     ]
+    }
+   ],
+   "pdfPage": 114,
+   "kind": "vehicle",
+   "categoryText": "Luft- und Wasserfahrzeug",
+   "price": "50 GM",
+   "priceCp": 5000,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:sailing-ship",
+   "category": "equipment",
+   "name": "Segelschiff",
+   "nameEn": "Sailing Ship",
+   "parent": "srd-5.2.1:group:equipment-mounts",
+   "order": 23,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Bewegungsrate:"
+      },
+      " 3,2 km/h"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Besatzung:"
+      },
+      " 20"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Passagiere:"
+      },
+      " 20"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Fracht (Tonnen):"
+      },
+      " 100"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "RK:"
+      },
+      " 15"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "TP:"
+      },
+      " 300"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schadensschwellenwert:"
+      },
+      " 15"
+     ]
+    }
+   ],
+   "pdfPage": 114,
+   "kind": "vehicle",
+   "categoryText": "Luft- und Wasserfahrzeug",
+   "price": "10.000 GM",
+   "priceCp": 1000000,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:alchemists-supplies",
+   "category": "equipment",
+   "name": "Alchemistenausrüstung",
+   "nameEn": "Alchemist’s Supplies",
+   "parent": "srd-5.2.1:group:equipment-tools",
+   "order": 1,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attribut:"
+      },
+      " Intelligenz"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Verwenden:"
+      },
+      " ",
+      "Eine Substanz identifizieren (SG 15) oder ein Feuer entfachen (SG 15)"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Herstellen:"
+      },
+      " ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:alchemists-fire",
+       "text": "Alchemistenfeuer"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:component-pouch",
+       "text": "Materialkomponentenbeutel"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:oil",
+       "text": "Öl"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:paper",
+       "text": "Papier"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:perfume",
+       "text": "Parfüm"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:acid",
+       "text": "Säure"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 105,
+   "kind": "tool",
+   "categoryText": "Handwerkszeug",
+   "price": "50 GM",
+   "priceCp": 5000,
+   "weight": "4 kg",
+   "weightKg": 4,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:brewers-supplies",
+   "category": "equipment",
+   "name": "Brauereizubehör",
+   "nameEn": "Brewer’s Supplies",
+   "parent": "srd-5.2.1:group:equipment-tools",
+   "order": 2,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attribut:"
+      },
+      " Intelligenz"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Verwenden:"
+      },
+      " ",
+      "Ein vergiftetes Getränk erkennen (SG 15) oder Alkohol identifizieren (SG 10)"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Herstellen:"
+      },
+      " ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:antitoxin",
+       "text": "Gegengift"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 105,
+   "kind": "tool",
+   "categoryText": "Handwerkszeug",
+   "price": "20 GM",
+   "priceCp": 2000,
+   "weight": "4,5 kg",
+   "weightKg": 4.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:glassblowers-tools",
+   "category": "equipment",
+   "name": "Glasbläserwerkzeug",
+   "nameEn": "Glassblower’s Tools",
+   "parent": "srd-5.2.1:group:equipment-tools",
+   "order": 3,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attribut:"
+      },
+      " Intelligenz"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Verwenden:"
+      },
+      " ",
+      "Bestimmen, was ein Glasbehälter in den letzten 24 Stunden enthalten hat (SG 15)"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Herstellen:"
+      },
+      " ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:spyglass",
+       "text": "Fernrohr"
+      },
+      ", ",
+      "Glasflasche",
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:magnifying-glass",
+       "text": "Lupe"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:vial",
+       "text": "Phiole"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 105,
+   "kind": "tool",
+   "categoryText": "Handwerkszeug",
+   "price": "30 GM",
+   "priceCp": 3000,
+   "weight": "2,5 kg",
+   "weightKg": 2.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:woodcarvers-tools",
+   "category": "equipment",
+   "name": "Holzschnitzwerkzeug",
+   "nameEn": "Woodcarver’s Tools",
+   "parent": "srd-5.2.1:group:equipment-tools",
+   "order": 4,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attribut:"
+      },
+      " Geschicklichkeit"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Verwenden:"
+      },
+      " ",
+      "Muster in Holz schnitzen (SG 10)"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Herstellen:"
+      },
+      " ",
+      "Fernkampfwaffen (außer Muskete",
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:pistol",
+       "text": "Pistole"
+      },
+      " und ",
+      "Schleuder)",
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:quarterstaff",
+       "text": "Kampfstab"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:club",
+       "text": "Knüppel"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:greatclub",
+       "text": "Zweihandknüppel"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:arcane-focus",
+       "text": "Arkaner Fokus"
+      },
+      ", ",
+      "Blasrohrpfeile",
+      ", ",
+      "Bolzen",
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:druidic-focus",
+       "text": "Druidischer Fokus"
+      },
+      ", ",
+      "Pfeile",
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:ink-pen",
+       "text": "Tintenfüller"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 105,
+   "kind": "tool",
+   "categoryText": "Handwerkszeug",
+   "price": "1 GM",
+   "priceCp": 100,
+   "weight": "2,5 kg",
+   "weightKg": 2.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:jewelers-tools",
+   "category": "equipment",
+   "name": "Juwelierwerkzeug",
+   "nameEn": "Jeweler’s Tools",
+   "parent": "srd-5.2.1:group:equipment-tools",
+   "order": 5,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attribut:"
+      },
+      " Intelligenz"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Verwenden:"
+      },
+      " ",
+      "Den Wert eines Edelsteins bestimmen (SG 15)"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Herstellen:"
+      },
+      " ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:arcane-focus",
+       "text": "Arkaner Fokus"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:holy-symbol",
+       "text": "Heiliges Symbol"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 105,
+   "kind": "tool",
+   "categoryText": "Handwerkszeug",
+   "price": "25 GM",
+   "priceCp": 2500,
+   "weight": "1 kg",
+   "weightKg": 1,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:calligraphers-supplies",
+   "category": "equipment",
+   "name": "Kalligrafiewerkzeug",
+   "nameEn": "Calligrapher’s Supplies",
+   "parent": "srd-5.2.1:group:equipment-tools",
+   "order": 6,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attribut:"
+      },
+      " Geschicklichkeit"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Verwenden:"
+      },
+      " ",
+      "Ästhetischen und fälschungssicheren Text notieren (SG 15)"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Herstellen:"
+      },
+      " ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:ink",
+       "text": "Tinte"
+      },
+      ", ",
+      "Zauberschriftrolle"
+     ]
+    }
+   ],
+   "pdfPage": 105,
+   "kind": "tool",
+   "categoryText": "Handwerkszeug",
+   "price": "10 GM",
+   "priceCp": 1000,
+   "weight": "2,5 kg",
+   "weightKg": 2.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:cartographers-tools",
+   "category": "equipment",
+   "name": "Kartografenwerkzeug",
+   "nameEn": "Cartographer’s Tools",
+   "parent": "srd-5.2.1:group:equipment-tools",
+   "order": 7,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attribut:"
+      },
+      " Weisheit"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Verwenden:"
+      },
+      " ",
+      "Die Karte eines kleinen Gebiets zeichnen (SG 15)"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Herstellen:"
+      },
+      " ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:map",
+       "text": "Karte"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 105,
+   "kind": "tool",
+   "categoryText": "Handwerkszeug",
+   "price": "15 GM",
+   "priceCp": 1500,
+   "weight": "3 kg",
+   "weightKg": 3,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:cooks-utensils",
+   "category": "equipment",
+   "name": "Kochutensilien",
+   "nameEn": "Cook’s Utensils",
+   "parent": "srd-5.2.1:group:equipment-tools",
+   "order": 8,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attribut:"
+      },
+      " Weisheit"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Verwenden:"
+      },
+      " ",
+      "Geschmack von Nahrung verbessern (SG 10), verdorbene oder vergiftete Nahrung erkennen (SG 15)"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Herstellen:"
+      },
+      " ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:rations",
+       "text": "Rationen"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 105,
+   "kind": "tool",
+   "categoryText": "Handwerkszeug",
+   "price": "1 GM",
+   "priceCp": 100,
+   "weight": "4 kg",
+   "weightKg": 4,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:leatherworkers-tools",
+   "category": "equipment",
+   "name": "Ledererwerkzeug",
+   "nameEn": "Leatherworker’s Tools",
+   "parent": "srd-5.2.1:group:equipment-tools",
+   "order": 9,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attribut:"
+      },
+      " Geschicklichkeit"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Verwenden:"
+      },
+      " ",
+      "Einem Ledergegenstand Verzierungen hinzufügen (SG 10)"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Herstellen:"
+      },
+      " ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:whip",
+       "text": "Peitsche"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:sling",
+       "text": "Schleuder"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:hide-armor",
+       "text": "Fellrüstung"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:studded-leather-armor",
+       "text": "beschlagene Lederrüstung"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:leather-armor",
+       "text": "Lederrüstung"
+      },
+      ", ",
+      "Armbrustbolzen-Beutel",
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:pouch",
+       "text": "Beutel"
+      },
+      ", ",
+      "Karten- oder Schriftrollenbehälter",
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:quiver",
+       "text": "Köcher"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:parchment",
+       "text": "Pergament"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:backpack",
+       "text": "Rucksack"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:waterskin",
+       "text": "Trinkschlauch"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 105,
+   "kind": "tool",
+   "categoryText": "Handwerkszeug",
+   "price": "5 GM",
+   "priceCp": 500,
+   "weight": "2,5 kg",
+   "weightKg": 2.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:painters-supplies",
+   "category": "equipment",
+   "name": "Malutensilien",
+   "nameEn": "Painter’s Supplies",
+   "parent": "srd-5.2.1:group:equipment-tools",
+   "order": 10,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attribut:"
+      },
+      " Weisheit"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Verwenden:"
+      },
+      " ",
+      "Ein erkennbares Bild von etwas anfertigen, was du gesehen hast (SG 10)"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Herstellen:"
+      },
+      " ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:druidic-focus",
+       "text": "Druidischer Fokus"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:holy-symbol",
+       "text": "Heiliges Symbol"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 105,
+   "kind": "tool",
+   "categoryText": "Handwerkszeug",
+   "price": "10 GM",
+   "priceCp": 1000,
+   "weight": "2,5 kg",
+   "weightKg": 2.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:masons-tools",
+   "category": "equipment",
+   "name": "Maurerwerkzeug",
+   "nameEn": "Mason’s Tools",
+   "parent": "srd-5.2.1:group:equipment-tools",
+   "order": 11,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attribut:"
+      },
+      " Stärke"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Verwenden:"
+      },
+      " ",
+      "Einen Stein mit einem Symbol oder einem Loch versehen (SG 10)"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Herstellen:"
+      },
+      " ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:block-and-tackle",
+       "text": "Flaschenzug"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 105,
+   "kind": "tool",
+   "categoryText": "Handwerkszeug",
+   "price": "10 GM",
+   "priceCp": 1000,
+   "weight": "4 kg",
+   "weightKg": 4,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:smiths-tools",
+   "category": "equipment",
+   "name": "Schmiedewerkzeug",
+   "nameEn": "Smith’s Tools",
+   "parent": "srd-5.2.1:group:equipment-tools",
+   "order": 12,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attribut:"
+      },
+      " Stärke"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Verwenden:"
+      },
+      " ",
+      "Eine Tür oder einen Behälter aufbrechen (SG 20)"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Herstellen:"
+      },
+      " ",
+      "Jede Nahkampfwaffe (außer Kampfstab",
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:club",
+       "text": "Knüppel"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:whip",
+       "text": "Peitsche"
+      },
+      " und ",
+      "Zweihandknüppel)",
+      ", ",
+      "mittelschwere Rüstung (außer Fellrüstung)",
+      ", ",
+      "schwere Rüstung",
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:crowbar",
+       "text": "Brechstange"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:bucket",
+       "text": "Eimer"
+      },
+      ", ",
+      "Eisenstachel",
+      ", ",
+      "Eisentopf",
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:grappling-hook",
+       "text": "Enterhaken"
+      },
+      ", ",
+      "Feuerwaffenmunition",
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:chain",
+       "text": "Kette"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:caltrops",
+       "text": "Krähenfüße"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:ball-bearings",
+       "text": "Metallkügelchen"
+      },
+      ", ",
+      "Schleudermunition"
+     ]
+    }
+   ],
+   "pdfPage": 106,
+   "kind": "tool",
+   "categoryText": "Handwerkszeug",
+   "price": "20 GM",
+   "priceCp": 2000,
+   "weight": "4 kg",
+   "weightKg": 4,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:carpenters-tools",
+   "category": "equipment",
+   "name": "Schreinerwerkzeug",
+   "nameEn": "Carpenter’s Tools",
+   "parent": "srd-5.2.1:group:equipment-tools",
+   "order": 13,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attribut:"
+      },
+      " Stärke"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Verwenden:"
+      },
+      " ",
+      "Eine Tür oder einen Behälter versiegeln oder aufbrechen (SG 20)"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Herstellen:"
+      },
+      " ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:quarterstaff",
+       "text": "Kampfstab"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:club",
+       "text": "Knüppel"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:greatclub",
+       "text": "Zweihandknüppel"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:torch",
+       "text": "Fackel"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:barrel",
+       "text": "Fass"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:ladder",
+       "text": "Leiter"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:pole",
+       "text": "Stange"
+      },
+      ", ",
+      "tragbarer Rammbock",
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:chest",
+       "text": "Truhe"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 106,
+   "kind": "tool",
+   "categoryText": "Handwerkszeug",
+   "price": "8 GM",
+   "priceCp": 800,
+   "weight": "3 kg",
+   "weightKg": 3,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:cobblers-tools",
+   "category": "equipment",
+   "name": "Schusterwerkzeug",
+   "nameEn": "Cobbler’s Tools",
+   "parent": "srd-5.2.1:group:equipment-tools",
+   "order": 14,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attribut:"
+      },
+      " Geschicklichkeit"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Verwenden:"
+      },
+      " ",
+      "Schuhe bearbeiten, sodass der nächste Geschicklichkeitswurf (Akrobatik) des Trägers im Vorteil ist (SG 10)"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Herstellen:"
+      },
+      " ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:climbers-kit",
+       "text": "Kletterausrüstung"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 106,
+   "kind": "tool",
+   "categoryText": "Handwerkszeug",
+   "price": "5 GM",
+   "priceCp": 500,
+   "weight": "2,5 kg",
+   "weightKg": 2.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:potters-tools",
+   "category": "equipment",
+   "name": "Töpferwerkzeug",
+   "nameEn": "Potter’s Tools",
+   "parent": "srd-5.2.1:group:equipment-tools",
+   "order": 15,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attribut:"
+      },
+      " Intelligenz"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Verwenden:"
+      },
+      " ",
+      "Bestimmen, was ein Keramikbehälter in den letzten 24 Stunden enthalten hat (SG 15)"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Herstellen:"
+      },
+      " ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:jug",
+       "text": "Krug"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:lamp",
+       "text": "Lampe"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 106,
+   "kind": "tool",
+   "categoryText": "Handwerkszeug",
+   "price": "10 GM",
+   "priceCp": 1000,
+   "weight": "1,5 kg",
+   "weightKg": 1.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:tinkers-tools",
+   "category": "equipment",
+   "name": "Tüftlerwerkzeug",
+   "nameEn": "Tinker’s Tools",
+   "parent": "srd-5.2.1:group:equipment-tools",
+   "order": 16,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attribut:"
+      },
+      " Geschicklichkeit"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Verwenden:"
+      },
+      " ",
+      "Einen winzigen Gegenstand aus Abfällen herstellen, der nach einer Minute zerfällt (SG 20)"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Herstellen:"
+      },
+      " ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:musket",
+       "text": "Muskete"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:pistol",
+       "text": "Pistole"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:bell",
+       "text": "Glocke"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:lantern-hooded",
+       "text": "abdeckbare Laterne"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:lantern-bullseye",
+       "text": "Blendlaterne"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:flask",
+       "text": "Flasche"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:manacles",
+       "text": "Handschellen"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:hunting-trap",
+       "text": "Jagdfalle"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:shovel",
+       "text": "Schaufel"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:lock",
+       "text": "Schloss"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:signal-whistle",
+       "text": "Signalpfeife"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:mirror",
+       "text": "Spiegel"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:tinderbox",
+       "text": "Zunderkästchen"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 106,
+   "kind": "tool",
+   "categoryText": "Handwerkszeug",
+   "price": "50 GM",
+   "priceCp": 5000,
+   "weight": "5 kg",
+   "weightKg": 5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:weavers-tools",
+   "category": "equipment",
+   "name": "Weberwerkzeug",
+   "nameEn": "Weaver’s Tools",
+   "parent": "srd-5.2.1:group:equipment-tools",
+   "order": 17,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attribut:"
+      },
+      " Geschicklichkeit"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Verwenden:"
+      },
+      " ",
+      "Einen Riss in Kleidung flicken (SG 10) oder eine winzige Näharbeit anfertigen (SG 10)"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Herstellen:"
+      },
+      " ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:padded-armor",
+       "text": "Gepolsterte Rüstung"
+      },
+      ", ",
+      "feine Kleidung",
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:blanket",
+       "text": "Decke"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:net",
+       "text": "Netz"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:basket",
+       "text": "Korb"
+      },
+      ", ",
+      "Reisekleidung",
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:robe",
+       "text": "Robe"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:sack",
+       "text": "Sack"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:rope",
+       "text": "Seil"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:bedroll",
+       "text": "Schlafsack"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:string",
+       "text": "Schnur"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:tent",
+       "text": "Zelt"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 106,
+   "kind": "tool",
+   "categoryText": "Handwerkszeug",
+   "price": "1 GM",
+   "priceCp": 100,
+   "weight": "2,5 kg",
+   "weightKg": 2.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:thieves-tools",
+   "category": "equipment",
+   "name": "Diebeswerkzeug",
+   "nameEn": "Thieves’ Tools",
+   "parent": "srd-5.2.1:group:equipment-tools",
+   "order": 18,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attribut:"
+      },
+      " Geschicklichkeit"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Verwenden:"
+      },
+      " ",
+      "Ein Schloss knacken (SG 15) oder eine Falle entschärfen (SG 15)"
+     ]
+    }
+   ],
+   "pdfPage": 106,
+   "kind": "tool",
+   "categoryText": "Anderes Werkzeug",
+   "price": "25 GM",
+   "priceCp": 2500,
+   "weight": "0,5 kg",
+   "weightKg": 0.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:forgery-kit",
+   "category": "equipment",
+   "name": "Fälscherausrüstung",
+   "nameEn": "Forgery Kit",
+   "parent": "srd-5.2.1:group:equipment-tools",
+   "order": 19,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attribut:"
+      },
+      " Geschicklichkeit"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Verwenden:"
+      },
+      " ",
+      "Höchstens zehn Wörter in der Handschrift eines anderen verfassen (SG 15) oder ein Wachssiegel duplizieren (SG 20)"
+     ]
+    }
+   ],
+   "pdfPage": 106,
+   "kind": "tool",
+   "categoryText": "Anderes Werkzeug",
+   "price": "15 GM",
+   "priceCp": 1500,
+   "weight": "2,5 kg",
+   "weightKg": 2.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:poisoners-kit",
+   "category": "equipment",
+   "name": "Giftmischerausrüstung",
+   "nameEn": "Poisoner’s Kit",
+   "parent": "srd-5.2.1:group:equipment-tools",
+   "order": 20,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attribut:"
+      },
+      " Intelligenz"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Verwenden:"
+      },
+      " ",
+      "Einen vergifteten Gegenstand erkennen (SG 10)"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Herstellen:"
+      },
+      " ",
+      "Einfaches Gift"
+     ]
+    }
+   ],
+   "pdfPage": 106,
+   "kind": "tool",
+   "categoryText": "Anderes Werkzeug",
+   "price": "50 GM",
+   "priceCp": 5000,
+   "weight": "1 kg",
+   "weightKg": 1,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:herbalism-kit",
+   "category": "equipment",
+   "name": "Kräuterkundeausrüstung",
+   "nameEn": "Herbalism Kit",
+   "parent": "srd-5.2.1:group:equipment-tools",
+   "order": 21,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attribut:"
+      },
+      " Intelligenz"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Verwenden:"
+      },
+      " ",
+      "Eine Pflanze identifizieren (SG 10)"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Herstellen:"
+      },
+      " ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:antitoxin",
+       "text": "Gegengift"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:healers-kit",
+       "text": "Heilerausrüstung"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:potion-of-healing",
+       "text": "Heiltrank"
+      },
+      ", ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:candle",
+       "text": "Kerze"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 106,
+   "kind": "tool",
+   "categoryText": "Anderes Werkzeug",
+   "price": "5 GM",
+   "priceCp": 500,
+   "weight": "1,5 kg",
+   "weightKg": 1.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:musical-instrument",
+   "category": "equipment",
+   "name": "Musikinstrument",
+   "nameEn": "Musical Instrument",
+   "parent": "srd-5.2.1:group:equipment-tools",
+   "order": 22,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attribut:"
+      },
+      " Charisma"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Verwenden:"
+      },
+      " ",
+      "Eine bekannte Melodie spielen (SG 10) oder eine Melodie improvisieren (SG 15)"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Varianten:"
+      },
+      " Dudelsack (30 GM, 3 kg), Flöte (2 GM, 0,5 kg), Gambe (30 GM, 0,5 kg), Hackbrett (25 GM, 5 kg), Horn (3 GM, 1 kg), Laute (35 GM, 1 kg), Leier (30 GM, 1 kg), Panflöte (12 GM, 1 kg), Schalmei (2 GM, 0,5 kg), Trommel (6 GM, 1,5 kg)"
+     ]
+    }
+   ],
+   "pdfPage": 106,
+   "kind": "tool",
+   "aliases": [
+    "Dudelsack",
+    "Flöte",
+    "Gambe",
+    "Hackbrett",
+    "Horn",
+    "Laute",
+    "Leier",
+    "Panflöte",
+    "Schalmei",
+    "Trommel"
+   ],
+   "categoryText": "Anderes Werkzeug",
+   "price": "Variiert",
+   "priceCp": null,
+   "weight": "Variiert",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:navigators-tools",
+   "category": "equipment",
+   "name": "Navigationswerkzeug",
+   "nameEn": "Navigator’s Tools",
+   "parent": "srd-5.2.1:group:equipment-tools",
+   "order": 23,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attribut:"
+      },
+      " Weisheit"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Verwenden:"
+      },
+      " ",
+      "Einen Kurs festlegen (SG 10) oder die Position durch Sternbeobachtung bestimmen (SG 15)"
+     ]
+    }
+   ],
+   "pdfPage": 106,
+   "kind": "tool",
+   "categoryText": "Anderes Werkzeug",
+   "price": "25 GM",
+   "priceCp": 2500,
+   "weight": "1 kg",
+   "weightKg": 1,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:gaming-set",
+   "category": "equipment",
+   "name": "Spielset",
+   "nameEn": "Gaming Set",
+   "parent": "srd-5.2.1:group:equipment-tools",
+   "order": 24,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attribut:"
+      },
+      " Weisheit"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Verwenden:"
+      },
+      " ",
+      "Bestimmen, ob jemand mogelt (SG 10), oder das Spiel gewinnen (SG 20)"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Varianten:"
+      },
+      " Drachenschach (1 GM), Drei-Drachen-Ante (1 GM), Spielkarten (5 SM), Würfel (1 SM)"
+     ]
+    }
+   ],
+   "pdfPage": 106,
+   "kind": "tool",
+   "aliases": [
+    "Drachenschach",
+    "Drei-Drachen-Ante",
+    "Spielkarten",
+    "Würfel"
+   ],
+   "categoryText": "Anderes Werkzeug",
+   "price": "Variiert",
+   "priceCp": null,
+   "weight": "",
+   "weightKg": null,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:disguise-kit",
+   "category": "equipment",
+   "name": "Verkleidungsausrüstung",
+   "nameEn": "Disguise Kit",
+   "parent": "srd-5.2.1:group:equipment-tools",
+   "order": 25,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attribut:"
+      },
+      " Charisma"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Verwenden:"
+      },
+      " ",
+      "Schminke auftragen (SG 10)"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Herstellen:"
+      },
+      " ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:equipment:costume",
+       "text": "Kostüm"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 106,
+   "kind": "tool",
+   "categoryText": "Anderes Werkzeug",
+   "price": "25 GM",
+   "priceCp": 2500,
+   "weight": "1,5 kg",
+   "weightKg": 1.5,
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:handaxe",
+   "category": "equipment",
+   "name": "Beil",
+   "nameEn": "Handaxe",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 1,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W6 Hieb"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:light"
+      },
+      {
+       "id": "srd-5.2.1:rules:thrown",
+       "text": "Wurfwaffe (Reichweite 6/18)"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:vex"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Einfache Nahkampfwaffe",
+   "price": "5 GM",
+   "priceCp": 500,
+   "weight": "1 kg",
+   "weightKg": 1,
+   "weapon": {
+    "martial": false,
+    "ranged": false,
+    "damage": "1W6 Hieb",
+    "propertiesText": "Leicht, Wurfwaffe (Reichweite 6/18)",
+    "properties": [
+     "srd-5.2.1:rules:light",
+     "srd-5.2.1:rules:thrown",
+     "srd-5.2.1:rules:range"
+    ],
+    "masteryText": "Plagen",
+    "mastery": "srd-5.2.1:rules:vex"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:dagger",
+   "category": "equipment",
+   "name": "Dolch",
+   "nameEn": "Dagger",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 2,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W4 Stich"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:finesse"
+      },
+      {
+       "id": "srd-5.2.1:rules:light"
+      },
+      {
+       "id": "srd-5.2.1:rules:thrown",
+       "text": "Wurfwaffe (Reichweite 6/18)"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:nick"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Einfache Nahkampfwaffe",
+   "price": "2 GM",
+   "priceCp": 200,
+   "weight": "0,5 kg",
+   "weightKg": 0.5,
+   "weapon": {
+    "martial": false,
+    "ranged": false,
+    "damage": "1W4 Stich",
+    "propertiesText": "Finesse, Leicht, Wurfwaffe (Reichweite 6/18)",
+    "properties": [
+     "srd-5.2.1:rules:finesse",
+     "srd-5.2.1:rules:light",
+     "srd-5.2.1:rules:thrown",
+     "srd-5.2.1:rules:range"
+    ],
+    "masteryText": "Einkerben",
+    "mastery": "srd-5.2.1:rules:nick"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:quarterstaff",
+   "category": "equipment",
+   "name": "Kampfstab",
+   "nameEn": "Quarterstaff",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 3,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W6 Wucht"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:versatile",
+       "text": "Vielseitig (1W8)"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:topple"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Einfache Nahkampfwaffe",
+   "price": "2 SM",
+   "priceCp": 20,
+   "weight": "2 kg",
+   "weightKg": 2,
+   "weapon": {
+    "martial": false,
+    "ranged": false,
+    "damage": "1W6 Wucht",
+    "propertiesText": "Vielseitig (1W8)",
+    "properties": [
+     "srd-5.2.1:rules:versatile"
+    ],
+    "masteryText": "Umstoßen",
+    "mastery": "srd-5.2.1:rules:topple"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:club",
+   "category": "equipment",
+   "name": "Knüppel",
+   "nameEn": "Club",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 4,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W4 Wucht"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:light"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:slow"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Einfache Nahkampfwaffe",
+   "price": "1 SM",
+   "priceCp": 10,
+   "weight": "1 kg",
+   "weightKg": 1,
+   "weapon": {
+    "martial": false,
+    "ranged": false,
+    "damage": "1W4 Wucht",
+    "propertiesText": "Leicht",
+    "properties": [
+     "srd-5.2.1:rules:light"
+    ],
+    "masteryText": "Verlangsamen",
+    "mastery": "srd-5.2.1:rules:slow"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:light-hammer",
+   "category": "equipment",
+   "name": "Leichter Hammer",
+   "nameEn": "Light Hammer",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 5,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W4 Wucht"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:light"
+      },
+      {
+       "id": "srd-5.2.1:rules:thrown",
+       "text": "Wurfwaffe (Reichweite 6/18)"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:nick"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Einfache Nahkampfwaffe",
+   "price": "2 GM",
+   "priceCp": 200,
+   "weight": "1 kg",
+   "weightKg": 1,
+   "weapon": {
+    "martial": false,
+    "ranged": false,
+    "damage": "1W4 Wucht",
+    "propertiesText": "Leicht, Wurfwaffe (Reichweite 6/18)",
+    "properties": [
+     "srd-5.2.1:rules:light",
+     "srd-5.2.1:rules:thrown",
+     "srd-5.2.1:rules:range"
+    ],
+    "masteryText": "Einkerben",
+    "mastery": "srd-5.2.1:rules:nick"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:sickle",
+   "category": "equipment",
+   "name": "Sichel",
+   "nameEn": "Sickle",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 6,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W4 Hieb"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:light"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:nick"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Einfache Nahkampfwaffe",
+   "price": "1 GM",
+   "priceCp": 100,
+   "weight": "1 kg",
+   "weightKg": 1,
+   "weapon": {
+    "martial": false,
+    "ranged": false,
+    "damage": "1W4 Hieb",
+    "propertiesText": "Leicht",
+    "properties": [
+     "srd-5.2.1:rules:light"
+    ],
+    "masteryText": "Einkerben",
+    "mastery": "srd-5.2.1:rules:nick"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:spear",
+   "category": "equipment",
+   "name": "Speer",
+   "nameEn": "Spear",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 7,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W6 Stich"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:versatile",
+       "text": "Vielseitig (1W8)"
+      },
+      {
+       "id": "srd-5.2.1:rules:thrown",
+       "text": "Wurfwaffe (Reichweite 6/18)"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:sap"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Einfache Nahkampfwaffe",
+   "price": "1 GM",
+   "priceCp": 100,
+   "weight": "1,5 kg",
+   "weightKg": 1.5,
+   "weapon": {
+    "martial": false,
+    "ranged": false,
+    "damage": "1W6 Stich",
+    "propertiesText": "Vielseitig (1W8), Wurfwaffe (Reichweite 6/18)",
+    "properties": [
+     "srd-5.2.1:rules:versatile",
+     "srd-5.2.1:rules:thrown",
+     "srd-5.2.1:rules:range"
+    ],
+    "masteryText": "Auslaugen",
+    "mastery": "srd-5.2.1:rules:sap"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:mace",
+   "category": "equipment",
+   "name": "Streitkolben",
+   "nameEn": "Mace",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 8,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W6 Wucht"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:sap"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Einfache Nahkampfwaffe",
+   "price": "5 GM",
+   "priceCp": 500,
+   "weight": "2 kg",
+   "weightKg": 2,
+   "weapon": {
+    "martial": false,
+    "ranged": false,
+    "damage": "1W6 Wucht",
+    "propertiesText": "",
+    "properties": [],
+    "masteryText": "Auslaugen",
+    "mastery": "srd-5.2.1:rules:sap"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:javelin",
+   "category": "equipment",
+   "name": "Wurfspeer",
+   "nameEn": "Javelin",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 9,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W6 Stich"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:thrown",
+       "text": "Wurfwaffe (Reichweite 9/36)"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:slow"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Einfache Nahkampfwaffe",
+   "price": "5 SM",
+   "priceCp": 50,
+   "weight": "1 kg",
+   "weightKg": 1,
+   "weapon": {
+    "martial": false,
+    "ranged": false,
+    "damage": "1W6 Stich",
+    "propertiesText": "Wurfwaffe (Reichweite 9/36)",
+    "properties": [
+     "srd-5.2.1:rules:thrown",
+     "srd-5.2.1:rules:range"
+    ],
+    "masteryText": "Verlangsamen",
+    "mastery": "srd-5.2.1:rules:slow"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:greatclub",
+   "category": "equipment",
+   "name": "Zweihandknüppel",
+   "nameEn": "Greatclub",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 10,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W8 Wucht"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:two-handed"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:push"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Einfache Nahkampfwaffe",
+   "price": "2 SM",
+   "priceCp": 20,
+   "weight": "5 kg",
+   "weightKg": 5,
+   "weapon": {
+    "martial": false,
+    "ranged": false,
+    "damage": "1W8 Wucht",
+    "propertiesText": "Zweihändig",
+    "properties": [
+     "srd-5.2.1:rules:two-handed"
+    ],
+    "masteryText": "Stoßen",
+    "mastery": "srd-5.2.1:rules:push"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:shortbow",
+   "category": "equipment",
+   "name": "Kurzbogen",
+   "nameEn": "Shortbow",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 11,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W6 Stich"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:ammunition",
+       "text": "Geschosse (Reichweite 24/96, Pfeil)"
+      },
+      {
+       "id": "srd-5.2.1:rules:two-handed"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:vex"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Einfache Fernkampfwaffe",
+   "price": "25 GM",
+   "priceCp": 2500,
+   "weight": "1 kg",
+   "weightKg": 1,
+   "weapon": {
+    "martial": false,
+    "ranged": true,
+    "damage": "1W6 Stich",
+    "propertiesText": "Geschosse (Reichweite 24/96, Pfeil), Zweihändig",
+    "properties": [
+     "srd-5.2.1:rules:ammunition",
+     "srd-5.2.1:rules:range",
+     "srd-5.2.1:rules:two-handed"
+    ],
+    "masteryText": "Plagen",
+    "mastery": "srd-5.2.1:rules:vex"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:light-crossbow",
+   "category": "equipment",
+   "name": "Leichte Armbrust",
+   "nameEn": "Light Crossbow",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 12,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W8 Stich"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:ammunition",
+       "text": "Geschosse (Reichweite 24/96, Bolzen)"
+      },
+      {
+       "id": "srd-5.2.1:rules:loading"
+      },
+      {
+       "id": "srd-5.2.1:rules:two-handed"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:slow"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Einfache Fernkampfwaffe",
+   "price": "25 GM",
+   "priceCp": 2500,
+   "weight": "2,5 kg",
+   "weightKg": 2.5,
+   "weapon": {
+    "martial": false,
+    "ranged": true,
+    "damage": "1W8 Stich",
+    "propertiesText": "Geschosse (Reichweite 24/96, Bolzen), Laden, Zweihändig",
+    "properties": [
+     "srd-5.2.1:rules:ammunition",
+     "srd-5.2.1:rules:range",
+     "srd-5.2.1:rules:loading",
+     "srd-5.2.1:rules:two-handed"
+    ],
+    "masteryText": "Verlangsamen",
+    "mastery": "srd-5.2.1:rules:slow"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:sling",
+   "category": "equipment",
+   "name": "Schleuder",
+   "nameEn": "Sling",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 13,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W4 Wucht"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:ammunition",
+       "text": "Geschosse (Reichweite 9/36, Kugel)"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:slow"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Einfache Fernkampfwaffe",
+   "price": "1 SM",
+   "priceCp": 10,
+   "weight": "",
+   "weightKg": null,
+   "weapon": {
+    "martial": false,
+    "ranged": true,
+    "damage": "1W4 Wucht",
+    "propertiesText": "Geschosse (Reichweite 9/36, Kugel)",
+    "properties": [
+     "srd-5.2.1:rules:ammunition",
+     "srd-5.2.1:rules:range"
+    ],
+    "masteryText": "Verlangsamen",
+    "mastery": "srd-5.2.1:rules:slow"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:dart",
+   "category": "equipment",
+   "name": "Wurfpfeil",
+   "nameEn": "Dart",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 14,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W4 Stich"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:finesse"
+      },
+      {
+       "id": "srd-5.2.1:rules:thrown",
+       "text": "Wurfwaffe (Reichweite 6/18)"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:vex"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Einfache Fernkampfwaffe",
+   "price": "5 KM",
+   "priceCp": 5,
+   "weight": "125 g",
+   "weightKg": 0.125,
+   "weapon": {
+    "martial": false,
+    "ranged": true,
+    "damage": "1W4 Stich",
+    "propertiesText": "Finesse, Wurfwaffe (Reichweite 6/18)",
+    "properties": [
+     "srd-5.2.1:rules:finesse",
+     "srd-5.2.1:rules:thrown",
+     "srd-5.2.1:rules:range"
+    ],
+    "masteryText": "Plagen",
+    "mastery": "srd-5.2.1:rules:vex"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:trident",
+   "category": "equipment",
+   "name": "Dreizack",
+   "nameEn": "Trident",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 15,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W8 Stich"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:versatile",
+       "text": "Vielseitig (1W10)"
+      },
+      {
+       "id": "srd-5.2.1:rules:thrown",
+       "text": "Wurfwaffe (Reichweite 6/18)"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:topple"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Nahkampf-Kriegswaffe",
+   "price": "5 GM",
+   "priceCp": 500,
+   "weight": "2 kg",
+   "weightKg": 2,
+   "weapon": {
+    "martial": true,
+    "ranged": false,
+    "damage": "1W8 Stich",
+    "propertiesText": "Vielseitig (1W10), Wurfwaffe (Reichweite 6/18)",
+    "properties": [
+     "srd-5.2.1:rules:versatile",
+     "srd-5.2.1:rules:thrown",
+     "srd-5.2.1:rules:range"
+    ],
+    "masteryText": "Umstoßen",
+    "mastery": "srd-5.2.1:rules:topple"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:flail",
+   "category": "equipment",
+   "name": "Flegel",
+   "nameEn": "Flail",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 16,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W8 Wucht"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:sap"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Nahkampf-Kriegswaffe",
+   "price": "10 GM",
+   "priceCp": 1000,
+   "weight": "1 kg",
+   "weightKg": 1,
+   "weapon": {
+    "martial": true,
+    "ranged": false,
+    "damage": "1W8 Wucht",
+    "propertiesText": "",
+    "properties": [],
+    "masteryText": "Auslaugen",
+    "mastery": "srd-5.2.1:rules:sap"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:glaive",
+   "category": "equipment",
+   "name": "Glefe",
+   "nameEn": "Glaive",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 17,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W10 Hieb"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:heavy"
+      },
+      {
+       "id": "srd-5.2.1:rules:reach-property"
+      },
+      {
+       "id": "srd-5.2.1:rules:two-handed"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:graze"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Nahkampf-Kriegswaffe",
+   "price": "20 GM",
+   "priceCp": 2000,
+   "weight": "3 kg",
+   "weightKg": 3,
+   "weapon": {
+    "martial": true,
+    "ranged": false,
+    "damage": "1W10 Hieb",
+    "propertiesText": "Schwer, Weitreichend, Zweihändig",
+    "properties": [
+     "srd-5.2.1:rules:heavy",
+     "srd-5.2.1:rules:reach-property",
+     "srd-5.2.1:rules:two-handed"
+    ],
+    "masteryText": "Streifen",
+    "mastery": "srd-5.2.1:rules:graze"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:halberd",
+   "category": "equipment",
+   "name": "Hellebarde",
+   "nameEn": "Halberd",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 18,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W10 Hieb"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:heavy"
+      },
+      {
+       "id": "srd-5.2.1:rules:reach-property"
+      },
+      {
+       "id": "srd-5.2.1:rules:two-handed"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:cleave"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Nahkampf-Kriegswaffe",
+   "price": "20 GM",
+   "priceCp": 2000,
+   "weight": "3 kg",
+   "weightKg": 3,
+   "weapon": {
+    "martial": true,
+    "ranged": false,
+    "damage": "1W10 Hieb",
+    "propertiesText": "Schwer, Weitreichend, Zweihändig",
+    "properties": [
+     "srd-5.2.1:rules:heavy",
+     "srd-5.2.1:rules:reach-property",
+     "srd-5.2.1:rules:two-handed"
+    ],
+    "masteryText": "Spalten",
+    "mastery": "srd-5.2.1:rules:cleave"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:warhammer",
+   "category": "equipment",
+   "name": "Kriegshammer",
+   "nameEn": "Warhammer",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 19,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W8 Wucht"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:versatile",
+       "text": "Vielseitig (1W10)"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:push"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Nahkampf-Kriegswaffe",
+   "price": "15 GM",
+   "priceCp": 1500,
+   "weight": "2,5 kg",
+   "weightKg": 2.5,
+   "weapon": {
+    "martial": true,
+    "ranged": false,
+    "damage": "1W8 Wucht",
+    "propertiesText": "Vielseitig (1W10)",
+    "properties": [
+     "srd-5.2.1:rules:versatile"
+    ],
+    "masteryText": "Stoßen",
+    "mastery": "srd-5.2.1:rules:push"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:war-pick",
+   "category": "equipment",
+   "name": "Kriegspicke",
+   "nameEn": "War Pick",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 20,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W8 Stich"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:versatile",
+       "text": "Vielseitig (1W10)"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:sap"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Nahkampf-Kriegswaffe",
+   "price": "5 GM",
+   "priceCp": 500,
+   "weight": "1 kg",
+   "weightKg": 1,
+   "weapon": {
+    "martial": true,
+    "ranged": false,
+    "damage": "1W8 Stich",
+    "propertiesText": "Vielseitig (1W10)",
+    "properties": [
+     "srd-5.2.1:rules:versatile"
+    ],
+    "masteryText": "Auslaugen",
+    "mastery": "srd-5.2.1:rules:sap"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:scimitar",
+   "category": "equipment",
+   "name": "Krummsäbel",
+   "nameEn": "Scimitar",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 21,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W6 Hieb"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:finesse"
+      },
+      {
+       "id": "srd-5.2.1:rules:light"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:nick"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Nahkampf-Kriegswaffe",
+   "price": "25 GM",
+   "priceCp": 2500,
+   "weight": "1,5 kg",
+   "weightKg": 1.5,
+   "weapon": {
+    "martial": true,
+    "ranged": false,
+    "damage": "1W6 Hieb",
+    "propertiesText": "Finesse, Leicht",
+    "properties": [
+     "srd-5.2.1:rules:finesse",
+     "srd-5.2.1:rules:light"
+    ],
+    "masteryText": "Einkerben",
+    "mastery": "srd-5.2.1:rules:nick"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:shortsword",
+   "category": "equipment",
+   "name": "Kurzschwert",
+   "nameEn": "Shortsword",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 22,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W6 Stich"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:finesse"
+      },
+      {
+       "id": "srd-5.2.1:rules:light"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:vex"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Nahkampf-Kriegswaffe",
+   "price": "10 GM",
+   "priceCp": 1000,
+   "weight": "1 kg",
+   "weightKg": 1,
+   "weapon": {
+    "martial": true,
+    "ranged": false,
+    "damage": "1W6 Stich",
+    "propertiesText": "Finesse, Leicht",
+    "properties": [
+     "srd-5.2.1:rules:finesse",
+     "srd-5.2.1:rules:light"
+    ],
+    "masteryText": "Plagen",
+    "mastery": "srd-5.2.1:rules:vex"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:longsword",
+   "category": "equipment",
+   "name": "Langschwert",
+   "nameEn": "Longsword",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 23,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W8 Hieb"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:versatile",
+       "text": "Vielseitig (1W10)"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:sap"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Nahkampf-Kriegswaffe",
+   "price": "15 GM",
+   "priceCp": 1500,
+   "weight": "1,5 kg",
+   "weightKg": 1.5,
+   "weapon": {
+    "martial": true,
+    "ranged": false,
+    "damage": "1W8 Hieb",
+    "propertiesText": "Vielseitig (1W10)",
+    "properties": [
+     "srd-5.2.1:rules:versatile"
+    ],
+    "masteryText": "Auslaugen",
+    "mastery": "srd-5.2.1:rules:sap"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:lance",
+   "category": "equipment",
+   "name": "Lanze",
+   "nameEn": "Lance",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 24,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W10 Stich"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:heavy"
+      },
+      {
+       "id": "srd-5.2.1:rules:reach-property"
+      },
+      {
+       "id": "srd-5.2.1:rules:two-handed",
+       "text": "Zweihändig (sofern nicht beritten)"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:topple"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Nahkampf-Kriegswaffe",
+   "price": "10 GM",
+   "priceCp": 1000,
+   "weight": "3 kg",
+   "weightKg": 3,
+   "weapon": {
+    "martial": true,
+    "ranged": false,
+    "damage": "1W10 Stich",
+    "propertiesText": "Schwer, Weitreichend, Zweihändig (sofern nicht beritten)",
+    "properties": [
+     "srd-5.2.1:rules:heavy",
+     "srd-5.2.1:rules:reach-property",
+     "srd-5.2.1:rules:two-handed"
+    ],
+    "masteryText": "Umstoßen",
+    "mastery": "srd-5.2.1:rules:topple"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:morningstar",
+   "category": "equipment",
+   "name": "Morgenstern",
+   "nameEn": "Morningstar",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 25,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W8 Stich"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:sap"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Nahkampf-Kriegswaffe",
+   "price": "15 GM",
+   "priceCp": 1500,
+   "weight": "2 kg",
+   "weightKg": 2,
+   "weapon": {
+    "martial": true,
+    "ranged": false,
+    "damage": "1W8 Stich",
+    "propertiesText": "",
+    "properties": [],
+    "masteryText": "Auslaugen",
+    "mastery": "srd-5.2.1:rules:sap"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:whip",
+   "category": "equipment",
+   "name": "Peitsche",
+   "nameEn": "Whip",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 26,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W4 Hieb"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:finesse"
+      },
+      {
+       "id": "srd-5.2.1:rules:reach-property"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:slow"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Nahkampf-Kriegswaffe",
+   "price": "2 GM",
+   "priceCp": 200,
+   "weight": "1,5 kg",
+   "weightKg": 1.5,
+   "weapon": {
+    "martial": true,
+    "ranged": false,
+    "damage": "1W4 Hieb",
+    "propertiesText": "Finesse, Weitreichend",
+    "properties": [
+     "srd-5.2.1:rules:finesse",
+     "srd-5.2.1:rules:reach-property"
+    ],
+    "masteryText": "Verlangsamen",
+    "mastery": "srd-5.2.1:rules:slow"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:pike",
+   "category": "equipment",
+   "name": "Pike",
+   "nameEn": "Pike",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 27,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W10 Stich"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:heavy"
+      },
+      {
+       "id": "srd-5.2.1:rules:reach-property"
+      },
+      {
+       "id": "srd-5.2.1:rules:two-handed"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:push"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Nahkampf-Kriegswaffe",
+   "price": "5 GM",
+   "priceCp": 500,
+   "weight": "9 kg",
+   "weightKg": 9,
+   "weapon": {
+    "martial": true,
+    "ranged": false,
+    "damage": "1W10 Stich",
+    "propertiesText": "Schwer, Weitreichend, Zweihändig",
+    "properties": [
+     "srd-5.2.1:rules:heavy",
+     "srd-5.2.1:rules:reach-property",
+     "srd-5.2.1:rules:two-handed"
+    ],
+    "masteryText": "Stoßen",
+    "mastery": "srd-5.2.1:rules:push"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:rapier",
+   "category": "equipment",
+   "name": "Rapier",
+   "nameEn": "Rapier",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 28,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W8 Stich"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:finesse"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:vex"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Nahkampf-Kriegswaffe",
+   "price": "25 GM",
+   "priceCp": 2500,
+   "weight": "1 kg",
+   "weightKg": 1,
+   "weapon": {
+    "martial": true,
+    "ranged": false,
+    "damage": "1W8 Stich",
+    "propertiesText": "Finesse",
+    "properties": [
+     "srd-5.2.1:rules:finesse"
+    ],
+    "masteryText": "Plagen",
+    "mastery": "srd-5.2.1:rules:vex"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:battleaxe",
+   "category": "equipment",
+   "name": "Streitaxt",
+   "nameEn": "Battleaxe",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 29,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W8 Hieb"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:versatile",
+       "text": "Vielseitig (1W10)"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:topple"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Nahkampf-Kriegswaffe",
+   "price": "10 GM",
+   "priceCp": 1000,
+   "weight": "2 kg",
+   "weightKg": 2,
+   "weapon": {
+    "martial": true,
+    "ranged": false,
+    "damage": "1W8 Hieb",
+    "propertiesText": "Vielseitig (1W10)",
+    "properties": [
+     "srd-5.2.1:rules:versatile"
+    ],
+    "masteryText": "Umstoßen",
+    "mastery": "srd-5.2.1:rules:topple"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:greataxe",
+   "category": "equipment",
+   "name": "Zweihandaxt",
+   "nameEn": "Greataxe",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 30,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W12 Hieb"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:heavy"
+      },
+      {
+       "id": "srd-5.2.1:rules:two-handed"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:cleave"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Nahkampf-Kriegswaffe",
+   "price": "30 GM",
+   "priceCp": 3000,
+   "weight": "3,5 kg",
+   "weightKg": 3.5,
+   "weapon": {
+    "martial": true,
+    "ranged": false,
+    "damage": "1W12 Hieb",
+    "propertiesText": "Schwer, Zweihändig",
+    "properties": [
+     "srd-5.2.1:rules:heavy",
+     "srd-5.2.1:rules:two-handed"
+    ],
+    "masteryText": "Spalten",
+    "mastery": "srd-5.2.1:rules:cleave"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:maul",
+   "category": "equipment",
+   "name": "Zweihandhammer",
+   "nameEn": "Maul",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 31,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 2W6 Wucht"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:heavy"
+      },
+      {
+       "id": "srd-5.2.1:rules:two-handed"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:topple"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Nahkampf-Kriegswaffe",
+   "price": "10 GM",
+   "priceCp": 1000,
+   "weight": "5 kg",
+   "weightKg": 5,
+   "weapon": {
+    "martial": true,
+    "ranged": false,
+    "damage": "2W6 Wucht",
+    "propertiesText": "Schwer, Zweihändig",
+    "properties": [
+     "srd-5.2.1:rules:heavy",
+     "srd-5.2.1:rules:two-handed"
+    ],
+    "masteryText": "Umstoßen",
+    "mastery": "srd-5.2.1:rules:topple"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:greatsword",
+   "category": "equipment",
+   "name": "Zweihandschwert",
+   "nameEn": "Greatsword",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 32,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 2W6 Hieb"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:heavy"
+      },
+      {
+       "id": "srd-5.2.1:rules:two-handed"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:graze"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Nahkampf-Kriegswaffe",
+   "price": "50 GM",
+   "priceCp": 5000,
+   "weight": "3 kg",
+   "weightKg": 3,
+   "weapon": {
+    "martial": true,
+    "ranged": false,
+    "damage": "2W6 Hieb",
+    "propertiesText": "Schwer, Zweihändig",
+    "properties": [
+     "srd-5.2.1:rules:heavy",
+     "srd-5.2.1:rules:two-handed"
+    ],
+    "masteryText": "Streifen",
+    "mastery": "srd-5.2.1:rules:graze"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:blowgun",
+   "category": "equipment",
+   "name": "Blasrohr",
+   "nameEn": "Blowgun",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 33,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1 Stich"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:ammunition",
+       "text": "Geschosse (Reichweite 7,5/30, Blasrohrpfeil)"
+      },
+      {
+       "id": "srd-5.2.1:rules:loading"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:vex"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Fernkampf-Kriegswaffe",
+   "price": "10 GM",
+   "priceCp": 1000,
+   "weight": "0,5 kg",
+   "weightKg": 0.5,
+   "weapon": {
+    "martial": true,
+    "ranged": true,
+    "damage": "1 Stich",
+    "propertiesText": "Geschosse (Reichweite 7,5/30, Blasrohrpfeil), Laden",
+    "properties": [
+     "srd-5.2.1:rules:ammunition",
+     "srd-5.2.1:rules:range",
+     "srd-5.2.1:rules:loading"
+    ],
+    "masteryText": "Plagen",
+    "mastery": "srd-5.2.1:rules:vex"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:hand-crossbow",
+   "category": "equipment",
+   "name": "Handarmbrust",
+   "nameEn": "Hand Crossbow",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 34,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W6 Stich"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:ammunition",
+       "text": "Geschosse (Reichweite 9/36, Bolzen)"
+      },
+      {
+       "id": "srd-5.2.1:rules:light"
+      },
+      {
+       "id": "srd-5.2.1:rules:loading"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:vex"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Fernkampf-Kriegswaffe",
+   "price": "75 GM",
+   "priceCp": 7500,
+   "weight": "1,5 kg",
+   "weightKg": 1.5,
+   "weapon": {
+    "martial": true,
+    "ranged": true,
+    "damage": "1W6 Stich",
+    "propertiesText": "Geschosse (Reichweite 9/36, Bolzen), Leicht, Laden",
+    "properties": [
+     "srd-5.2.1:rules:ammunition",
+     "srd-5.2.1:rules:range",
+     "srd-5.2.1:rules:light",
+     "srd-5.2.1:rules:loading"
+    ],
+    "masteryText": "Plagen",
+    "mastery": "srd-5.2.1:rules:vex"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:longbow",
+   "category": "equipment",
+   "name": "Langbogen",
+   "nameEn": "Longbow",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 35,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W8 Stich"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:ammunition",
+       "text": "Geschosse (Reichweite 45/180, Pfeil)"
+      },
+      {
+       "id": "srd-5.2.1:rules:heavy"
+      },
+      {
+       "id": "srd-5.2.1:rules:two-handed"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:slow"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Fernkampf-Kriegswaffe",
+   "price": "50 GM",
+   "priceCp": 5000,
+   "weight": "1 kg",
+   "weightKg": 1,
+   "weapon": {
+    "martial": true,
+    "ranged": true,
+    "damage": "1W8 Stich",
+    "propertiesText": "Geschosse (Reichweite 45/180, Pfeil), Schwer, Zweihändig",
+    "properties": [
+     "srd-5.2.1:rules:ammunition",
+     "srd-5.2.1:rules:range",
+     "srd-5.2.1:rules:heavy",
+     "srd-5.2.1:rules:two-handed"
+    ],
+    "masteryText": "Verlangsamen",
+    "mastery": "srd-5.2.1:rules:slow"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:musket",
+   "category": "equipment",
+   "name": "Muskete",
+   "nameEn": "Musket",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 36,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W12 Stich"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:ammunition",
+       "text": "Geschosse (Reichweite 12/36, Kugel)"
+      },
+      {
+       "id": "srd-5.2.1:rules:loading"
+      },
+      {
+       "id": "srd-5.2.1:rules:two-handed"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:slow"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Fernkampf-Kriegswaffe",
+   "price": "500 GM",
+   "priceCp": 50000,
+   "weight": "5 kg",
+   "weightKg": 5,
+   "weapon": {
+    "martial": true,
+    "ranged": true,
+    "damage": "1W12 Stich",
+    "propertiesText": "Geschosse (Reichweite 12/36, Kugel), Laden, Zweihändig",
+    "properties": [
+     "srd-5.2.1:rules:ammunition",
+     "srd-5.2.1:rules:range",
+     "srd-5.2.1:rules:loading",
+     "srd-5.2.1:rules:two-handed"
+    ],
+    "masteryText": "Verlangsamen",
+    "mastery": "srd-5.2.1:rules:slow"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:pistol",
+   "category": "equipment",
+   "name": "Pistole",
+   "nameEn": "Pistol",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 37,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W10 Stich"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:ammunition",
+       "text": "Geschosse (Reichweite 9/27, Kugel)"
+      },
+      {
+       "id": "srd-5.2.1:rules:loading"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:vex"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Fernkampf-Kriegswaffe",
+   "price": "250 GM",
+   "priceCp": 25000,
+   "weight": "1,5 kg",
+   "weightKg": 1.5,
+   "weapon": {
+    "martial": true,
+    "ranged": true,
+    "damage": "1W10 Stich",
+    "propertiesText": "Geschosse (Reichweite 9/27, Kugel), Laden",
+    "properties": [
+     "srd-5.2.1:rules:ammunition",
+     "srd-5.2.1:rules:range",
+     "srd-5.2.1:rules:loading"
+    ],
+    "masteryText": "Plagen",
+    "mastery": "srd-5.2.1:rules:vex"
+   },
+   "effect": ""
+  },
+  {
+   "id": "srd-5.2.1:equipment:heavy-crossbow",
+   "category": "equipment",
+   "name": "Schwere Armbrust",
+   "nameEn": "Heavy Crossbow",
+   "parent": "srd-5.2.1:group:equipment-weapons",
+   "order": 38,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schaden:"
+      },
+      " 1W10 Stich"
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Eigenschaften",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:ammunition",
+       "text": "Geschosse (Reichweite 30/120, Bolzen)"
+      },
+      {
+       "id": "srd-5.2.1:rules:loading"
+      },
+      {
+       "id": "srd-5.2.1:rules:heavy"
+      },
+      {
+       "id": "srd-5.2.1:rules:two-handed"
+      }
+     ]
+    },
+    {
+     "type": "refs",
+     "label": "Meisterschaft",
+     "items": [
+      {
+       "id": "srd-5.2.1:rules:push"
+      }
+     ]
+    }
+   ],
+   "pdfPage": 102,
+   "kind": "weapon",
+   "categoryText": "Fernkampf-Kriegswaffe",
+   "price": "50 GM",
+   "priceCp": 5000,
+   "weight": "9 kg",
+   "weightKg": 9,
+   "weapon": {
+    "martial": true,
+    "ranged": true,
+    "damage": "1W10 Stich",
+    "propertiesText": "Geschosse (Reichweite 30/120, Bolzen), Laden, Schwer, Zweihändig",
+    "properties": [
+     "srd-5.2.1:rules:ammunition",
+     "srd-5.2.1:rules:range",
+     "srd-5.2.1:rules:loading",
+     "srd-5.2.1:rules:heavy",
+     "srd-5.2.1:rules:two-handed"
+    ],
+    "masteryText": "Stoßen",
+    "mastery": "srd-5.2.1:rules:push"
+   },
+   "effect": ""
+  }
+ ]
+}

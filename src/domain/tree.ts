@@ -347,7 +347,8 @@ export function duplicate(
     const idx = siblings.findIndex((p) => p.id === root.id);
     rootOrder = orderBetween(root.order, siblings[idx + 1]?.order);
   }
-  return branch.map((p, i) => ({
+  // Eine Kopie ist eine eigene Seite: Die Herkunft (übernommene Seite) kommt nicht mit.
+  return branch.map(({ origin: _origin, ...p }, i) => ({
     ...p,
     id: idMap.get(p.id) as string,
     parentId: i === 0 ? rootParent : (idMap.get(p.parentId as string) ?? null),

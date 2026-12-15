@@ -2,7 +2,7 @@ import { isShelfArea } from '../domain/areas';
 import { reviveMap } from '../domain/map';
 import { cleanAliases } from '../domain/pages';
 import { revivePinRef, revivePresence, reviveWindow } from '../domain/presence';
-import type { Page, Placement } from '../domain/types';
+import type { Page, PageOrigin, Placement } from '../domain/types';
 
 /** Ablage einer geöffneten Kampagne. */
 export interface CampaignStore {
@@ -71,6 +71,16 @@ function revivePlacements(raw: unknown): Placement[] {
   return out;
 }
 
+/** Herkunft einer übernommenen Seite – nur vollständig, sonst keine. */
+function reviveOrigin(raw: unknown): PageOrigin | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  if (r['source'] !== 'srd-5.2.1' || typeof r['id'] !== 'string' || r['id'] === '' || typeof r['hash'] !== 'string') return null;
+  return { source: r['source'], id: r['id'], hash: r['hash'] };
+}
+
+const withOrigin = (origin: PageOrigin | null): { origin?: PageOrigin } => (origin ? { origin } : {});
+
 /** Seite aus gespeichertem JSON lesen; fehlende Felder bekommen Vorgaben, damit alte Daten nie scheitern. */
 export function revivePage(raw: unknown): Page | null {
   if (typeof raw !== 'object' || raw === null) return null;
@@ -111,6 +121,7 @@ export function revivePage(raw: unknown): Page | null {
     presence: revivePresence(r.presence),
     stage: revivePinRef(r.stage),
     window: reviveWindow(r.window),
+    ...withOrigin(reviveOrigin(r.origin)),
     createdAt: typeof r.createdAt === 'number' ? r.createdAt : now,
     updatedAt: typeof r.updatedAt === 'number' ? r.updatedAt : now,
   };

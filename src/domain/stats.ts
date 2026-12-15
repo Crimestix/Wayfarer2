@@ -11,12 +11,12 @@ import { blockSources, type BlockData } from './blocks';
 import { displayTitle, type IdMaker } from './pages';
 import type { Ref } from './rooms';
 import { normalize } from './search';
-import type { DocNode, Page } from './types';
+import type { DocNode, Page, Section } from './types';
 
-/** Zahl, Text oder Vorrat (aktuell / höchstens, z. B. Trefferpunkte). */
-export type StatType = 'number' | 'text' | 'pool';
+/** Zahl, Text, Vorrat (aktuell / höchstens, z. B. Trefferpunkte) oder Rechnung (aus anderen Feldern). */
+export type StatType = 'number' | 'text' | 'pool' | 'formula';
 
-export const STAT_TYPE_NAMES: Record<StatType, string> = { number: 'Zahl', text: 'Text', pool: 'Vorrat' };
+export const STAT_TYPE_NAMES: Record<StatType, string> = { number: 'Zahl', text: 'Text', pool: 'Vorrat', formula: 'Rechnung' };
 
 export interface StatField {
   id: string;
@@ -30,6 +30,21 @@ export interface StatField {
   life?: boolean;
   /** Vorgabe für Seiten ohne eigenen Wert. */
   dflt?: string | number;
+  /**
+   * Nur bei `formula`: die Rechnung, z. B. `abrunden((Stä - 10) / 2)` oder `[Stä-Mod] + ÜB * [Stä-RW geübt]`.
+   * Grammatik (Vertrag, umgesetzt in domain/formula):
+   * - Zahlen (`12`, `1,5` oder `1.5`), `+ - * /`, Klammern, Vorzeichen-Minus.
+   * - Funktionen `abrunden(x)`, `aufrunden(x)`, `min(a, b, …)`, `max(a, b, …)`.
+   * - Namen anderer Felder **desselben Blocks**: als Wort (Buchstaben inkl. Umlaute, Ziffern, `_`; nicht mit Ziffer
+   *   beginnend) oder in eckigen Klammern für Namen mit Leerzeichen/Zeichen (`[Stä-Mod]`). Verglichen über
+   *   `normalize` (Groß/klein, Umlaute, ß egal). Funktionsnamen gehen vor Feldnamen.
+   * - Wert eines Feldes: Zahl = die Zahl; Vorrat = sein Höchstes; Rechnung = deren Ergebnis; Text, der sich als Zahl
+   *   lesen lässt = die Zahl. Leer oder unlesbar, unbekannter Name, Kreis, Teilen durch 0 → kein Ergebnis, nur ein
+   *   Hinweis („Rechnung: unbekanntes Feld „STA““). Nie blockiert, das Ergebnis wird nie gespeichert.
+   */
+  expr?: string;
+  /** Anzeige mit Vorzeichen („+2“, „−1“, „+0“) – bei Zahl und Rechnung. */
+  sign?: true;
 }
 
 export type Pool = { cur: number; max: number };
@@ -73,12 +88,15 @@ function reviveField(raw: unknown): StatField | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (typeof r['id'] !== 'string' || r['id'] === '') return null;
-  const type: StatType = r['type'] === 'text' || r['type'] === 'pool' ? r['type'] : 'number';
+  const type: StatType = r['type'] === 'text' || r['type'] === 'pool' || r['type'] === 'formula' ? r['type'] : 'number';
   const f: StatField = { id: r['id'], name: typeof r['name'] === 'string' ? r['name'] : '', type };
   if (isNum(r['min'])) f.min = r['min'];
   if (isNum(r['max'])) f.max = r['max'];
   if (typeof r['life'] === 'boolean') f.life = r['life'];
   if (typeof r['dflt'] === 'string' || isNum(r['dflt'])) f.dflt = r['dflt'];
+  // Rechnung und Vorzeichen bleiben erhalten (auch wenn die Art wechselt – nichts geht verloren).
+  if (typeof r['expr'] === 'string') f.expr = r['expr'];
+  if (r['sign'] === true) f.sign = true;
   return f;
 }
 
@@ -126,15 +144,50 @@ export function soleFieldSet(sets: readonly FieldSet[]): FieldSet | null {
 
 /**
  * Ein neuer Werte-Block. Auf einer Seite im Regelwerk ist er ein Feldsatz, solange es dort noch keinen gibt; sonst
- * folgt er dem Feldsatz aus `soleFieldSet`, wenn es einen gibt.
+ * folgt er dem Feldsatz aus `soleFieldSet` – oder, wenn es mehrere gibt, `usual` (der im Bereich übliche, siehe
+ * `usualFieldSet`). Sonst eigene Felder; die Auswahl im Block nennt immer alle Feldlisten.
  */
-export function emptyStats(sets: readonly FieldSet[], inRules: boolean): Stats {
+export function emptyStats(sets: readonly FieldSet[], inRules: boolean, usual: FieldSet | null = null): Stats {
   if (inRules && !sets.some((s) => s.inRules)) return { title: '', define: true, def: null, fields: [], values: {} };
-  const only = soleFieldSet(sets);
+  const only = soleFieldSet(sets) ?? usual;
   return only ? { title: '', def: { ...only.ref }, fields: only.fields.map((f) => ({ ...f })), values: {} } : { title: '', def: null, fields: [], values: {} };
 }
 
 const statsOf = (b: BlockData): Stats | null => (b.kind === 'stats' ? b.stats : null);
+
+const sectionOfPage = (p: Pick<Page, 'isTemplate' | 'story' | 'area'>): Section => (p.isTemplate ? 'templates' : p.story ? 'story' : (p.area ?? 'world'));
+
+/**
+ * Die Feldliste, der Werte-Blöcke in diesem Bereich am häufigsten folgen (im Bestiarium etwa „Wesen“) – Vorgabe für
+ * einen neuen Werte-Block, wenn es mehrere Feldlisten gibt. Bei Gleichstand oder ohne Gefolge keine: dann wählt der
+ * Spielleiter selbst. Nur ein Vorschlag, nichts wird eingeschränkt.
+ */
+export function usualFieldSet(sets: readonly FieldSet[], pages: Iterable<Page>, section: Section): FieldSet | null {
+  if (sets.length < 2) return null;
+  const count = new Map<string, number>();
+  const key = (r: Ref) => `${r.page}\u0000${r.key}`;
+  const known = new Set(sets.map((s) => key(s.ref)));
+  for (const p of pages) {
+    if (p.deletedAt !== null || sectionOfPage(p) !== section) continue;
+    for (const b of blockSources(p)) {
+      const s = statsOf(b);
+      if (!s || s.define || !s.def || !known.has(key(s.def))) continue;
+      count.set(key(s.def), (count.get(key(s.def)) ?? 0) + 1);
+    }
+  }
+  let best: FieldSet | null = null;
+  let most = 0;
+  let tie = false;
+  for (const s of sets) {
+    const n = count.get(key(s.ref)) ?? 0;
+    if (n > most) {
+      best = s;
+      most = n;
+      tie = false;
+    } else if (n === most && n > 0) tie = true;
+  }
+  return tie ? null : best;
+}
 
 /** Alle Feldsätze auf Seiten außerhalb des Papierkorbs: Regelwerk zuerst, dann nach Titel. */
 export function findFieldSets(pages: Iterable<Page>): FieldSet[] {
@@ -280,6 +333,8 @@ export function poolInput(field: StatField, current: Pool | undefined, input: st
  * eigenen Wert. Vorrat: in seinen Grenzen. Text: wie eingegeben. Mit Feldsatz werden Bindung und Stand aufgefrischt.
  */
 export function setStatValue(stats: Stats, field: StatField, raw: string | Pool, def: FieldSet | null): Stats {
+  // Eine Rechnung hat keinen eigenen Wert – ihr Ergebnis entsteht beim Anzeigen.
+  if (field.type === 'formula') return withDef(stats, def);
   const values = { ...stats.values };
   if (field.type === 'pool') {
     const p = typeof raw === 'string' ? poolInput(field, isPool(values[field.id]) ? (values[field.id] as Pool) : undefined, raw) : clampPool(field, raw);
@@ -328,7 +383,7 @@ export function editField(stats: Stats, id: string, change: Partial<Omit<StatFie
       if (f.id !== id) return f;
       const next: StatField = { ...f, ...change };
       // undefined heißt: Angabe entfernen.
-      for (const k of ['min', 'max', 'life', 'dflt'] as const) if (next[k] === undefined) delete next[k];
+      for (const k of ['min', 'max', 'life', 'dflt', 'expr', 'sign'] as const) if (next[k] === undefined) delete next[k];
       return next;
     }),
   };
@@ -354,10 +409,17 @@ export function parseBound(raw: string): number | undefined {
   return parseNumber(raw) ?? undefined;
 }
 
-/** Ein neues Feld aus den Eingaben „Name, Art, Min, Max“ – null ohne Namen. Grenzen nur bei Zahl und Vorrat. */
-export function newFieldFrom(name: string, type: StatType, min: string, max: string): Omit<StatField, 'id'> | null {
+/**
+ * Ein neues Feld aus den Eingaben „Name, Art, Min, Max“ – null ohne Namen. Grenzen nur bei Zahl und Vorrat; bei einer
+ * Rechnung steht in `expr` die Rechnung (sie darf auch leer oder noch fehlerhaft sein).
+ */
+export function newFieldFrom(name: string, type: StatType, min: string, max: string, expr = ''): Omit<StatField, 'id'> | null {
   if (name.trim() === '') return null;
   const f: Omit<StatField, 'id'> = { name: name.trim(), type };
+  if (type === 'formula') {
+    if (expr.trim() !== '') f.expr = expr.trim();
+    return f;
+  }
   if (type === 'text') return f;
   const lo = parseBound(min);
   const hi = parseBound(max);
@@ -457,7 +519,7 @@ export function fieldSetUsage(pages: Iterable<Page>, ref: Ref): number {
  * TP, HP, LP … und zuletzt eine Zahl mit so einem Namen. Ein Feld mit `life: false` zählt nie.
  */
 export function lifeField(fields: readonly StatField[]): StatField | undefined {
-  const usable = fields.filter((f) => f.type !== 'text' && f.life !== false);
+  const usable = fields.filter((f) => f.type !== 'text' && f.type !== 'formula' && f.life !== false);
   const named = (f: StatField) => LIFE_NAME.test(f.name.trim());
   return (
     usable.find((f) => f.life === true && f.type === 'pool') ??

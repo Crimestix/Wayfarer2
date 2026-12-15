@@ -1,5 +1,5 @@
 import { keyLabel } from '../domain/keys';
-import { BookOpen, ChevronRight, Download, Ellipsis, FileInput, History, LayoutGrid, Moon, Plus, Search, Sun, Swords, Trash, X } from 'lucide-react';
+import { BookOpen, ChevronRight, Download, Ellipsis, FileInput, History, LayoutGrid, Library, Moon, Plus, Search, Sun, Swords, Trash, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { flushEditors } from '../editor/flush';
 import { clampLeftWidth, LEFT_WIDTH } from '../domain/layout';
@@ -23,6 +23,7 @@ import { HomeView, QuickTiles } from './Home';
 import { LkTabRepair } from './LkTabRepair';
 import { LkMapCatchUp } from './LkMapCatchUp';
 import { WayfarerImportDialog } from './WayfarerImport';
+import { SrdImportDialog } from './SrdImport';
 import { lacksLkMaps } from '../import/legendkeeper';
 import { Map as MapIcon } from 'lucide-react';
 import { PageView } from './PageView';
@@ -401,6 +402,7 @@ function ShellBody(props: {
   const focus = focusPage && focusPage.deletedAt === null && !focusPage.isTemplate ? focusPage : undefined;
   const [repairing, setRepairing] = useState(false);
   const [w1Import, setW1Import] = useState(false);
+  const [srdImport, setSrdImport] = useState(false);
   const [questionsOpen, setQuestionsOpen] = useState(false);
   const [mapCatchUp, setMapCatchUp] = useState<false | 'menu' | 'auto'>(false);
   const exporting = useRef(false);
@@ -565,6 +567,7 @@ ${ws.store.location}`} onClick={props.onLeave}>
               setOpen={(open) => props.setAreaOpen(area, open)}
               playing={desk}
               onAdd={addRoot(area)}
+              onImportRules={area === 'rules' ? () => setSrdImport(true) : undefined}
               expanded={props.expanded}
               setExpanded={props.setExpanded}
               showCurrent={showCurrent}
@@ -632,6 +635,7 @@ ${ws.store.location}`} onClick={props.onLeave}>
             { label: 'Karten aus LegendKeeper nachholen …', icon: <MapIcon size={15} />, onSelect: () => setMapCatchUp('menu') },
             { label: 'Reiter aus LegendKeeper nachholen …', icon: <FileInput size={15} />, onSelect: () => setRepairing(true) },
             { label: 'Mitschrift aus Wayfarer übernehmen …', icon: <History size={15} />, onSelect: () => setW1Import(true) },
+            { label: 'Regelwerk übernehmen … (SRD 5.2.1, 5E-kompatibel)', icon: <Library size={15} />, onSelect: () => setSrdImport(true) },
             { label: 'Projekt exportieren …', icon: <Download size={15} />, onSelect: () => void exportNow() },
           ]}
         />
@@ -645,6 +649,7 @@ ${ws.store.location}`} onClick={props.onLeave}>
       )}
       {repairing && <LkTabRepair onClose={() => setRepairing(false)} />}
       {w1Import && <WayfarerImportDialog onClose={() => setW1Import(false)} />}
+      {srdImport && <SrdImportDialog onClose={() => setSrdImport(false)} />}
       {questionsOpen && <QuestionsDialog onClose={() => setQuestionsOpen(false)} />}
       {/* Von selbst nie über den laufenden Tisch – das Angebot wartet bis zum Vorbereiten. */}
       {mapCatchUp && !(mapCatchUp === 'auto' && props.mode === 'play') && (

@@ -198,13 +198,13 @@ const dataOf = (e: Editor) => {
   return all;
 };
 
-it('trägt Werte und Begegnungen über HTML und die Zwischenablage', () => {
-  for (const q of ['werte', 'begegnung']) {
+it('trägt Werte, Begegnungen und Stufen über HTML und die Zwischenablage', () => {
+  for (const q of ['werte', 'begegnung', 'stufen']) {
     const a = create();
     run(a, q);
     const html = a.getHTML();
     const data = a.state.doc.firstChild?.attrs.data;
-    expect(data.kind).toBe(q === 'werte' ? 'stats' : 'encounter');
+    expect(data.kind).toBe(q === 'werte' ? 'stats' : q === 'stufen' ? 'levels' : 'encounter');
     a.destroy();
     const b = create();
     b.commands.setContent(html);
@@ -244,4 +244,19 @@ it('setzt eine kopierte Begegnung zurück und macht einen kopierten Feldsatz zu 
   expect(setCopy.stats.define).toBeUndefined();
   expect(setCopy.stats.fields).toEqual(stats.fields);
   e.destroy();
+});
+
+it('repariert Stufen aus der Zwischenablage und behält Verweise', async () => {
+  const { reviveBlockData, blockName } = await import('./Blocks');
+  const levels = {
+    title: 'Klasse',
+    first: 1,
+    last: 20,
+    columns: [{ id: 'm', name: 'Merkmale', type: 'refs' }],
+    rows: [{ level: 3, cells: { m: [{ id: 'p', label: 'Merkmal' }], leer: '' } }],
+  };
+  const data = reviveBlockData({ id: 'l', kind: 'levels', levels });
+  expect(data).toEqual({ id: 'l', kind: 'levels', levels: { ...levels, rows: [{ level: 3, cells: { m: [{ id: 'p', label: 'Merkmal' }] } }] } });
+  expect(data && blockName(data)).toBe('Klasse');
+  expect(blockName({ id: 'x', kind: 'levels', levels: { title: ' ', first: 1, last: 20, columns: [], rows: [] } })).toBe('Stufen');
 });

@@ -7,9 +7,10 @@
  */
 import { areaFirst } from './areas';
 import type { BlockData } from './blocks';
+import { lifeOfPage } from './desk';
 import type { IdMaker } from './pages';
 import { normalize, searchPages } from './search';
-import { parseAdjust } from './stats';
+import { parseAdjust, type FieldSet } from './stats';
 import type { DocNode, Page } from './types';
 
 export interface FoeGroup {
@@ -315,18 +316,22 @@ export function parseCountQuery(input: string): { count: number; query: string }
 
 /**
  * Seiten zur Auswahl: Treffer der Suche mit dem Bestiarium zuerst – Personen und andere Seiten stehen darunter.
- * Ohne Suchwort die Seiten des Bestiariums nach Titel.
+ * Ohne Suchwort die Seiten des Bestiariums nach Titel. Seiten mit Lebenspunkten (Wesen) stehen jeweils vor Seiten ohne
+ * (Gliederungsseiten wie „Aberrationen“, Zauber, Regeln) – weggelassen wird keine.
  */
-export function encounterCandidates(pages: Iterable<Page>, query: string, limit = 8): Page[] {
+export function encounterCandidates(pages: Iterable<Page>, query: string, limit = 8, sets: readonly FieldSet[] = []): Page[] {
   const pool = [...pages].filter((p) => p.deletedAt === null && !p.isTemplate);
+  const lifeFirst = (list: Page[]): Page[] => {
+    const alive = list.map((p) => lifeOfPage(p, sets) !== null);
+    return list.map((p, i) => ({ p, i })).sort((a, b) => Number(alive[b.i]) - Number(alive[a.i]) || a.i - b.i).map((x) => x.p);
+  };
   if (query.trim() === '') {
-    return pool
-      .filter((p) => p.area === 'bestiary')
-      .sort((a, b) => a.title.localeCompare(b.title, 'de'))
-      .slice(0, limit);
+    return lifeFirst(pool.filter((p) => p.area === 'bestiary').sort((a, b) => a.title.localeCompare(b.title, 'de'))).slice(0, limit);
   }
-  return areaFirst(
-    searchPages(pool, query, 200).map((h) => h.page),
-    'bestiary',
+  return lifeFirst(
+    areaFirst(
+      searchPages(pool, query, 200).map((h) => h.page),
+      'bestiary',
+    ),
   ).slice(0, limit);
 }

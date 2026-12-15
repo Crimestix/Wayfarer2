@@ -1,0 +1,98 @@
+{
+ "format": 1,
+ "source": "srd-5.2.1",
+ "lang": "de",
+ "category": "backgrounds",
+ "entries": [
+  {
+   "id": "srd-5.2.1:backgrounds:acolyte",
+   "category": "backgrounds",
+   "name": "Akolyth",
+   "nameEn": "Acolyte",
+   "parent": "srd-5.2.1:group:backgrounds",
+   "order": 0,
+   "body": [],
+   "pdfPage": 93,
+   "abilities": [
+    "int",
+    "wis",
+    "cha"
+   ],
+   "abilitiesText": "Intelligenz, Weisheit, Charisma",
+   "feat": {
+    "id": "srd-5.2.1:feats:magic-initiate",
+    "note": "Kleriker"
+   },
+   "skills": "Motiv erkennen und Religion",
+   "tool": "Kalligrafiewerkzeug",
+   "equipment": "Wähle A oder B aus: (A) Kalligrafiewerkzeug, Buch (Gebete), Heiliges Symbol, Pergament (10 Blätter), Robe und 8 GM oder (B) 50 GM"
+  },
+  {
+   "id": "srd-5.2.1:backgrounds:criminal",
+   "category": "backgrounds",
+   "name": "Krimineller",
+   "nameEn": "Criminal",
+   "parent": "srd-5.2.1:group:backgrounds",
+   "order": 1,
+   "body": [],
+   "pdfPage": 93,
+   "abilities": [
+    "dex",
+    "con",
+    "int"
+   ],
+   "abilitiesText": "Geschicklichkeit, Konstitution, Intelligenz",
+   "feat": {
+    "id": "srd-5.2.1:feats:alert"
+   },
+   "skills": "Fingerfertigkeit und Heimlichkeit",
+   "tool": "Diebeswerkzeug",
+   "equipment": "Wähle A oder B aus: (A) Zwei Dolche, Diebeswerkzeug, Brechstange, zwei Beutel, Reisekleidung und 16 GM oder (B) 50 GM"
+  },
+  {
+   "id": "srd-5.2.1:backgrounds:soldier",
+   "category": "backgrounds",
+   "name": "Soldat",
+   "nameEn": "Soldier",
+   "parent": "srd-5.2.1:group:backgrounds",
+   "order": 2,
+   "body": [],
+   "pdfPage": 93,
+   "abilities": [
+    "str",
+    "dex",
+    "con"
+   ],
+   "abilitiesText": "Stärke, Geschicklichkeit, Konstitution",
+   "feat": {
+    "id": "srd-5.2.1:feats:savage-attacker"
+   },
+   "skills": "Athletik und Einschüchtern",
+   "tool": "Wähle eine Art von Spielset aus (siehe „Ausrüstung“)",
+   "equipment": "Wähle A oder B aus: (A) Speer, Kurzbogen, 20 Pfeile, Spielset (wie oben), Heilerausrüstung, Köcher, Reisekleidung und 14 GM oder (B) 50 GM"
+  },
+  {
+   "id": "srd-5.2.1:backgrounds:sage",
+   "category": "backgrounds",
+   "name": "Weiser",
+   "nameEn": "Sage",
+   "parent": "srd-5.2.1:group:backgrounds",
+   "order": 3,
+   "body": [],
+   "pdfPage": 93,
+   "abilities": [
+    "con",
+    "int",
+    "wis"
+   ],
+   "abilitiesText": "Konstitution, Intelligenz, Weisheit",
+   "feat": {
+    "id": "srd-5.2.1:feats:magic-initiate",
+    "note": "Magier"
+   },
+   "skills": "Arkane Kunde und Geschichte",
+   "tool": "Kalligrafiewerkzeug",
+   "equipment": "Wähle A oder B aus: (A) Kampfstab, Kalligrafiewerkzeug, Buch (Geschichte), Pergament (8 Blätter), Robe und 8 GM oder (B) 50 GM"
+  }
+ ]
+}

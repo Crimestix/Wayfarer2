@@ -18,6 +18,7 @@ export function AreaSection({
   expanded,
   setExpanded,
   showCurrent,
+  onImportRules,
 }: {
   area: ShelfArea;
   open: boolean;
@@ -28,6 +29,8 @@ export function AreaSection({
   expanded: ReadonlySet<string>;
   setExpanded: (fn: (prev: Set<string>) => Set<string>) => void;
   showCurrent: boolean;
+  /** Nur im leeren Regelwerk: ein leiser Hinweis „Regelwerk übernehmen …“. */
+  onImportRules?: () => void;
 }) {
   const ws = useWorkspace();
   const count = ws.tree().children(null, area).length;
@@ -62,6 +65,11 @@ export function AreaSection({
           <Plus size={15} />
         </button>
       </div>
+      {empty && !playing && onImportRules && (
+        <button type="button" className="area-hint" title="Regeln des SRD 5.2.1 (5E-kompatibel) als Seiten übernehmen" onClick={onImportRules}>
+          Regelwerk übernehmen …
+        </button>
+      )}
       {open && !empty && <Tree section={area} expanded={expanded} setExpanded={setExpanded} showCurrent={showCurrent} />}
     </>
   );

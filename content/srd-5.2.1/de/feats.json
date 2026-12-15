@@ -1,0 +1,645 @@
+{
+ "format": 1,
+ "source": "srd-5.2.1",
+ "lang": "de",
+ "category": "feats",
+ "entries": [
+  {
+   "id": "srd-5.2.1:feats:boon-of-dimensional-travel",
+   "category": "feats",
+   "name": "Gabe des Dimensionsreisens",
+   "nameEn": "Boon of Dimensional Travel",
+   "parent": "srd-5.2.1:group:feats-epic-boon",
+   "order": 0,
+   "pdfPage": 99,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Du erhältst folgende Vorzüge:"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attributswerterhöhung:"
+      },
+      " Ein Attributswert deiner Wahl wird um 1 Punkt erhöht (auf höchstens 30)."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Flimmerschritte:"
+      },
+      " Sofort, nachdem du die Angriffsaktion oder die magische Aktion ausgeführt hast, kannst du dich bis zu neun Meter weit in einen freien Bereich teleportieren, den du sehen kannst."
+     ]
+    }
+   ],
+   "featCategory": "epic-boon",
+   "categoryText": "Epische-Gabe-Talent",
+   "prerequisite": "min. 19. Stufe",
+   "repeatable": false
+  },
+  {
+   "id": "srd-5.2.1:feats:boon-of-combat-prowess",
+   "category": "feats",
+   "name": "Gabe der Kampffertigkeit",
+   "nameEn": "Boon of Combat Prowess",
+   "parent": "srd-5.2.1:group:feats-epic-boon",
+   "order": 1,
+   "pdfPage": 99,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Du erhältst folgende Vorzüge:"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attributswerterhöhung:"
+      },
+      " Ein Attributswert deiner Wahl wird um 1 Punkt erhöht (auf höchstens 30)."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Unübertroffenes Zielen:"
+      },
+      " Wenn du bei einem Angriffswurf nicht triffst, kannst du den Wurf in einen Treffer verwandeln. Wenn du diesen Vorzug angewendet hast, ist dies erst nach Beginn deines nächsten Zugs erneut möglich."
+     ]
+    }
+   ],
+   "featCategory": "epic-boon",
+   "categoryText": "Epische-Gabe-Talent",
+   "prerequisite": "min. 19. Stufe",
+   "repeatable": false
+  },
+  {
+   "id": "srd-5.2.1:feats:boon-of-the-night-spirit",
+   "category": "feats",
+   "name": "Gabe des Nachtgeists",
+   "nameEn": "Boon of the Night Spirit",
+   "parent": "srd-5.2.1:group:feats-epic-boon",
+   "order": 2,
+   "pdfPage": 99,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Du erhältst folgende Vorzüge:"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attributswerterhöhung:"
+      },
+      " Ein Attributswert deiner Wahl wird um 1 Punkt erhöht (auf höchstens 30)."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schattentarnung:"
+      },
+      " In dämmrigem Licht oder Dunkelheit kannst du dich als Bonusaktion unsichtbar machen. Der Zustand endet sofort, nachdem du eine Aktion, eine Bonusaktion oder eine Reaktion ausgeführt hast."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schattige Gestalt:"
+      },
+      " In dämmrigem Licht oder Dunkelheit bist du gegen alle Schadensarten außer Gleißend und Psychisch resistent."
+     ]
+    }
+   ],
+   "featCategory": "epic-boon",
+   "categoryText": "Epische-Gabe-Talent",
+   "prerequisite": "min. 19. Stufe",
+   "repeatable": false
+  },
+  {
+   "id": "srd-5.2.1:feats:boon-of-fate",
+   "category": "feats",
+   "name": "Gabe des Schicksals",
+   "nameEn": "Boon of Fate",
+   "parent": "srd-5.2.1:group:feats-epic-boon",
+   "order": 3,
+   "pdfPage": 99,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Du erhältst folgende Vorzüge:"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attributswerterhöhung:"
+      },
+      " Ein Attributswert deiner Wahl wird um 1 Punkt erhöht (auf höchstens 30)."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Schicksal verbessern:"
+      },
+      " Wenn du oder eine andere Kreatur im Abstand von bis zu 18 Metern von dir eine W20-Prüfung ausführt, kannst du mit 2W4 würfeln und der W20-Prüfung das Gesamtergebnis als Bonus oder Malus hinzufügen. Du kannst diesen Vorzug erst nach einem Initiativewurf oder einer kurzen oder langen Rast erneut verwenden."
+     ]
+    }
+   ],
+   "featCategory": "epic-boon",
+   "categoryText": "Epische-Gabe-Talent",
+   "prerequisite": "min. 19. Stufe",
+   "repeatable": false
+  },
+  {
+   "id": "srd-5.2.1:feats:boon-of-irresistible-offense",
+   "category": "feats",
+   "name": "Gabe des Unwiderstehlichen Angriffs",
+   "nameEn": "Boon of Irresistible Offense",
+   "parent": "srd-5.2.1:group:feats-epic-boon",
+   "order": 4,
+   "pdfPage": 99,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Du erhältst folgende Vorzüge:"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attributswerterhöhung:"
+      },
+      " Dein Stärke- oder dein Geschicklichkeitswert wird um 1 Punkt erhöht (auf höchstens 30)."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Verteidigung überwinden:"
+      },
+      " Jeder Hieb-, Stich- und Wuchtschaden, den du bewirkst, ignoriert entsprechende Resistenzen."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Überwältigender Schlag:"
+      },
+      " Wenn du bei einem Angriffswurf mit dem W20 eine 20 würfelst, kannst du dem Ziel zusätzlichen Schaden in Höhe des durch dieses Talent erhöhten Attributswerts zufügen. Der zusätzliche Schaden ist von der gleichen Art wie der Schaden des Angriffs."
+     ]
+    }
+   ],
+   "featCategory": "epic-boon",
+   "categoryText": "Epische-Gabe-Talent",
+   "prerequisite": "min. 19. Stufe",
+   "repeatable": false
+  },
+  {
+   "id": "srd-5.2.1:feats:boon-of-truesight",
+   "category": "feats",
+   "name": "Gabe des Wahren Blicks",
+   "nameEn": "Boon of Truesight",
+   "parent": "srd-5.2.1:group:feats-epic-boon",
+   "order": 5,
+   "pdfPage": 100,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Du erhältst folgende Vorzüge:"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attributswerterhöhung:"
+      },
+      " Ein Attributswert deiner Wahl wird um 1 Punkt erhöht (auf höchstens 30)."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Wahrer Blick:"
+      },
+      " Du hast Wahrer Blick mit einer Reichweite von 18 Metern."
+     ]
+    }
+   ],
+   "featCategory": "epic-boon",
+   "categoryText": "Epische-Gabe-Talent",
+   "prerequisite": "min. 19. Stufe",
+   "repeatable": false
+  },
+  {
+   "id": "srd-5.2.1:feats:boon-of-spell-recall",
+   "category": "feats",
+   "name": "Gabe der Zaubererinnerung",
+   "nameEn": "Boon of Spell Recall",
+   "parent": "srd-5.2.1:group:feats-epic-boon",
+   "order": 6,
+   "pdfPage": 100,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Du erhältst folgende Vorzüge:"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attributswerterhöhung:"
+      },
+      " Dein Intelligenz-, dein Weisheits- oder dein Charismawert wird um 1 Punkt erhöht (auf maximal 30)."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Freies Zauberwirken:"
+      },
+      " Wann immer du einen Zauber mit einem Zauberplatz des 1. bis 4. Grades wirkst, würfle mit 1W4. Wenn das Würfelergebnis dem Grad des Zauberplatzes entspricht, so wird dieser nicht verbraucht."
+     ]
+    }
+   ],
+   "featCategory": "epic-boon",
+   "categoryText": "Epische-Gabe-Talent",
+   "prerequisite": "min. 19. Stufe, Merkmal Zauberwirken",
+   "repeatable": false
+  },
+  {
+   "id": "srd-5.2.1:feats:archery",
+   "category": "feats",
+   "name": "Bogenschießen",
+   "nameEn": "Archery",
+   "parent": "srd-5.2.1:group:feats-fighting-style",
+   "order": 0,
+   "pdfPage": 99,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Du erhältst einen Bonus von +2 auf alle Angriffswürfe mit Fernkampfwaffen."
+     ]
+    }
+   ],
+   "featCategory": "fighting-style",
+   "categoryText": "Kampfstil-Talent",
+   "prerequisite": "Kampfstil-Merkmal",
+   "repeatable": false
+  },
+  {
+   "id": "srd-5.2.1:feats:great-weapon-fighting",
+   "category": "feats",
+   "name": "Kampf mit großen Waffen",
+   "nameEn": "Great Weapon Fighting",
+   "parent": "srd-5.2.1:group:feats-fighting-style",
+   "order": 1,
+   "pdfPage": 99,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Wenn du den Schaden eines Angriffs mit einer Nahkampfwaffe auswürfelst, die du mit beiden Händen hältst, kannst du alle Ergebnisse des Schadenswürfels von 1 oder 2 als 3 werten. Die Waffe muss die Eigenschaft Zweihändig oder Vielseitig besitzen, damit du diesen Vorzug erhältst."
+     ]
+    }
+   ],
+   "featCategory": "fighting-style",
+   "categoryText": "Kampfstil-Talent",
+   "prerequisite": "Kampfstil-Merkmal",
+   "repeatable": false
+  },
+  {
+   "id": "srd-5.2.1:feats:defense",
+   "category": "feats",
+   "name": "Verteidigung",
+   "nameEn": "Defense",
+   "parent": "srd-5.2.1:group:feats-fighting-style",
+   "order": 2,
+   "pdfPage": 99,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Wenn du leichte, mittelschwere oder schwere Rüstung trägst, erhältst du einen Bonus von +1 auf die Rüstungsklasse."
+     ]
+    }
+   ],
+   "featCategory": "fighting-style",
+   "categoryText": "Kampfstil-Talent",
+   "prerequisite": "Kampfstil-Merkmal",
+   "repeatable": false
+  },
+  {
+   "id": "srd-5.2.1:feats:two-weapon-fighting",
+   "category": "feats",
+   "name": "Zwei-Waffen-Kampf",
+   "nameEn": "Two-Weapon Fighting",
+   "parent": "srd-5.2.1:group:feats-fighting-style",
+   "order": 3,
+   "pdfPage": 99,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Wenn du als Ergebnis der Eigenschaft Leicht einer Waffe einen zusätzlichen Angriff ausführst, kannst du dem Angriffsschaden deinen Attributsmodifikator hinzufügen, sofern du dies nicht ohnehin schon tust."
+     ]
+    }
+   ],
+   "featCategory": "fighting-style",
+   "categoryText": "Kampfstil-Talent",
+   "prerequisite": "Kampfstil-Merkmal",
+   "repeatable": false
+  },
+  {
+   "id": "srd-5.2.1:feats:ability-score-improvement",
+   "category": "feats",
+   "name": "Attributswerterhöhung",
+   "nameEn": "Ability Score Improvement",
+   "parent": "srd-5.2.1:group:feats-general",
+   "order": 0,
+   "pdfPage": 98,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Erhöhe einen Attributswert deiner Wahl um 2 Punkte oder zwei Attributswerte deiner Wahl um je 1 Punkt. Kein Attribut kann dadurch einen Wert von 20 überschreiten."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Kann wiederholt werden:"
+      },
+      " Du kannst dieses Talent mehr als einmal verwenden."
+     ]
+    }
+   ],
+   "featCategory": "general",
+   "categoryText": "Allgemeines Talent",
+   "prerequisite": "min. 4. Stufe",
+   "repeatable": true
+  },
+  {
+   "id": "srd-5.2.1:feats:grappler",
+   "category": "feats",
+   "name": "Ringer",
+   "nameEn": "Grappler",
+   "parent": "srd-5.2.1:group:feats-general",
+   "order": 1,
+   "pdfPage": 98,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Du erhältst folgende Vorzüge:"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Attributswerterhöhung:"
+      },
+      " Dein Stärke- oder dein Geschicklichkeitswert wird um 1 Punkt erhöht (auf höchstens 20)."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Zuschlagen und packen:"
+      },
+      " Wenn du eine Kreatur als Teil der Angriffsaktion in deinem Zug mit einem waffenlosen Angriff triffst, kannst du sowohl den Schaden bewirken als auch die Packen-Option verwenden. Du kannst diesen Vorzug nur einmal pro Zug anwenden."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Angriffsvorteil:"
+      },
+      " Du bist bei Angriffswürfen gegen eine Kreatur, die du gepackt hältst, im Vorteil."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Flinker Ringer:"
+      },
+      " Du musst keine zusätzliche Bewegung verbrauchen, wenn du eine Kreatur bewegst, die du gepackt hältst, sofern die Kreatur höchstens so groß ist wie du."
+     ]
+    }
+   ],
+   "featCategory": "general",
+   "categoryText": "Allgemeines Talent",
+   "prerequisite": "min. 4. Stufe, min. Stärke oder Geschicklichkeit 13",
+   "repeatable": false
+  },
+  {
+   "id": "srd-5.2.1:feats:skilled",
+   "category": "feats",
+   "name": "Begabt",
+   "nameEn": "Skilled",
+   "parent": "srd-5.2.1:group:feats-origin",
+   "order": 0,
+   "pdfPage": 98,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Du bist in drei Fertigkeiten oder Werkzeugen deiner Wahl in beliebiger Kombination geübt."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Kann wiederholt werden:"
+      },
+      " Du kannst dieses Talent mehr als einmal verwenden."
+     ]
+    }
+   ],
+   "featCategory": "origin",
+   "categoryText": "Herkunftstalent",
+   "prerequisite": "",
+   "repeatable": true
+  },
+  {
+   "id": "srd-5.2.1:feats:magic-initiate",
+   "category": "feats",
+   "name": "Eingeweihter der Magie",
+   "nameEn": "Magic Initiate",
+   "parent": "srd-5.2.1:group:feats-origin",
+   "order": 1,
+   "pdfPage": 98,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Du erhältst folgende Vorzüge:"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Zwei Zaubertricks:"
+      },
+      " Du beherrschst zwei Zaubertricks deiner Wahl aus der Zauberliste des Druiden, des Klerikers oder des Magiers. Dein Attribut zum Wirken der Zauber dieses Talents ist Intelligenz, Weisheit oder Charisma (wähle aus, wenn du dieses Talent auswählst)."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Zauber des 1. Grades:"
+      },
+      " Wähle einen Zauber des 1. Grades von der Liste aus, die du für die Zaubertricks dieses Talents ausgewählt hast. Du hast diesen Zauber stets vorbereitet. Du kannst ihn einmal wirken, ohne einen Zauberplatz zu verbrauchen. Diese Fähigkeit erhältst du nach einer langen Rast zurück. Du kannst den Zauber auch mit einem beliebigen verfügbaren Zauberplatz wirken."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Zauberwechsel:"
+      },
+      " Wann immer du eine neue Stufe erhältst, kannst du einen der Zauber, die du für dieses Talent ausgewählt hast, durch einen anderen Zauber des gleichen Grades von der ausgewählten Zauberliste ersetzen."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Kann wiederholt werden:"
+      },
+      " Du kannst dieses Talent mehr als einmal verwenden, aber du musst jedes Mal eine andere Zauberliste auswählen."
+     ]
+    }
+   ],
+   "featCategory": "origin",
+   "categoryText": "Herkunftstalent",
+   "prerequisite": "",
+   "repeatable": true
+  },
+  {
+   "id": "srd-5.2.1:feats:alert",
+   "category": "feats",
+   "name": "Wachsam",
+   "nameEn": "Alert",
+   "parent": "srd-5.2.1:group:feats-origin",
+   "order": 2,
+   "pdfPage": 98,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Du erhältst folgende Vorzüge:"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Initiative-Übung:"
+      },
+      " Wenn du die Initiative auswürfelst, kannst du dem Ergebnis deinen Übungsbonus hinzufügen."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      {
+       "type": "b",
+       "text": "Initiativetausch:"
+      },
+      " Sofort nach dem Auswürfeln der Initiative kannst du deine Initiative mit der eines bereitwilligen Verbündeten im selben Kampf tauschen. Der Tausch ist nicht möglich, wenn mindestens einer von euch beiden kampfunfähig ist."
+     ]
+    }
+   ],
+   "featCategory": "origin",
+   "categoryText": "Herkunftstalent",
+   "prerequisite": "",
+   "repeatable": false
+  },
+  {
+   "id": "srd-5.2.1:feats:savage-attacker",
+   "category": "feats",
+   "name": "Wilder Angreifer",
+   "nameEn": "Savage Attacker",
+   "parent": "srd-5.2.1:group:feats-origin",
+   "order": 3,
+   "pdfPage": 98,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Du bist darin ausgebildet, besonders schadensintensive Schläge auszuführen. Einmal pro Zug kannst du, wenn du ein Ziel mit einer Waffe triffst, zweimal mit den Schadenswürfeln der Waffe würfeln und dir eins der Ergebnisse aussuchen."
+     ]
+    }
+   ],
+   "featCategory": "origin",
+   "categoryText": "Herkunftstalent",
+   "prerequisite": "",
+   "repeatable": false
+  }
+ ]
+}

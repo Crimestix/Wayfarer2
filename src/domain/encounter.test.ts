@@ -270,4 +270,15 @@ describe('Auswahl', () => {
     expect(encounterCandidates(pages, '').map((p) => p.id)).toEqual(['b', 's']);
     expect(encounterCandidates(pages, 'flink', 1).map((p) => p.id)).toEqual(['b']);
   });
+
+  it('Seiten mit Lebenspunkten stehen vor Gliederungsseiten, Zaubern und Regeln – keine fällt weg', () => {
+    const stats = { title: '', fields: [{ id: 'tp', name: 'TP', type: 'pool' as const }], values: { tp: { cur: 7, max: 7 } } };
+    const withLife = (id: string, title: string): Page => ({
+      ...page(id, title, 'bestiary'),
+      content: { type: 'doc', content: [{ type: 'wwBlock', attrs: { data: { id: `${id}-w`, kind: 'stats', stats } } }] },
+    });
+    const pages = [page('g', 'Goblinoide', 'bestiary'), withLife('k', 'Goblin'), page('z', 'Goblinfluch', 'spells'), withLife('a', 'Aboleth')];
+    expect(encounterCandidates(pages, '').map((p) => p.id)).toEqual(['a', 'k', 'g']);
+    expect(encounterCandidates(pages, 'goblin').map((p) => p.id)).toEqual(['k', 'g', 'z']);
+  });
 });

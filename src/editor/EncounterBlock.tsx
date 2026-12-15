@@ -248,7 +248,9 @@ function AddFoe({ add }: { add: (pageId: string, count: number) => void }) {
     ref.current?.focus();
   }, []);
   const { count, query } = parseCountQuery(text);
-  const hits = open ? encounterCandidates(ws.all(), query, 8) : [];
+  // Auch mit geschlossener Liste suchen, sobald etwas getippt ist: sonst legt „Enter“ ein neues Wesen an, obwohl
+  // es das schon gibt (die Liste kann zu sein, wenn der Fokus vor dem ersten Zeichnen kam).
+  const hits = open || query ? encounterCandidates(ws.all(), query, 8, fieldSetsOf(ws)) : [];
   const offerNew = offerNewFoe(hits, query);
   const total = hits.length + (offerNew ? 1 : 0);
   const pick = (i: number) => {

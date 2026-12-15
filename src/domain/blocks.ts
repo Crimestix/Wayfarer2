@@ -4,6 +4,7 @@
  */
 import { pageDocs } from './pages';
 import type { Encounter } from './encounter';
+import type { Levels } from './levels';
 import type { Inn, Ref } from './rooms';
 import type { ScaleData } from './scale';
 import type { Stats } from './stats';
@@ -17,10 +18,24 @@ export type BlockData =
   /** Werte nach dem Regelwerk des Spielleiters (siehe domain/stats). */
   | { kind: 'stats'; id: string; stats: Stats }
   /** Begegnung: Wesen mit Anzahl, am Tisch jedes mit eigenen Trefferpunkten (siehe domain/encounter). */
-  | { kind: 'encounter'; id: string; enc: Encounter };
+  | { kind: 'encounter'; id: string; enc: Encounter }
+  /** Stufen: Tabelle nach Stufe – Klassen, Ränge … (siehe domain/levels). */
+  | { kind: 'levels'; id: string; levels: Levels };
 
 /** Blöcke einer Seite, die sich einbetten oder als Fläche zeigen lassen: Seitenleiste, Skalen und Blöcke im Text (ohne Einbettungen). */
 export function blockSources(p: Pick<Page, 'blocks' | 'content' | 'tabs'>): BlockData[] {
+  // Seiten sind unveränderliche Objekte: einmal je Stand gesucht genügt (Feldlisten, Begegnung … fragen bei jedem
+  // Tastendruck alle Seiten ab – mit einem übernommenen Regelwerk sind das über 1.500).
+  const hit = sourceCache.get(p);
+  if (hit && hit.content === p.content && hit.tabs === p.tabs && hit.blocks === p.blocks) return [...hit.found];
+  const found = findBlockSources(p);
+  sourceCache.set(p, { content: p.content, tabs: p.tabs, blocks: p.blocks, found });
+  return [...found];
+}
+
+const sourceCache = new WeakMap<object, { content: DocNode; tabs: Page['tabs']; blocks: Page['blocks']; found: BlockData[] }>();
+
+function findBlockSources(p: Pick<Page, 'blocks' | 'content' | 'tabs'>): BlockData[] {
   const blocks: BlockData[] = [...p.blocks];
   const visit = (n: DocNode) => {
     if (n.type === 'scale') {

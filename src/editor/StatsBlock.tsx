@@ -3,7 +3,8 @@
  * tut domain/stats – hier wird nur gezeigt und weitergegeben. (Im Code heißt die Feldliste „Feldsatz“.)
  */
 import { ArrowDown, ArrowUp, ArrowUpRight, Minus, Plus, Settings, X } from 'lucide-react';
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { formulaResults, resultHint, shownValue, type FormulaResult } from '../domain/formula';
 import { makeId } from '../domain/pages';
 import {
   addField, bindTo, boundDef, defMissing, editField, fieldSetDoc, fieldSetName, fieldSetUsage, fieldsOf, followersText, lifeField, moveField, newFieldFrom, orphanValues, outOfRange,
@@ -17,8 +18,8 @@ import { changeInlineBlock } from './inlineWrite';
 
 /** Nächstes Wertefeld des Blocks (Enter springt weiter wie Tab). */
 function focusNext(el: HTMLElement) {
-  const all = [...(el.closest('.stats')?.querySelectorAll<HTMLInputElement>('input[data-stat]') ?? [])];
-  all[all.indexOf(el as HTMLInputElement) + 1]?.focus();
+  const all = [...(el.closest('.stats')?.querySelectorAll<HTMLElement>('input[data-stat], textarea[data-stat]') ?? [])];
+  all[all.indexOf(el) + 1]?.focus();
 }
 
 const refKey = (s: Pick<FieldSet, 'ref'>) => `${s.ref.page}\u0000${s.ref.key}`;
@@ -43,6 +44,7 @@ export function StatsBlock({ stats, set, pageId, blockId }: { stats: Stats; set?
   // Am Tisch stehen die Lebenspunkte vorn.
   const shown = app.playing && life ? [life, ...fields.filter((f) => f !== life)] : fields;
   const orphans = orphanValues(stats, fields);
+  const results = formulaResults(stats, fields);
   const others = sets.filter((s) => !(pageId && s.ref.page === pageId && s.ref.key === blockId));
   const ownFields = !def && !stats.def;
 
@@ -145,9 +147,9 @@ export function StatsBlock({ stats, set, pageId, blockId }: { stats: Stats; set?
         <div className="stats-grid">
           {shown.map((f) =>
             isSet ? (
-              <DefaultCell key={f.id} field={f} edit={set ? (raw) => commitDefault(f, raw) : undefined} />
+              <DefaultCell key={f.id} field={f} result={results[f.id]} edit={set ? (raw) => commitDefault(f, raw) : undefined} />
             ) : (
-              <ValueCell key={f.id} field={f} value={valueOf(stats, f)} life={f === life} commit={set ? (raw) => commit(f, raw) : undefined} />
+              <ValueCell key={f.id} field={f} value={valueOf(stats, f)} result={results[f.id]} life={f === life} commit={set ? (raw) => commit(f, raw) : undefined} />
             ),
           )}
         </div>
@@ -185,6 +187,7 @@ export function StatsBlock({ stats, set, pageId, blockId }: { stats: Stats; set?
                   key={f.id}
                   field={f}
                   life={f === life}
+                  hint={resultHint(results[f.id])}
                   first={i === 0}
                   last={i === fields.length - 1}
                   change={(c) => set(editField(stats, f.id, c))}
@@ -227,9 +230,21 @@ export function StatsBlock({ stats, set, pageId, blockId }: { stats: Stats; set?
   );
 }
 
-/** Ein Wert: Zahl oder Text zum Eintippen, Vorrat als Balken mit Eingabe „-7“. */
-function ValueCell({ field, value, life, commit }: { field: StatField; value: ReturnType<typeof valueOf>; life: boolean; commit?: (raw: string | Pool) => void }) {
+/** Ein Wert: Zahl oder Text zum Eintippen, Vorrat als Balken mit Eingabe „-7“, Rechnung nur zum Ablesen. */
+function ValueCell(props: { field: StatField; value: ReturnType<typeof valueOf>; result?: FormulaResult; life: boolean; commit?: (raw: string | Pool) => void }) {
+  const { field, value, life, commit } = props;
   const name = <span className={`stats-name${life ? ' stats-life' : ''}`}>{field.name || 'Feld'}</span>;
+  if (field.type === 'formula') {
+    const shown = shownValue(field, value, props.result);
+    return (
+      <>
+        {name}
+        <span className={`stats-value stats-calc${shown.hint ? ' stats-calc-off' : ''}`} title={shown.hint ?? (field.expr ? `= ${field.expr}` : undefined)}>
+          {shown.hint ? '–' : shown.text}
+        </span>
+      </>
+    );
+  }
   if (field.type === 'pool') {
     const pool = typeof value === 'object' ? value : undefined;
     const key = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -274,8 +289,16 @@ function ValueCell({ field, value, life, commit }: { field: StatField; value: Re
       </>
     );
   }
-  const text = valueText(value);
+  const text = shownValue(field, value).text;
   const hint = outOfRange(field, value);
+  if (field.type === 'text' && commit) {
+    return (
+      <>
+        {name}
+        <WrapText text={text} label={field.name || 'Feld'} commit={commit} />
+      </>
+    );
+  }
   return (
     <>
       {name}
@@ -307,9 +330,59 @@ function ValueCell({ field, value, life, commit }: { field: StatField; value: Re
   );
 }
 
-/** Feld eines Feldsatzes: zeigt die Vorgabe, die neue Seiten ohne eigenen Wert haben. */
-function DefaultCell({ field, edit }: { field: StatField; edit?: (raw: string) => void }) {
+/**
+ * Textwert, der umbricht statt abgeschnitten zu werden („Wähle zwei aus: Athletik, …“): wächst mit dem Inhalt,
+ * Eingabe bestätigt wie bei den übrigen Feldern (der Wert bleibt eine Zeile).
+ */
+function WrapText({ text, label, commit }: { text: string; label: string; commit: (raw: string) => void }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const fit = () => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    // scrollHeight ohne Rahmen – der Rahmen kommt dazu, sonst bleibt ein Rest verdeckt.
+    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+  };
+  useLayoutEffect(fit, [text]);
+  return (
+    <textarea
+      ref={ref}
+      data-stat=""
+      key={text}
+      rows={1}
+      className="stats-value stats-text"
+      defaultValue={text}
+      placeholder="–"
+      aria-label={label}
+      onInput={fit}
+      onBlur={(e) => {
+        const v = e.target.value.replace(/\s*\n\s*/g, ' ');
+        if (v !== text) commit(v);
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        focusNext(e.currentTarget);
+      }}
+    />
+  );
+}
+
+/** Feld eines Feldsatzes: zeigt die Vorgabe, die neue Seiten ohne eigenen Wert haben – bei einer Rechnung die Rechnung. */
+function DefaultCell({ field, result, edit }: { field: StatField; result?: FormulaResult; edit?: (raw: string) => void }) {
   const text = field.dflt === undefined ? '' : String(field.dflt);
+  if (field.type === 'formula') {
+    // Ergebnis mit den Vorgaben – ein Fehler in der Rechnung fällt so gleich in der Feldliste auf.
+    const shown = shownValue(field, undefined, result);
+    return (
+      <>
+        <span className="stats-name">{field.name || 'Feld'}</span>
+        <span className={`stats-value stats-calc${shown.hint ? ' stats-calc-off' : ''}`} title={shown.hint ?? (shown.text ? `mit den Vorgaben: ${shown.text}` : undefined)}>
+          {field.expr ? `= ${field.expr}` : 'Rechnung fehlt'}
+        </span>
+      </>
+    );
+  }
   return (
     <>
       <span className="stats-name">{field.name || 'Feld'}</span>
@@ -347,14 +420,16 @@ function NewField({ add, done }: { add: (f: Omit<StatField, 'id'>) => void; done
   const [type, setType] = useState<StatType>('number');
   const [min, setMin] = useState('');
   const [max, setMax] = useState('');
+  const [expr, setExpr] = useState('');
   const submit = () => {
-    const f = newFieldFrom(name, type, min, max);
+    const f = newFieldFrom(name, type, min, max, expr);
     if (!f) return;
     add(f);
     setName('');
     setType('number');
     setMin('');
     setMax('');
+    setExpr('');
     nameRef.current?.focus();
   };
   const key = (e: KeyboardEvent<HTMLElement>) => {
@@ -374,7 +449,10 @@ function NewField({ add, done }: { add: (f: Omit<StatField, 'id'>) => void; done
           </option>
         ))}
       </select>
-      {type !== 'text' && (
+      {type === 'formula' && (
+        <input value={expr} onChange={(e) => setExpr(e.target.value)} onKeyDown={key} placeholder="z. B. abrunden((Stä - 10) / 2)" aria-label="Rechnung" style={{ width: 200 }} />
+      )}
+      {(type === 'number' || type === 'pool') && (
         <>
           <input value={min} onChange={(e) => setMin(e.target.value)} onKeyDown={key} placeholder="Min" aria-label="Kleinster Wert" inputMode="decimal" style={{ width: 52 }} />
           <input value={max} onChange={(e) => setMax(e.target.value)} onKeyDown={key} placeholder="Max" aria-label="Größter Wert" inputMode="decimal" style={{ width: 52 }} />
@@ -394,6 +472,8 @@ function NewField({ add, done }: { add: (f: Omit<StatField, 'id'>) => void; done
 function FieldEditor(props: {
   field: StatField;
   life: boolean;
+  /** Hinweis zur Rechnung (unbekanntes Feld, Kreis …) – nur zur Info. */
+  hint?: string;
   first: boolean;
   last: boolean;
   change: (c: Partial<Omit<StatField, 'id'>>) => void;
@@ -427,14 +507,20 @@ function FieldEditor(props: {
           </option>
         ))}
       </select>
-      {f.type !== 'text' && (
+      {f.type === 'formula' && text('Rechnung', f.expr ?? '', (v) => change({ expr: v.trim() === '' ? undefined : v.trim() }), 200)}
+      {(f.type === 'number' || f.type === 'pool') && (
         <>
           {text('Min', f.min === undefined ? '' : String(f.min), (v) => change({ min: parseBound(v) }), 52)}
           {text('Max', f.max === undefined ? '' : String(f.max), (v) => change({ max: parseBound(v) }), 52)}
         </>
       )}
-      {text('Vorgabe', f.dflt === undefined ? '' : String(f.dflt), (v) => change({ dflt: parseDefault(f.type, v) }), 72)}
-      {f.type !== 'text' && (
+      {f.type !== 'formula' && text('Vorgabe', f.dflt === undefined ? '' : String(f.dflt), (v) => change({ dflt: parseDefault(f.type, v) }), 72)}
+      {(f.type === 'number' || f.type === 'formula') && (
+        <label title="Zeigt „+2“ statt „2“">
+          <input type="checkbox" checked={f.sign === true} onChange={(e) => change({ sign: e.target.checked ? true : undefined })} /> mit Vorzeichen
+        </label>
+      )}
+      {(f.type === 'number' || f.type === 'pool') && (
         <label>
           <input type="checkbox" checked={props.life} onChange={(e) => props.setLife(e.target.checked)} /> zählt als Lebenspunkte
         </label>
@@ -450,6 +536,7 @@ function FieldEditor(props: {
           <X size={13} />
         </button>
       </span>
+      {f.type === 'formula' && props.hint && <small className="stats-calc-hint">{props.hint}</small>}
     </div>
   );
 }

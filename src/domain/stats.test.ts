@@ -3,7 +3,7 @@ import { newPage } from './pages';
 import {
   addField, bindTo, boundDef, defMissing, editField, emptyStats, fieldSetUsage, fieldsOf, findFieldSets, LIFE_NAME, lifeField, lifeOf, moveField, orphanValues, outOfRange,
   fieldSetDoc, followersText, newFieldFrom, parseBound, parseDefault, setLifeField, soleFieldSet, undoKeepAsSet,
-  parseAdjust, poolInput, removeField, removeOrphan, reviveStats, setStatValue, toFieldSet, unbind, type FieldSet, type StatField, type Stats,
+  parseAdjust, poolInput, removeField, removeOrphan, reviveStats, setStatValue, toFieldSet, unbind, usualFieldSet, type FieldSet, type StatField, type Stats,
 } from './stats';
 import type { DocNode, Page, ShelfArea } from './types';
 
@@ -286,5 +286,49 @@ describe('Felder bearbeiten (Eingaben)', () => {
     expect(followersText(0)).toBe('noch folgt ihr kein Werte-Block');
     expect(followersText(1)).toBe('1 Werte-Block folgt ihr');
     expect(followersText(3)).toBe('3 Werte-Blöcke folgen ihr');
+  });
+});
+
+describe('Rechnung und Feldliste nach Bereich', () => {
+  const wesen = info([tp], 'r', 'wesen');
+  const zauber = { ...info([notiz], 'r', 'zauber'), title: 'Zauber' };
+  const bound = (key: string): Stats => ({ title: '', def: { page: 'r', key }, fields: [], values: {} });
+
+  it('eine Rechnung bekommt nie einen eigenen Wert', () => {
+    const f: StatField = { id: 'm', name: 'Mod', type: 'formula', expr: '1 + 1' };
+    const s = own([f]);
+    expect(setStatValue(s, f, '5', null)).toEqual(s);
+  });
+
+  it('newFieldFrom: Rechnung mit Ausdruck, ohne Grenzen', () => {
+    expect(newFieldFrom('Mod', 'formula', '1', '9', ' abrunden((Stä - 10) / 2) ')).toEqual({ name: 'Mod', type: 'formula', expr: 'abrunden((Stä - 10) / 2)' });
+    expect(newFieldFrom('Mod', 'formula', '', '', '')).toEqual({ name: 'Mod', type: 'formula' });
+  });
+
+  it('eine Rechnung zählt nie als Lebenspunkte', () => {
+    expect(lifeField([{ id: 'x', name: 'TP', type: 'formula', life: true, expr: '3' }])).toBeUndefined();
+  });
+
+  it('usualFieldSet: die Feldliste, der im Bereich die meisten Blöcke folgen', () => {
+    const pages = [
+      page('a', 'Eulenbär', doc(block('1', bound('wesen'))), 'bestiary'),
+      page('b', 'Wolf', doc(block('2', bound('wesen'))), 'bestiary'),
+      page('c', 'Feuerball', doc(block('3', bound('zauber'))), 'bestiary'),
+      page('d', 'Blitz', doc(block('4', bound('zauber')), block('5', bound('zauber')), block('6', bound('zauber'))), 'spells'),
+      { ...page('e', 'Weg', doc(block('7', bound('zauber')), block('8', bound('zauber'))), 'bestiary'), deletedAt: 1 },
+    ];
+    expect(usualFieldSet([wesen, zauber], pages, 'bestiary')).toBe(wesen);
+    expect(usualFieldSet([wesen, zauber], pages, 'spells')).toBe(zauber);
+    expect(usualFieldSet([wesen, zauber], pages, 'world')).toBeNull();
+    // Gleichstand: keine Vorgabe.
+    expect(usualFieldSet([wesen, zauber], [...pages, page('f', 'Funke', doc(block('9', bound('zauber'))), 'bestiary')], 'bestiary')).toBeNull();
+    // Nur eine Feldliste: dafür gibt es soleFieldSet.
+    expect(usualFieldSet([wesen], pages, 'bestiary')).toBeNull();
+  });
+
+  it('emptyStats folgt der üblichen Feldliste, wenn es mehrere gibt', () => {
+    expect(emptyStats([wesen, zauber], false, wesen).def).toEqual(wesen.ref);
+    expect(emptyStats([wesen, zauber], false, null).def).toBeNull();
+    expect(emptyStats([wesen], false, zauber).def).toEqual(wesen.ref);
   });
 });

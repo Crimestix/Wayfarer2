@@ -968,6 +968,7 @@ export function panelTitle(panel: PanelRef, get: Lookup, clocks: readonly Clock[
       else if (block.kind === 'embed') label = 'Einbettung';
       else if (block.kind === 'stats') label = block.stats.title.trim() || 'Werte';
       else if (block.kind === 'encounter') label = 'Begegnung';
+      else if (block.kind === 'levels') label = block.levels.title.trim() || 'Stufen';
       else label = block.caption.trim() || 'Bild';
       return `${displayTitle(page)} · ${label}`;
     }

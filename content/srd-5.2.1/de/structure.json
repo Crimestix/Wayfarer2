@@ -1,0 +1,2143 @@
+{
+ "format": 1,
+ "source": "srd-5.2.1",
+ "lang": "de",
+ "attribution": {
+  "statement": "Dieses Werk enthält Material aus dem Systemreferenzdokument 5.2.1 („SRD 5.2.1“) von Wizards of the Coast LLC, verfügbar unter https://www.dndbeyond.com/srd. Das SRD 5.2.1 ist lizenziert gemäß Creative Commons Namensnennung 4.0 International Public License (verfügbar unter https://creativecommons.org/licenses/by/4.0/legalcode.de).",
+  "disclaimer": "Gewährleistungsausschluss und Haftungsbeschränkung: siehe Abschnitt 5 der CC-BY-4.0.",
+  "changes": "Für Weltwerk aus dem deutschen PDF des SRD 5.2.1 übertragen, neu gegliedert, in einzelne Seiten aufgeteilt und mit Verweisen zwischen den Seiten versehen; Spielwerte in Feldlisten und Stufen-Tabellen übertragen; englische Namen als Zweitnamen ergänzt (aus dem englischen SRD 5.2.1).",
+  "short": "Inhalte aus dem SRD 5.2.1 (CC-BY-4.0) – Herkunft und Lizenz: Lizenz und Herkunft"
+ },
+ "labels": {
+  "traits": "Merkmale",
+  "actions": "Aktionen",
+  "bonusActions": "Bonusaktionen",
+  "reactions": "Reaktionen",
+  "legendary": "Legendäre Aktionen",
+  "speciesTraits": "Merkmale",
+  "multiclass": "Klassenkombination",
+  "spellClasses": "Klassen",
+  "backgroundFeat": "Talent",
+  "cantrips": "Zaubertricks",
+  "spellLevel": "{n}. Grad"
+ },
+ "groups": [
+  {
+   "id": "srd-5.2.1:group:root-rules",
+   "name": "SRD 5.2.1",
+   "area": "rules",
+   "parent": null,
+   "order": 0,
+   "icon": "book",
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Inhalte aus dem SRD 5.2.1 (CC-BY-4.0) – Herkunft und Lizenz: ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:page:license",
+       "text": "Lizenz und Herkunft"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "srd-5.2.1:group:conditions",
+   "name": "Zustände",
+   "area": "rules",
+   "parent": "srd-5.2.1:group:root-rules",
+   "order": 20,
+   "icon": "info",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:classes",
+   "name": "Klassen",
+   "area": "rules",
+   "parent": "srd-5.2.1:group:root-rules",
+   "order": 30,
+   "icon": "swords",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:species",
+   "name": "Spezies",
+   "area": "rules",
+   "parent": "srd-5.2.1:group:root-rules",
+   "order": 40,
+   "icon": "users",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:backgrounds",
+   "name": "Hintergründe",
+   "area": "rules",
+   "parent": "srd-5.2.1:group:root-rules",
+   "order": 50,
+   "icon": "scroll",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:feats",
+   "name": "Talente",
+   "area": "rules",
+   "parent": "srd-5.2.1:group:root-rules",
+   "order": 60,
+   "icon": "star",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:feats-origin",
+   "name": "Herkunftstalente",
+   "area": "rules",
+   "parent": "srd-5.2.1:group:feats",
+   "order": 1,
+   "icon": "star",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:feats-general",
+   "name": "Allgemeine Talente",
+   "area": "rules",
+   "parent": "srd-5.2.1:group:feats",
+   "order": 2,
+   "icon": "star",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:feats-fighting-style",
+   "name": "Kampfstil-Talente",
+   "area": "rules",
+   "parent": "srd-5.2.1:group:feats",
+   "order": 3,
+   "icon": "star",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:feats-epic-boon",
+   "name": "Epische-Gabe-Talente",
+   "area": "rules",
+   "parent": "srd-5.2.1:group:feats",
+   "order": 4,
+   "icon": "star",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:root-bestiary",
+   "name": "SRD 5.2.1",
+   "area": "bestiary",
+   "parent": null,
+   "order": 0,
+   "icon": "skull",
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Inhalte aus dem SRD 5.2.1 (CC-BY-4.0) – Herkunft und Lizenz: ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:page:license",
+       "text": "Lizenz und Herkunft"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "srd-5.2.1:group:creatures-aberration",
+   "name": "Aberrationen",
+   "area": "bestiary",
+   "parent": "srd-5.2.1:group:root-bestiary",
+   "order": 0,
+   "icon": "skull",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:creatures-beast",
+   "name": "Tiere",
+   "area": "bestiary",
+   "parent": "srd-5.2.1:group:root-bestiary",
+   "order": 1,
+   "icon": "skull",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:creatures-celestial",
+   "name": "Celestische Wesen",
+   "area": "bestiary",
+   "parent": "srd-5.2.1:group:root-bestiary",
+   "order": 2,
+   "icon": "skull",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:creatures-construct",
+   "name": "Konstrukte",
+   "area": "bestiary",
+   "parent": "srd-5.2.1:group:root-bestiary",
+   "order": 3,
+   "icon": "skull",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:creatures-dragon",
+   "name": "Drachen",
+   "area": "bestiary",
+   "parent": "srd-5.2.1:group:root-bestiary",
+   "order": 4,
+   "icon": "skull",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:creatures-elemental",
+   "name": "Elementare",
+   "area": "bestiary",
+   "parent": "srd-5.2.1:group:root-bestiary",
+   "order": 5,
+   "icon": "skull",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:creatures-fey",
+   "name": "Feenwesen",
+   "area": "bestiary",
+   "parent": "srd-5.2.1:group:root-bestiary",
+   "order": 6,
+   "icon": "skull",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:creatures-fiend",
+   "name": "Unholde",
+   "area": "bestiary",
+   "parent": "srd-5.2.1:group:root-bestiary",
+   "order": 7,
+   "icon": "skull",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:creatures-giant",
+   "name": "Riesen",
+   "area": "bestiary",
+   "parent": "srd-5.2.1:group:root-bestiary",
+   "order": 8,
+   "icon": "skull",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:creatures-humanoid",
+   "name": "Humanoide",
+   "area": "bestiary",
+   "parent": "srd-5.2.1:group:root-bestiary",
+   "order": 9,
+   "icon": "skull",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:creatures-monstrosity",
+   "name": "Monstrositäten",
+   "area": "bestiary",
+   "parent": "srd-5.2.1:group:root-bestiary",
+   "order": 10,
+   "icon": "skull",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:creatures-ooze",
+   "name": "Schlicke",
+   "area": "bestiary",
+   "parent": "srd-5.2.1:group:root-bestiary",
+   "order": 11,
+   "icon": "skull",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:creatures-plant",
+   "name": "Pflanzen",
+   "area": "bestiary",
+   "parent": "srd-5.2.1:group:root-bestiary",
+   "order": 12,
+   "icon": "skull",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:creatures-undead",
+   "name": "Untote",
+   "area": "bestiary",
+   "parent": "srd-5.2.1:group:root-bestiary",
+   "order": 13,
+   "icon": "skull",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:root-spells",
+   "name": "SRD 5.2.1",
+   "area": "spells",
+   "parent": null,
+   "order": 0,
+   "icon": "sparkles",
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Inhalte aus dem SRD 5.2.1 (CC-BY-4.0) – Herkunft und Lizenz: ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:page:license",
+       "text": "Lizenz und Herkunft"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "srd-5.2.1:group:spells-0",
+   "name": "Zaubertricks",
+   "area": "spells",
+   "parent": "srd-5.2.1:group:root-spells",
+   "order": 0,
+   "icon": "sparkles",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:spells-1",
+   "name": "1. Grad",
+   "area": "spells",
+   "parent": "srd-5.2.1:group:root-spells",
+   "order": 1,
+   "icon": "sparkles",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:spells-2",
+   "name": "2. Grad",
+   "area": "spells",
+   "parent": "srd-5.2.1:group:root-spells",
+   "order": 2,
+   "icon": "sparkles",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:spells-3",
+   "name": "3. Grad",
+   "area": "spells",
+   "parent": "srd-5.2.1:group:root-spells",
+   "order": 3,
+   "icon": "sparkles",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:spells-4",
+   "name": "4. Grad",
+   "area": "spells",
+   "parent": "srd-5.2.1:group:root-spells",
+   "order": 4,
+   "icon": "sparkles",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:spells-5",
+   "name": "5. Grad",
+   "area": "spells",
+   "parent": "srd-5.2.1:group:root-spells",
+   "order": 5,
+   "icon": "sparkles",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:spells-6",
+   "name": "6. Grad",
+   "area": "spells",
+   "parent": "srd-5.2.1:group:root-spells",
+   "order": 6,
+   "icon": "sparkles",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:spells-7",
+   "name": "7. Grad",
+   "area": "spells",
+   "parent": "srd-5.2.1:group:root-spells",
+   "order": 7,
+   "icon": "sparkles",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:spells-8",
+   "name": "8. Grad",
+   "area": "spells",
+   "parent": "srd-5.2.1:group:root-spells",
+   "order": 8,
+   "icon": "sparkles",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:spells-9",
+   "name": "9. Grad",
+   "area": "spells",
+   "parent": "srd-5.2.1:group:root-spells",
+   "order": 9,
+   "icon": "sparkles",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:root-items",
+   "name": "SRD 5.2.1",
+   "area": "items",
+   "parent": null,
+   "order": 0,
+   "icon": "package",
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Inhalte aus dem SRD 5.2.1 (CC-BY-4.0) – Herkunft und Lizenz: ",
+      {
+       "type": "ref",
+       "id": "srd-5.2.1:page:license",
+       "text": "Lizenz und Herkunft"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "srd-5.2.1:group:equipment",
+   "name": "Ausrüstung",
+   "area": "items",
+   "parent": "srd-5.2.1:group:root-items",
+   "order": 0,
+   "icon": "package",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:equipment-weapons",
+   "name": "Waffen",
+   "area": "items",
+   "parent": "srd-5.2.1:group:equipment",
+   "order": 0,
+   "icon": "sword",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:equipment-armor",
+   "name": "Rüstungen",
+   "area": "items",
+   "parent": "srd-5.2.1:group:equipment",
+   "order": 1,
+   "icon": "shield",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:equipment-gear",
+   "name": "Abenteuerausrüstung",
+   "area": "items",
+   "parent": "srd-5.2.1:group:equipment",
+   "order": 2,
+   "icon": "package",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:equipment-tools",
+   "name": "Werkzeuge",
+   "area": "items",
+   "parent": "srd-5.2.1:group:equipment",
+   "order": 3,
+   "icon": "hammer",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:equipment-mounts",
+   "name": "Reittiere und Fahrzeuge",
+   "area": "items",
+   "parent": "srd-5.2.1:group:equipment",
+   "order": 4,
+   "icon": "footprints",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:magic-items",
+   "name": "Magische Gegenstände",
+   "area": "items",
+   "parent": "srd-5.2.1:group:root-items",
+   "order": 1,
+   "icon": "gem",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:magic-items-armor",
+   "name": "Rüstungen",
+   "area": "items",
+   "parent": "srd-5.2.1:group:magic-items",
+   "order": 0,
+   "icon": "shield",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:magic-items-potion",
+   "name": "Tränke",
+   "area": "items",
+   "parent": "srd-5.2.1:group:magic-items",
+   "order": 1,
+   "icon": "flask",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:magic-items-ring",
+   "name": "Ringe",
+   "area": "items",
+   "parent": "srd-5.2.1:group:magic-items",
+   "order": 2,
+   "icon": "gem",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:magic-items-rod",
+   "name": "Zepter",
+   "area": "items",
+   "parent": "srd-5.2.1:group:magic-items",
+   "order": 3,
+   "icon": "wand",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:magic-items-scroll",
+   "name": "Schriftrollen",
+   "area": "items",
+   "parent": "srd-5.2.1:group:magic-items",
+   "order": 4,
+   "icon": "scroll",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:magic-items-staff",
+   "name": "Stäbe",
+   "area": "items",
+   "parent": "srd-5.2.1:group:magic-items",
+   "order": 5,
+   "icon": "wand",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:magic-items-wand",
+   "name": "Zauberstäbe",
+   "area": "items",
+   "parent": "srd-5.2.1:group:magic-items",
+   "order": 6,
+   "icon": "wand-sparkles",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:magic-items-weapon",
+   "name": "Waffen",
+   "area": "items",
+   "parent": "srd-5.2.1:group:magic-items",
+   "order": 7,
+   "icon": "sword",
+   "body": []
+  },
+  {
+   "id": "srd-5.2.1:group:magic-items-wondrous",
+   "name": "Wundersame Gegenstände",
+   "area": "items",
+   "parent": "srd-5.2.1:group:magic-items",
+   "order": 8,
+   "icon": "sparkles",
+   "body": []
+  }
+ ],
+ "pages": [
+  {
+   "id": "srd-5.2.1:page:license",
+   "name": "Lizenz und Herkunft",
+   "area": "rules",
+   "parent": "srd-5.2.1:group:root-rules",
+   "order": 0,
+   "icon": "info",
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Dieses Werk enthält Material aus dem Systemreferenzdokument 5.2.1 („SRD 5.2.1“) von Wizards of the Coast LLC, verfügbar unter https://www.dndbeyond.com/srd. Das SRD 5.2.1 ist lizenziert gemäß Creative Commons Namensnennung 4.0 International Public License (verfügbar unter https://creativecommons.org/licenses/by/4.0/legalcode.de)."
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      "Gewährleistungsausschluss und Haftungsbeschränkung: siehe Abschnitt 5 der CC-BY-4.0."
+     ]
+    },
+    {
+     "type": "h",
+     "level": 2,
+     "c": [
+      "Änderungen"
+     ]
+    },
+    {
+     "type": "p",
+     "c": [
+      "Für Weltwerk aus dem deutschen PDF des SRD 5.2.1 übertragen, neu gegliedert, in einzelne Seiten aufgeteilt und mit Verweisen zwischen den Seiten versehen; Spielwerte in Feldlisten und Stufen-Tabellen übertragen; englische Namen als Zweitnamen ergänzt (aus dem englischen SRD 5.2.1)."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "srd-5.2.1:page:field-sets",
+   "name": "Feldlisten (5E)",
+   "area": "rules",
+   "parent": "srd-5.2.1:group:root-rules",
+   "order": 90,
+   "icon": "dice",
+   "fieldSets": true,
+   "body": [
+    {
+     "type": "p",
+     "c": [
+      "Die Feldlisten der übernommenen Seiten. Eigene Seiten können ihnen genauso folgen; Felder lassen sich umbenennen und ergänzen, ohne dass Werte verloren gehen."
+     ]
+    }
+   ]
+  }
+ ],
+ "fieldSets": [
+  {
+   "id": "srd-5.2.1:fieldset:creature",
+   "name": "Wesen (5E)",
+   "for": [
+    {
+     "category": "creatures"
+    }
+   ],
+   "fields": [
+    {
+     "key": "size",
+     "name": "Größe",
+     "type": "text",
+     "src": "size"
+    },
+    {
+     "key": "type",
+     "name": "Typ",
+     "type": "text",
+     "src": "type"
+    },
+    {
+     "key": "alignment",
+     "name": "Gesinnung",
+     "type": "text",
+     "src": "alignment"
+    },
+    {
+     "key": "ac",
+     "name": "RK",
+     "type": "number",
+     "src": "ac"
+    },
+    {
+     "key": "initiative",
+     "name": "Initiative",
+     "type": "number",
+     "sign": true,
+     "src": "initiative.mod"
+    },
+    {
+     "key": "hp",
+     "name": "TP",
+     "type": "pool",
+     "life": true,
+     "src": "hp.avg"
+    },
+    {
+     "key": "hit-dice",
+     "name": "Trefferpunktewürfel",
+     "type": "text",
+     "src": "hp.dice"
+    },
+    {
+     "key": "speed",
+     "name": "Bewegungsrate",
+     "type": "text",
+     "src": "speed"
+    },
+    {
+     "key": "str",
+     "name": "Stä",
+     "type": "number",
+     "min": 1,
+     "max": 30,
+     "src": "abilities.str.score"
+    },
+    {
+     "key": "str-mod",
+     "name": "Stä-Mod",
+     "type": "formula",
+     "sign": true,
+     "expr": "abrunden((Stä - 10) / 2)"
+    },
+    {
+     "key": "str-save",
+     "name": "Stä-RW",
+     "type": "number",
+     "sign": true,
+     "src": "abilities.str.save"
+    },
+    {
+     "key": "dex",
+     "name": "Ges",
+     "type": "number",
+     "min": 1,
+     "max": 30,
+     "src": "abilities.dex.score"
+    },
+    {
+     "key": "dex-mod",
+     "name": "Ges-Mod",
+     "type": "formula",
+     "sign": true,
+     "expr": "abrunden((Ges - 10) / 2)"
+    },
+    {
+     "key": "dex-save",
+     "name": "Ges-RW",
+     "type": "number",
+     "sign": true,
+     "src": "abilities.dex.save"
+    },
+    {
+     "key": "con",
+     "name": "Kon",
+     "type": "number",
+     "min": 1,
+     "max": 30,
+     "src": "abilities.con.score"
+    },
+    {
+     "key": "con-mod",
+     "name": "Kon-Mod",
+     "type": "formula",
+     "sign": true,
+     "expr": "abrunden((Kon - 10) / 2)"
+    },
+    {
+     "key": "con-save",
+     "name": "Kon-RW",
+     "type": "number",
+     "sign": true,
+     "src": "abilities.con.save"
+    },
+    {
+     "key": "int",
+     "name": "Int",
+     "type": "number",
+     "min": 1,
+     "max": 30,
+     "src": "abilities.int.score"
+    },
+    {
+     "key": "int-mod",
+     "name": "Int-Mod",
+     "type": "formula",
+     "sign": true,
+     "expr": "abrunden((Int - 10) / 2)"
+    },
+    {
+     "key": "int-save",
+     "name": "Int-RW",
+     "type": "number",
+     "sign": true,
+     "src": "abilities.int.save"
+    },
+    {
+     "key": "wis",
+     "name": "Wei",
+     "type": "number",
+     "min": 1,
+     "max": 30,
+     "src": "abilities.wis.score"
+    },
+    {
+     "key": "wis-mod",
+     "name": "Wei-Mod",
+     "type": "formula",
+     "sign": true,
+     "expr": "abrunden((Wei - 10) / 2)"
+    },
+    {
+     "key": "wis-save",
+     "name": "Wei-RW",
+     "type": "number",
+     "sign": true,
+     "src": "abilities.wis.save"
+    },
+    {
+     "key": "cha",
+     "name": "Cha",
+     "type": "number",
+     "min": 1,
+     "max": 30,
+     "src": "abilities.cha.score"
+    },
+    {
+     "key": "cha-mod",
+     "name": "Cha-Mod",
+     "type": "formula",
+     "sign": true,
+     "expr": "abrunden((Cha - 10) / 2)"
+    },
+    {
+     "key": "cha-save",
+     "name": "Cha-RW",
+     "type": "number",
+     "sign": true,
+     "src": "abilities.cha.save"
+    },
+    {
+     "key": "skills",
+     "name": "Fertigkeiten",
+     "type": "text",
+     "src": "skills"
+    },
+    {
+     "key": "vulnerabilities",
+     "name": "Anfälligkeiten",
+     "type": "text",
+     "src": "vulnerabilities"
+    },
+    {
+     "key": "resistances",
+     "name": "Resistenzen",
+     "type": "text",
+     "src": "resistances"
+    },
+    {
+     "key": "immunities",
+     "name": "Immunitäten",
+     "type": "text",
+     "src": "immunities"
+    },
+    {
+     "key": "gear",
+     "name": "Ausrüstung",
+     "type": "text",
+     "src": "gear"
+    },
+    {
+     "key": "senses",
+     "name": "Sinne",
+     "type": "text",
+     "src": "senses"
+    },
+    {
+     "key": "languages",
+     "name": "Sprachen",
+     "type": "text",
+     "src": "languages"
+    },
+    {
+     "key": "cr",
+     "name": "HG",
+     "type": "text",
+     "src": "cr"
+    },
+    {
+     "key": "xp",
+     "name": "EP",
+     "type": "number",
+     "src": "xp"
+    },
+    {
+     "key": "pb",
+     "name": "ÜB",
+     "type": "number",
+     "sign": true,
+     "src": "pb"
+    }
+   ]
+  },
+  {
+   "id": "srd-5.2.1:fieldset:spell",
+   "name": "Zauber (5E)",
+   "for": [
+    {
+     "category": "spells"
+    }
+   ],
+   "fields": [
+    {
+     "key": "spell-level",
+     "name": "Grad",
+     "type": "number",
+     "min": 0,
+     "max": 9,
+     "src": "level"
+    },
+    {
+     "key": "school",
+     "name": "Schule",
+     "type": "text",
+     "src": "schoolName"
+    },
+    {
+     "key": "casting-time",
+     "name": "Zeitaufwand",
+     "type": "text",
+     "src": "castingTime"
+    },
+    {
+     "key": "range",
+     "name": "Reichweite",
+     "type": "text",
+     "src": "range"
+    },
+    {
+     "key": "components",
+     "name": "Komponenten",
+     "type": "text",
+     "src": "componentsText"
+    },
+    {
+     "key": "duration",
+     "name": "Wirkungsdauer",
+     "type": "text",
+     "src": "duration"
+    },
+    {
+     "key": "concentration",
+     "name": "Konzentration",
+     "type": "text",
+     "src": "concentration"
+    },
+    {
+     "key": "ritual",
+     "name": "Ritual",
+     "type": "text",
+     "src": "ritual"
+    }
+   ]
+  },
+  {
+   "id": "srd-5.2.1:fieldset:item",
+   "name": "Gegenstand (5E)",
+   "for": [
+    {
+     "category": "magicItems"
+    },
+    {
+     "category": "equipment",
+     "kind": "gear"
+    },
+    {
+     "category": "equipment",
+     "kind": "tool"
+    },
+    {
+     "category": "equipment",
+     "kind": "mount"
+    },
+    {
+     "category": "equipment",
+     "kind": "vehicle"
+    },
+    {
+     "category": "equipment",
+     "kind": "pack"
+    },
+    {
+     "category": "equipment",
+     "kind": "ammunition"
+    },
+    {
+     "category": "equipment",
+     "kind": "focus"
+    }
+   ],
+   "fields": [
+    {
+     "key": "item-category",
+     "name": "Kategorie",
+     "type": "text",
+     "src": "categoryText"
+    },
+    {
+     "key": "rarity",
+     "name": "Seltenheit",
+     "type": "text",
+     "src": "rarityText"
+    },
+    {
+     "key": "attunement",
+     "name": "Einstimmung",
+     "type": "text",
+     "src": "attunementText"
+    },
+    {
+     "key": "weight",
+     "name": "Gewicht",
+     "type": "text",
+     "src": "weight"
+    },
+    {
+     "key": "price",
+     "name": "Preis",
+     "type": "text",
+     "src": "price"
+    },
+    {
+     "key": "effect",
+     "name": "Wirkung",
+     "type": "text",
+     "src": "effect"
+    }
+   ]
+  },
+  {
+   "id": "srd-5.2.1:fieldset:weapon",
+   "name": "Waffe (5E)",
+   "for": [
+    {
+     "category": "equipment",
+     "kind": "weapon"
+    }
+   ],
+   "fields": [
+    {
+     "key": "item-category",
+     "name": "Kategorie",
+     "type": "text",
+     "src": "categoryText"
+    },
+    {
+     "key": "damage",
+     "name": "Schaden",
+     "type": "text",
+     "src": "weapon.damage"
+    },
+    {
+     "key": "properties",
+     "name": "Eigenschaften",
+     "type": "text",
+     "src": "weapon.propertiesText"
+    },
+    {
+     "key": "mastery",
+     "name": "Meisterschaft",
+     "type": "text",
+     "src": "weapon.masteryText"
+    },
+    {
+     "key": "weight",
+     "name": "Gewicht",
+     "type": "text",
+     "src": "weight"
+    },
+    {
+     "key": "price",
+     "name": "Preis",
+     "type": "text",
+     "src": "price"
+    },
+    {
+     "key": "effect",
+     "name": "Wirkung",
+     "type": "text",
+     "src": "effect"
+    }
+   ]
+  },
+  {
+   "id": "srd-5.2.1:fieldset:armor",
+   "name": "Rüstung (5E)",
+   "for": [
+    {
+     "category": "equipment",
+     "kind": "armor"
+    }
+   ],
+   "fields": [
+    {
+     "key": "item-category",
+     "name": "Kategorie",
+     "type": "text",
+     "src": "categoryText"
+    },
+    {
+     "key": "armor-ac",
+     "name": "RK",
+     "type": "text",
+     "src": "armor.ac"
+    },
+    {
+     "key": "strength",
+     "name": "Stärke",
+     "type": "number",
+     "src": "armor.strength"
+    },
+    {
+     "key": "stealth",
+     "name": "Nachteil auf Heimlichkeit",
+     "type": "text",
+     "src": "armor.stealthDisadvantage"
+    },
+    {
+     "key": "don",
+     "name": "Anlegen",
+     "type": "text",
+     "src": "armor.don"
+    },
+    {
+     "key": "doff",
+     "name": "Ablegen",
+     "type": "text",
+     "src": "armor.doff"
+    },
+    {
+     "key": "weight",
+     "name": "Gewicht",
+     "type": "text",
+     "src": "weight"
+    },
+    {
+     "key": "price",
+     "name": "Preis",
+     "type": "text",
+     "src": "price"
+    },
+    {
+     "key": "effect",
+     "name": "Wirkung",
+     "type": "text",
+     "src": "effect"
+    }
+   ]
+  },
+  {
+   "id": "srd-5.2.1:fieldset:class",
+   "name": "Klasse (5E)",
+   "for": [
+    {
+     "category": "classes"
+    }
+   ],
+   "fields": [
+    {
+     "key": "hit-die",
+     "name": "Trefferpunktewürfel",
+     "type": "text",
+     "src": "hitDie"
+    },
+    {
+     "key": "primary-ability",
+     "name": "Hauptattribut",
+     "type": "text",
+     "src": "primaryAbilityText"
+    },
+    {
+     "key": "saves",
+     "name": "Rettungswürfe",
+     "type": "text",
+     "src": "savesText"
+    },
+    {
+     "key": "class-skills",
+     "name": "Fertigkeiten",
+     "type": "text",
+     "src": "skills"
+    },
+    {
+     "key": "weapons",
+     "name": "Waffen",
+     "type": "text",
+     "src": "weapons"
+    },
+    {
+     "key": "armor-training",
+     "name": "Rüstung",
+     "type": "text",
+     "src": "armor"
+    },
+    {
+     "key": "tools",
+     "name": "Werkzeug",
+     "type": "text",
+     "src": "tools"
+    },
+    {
+     "key": "starting-equipment",
+     "name": "Anfangsausrüstung",
+     "type": "text",
+     "src": "equipment"
+    },
+    {
+     "key": "spellcasting-ability",
+     "name": "Zauberattribut",
+     "type": "text",
+     "src": "spellcastingText"
+    }
+   ]
+  },
+  {
+   "id": "srd-5.2.1:fieldset:feature",
+   "name": "Merkmal (5E)",
+   "for": [
+    {
+     "part": "feature"
+    }
+   ],
+   "fields": [
+    {
+     "key": "feature-levels",
+     "name": "Stufe",
+     "type": "text",
+     "src": "levels"
+    }
+   ]
+  },
+  {
+   "id": "srd-5.2.1:fieldset:species",
+   "name": "Spezies (5E)",
+   "for": [
+    {
+     "category": "species"
+    }
+   ],
+   "fields": [
+    {
+     "key": "creature-type",
+     "name": "Kreaturentyp",
+     "type": "text",
+     "src": "creatureType"
+    },
+    {
+     "key": "size",
+     "name": "Größe",
+     "type": "text",
+     "src": "size"
+    },
+    {
+     "key": "speed",
+     "name": "Bewegungsrate",
+     "type": "text",
+     "src": "speed"
+    }
+   ]
+  },
+  {
+   "id": "srd-5.2.1:fieldset:background",
+   "name": "Hintergrund (5E)",
+   "for": [
+    {
+     "category": "backgrounds"
+    }
+   ],
+   "fields": [
+    {
+     "key": "ability-scores",
+     "name": "Attributswerte",
+     "type": "text",
+     "src": "abilitiesText"
+    },
+    {
+     "key": "background-skills",
+     "name": "Fertigkeiten",
+     "type": "text",
+     "src": "skills"
+    },
+    {
+     "key": "tools",
+     "name": "Werkzeug",
+     "type": "text",
+     "src": "tool"
+    },
+    {
+     "key": "starting-equipment",
+     "name": "Ausrüstung",
+     "type": "text",
+     "src": "equipment"
+    }
+   ]
+  },
+  {
+   "id": "srd-5.2.1:fieldset:feat",
+   "name": "Talent (5E)",
+   "for": [
+    {
+     "category": "feats"
+    }
+   ],
+   "fields": [
+    {
+     "key": "feat-category",
+     "name": "Kategorie",
+     "type": "text",
+     "src": "categoryText"
+    },
+    {
+     "key": "prerequisite",
+     "name": "Voraussetzung",
+     "type": "text",
+     "src": "prerequisite"
+    },
+    {
+     "key": "repeatable",
+     "name": "Wiederholbar",
+     "type": "text",
+     "src": "repeatable"
+    }
+   ]
+  },
+  {
+   "id": "srd-5.2.1:fieldset:character",
+   "name": "Spielerfigur (5E)",
+   "for": [
+    {
+     "part": "character"
+    }
+   ],
+   "fields": [
+    {
+     "key": "level",
+     "name": "Stufe",
+     "type": "number",
+     "min": 1,
+     "max": 20,
+     "dflt": 1
+    },
+    {
+     "key": "pb",
+     "name": "ÜB",
+     "type": "formula",
+     "sign": true,
+     "expr": "aufrunden(Stufe / 4) + 1"
+    },
+    {
+     "key": "size",
+     "name": "Größe",
+     "type": "text"
+    },
+    {
+     "key": "ac",
+     "name": "RK",
+     "type": "number"
+    },
+    {
+     "key": "initiative",
+     "name": "Initiative",
+     "type": "formula",
+     "sign": true,
+     "expr": "[Ges-Mod]"
+    },
+    {
+     "key": "hp",
+     "name": "TP",
+     "type": "pool",
+     "life": true
+    },
+    {
+     "key": "hit-dice",
+     "name": "Trefferpunktewürfel",
+     "type": "text"
+    },
+    {
+     "key": "speed",
+     "name": "Bewegungsrate",
+     "type": "text"
+    },
+    {
+     "key": "str",
+     "name": "Stä",
+     "type": "number",
+     "min": 1,
+     "max": 30,
+     "dflt": 10
+    },
+    {
+     "key": "str-mod",
+     "name": "Stä-Mod",
+     "type": "formula",
+     "sign": true,
+     "expr": "abrunden((Stä - 10) / 2)"
+    },
+    {
+     "key": "str-save-prof",
+     "name": "Stä-RW geübt",
+     "type": "number",
+     "min": 0,
+     "max": 1,
+     "dflt": 0
+    },
+    {
+     "key": "str-save",
+     "name": "Stä-RW",
+     "type": "formula",
+     "sign": true,
+     "expr": "[Stä-Mod] + ÜB * [Stä-RW geübt]"
+    },
+    {
+     "key": "dex",
+     "name": "Ges",
+     "type": "number",
+     "min": 1,
+     "max": 30,
+     "dflt": 10
+    },
+    {
+     "key": "dex-mod",
+     "name": "Ges-Mod",
+     "type": "formula",
+     "sign": true,
+     "expr": "abrunden((Ges - 10) / 2)"
+    },
+    {
+     "key": "dex-save-prof",
+     "name": "Ges-RW geübt",
+     "type": "number",
+     "min": 0,
+     "max": 1,
+     "dflt": 0
+    },
+    {
+     "key": "dex-save",
+     "name": "Ges-RW",
+     "type": "formula",
+     "sign": true,
+     "expr": "[Ges-Mod] + ÜB * [Ges-RW geübt]"
+    },
+    {
+     "key": "con",
+     "name": "Kon",
+     "type": "number",
+     "min": 1,
+     "max": 30,
+     "dflt": 10
+    },
+    {
+     "key": "con-mod",
+     "name": "Kon-Mod",
+     "type": "formula",
+     "sign": true,
+     "expr": "abrunden((Kon - 10) / 2)"
+    },
+    {
+     "key": "con-save-prof",
+     "name": "Kon-RW geübt",
+     "type": "number",
+     "min": 0,
+     "max": 1,
+     "dflt": 0
+    },
+    {
+     "key": "con-save",
+     "name": "Kon-RW",
+     "type": "formula",
+     "sign": true,
+     "expr": "[Kon-Mod] + ÜB * [Kon-RW geübt]"
+    },
+    {
+     "key": "int",
+     "name": "Int",
+     "type": "number",
+     "min": 1,
+     "max": 30,
+     "dflt": 10
+    },
+    {
+     "key": "int-mod",
+     "name": "Int-Mod",
+     "type": "formula",
+     "sign": true,
+     "expr": "abrunden((Int - 10) / 2)"
+    },
+    {
+     "key": "int-save-prof",
+     "name": "Int-RW geübt",
+     "type": "number",
+     "min": 0,
+     "max": 1,
+     "dflt": 0
+    },
+    {
+     "key": "int-save",
+     "name": "Int-RW",
+     "type": "formula",
+     "sign": true,
+     "expr": "[Int-Mod] + ÜB * [Int-RW geübt]"
+    },
+    {
+     "key": "wis",
+     "name": "Wei",
+     "type": "number",
+     "min": 1,
+     "max": 30,
+     "dflt": 10
+    },
+    {
+     "key": "wis-mod",
+     "name": "Wei-Mod",
+     "type": "formula",
+     "sign": true,
+     "expr": "abrunden((Wei - 10) / 2)"
+    },
+    {
+     "key": "wis-save-prof",
+     "name": "Wei-RW geübt",
+     "type": "number",
+     "min": 0,
+     "max": 1,
+     "dflt": 0
+    },
+    {
+     "key": "wis-save",
+     "name": "Wei-RW",
+     "type": "formula",
+     "sign": true,
+     "expr": "[Wei-Mod] + ÜB * [Wei-RW geübt]"
+    },
+    {
+     "key": "cha",
+     "name": "Cha",
+     "type": "number",
+     "min": 1,
+     "max": 30,
+     "dflt": 10
+    },
+    {
+     "key": "cha-mod",
+     "name": "Cha-Mod",
+     "type": "formula",
+     "sign": true,
+     "expr": "abrunden((Cha - 10) / 2)"
+    },
+    {
+     "key": "cha-save-prof",
+     "name": "Cha-RW geübt",
+     "type": "number",
+     "min": 0,
+     "max": 1,
+     "dflt": 0
+    },
+    {
+     "key": "cha-save",
+     "name": "Cha-RW",
+     "type": "formula",
+     "sign": true,
+     "expr": "[Cha-Mod] + ÜB * [Cha-RW geübt]"
+    },
+    {
+     "key": "skill-acrobatics-prof",
+     "name": "Akrobatik geübt",
+     "type": "number",
+     "min": 0,
+     "max": 2,
+     "dflt": 0
+    },
+    {
+     "key": "skill-acrobatics",
+     "name": "Akrobatik",
+     "type": "formula",
+     "sign": true,
+     "expr": "[Ges-Mod] + ÜB * [Akrobatik geübt]"
+    },
+    {
+     "key": "skill-animal-handling-prof",
+     "name": "Mit Tieren umgehen geübt",
+     "type": "number",
+     "min": 0,
+     "max": 2,
+     "dflt": 0
+    },
+    {
+     "key": "skill-animal-handling",
+     "name": "Mit Tieren umgehen",
+     "type": "formula",
+     "sign": true,
+     "expr": "[Wei-Mod] + ÜB * [Mit Tieren umgehen geübt]"
+    },
+    {
+     "key": "skill-arcana-prof",
+     "name": "Arkane Kunde geübt",
+     "type": "number",
+     "min": 0,
+     "max": 2,
+     "dflt": 0
+    },
+    {
+     "key": "skill-arcana",
+     "name": "Arkane Kunde",
+     "type": "formula",
+     "sign": true,
+     "expr": "[Int-Mod] + ÜB * [Arkane Kunde geübt]"
+    },
+    {
+     "key": "skill-athletics-prof",
+     "name": "Athletik geübt",
+     "type": "number",
+     "min": 0,
+     "max": 2,
+     "dflt": 0
+    },
+    {
+     "key": "skill-athletics",
+     "name": "Athletik",
+     "type": "formula",
+     "sign": true,
+     "expr": "[Stä-Mod] + ÜB * [Athletik geübt]"
+    },
+    {
+     "key": "skill-deception-prof",
+     "name": "Täuschen geübt",
+     "type": "number",
+     "min": 0,
+     "max": 2,
+     "dflt": 0
+    },
+    {
+     "key": "skill-deception",
+     "name": "Täuschen",
+     "type": "formula",
+     "sign": true,
+     "expr": "[Cha-Mod] + ÜB * [Täuschen geübt]"
+    },
+    {
+     "key": "skill-history-prof",
+     "name": "Geschichte geübt",
+     "type": "number",
+     "min": 0,
+     "max": 2,
+     "dflt": 0
+    },
+    {
+     "key": "skill-history",
+     "name": "Geschichte",
+     "type": "formula",
+     "sign": true,
+     "expr": "[Int-Mod] + ÜB * [Geschichte geübt]"
+    },
+    {
+     "key": "skill-insight-prof",
+     "name": "Motiv erkennen geübt",
+     "type": "number",
+     "min": 0,
+     "max": 2,
+     "dflt": 0
+    },
+    {
+     "key": "skill-insight",
+     "name": "Motiv erkennen",
+     "type": "formula",
+     "sign": true,
+     "expr": "[Wei-Mod] + ÜB * [Motiv erkennen geübt]"
+    },
+    {
+     "key": "skill-intimidation-prof",
+     "name": "Einschüchtern geübt",
+     "type": "number",
+     "min": 0,
+     "max": 2,
+     "dflt": 0
+    },
+    {
+     "key": "skill-intimidation",
+     "name": "Einschüchtern",
+     "type": "formula",
+     "sign": true,
+     "expr": "[Cha-Mod] + ÜB * [Einschüchtern geübt]"
+    },
+    {
+     "key": "skill-investigation-prof",
+     "name": "Nachforschungen geübt",
+     "type": "number",
+     "min": 0,
+     "max": 2,
+     "dflt": 0
+    },
+    {
+     "key": "skill-investigation",
+     "name": "Nachforschungen",
+     "type": "formula",
+     "sign": true,
+     "expr": "[Int-Mod] + ÜB * [Nachforschungen geübt]"
+    },
+    {
+     "key": "skill-medicine-prof",
+     "name": "Heilkunde geübt",
+     "type": "number",
+     "min": 0,
+     "max": 2,
+     "dflt": 0
+    },
+    {
+     "key": "skill-medicine",
+     "name": "Heilkunde",
+     "type": "formula",
+     "sign": true,
+     "expr": "[Wei-Mod] + ÜB * [Heilkunde geübt]"
+    },
+    {
+     "key": "skill-nature-prof",
+     "name": "Naturkunde geübt",
+     "type": "number",
+     "min": 0,
+     "max": 2,
+     "dflt": 0
+    },
+    {
+     "key": "skill-nature",
+     "name": "Naturkunde",
+     "type": "formula",
+     "sign": true,
+     "expr": "[Int-Mod] + ÜB * [Naturkunde geübt]"
+    },
+    {
+     "key": "skill-perception-prof",
+     "name": "Wahrnehmung geübt",
+     "type": "number",
+     "min": 0,
+     "max": 2,
+     "dflt": 0
+    },
+    {
+     "key": "skill-perception",
+     "name": "Wahrnehmung",
+     "type": "formula",
+     "sign": true,
+     "expr": "[Wei-Mod] + ÜB * [Wahrnehmung geübt]"
+    },
+    {
+     "key": "skill-performance-prof",
+     "name": "Auftreten geübt",
+     "type": "number",
+     "min": 0,
+     "max": 2,
+     "dflt": 0
+    },
+    {
+     "key": "skill-performance",
+     "name": "Auftreten",
+     "type": "formula",
+     "sign": true,
+     "expr": "[Cha-Mod] + ÜB * [Auftreten geübt]"
+    },
+    {
+     "key": "skill-persuasion-prof",
+     "name": "Überzeugen geübt",
+     "type": "number",
+     "min": 0,
+     "max": 2,
+     "dflt": 0
+    },
+    {
+     "key": "skill-persuasion",
+     "name": "Überzeugen",
+     "type": "formula",
+     "sign": true,
+     "expr": "[Cha-Mod] + ÜB * [Überzeugen geübt]"
+    },
+    {
+     "key": "skill-religion-prof",
+     "name": "Religion geübt",
+     "type": "number",
+     "min": 0,
+     "max": 2,
+     "dflt": 0
+    },
+    {
+     "key": "skill-religion",
+     "name": "Religion",
+     "type": "formula",
+     "sign": true,
+     "expr": "[Int-Mod] + ÜB * [Religion geübt]"
+    },
+    {
+     "key": "skill-sleight-of-hand-prof",
+     "name": "Fingerfertigkeit geübt",
+     "type": "number",
+     "min": 0,
+     "max": 2,
+     "dflt": 0
+    },
+    {
+     "key": "skill-sleight-of-hand",
+     "name": "Fingerfertigkeit",
+     "type": "formula",
+     "sign": true,
+     "expr": "[Ges-Mod] + ÜB * [Fingerfertigkeit geübt]"
+    },
+    {
+     "key": "skill-stealth-prof",
+     "name": "Heimlichkeit geübt",
+     "type": "number",
+     "min": 0,
+     "max": 2,
+     "dflt": 0
+    },
+    {
+     "key": "skill-stealth",
+     "name": "Heimlichkeit",
+     "type": "formula",
+     "sign": true,
+     "expr": "[Ges-Mod] + ÜB * [Heimlichkeit geübt]"
+    },
+    {
+     "key": "skill-survival-prof",
+     "name": "Überlebenskunst geübt",
+     "type": "number",
+     "min": 0,
+     "max": 2,
+     "dflt": 0
+    },
+    {
+     "key": "skill-survival",
+     "name": "Überlebenskunst",
+     "type": "formula",
+     "sign": true,
+     "expr": "[Wei-Mod] + ÜB * [Überlebenskunst geübt]"
+    },
+    {
+     "key": "passive-perception",
+     "name": "Passive Wahrnehmung",
+     "type": "formula",
+     "expr": "10 + Wahrnehmung"
+    }
+   ]
+  }
+ ],
+ "templates": [
+  {
+   "id": "srd-5.2.1:template:class",
+   "name": "Klasse",
+   "icon": "swords",
+   "parent": null,
+   "fieldSet": "srd-5.2.1:fieldset:class",
+   "levels": {
+    "first": 1,
+    "last": 20,
+    "columns": [
+     {
+      "key": "pb",
+      "name": "Übungsbonus",
+      "type": "number",
+      "sign": true
+     },
+     {
+      "key": "features",
+      "name": "Klassenmerkmale",
+      "type": "refs"
+     }
+    ]
+   },
+   "body": [
+    {
+     "type": "p",
+     "c": []
+    },
+    {
+     "type": "h",
+     "level": 2,
+     "c": [
+      "Klassenkombination"
+     ]
+    },
+    {
+     "type": "p",
+     "c": []
+    }
+   ],
+   "for": [
+    {
+     "category": "classes"
+    }
+   ]
+  },
+  {
+   "id": "srd-5.2.1:template:subclass",
+   "name": "Unterklasse",
+   "icon": "shield",
+   "parent": null,
+   "fieldSet": null,
+   "levels": {
+    "first": 3,
+    "last": 20,
+    "columns": [
+     {
+      "key": "features",
+      "name": "Merkmale",
+      "type": "refs"
+     }
+    ]
+   },
+   "body": [
+    {
+     "type": "p",
+     "c": []
+    }
+   ],
+   "for": [
+    {
+     "part": "subclass"
+    }
+   ]
+  },
+  {
+   "id": "srd-5.2.1:template:feature",
+   "name": "Merkmal",
+   "icon": "star",
+   "parent": null,
+   "fieldSet": "srd-5.2.1:fieldset:feature",
+   "levels": null,
+   "body": [
+    {
+     "type": "p",
+     "c": []
+    }
+   ],
+   "for": [
+    {
+     "part": "feature"
+    }
+   ]
+  },
+  {
+   "id": "srd-5.2.1:template:creature",
+   "name": "Wesen",
+   "icon": "skull",
+   "parent": null,
+   "fieldSet": "srd-5.2.1:fieldset:creature",
+   "levels": null,
+   "body": [
+    {
+     "type": "h",
+     "level": 2,
+     "c": [
+      "Merkmale"
+     ]
+    },
+    {
+     "type": "p",
+     "c": []
+    },
+    {
+     "type": "h",
+     "level": 2,
+     "c": [
+      "Aktionen"
+     ]
+    },
+    {
+     "type": "p",
+     "c": []
+    },
+    {
+     "type": "h",
+     "level": 2,
+     "c": [
+      "Bonusaktionen"
+     ]
+    },
+    {
+     "type": "p",
+     "c": []
+    },
+    {
+     "type": "h",
+     "level": 2,
+     "c": [
+      "Reaktionen"
+     ]
+    },
+    {
+     "type": "p",
+     "c": []
+    },
+    {
+     "type": "h",
+     "level": 2,
+     "c": [
+      "Legendäre Aktionen"
+     ]
+    },
+    {
+     "type": "p",
+     "c": []
+    }
+   ],
+   "for": [
+    {
+     "category": "creatures"
+    }
+   ]
+  },
+  {
+   "id": "srd-5.2.1:template:spell",
+   "name": "Zauber",
+   "icon": "sparkles",
+   "parent": null,
+   "fieldSet": "srd-5.2.1:fieldset:spell",
+   "levels": null,
+   "body": [
+    {
+     "type": "p",
+     "c": []
+    }
+   ],
+   "for": [
+    {
+     "category": "spells"
+    }
+   ]
+  },
+  {
+   "id": "srd-5.2.1:template:item",
+   "name": "Gegenstand",
+   "icon": "gem",
+   "parent": null,
+   "fieldSet": "srd-5.2.1:fieldset:item",
+   "levels": null,
+   "body": [
+    {
+     "type": "p",
+     "c": []
+    }
+   ],
+   "for": [
+    {
+     "category": "magicItems"
+    },
+    {
+     "category": "equipment",
+     "kind": "gear"
+    },
+    {
+     "category": "equipment",
+     "kind": "tool"
+    },
+    {
+     "category": "equipment",
+     "kind": "mount"
+    },
+    {
+     "category": "equipment",
+     "kind": "vehicle"
+    },
+    {
+     "category": "equipment",
+     "kind": "pack"
+    },
+    {
+     "category": "equipment",
+     "kind": "ammunition"
+    },
+    {
+     "category": "equipment",
+     "kind": "focus"
+    }
+   ]
+  },
+  {
+   "id": "srd-5.2.1:template:weapon",
+   "name": "Waffe",
+   "icon": "sword",
+   "parent": "srd-5.2.1:template:item",
+   "fieldSet": "srd-5.2.1:fieldset:weapon",
+   "levels": null,
+   "body": [
+    {
+     "type": "p",
+     "c": []
+    }
+   ],
+   "for": [
+    {
+     "category": "equipment",
+     "kind": "weapon"
+    }
+   ]
+  },
+  {
+   "id": "srd-5.2.1:template:armor",
+   "name": "Rüstung",
+   "icon": "shield",
+   "parent": "srd-5.2.1:template:item",
+   "fieldSet": "srd-5.2.1:fieldset:armor",
+   "levels": null,
+   "body": [
+    {
+     "type": "p",
+     "c": []
+    }
+   ],
+   "for": [
+    {
+     "category": "equipment",
+     "kind": "armor"
+    }
+   ]
+  },
+  {
+   "id": "srd-5.2.1:template:species",
+   "name": "Spezies",
+   "icon": "users",
+   "parent": null,
+   "fieldSet": "srd-5.2.1:fieldset:species",
+   "levels": null,
+   "body": [
+    {
+     "type": "h",
+     "level": 2,
+     "c": [
+      "Merkmale"
+     ]
+    },
+    {
+     "type": "p",
+     "c": []
+    }
+   ],
+   "for": [
+    {
+     "category": "species"
+    }
+   ]
+  },
+  {
+   "id": "srd-5.2.1:template:background",
+   "name": "Hintergrund",
+   "icon": "scroll",
+   "parent": null,
+   "fieldSet": "srd-5.2.1:fieldset:background",
+   "levels": null,
+   "body": [
+    {
+     "type": "p",
+     "c": []
+    }
+   ],
+   "for": [
+    {
+     "category": "backgrounds"
+    }
+   ]
+  },
+  {
+   "id": "srd-5.2.1:template:feat",
+   "name": "Talent",
+   "icon": "star",
+   "parent": null,
+   "fieldSet": "srd-5.2.1:fieldset:feat",
+   "levels": null,
+   "body": [
+    {
+     "type": "p",
+     "c": []
+    }
+   ],
+   "for": [
+    {
+     "category": "feats"
+    }
+   ]
+  }
+ ]
+}

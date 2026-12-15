@@ -4,7 +4,7 @@ import { BLOCK_INFO, filterSlash, SLASH_GROUPS, slashInsertPos, slashItems, slas
 
 const items = slashItems(async () => 'bild');
 const titles = (q: string) => filterSlash(items, q).map((i) => i.title);
-const INTERACTIVE = ['Skala', 'Meter', 'Felder', 'Werte', 'Begegnung', 'Unterkunft', 'Frage', 'Einbetten'];
+const INTERACTIVE = ['Skala', 'Meter', 'Felder', 'Werte', 'Stufen', 'Begegnung', 'Unterkunft', 'Frage', 'Einbetten'];
 
 it('zeigt ohne Suchwort die interaktiven Bausteine zuerst', () => {
   expect(titles('')[0]).toBe('Skala');
@@ -23,6 +23,7 @@ it('findet Lebenspunkte, Spalten, Tavernen und Rätsel', () => {
   expect(titles('spalte')[0]).toBe('Spalten');
   expect(titles('taverne')[0]).toBe('Unterkunft');
   expect(titles('rätsel')[0]).toBe('Frage');
+  for (const q of ['stufen', 'level', 'übungsbonus']) expect(titles(q)[0]).toBe('Stufen');
 });
 
 it('behält die Kurzformen der Überschriften', () => {

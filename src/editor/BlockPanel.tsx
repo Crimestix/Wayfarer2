@@ -9,6 +9,7 @@ import { ScaleView } from '../ui/ScaleView';
 import { FieldsBlock, MeterBlock } from '../ui/Sidebar';
 import { Rooms } from './Blocks';
 import { EncounterBlock } from './EncounterBlock';
+import { LevelsBlock } from './LevelsBlock';
 import { StatsBlock } from './StatsBlock';
 import { writeInlineBlock } from './inlineWrite';
 
@@ -61,6 +62,12 @@ export function InlineBlockPanel({ pageId, blockId }: { pageId: string; blockId:
       return (
         <div className="ww-block">
           <EncounterBlock enc={block.enc} set={(enc) => write({ ...block, enc })} at={{ pageId: page.id, blockId: block.id }} />
+        </div>
+      );
+    case 'levels':
+      return (
+        <div className="ww-block">
+          <LevelsBlock levels={block.levels} set={(levels) => write({ ...block, levels })} pageId={page.id} />
         </div>
       );
     default:

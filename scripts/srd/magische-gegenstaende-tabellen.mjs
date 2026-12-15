@@ -1,0 +1,155 @@
+// Tabellen in den magischen Gegenständen (SRD 5.2.1, deutsch).
+//
+// Der PDF-Text kennt keine Tabellen; jede Tabelle ist hier beschrieben: zu welchem Eintrag sie gehört (`in`), ihre
+// erste Zeile im Text (`from`, genau wie gedruckt), ihre letzte Zeile (`to`; fehlt = bis zum nächsten Eintrag),
+// ein Titel (`title`, steht als `titleLine` im Text davor), der Kopf (`head`) und wie die Zeilen zu lesen sind:
+//   'dice'    Würfeltabelle, jede Zeile beginnt mit dem nächsten Bereich („2–10 …“); `cols` teilt den Rest in Spalten
+//   'pairs'   zwei Hälften nebeneinander, `pair` liest eine Zeile als linke + rechte Tabellenzeile
+//   'charges' „Zauber Ladungskosten“
+//   RegExp    eine Zeile = eine Tabellenzeile
+//   Array     Zeilen von Hand (wo Zellen über mehrere Zeilen laufen und sich im Text mischen)
+// `before: true` = die Tabelle steht im PDF vor ihrem Eintrag (Seitenende). `skip` = Kopfzeilen-Reste.
+
+const PAIR_RANGE = /^(\d+(?:–\d+)?) (.+?) (\d+(?:–\d+)?) (.+)$/;
+const DAMAGE10 = { rows: 'pairs', pair: /^(\d+) (\S+) (\d+) (\S+)$/, head: ['1W10', 'Schadensart'] };
+
+export const MAGIC_TABLES = [
+  { in: 'Amulett der Ebenen', from: '1W100 Ziel', to: '91–100 Zufälliger Ort auf der Astralebene', head: ['1W100', 'Ziel'], rows: 'dice' },
+  {
+    in: 'Apparat der Krabbe',
+    before: true,
+    titleLine: 'Hebel des Apparats der Krabbe',
+    title: 'Hebel des Apparats der Krabbe',
+    from: 'Hebel Oben Unten',
+    to: '10 Die hintere Luke entriegelt und öffnet sich. Die hintere Luke schließt und verriegelt sich.',
+    head: ['Hebel', 'Oben', 'Unten'],
+    rows: [
+      ['1', 'Beine werden ausgefahren – der Apparat kann gehen und schwimmen.', 'Beine werden eingefahren – Bewegungsrate und Schwimmbewegungsrate des Apparats sind 0, und er kann keine Boni auf die Bewegungsrate nutzen.'],
+      ['2', 'Vorderer Fensterladen öffnet sich.', 'Vorderer Fensterladen schließt sich.'],
+      ['3', 'Seitliche Fensterläden öffnen sich (zwei pro Seite).', 'Seitliche Fensterläden schließen sich (zwei pro Seite).'],
+      ['4', 'Vorne werden zwei Greifscheren ausgefahren.', 'Die Greifscheren werden eingefahren.'],
+      ['5', 'Jede ausgefahrene Greifschere führt den folgenden Nahkampfangriff aus: +8 auf Treffer, Reichweite 1,5 m. Treffer: 7 (2W6) Wuchtschaden.', 'Jede ausgefahrene Greifschere führt den folgenden Nahkampfangriff aus: +8 auf Treffer, Reichweite 1,5 m. Treffer: Das Ziel wird gepackt (Flucht-SG 15).'],
+      ['6', 'Der Apparat bewegt sich gehend oder schwimmend vorwärts, sofern seine Beine ausgefahren sind.', 'Der Apparat bewegt sich gehend oder schwimmend rückwärts, sofern seine Beine ausgefahren sind.'],
+      ['7', 'Der Apparat dreht sich um 90 Grad gegen den Uhrzeigersinn, sofern seine Beine ausgefahren sind.', 'Der Apparat dreht sich um 90 Grad im Uhrzeigersinn, sofern seine Beine ausgefahren sind.'],
+      ['8', 'Augenartige Vorrichtungen spenden im Radius von neun Metern helles Licht und im Radius von weiteren neun Metern dämmriges Licht.', 'Das Licht erlischt.'],
+      ['9', 'Der Apparat sinkt um bis zu sechs Meter, wenn er sich in Flüssigkeit befindet.', 'Der Apparat steigt um bis zu sechs Meter, wenn er sich in Flüssigkeit befindet.'],
+      ['10', 'Die hintere Luke entriegelt und öffnet sich.', 'Die hintere Luke schließt und verriegelt sich.'],
+    ],
+  },
+  { in: 'Figur der wundersamen Kraft', from: 'Riesenfliege', to: 'HG 0 (EP 0; ÜB +2)', head: [], rows: 'statblock' },
+  { in: 'Mysteriöse Karten', from: 'Avatar des Todes', rows: 'statblock', head: [] },
+  { in: 'Bohnenbeutel', from: '1W100 Effekt', head: ['1W100', 'Effekt'], rows: 'dice' },
+  { in: 'Drachenschuppenpanzer', from: 'Drache Resistenz Drache Resistenz', to: 'Kupfer Säure Weiß Kälte', head: ['Drache', 'Resistenz'], rows: 'pairs', pair: /^(\S+) (\S+) (\S+) (\S+)$/ },
+  { in: 'Elementarer Edelstein', from: 'Edelstein Beschworener Elementar', to: 'Smaragd Wasserelementar', head: ['Edelstein', 'Beschworener Elementar'], rows: /^(.+) (\S+elementar)$/ },
+  { in: 'Federfigur', titleLine: 'Federfigur', from: '1W100 Marke Seltenheit', to: '86–100 Vogel Selten', head: ['1W100', 'Marke', 'Seltenheit'], rows: /^(\d+–\d+) (\S+) (\S+)$/ },
+  {
+    in: 'Fliegender Teppich',
+    from: '1W100 Größe Traglast',
+    to: '81–100 1,8 m × 2,7 m 400 kg 9 m',
+    skip: ['Flugbewegungs-', 'rate'],
+    head: ['1W100', 'Größe', 'Traglast', 'Flugbewegungsrate'],
+    rows: /^(\d+–\d+) (.+ m × .+ m) (\d+ kg) (\d+ m)$/,
+  },
+  { in: 'Geschoss des Tötens', from: '1W100 Kreaturentyp 1W100 Kreaturentyp', to: '51–55 Konstrukte 91–100 Untote', head: ['1W100', 'Kreaturentyp'], rows: 'pairs', pair: PAIR_RANGE },
+  {
+    in: 'Gürtel der Riesenstärke',
+    from: 'Gürtel Stä. Seltenheit',
+    to: 'Gürtel der Riesenstärke (Sturm) 29 Legendär',
+    head: ['Gürtel', 'Stä.', 'Seltenheit'],
+    rows: [
+      ['Gürtel der Riesenstärke (Hügel)', '21', 'Selten'],
+      ['Gürtel der Riesenstärke (Frost oder Stein)', '23', 'Sehr selten'],
+      ['Gürtel der Riesenstärke (Feuer)', '25', 'Sehr selten'],
+      ['Gürtel der Riesenstärke (Wolken)', '27', 'Legendär'],
+      ['Gürtel der Riesenstärke (Sturm)', '29', 'Legendär'],
+    ],
+  },
+  {
+    in: 'Halskette der Gebetsperlen',
+    from: '1W20 Perle Zauber',
+    to: '20 Perle des Windwandelns Windwandeln',
+    head: ['1W20', 'Perle', 'Zauber'],
+    rows: [
+      ['1', 'Perle der Beschwörung', 'Hüter des Glaubens'],
+      ['2–5', 'Perle der Gunst', 'Vollständige Genesung'],
+      ['6–11', 'Perle des Heilens', 'Wunden heilen (Version des 2. Grades)'],
+      ['12–13', 'Perle des Niederstreckens', 'Strahlendes Niederstrecken'],
+      ['14–19', 'Perle des Segens', 'Segnen'],
+      ['20', 'Perle des Windwandelns', 'Windwandeln'],
+    ],
+  },
+  { in: 'Handbuch der Golems', from: '1W20 Golem Zeit Kosten', to: '19–20 Steingolem 90 Tage 80.000 GM', head: ['1W20', 'Golem', 'Zeit', 'Kosten'], rows: /^(\d+(?:–\d+)?) (\S+) (\d+ Tage) (.+)$/ },
+  {
+    in: 'Heiltränke',
+    from: 'Trank',
+    to: 'Trank der Höchsten Heilung 10W4+20 Sehr selten',
+    skip: ['Zurücker-', 'haltene TP Seltenheit'],
+    head: ['Trank', 'Zurückerhaltene TP', 'Seltenheit'],
+    rows: /^(.+?) (\d+W4\+\d+) (.+)$/,
+  },
+  {
+    in: 'Horn von Walhalla',
+    from: '1W100 Hornart Geister Voraussetzung',
+    to: 'allen Kriegswaffen',
+    head: ['1W100', 'Hornart', 'Geister', 'Voraussetzung'],
+    rows: [
+      ['1–40', 'Silber', '2', '−'],
+      ['41–75', 'Messing', '3', 'Übung im Umgang mit allen einfachen Waffen'],
+      ['76–90', 'Bronze', '4', 'Vertrautheit mit allen mittelschweren Rüstungen'],
+      ['91–100', 'Eisen', '5', 'Übung im Umgang mit allen Kriegswaffen'],
+    ],
+  },
+  { in: 'Hut der Vielen Zauber', from: '1W100 Effekt', head: ['1W100', 'Effekt'], rows: 'dice' },
+  { in: 'Ifrit-Flasche', from: '1W10 Effekt', head: ['1W10', 'Effekt'], rows: 'dice' },
+  { in: 'Karten der Illusionen', titleLine: 'Karten der Illusionen', title: 'Karten der Illusionen', from: '1W100 Illusion*', to: '97–100 Der Kartenzieher', head: ['1W100', 'Illusion*'], rows: 'dice' },
+  { in: 'Kerze der Anrufung', from: '1W100 Äußere Ebene 1W100 Äußere Ebene', to: '50–54 Carceri 96–100 Ysgard', head: ['1W100', 'Äußere Ebene'], rows: 'pairs', pair: PAIR_RANGE },
+  { in: 'Kugel der Auslöschung', from: '1W100 Ergebnis', head: ['1W100', 'Ergebnis'], rows: 'dice' },
+  { in: 'Kugel der Drachen', from: 'Zauber Ladungskosten', to: 'Wunden heilen (Version des 9. Grades) 4', head: ['Zauber', 'Ladungskosten'], rows: 'charges' },
+  {
+    in: 'Mysteriöse Karten',
+    titleLine: 'Mysteriöse Karten',
+    title: 'Mysteriöse Karten',
+    from: '1W100',
+    to: '− 96–100 Weiser',
+    skip: ['(Stapel mit', '13 Karten)', '1W100', '22 Karten) Karte'],
+    head: ['1W100 (Stapel mit 13 Karten)', '1W100 (Stapel mit 22 Karten)', 'Karte'],
+    rows: /^(−|\d+–\d+) (\d+–\d+) (\S+)$/,
+  },
+  { in: 'Robe der Nützlichen Dinge', from: '1W100 Flicken', to: '97–100 Tragbarer Rammbock', head: ['1W100', 'Flicken'], rows: 'dice' },
+  { in: 'Ring der Resistenz', from: '1W10 Schadensart Edelstein', to: '10 Schall Spinell', head: ['1W10', 'Schadensart', 'Edelstein'], rows: /^(\d+) (\S+) (\S+)$/ },
+  { in: 'Rüstung der Resistenz', from: '1W10 Schadensart 1W10 Schadensart', to: '5 Gleißend 10 Schall', ...DAMAGE10 },
+  { in: 'Stab der Heilung', from: 'Zauber Ladungskosten', head: ['Zauber', 'Ladungskosten'], rows: 'charges', to: 'des 4. Grades)' },
+  { in: 'Stab der Insektenschwärme', from: 'Zauber Ladungskosten', to: 'Rieseninsekt 4', head: ['Zauber', 'Ladungskosten'], rows: 'charges' },
+  { in: 'Stab der Macht', from: 'Zauber Ladungskosten', to: 'Schweben 2', head: ['Zauber', 'Ladungskosten'], rows: 'charges' },
+  { in: 'Stab der Magier', from: 'Zauber Ladungskosten', to: 'Wände passieren 5', head: ['Zauber', 'Ladungskosten'], rows: 'charges' },
+  { in: 'Stab der Waldlande', from: 'Zauber Ladungskosten', to: 'Tierfreundschaft 1', head: ['Zauber', 'Ladungskosten'], rows: 'charges' },
+  { in: 'Trank der Resistenz', from: '1W10 Schadensart 1W10 Schadensart', to: '5 Gleißend 10 Schall', ...DAMAGE10 },
+  {
+    in: 'Trank der Riesenstärke',
+    from: 'Trank Stä. Seltenheit',
+    to: 'Trank der Riesenstärke (Sturm) 29 Legendär',
+    head: ['Trank', 'Stä.', 'Seltenheit'],
+    rows: [
+      ['Trank der Riesenstärke (Hügel)', '21', 'Ungewöhnlich'],
+      ['Trank der Riesenstärke (Frost oder Stein)', '23', 'Selten'],
+      ['Trank der Riesenstärke (Feuer)', '25', 'Selten'],
+      ['Trank der Riesenstärke (Wolken)', '27', 'Sehr selten'],
+      ['Trank der Riesenstärke (Sturm)', '29', 'Legendär'],
+    ],
+  },
+  { in: 'Trickbeutel', titleLine: 'Grauer Trickbeutel', title: 'Grauer Trickbeutel', from: '1W8 Kreatur 1W8 Kreatur', to: '4 Eber 8 Riesenelch', head: ['1W8', 'Kreatur'], rows: 'pairs', pair: PAIR_RANGE },
+  { in: 'Trickbeutel', titleLine: 'Rostfarbener Trickbeutel', title: 'Rostfarbener Trickbeutel', from: '1W8 Kreatur 1W8 Kreatur', to: '4 Ziege 8 Braunbär', head: ['1W8', 'Kreatur'], rows: 'pairs', pair: PAIR_RANGE },
+  { in: 'Trickbeutel', titleLine: 'Beigefarbener Trickbeutel', title: 'Beigefarbener Trickbeutel', from: '1W8 Kreatur 1W8 Kreatur', to: '4 Axtschnabel 8 Tiger', head: ['1W8', 'Kreatur'], rows: 'pairs', pair: PAIR_RANGE },
+  { in: 'Würfel der Kraft', titleLine: 'Seiten des Würfels der Kraft', title: 'Seiten des Würfels der Kraft', from: 'Zauber Ladungskosten', to: 'Energiewand 5', head: ['Zauber', 'Ladungskosten'], rows: 'charges' },
+  {
+    in: 'Zauberschriftrolle',
+    from: 'Zaubergrad Seltenheit',
+    to: '9 Legendär 19 +11',
+    skip: ['Rettungs-', 'wurf-SG', 'Angriffs-', 'bonus'],
+    head: ['Zaubergrad', 'Seltenheit', 'Rettungswurf-SG', 'Angriffsbonus'],
+    rows: /^(Zaubertrick|\d) (Gewöhnlich|Ungewöhnlich|Selten|Sehr selten|Legendär) (\d+) (\+\d+)$/,
+  },
+  { in: 'Zauberstab der Angst', from: 'Zauber Ladungskosten', to: 'Furcht (18 m, Kegel) 3', head: ['Zauber', 'Ladungskosten'], rows: 'charges' },
+  { in: 'Zauberstab der Bindung', from: 'Zauber Ladungskosten', to: 'Person festhalten 2', head: ['Zauber', 'Ladungskosten'], rows: 'charges' },
+  { in: 'Zauberstab des Wunders', titleLine: 'Zauberstab des Wunders: Effekte', title: 'Zauberstab des Wunders: Effekte', from: '1W100 Effekt', head: ['1W100', 'Effekt'], rows: 'dice' },
+];

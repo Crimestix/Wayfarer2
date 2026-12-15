@@ -110,8 +110,24 @@ export interface Page {
   stage: PinRef | null;
   /** Zeitfenster einer Seite der Geschichte (Wochentage und Uhrzeit); null = jederzeit. */
   window: TimeWindow | null;
+  /**
+   * Herkunft einer übernommenen Seite (z. B. aus dem SRD 5.2.1) – unsichtbar, nur zum Wiedererkennen beim erneuten
+   * Übernehmen. Fehlt bei allem, was der Spielleiter selbst anlegt; Kopien und Seiten aus Vorlagen erben sie nie.
+   */
+  origin?: PageOrigin;
   createdAt: number;
   updatedAt: number;
+}
+
+/**
+ * `id`: feste Kennung des Eintrags in der Quelle (`srd-5.2.1:creatures:aboleth`). `hash`: Prüfsumme des Stands beim
+ * Übernehmen (Titel, Zweitnamen, Text, Reiter, Seitenleiste) – gleicht die Seite ihr noch, hat der Spielleiter sie
+ * nicht verändert und eine neue Übernahme darf sie auffrischen; sonst bleibt sie unberührt.
+ */
+export interface PageOrigin {
+  source: 'srd-5.2.1';
+  id: string;
+  hash: string;
 }
 
 /** Ein Pin auf einer bestimmten Karte (Seite und Kartenreiter). */

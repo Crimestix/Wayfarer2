@@ -9,6 +9,7 @@ interface BlockRefs {
   inn?: { original?: DocNode; rule?: { source?: { page?: unknown } } };
   rows?: { name?: unknown; value?: unknown }[];
   label?: unknown;
+  levels?: { rows?: { cells?: Record<string, unknown> }[] };
 }
 const blockData = (n: DocNode): BlockRefs | null => {
   const d: unknown = n.attrs?.data;
@@ -26,15 +27,34 @@ function blockSource(n: DocNode): string | null {
   return typeof id === 'string' && id !== '' ? id : null;
 }
 
+/** Seiten, auf die die Zellen eines Stufen-Blocks verweisen (Verweis-Spalten, siehe domain/levels). */
+function levelRefs(n: DocNode): string[] {
+  if (n.type !== 'wwBlock') return [];
+  const rows = blockData(n)?.levels?.rows;
+  if (!Array.isArray(rows)) return [];
+  const out: string[] = [];
+  for (const r of rows) {
+    for (const cell of Object.values(r?.cells ?? {})) {
+      if (!Array.isArray(cell)) continue;
+      for (const l of cell as unknown[]) {
+        const id = typeof l === 'object' && l !== null ? (l as { id?: unknown }).id : undefined;
+        if (typeof id === 'string' && id !== '') out.push(id);
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * Alle Seiten-IDs, auf die ein Text mit „@“ verweist. `embeds`: auch Seiten, aus denen ein Block etwas einbettet
- * (zählt für „Wird erwähnt in“, nicht für die Beteiligten einer Szene).
+ * und Verweise in einem Stufen-Block (zählen für „Wird erwähnt in“, nicht für die Beteiligten einer Szene).
  */
 export function linkedIds(doc: DocNode, opts: { embeds?: boolean } = {}): Set<string> {
   const out = new Set<string>();
   const walk = (n: DocNode) => {
     const source = opts.embeds ? blockSource(n) : null;
     if (source !== null) out.add(source);
+    if (opts.embeds) for (const id of levelRefs(n)) out.add(id);
     if (n.type === PAGE_LINK) {
       const id = n.attrs?.['id'];
       if (typeof id === 'string' && id !== '') out.add(id);
