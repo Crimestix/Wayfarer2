@@ -179,7 +179,17 @@ export function TimelineView({ page, tabId, timeline }: { page: Page; tabId: str
               </span>
             ))}
           </div>
-          <div className="tl-body">
+          <div
+            className="tl-body"
+            onDoubleClick={(e) => {
+              // Freie Fläche unter den Spuren gehört optisch zur letzten Spur.
+              if ((e.target as HTMLElement).closest('.tl-lane, .tl-item, .tl-era-strip, .tl-lane-name')) return;
+              const last = lanes[lanes.length - 1];
+              if (!last) return;
+              const r = e.currentTarget.getBoundingClientRect();
+              create(timeAtX(e.clientX - r.left - GUTTER), last.lane.id);
+            }}
+          >
             {ticks.map((t) => (
               <span key={t.time} className="tl-grid" style={{ left: GUTTER + x(t.time) }} />
             ))}
