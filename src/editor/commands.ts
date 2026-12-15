@@ -1,6 +1,6 @@
 import type { Editor, JSONContent, Range } from '@tiptap/core';
 import {
-  AtSign, BedDouble, ChevronRight, CircleQuestionMark, ClipboardList, Columns2, Diamond, Code, EyeOff, Gauge, Heading1, Heading2, Heading3, Image, Info, Link2, List, ListOrdered, ListPlus, ListTodo, Minus, Pilcrow, Quote,
+  AtSign, BedDouble, BookOpenText, ChevronRight, CircleQuestionMark, ClipboardList, Columns2, Diamond, Code, EyeOff, Gauge, Heading1, Heading2, Heading3, Image, Info, Link2, List, ListOrdered, ListPlus, ListTodo, Minus, Pilcrow, Quote,
   Swords, Table, TableProperties,
   type LucideIcon,
 } from 'lucide-react';
@@ -10,7 +10,8 @@ import { makeId } from '../domain/pages';
 import { emptyInn } from '../domain/rooms';
 import { newScale } from '../domain/scale';
 import { normalize } from '../domain/search';
-import { emptyStats, type Stats } from '../domain/stats';
+import { sectionNodes, statblockNode } from '../domain/statblock';
+import { emptyStats, type StatLayout, type Stats } from '../domain/stats';
 import type { DocNode } from '../domain/types';
 import { requestEncounterFocus } from './EncounterBlock';
 import { requestPickerFocus } from './QuestionView';
@@ -70,9 +71,14 @@ export function pickImageFile(): Promise<File | null> {
 
 /**
  * `newStats`: Daten eines neuen Werte-Blocks – der Editor kennt die Feldsätze der Kampagne und weiß, ob die Seite im
- * Regelwerk steht.
+ * Regelwerk steht. `layoutFor`: die Anordnung als Wertekasten zu diesen Werten (aus ihrer Feldliste), sonst null.
  */
-export function slashItems(saveImage: (f: File) => Promise<string>, newStats: () => Stats = () => emptyStats([], false)): SlashItem[] {
+export function slashItems(
+  saveImage: (f: File) => Promise<string>,
+  newStats: () => Stats = () => emptyStats([], false),
+  layoutFor: (stats: Stats) => StatLayout | null = () => null,
+  newStatblock: () => Stats = newStats,
+): SlashItem[] {
   /** Ein Block kommt an die Stelle, dahinter eine leere Zeile mit der Schreibmarke – weitergeschrieben wird darunter. */
   const insertBlock = (e: Editor, r: Range, node: JSONContent) => e.chain().focus().deleteRange(r).insertContent([node, { type: 'paragraph' }]).run();
   const smart = (kind: 'fields' | 'meter' | 'embed') => (e: Editor, r: Range) => {
@@ -112,6 +118,21 @@ export function slashItems(saveImage: (f: File) => Promise<string>, newStats: ()
       keywords: `werte statblock spielwerte kennwerte attribute rk tp hp lp leben trefferpunkte ressource vorrat min max feldliste feldsatz regelwerk wesen monster gegenstand ${INTERACTIVE}`,
       icon: ClipboardList,
       run: (e, r) => insertBlock(e, r, { type: 'wwBlock', attrs: { data: { kind: 'stats', id: makeId(), stats: newStats() } } }),
+    },
+    {
+      title: 'Wertekasten',
+      group: 'interactive',
+      description: 'Werte wie im Buch, darunter Merkmale, Aktionen und weitere Abschnitte',
+      keywords: `statblock wesen monster werte wertekasten aktionen merkmale legendär mythisch hortaktionen ${INTERACTIVE}`,
+      icon: BookOpenText,
+      run: (e, r) => {
+        const stats = newStatblock();
+        const layout = layoutFor(stats);
+
+        const rest = layout ? layout.sections.filter((k) => k.initial).flatMap((k) => sectionNodes(k)) : [];
+        const block = { type: 'wwBlock', attrs: { data: { kind: 'stats', id: makeId(), stats } } };
+        insertBlock(e, r, statblockNode(block, rest.length ? rest : [{ type: 'paragraph' }]));
+      },
     },
     {
       title: 'Stufen',

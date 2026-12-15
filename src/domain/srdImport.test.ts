@@ -2,14 +2,17 @@ import { describe, expect, it } from 'vitest';
 import type { BlockData } from './blocks';
 import { formulaResults } from './formula';
 import { newPage } from './pages';
-import { findFieldSets, boundDef, fieldsOf, lifeOf, type Stats } from './stats';
+import { ENTRY_MARKS, STATBLOCK } from './statblock';
+import { findFieldSets, boundDef, fieldsOf, layoutOf, lifeOf, reviveLayout, type Stats } from './stats';
 import { buildTree } from './tree';
 import type { DocNode, Page } from './types';
 import type {
   SrdBackground, SrdClass, SrdCreature, SrdEquipment, SrdFeat, SrdFile, SrdSpell, SrdStructure,
 } from './srdFormat';
 import { srdPageId } from './srdFormat';
-import { canonical, fnv1a, knownSrdIds, planSrdImport, srdPageHash, srdResultText, untouchedSinceImport, type SrdSnapshot } from './srdImport';
+import {
+  canonical, fnv1a, knownSrdIds, planSrdImport, srdHasWork, srdPageHash, srdResultText, srdStatLayout, srdTextItemsToDoc, untouchedSinceImport, type SrdSnapshot,
+} from './srdImport';
 
 // Aufbau (Feldlisten, Vorlagen, Gliederung) ist Teil des Vertrags; die Einträge hier sind erfunden.
 const structure = Object.values(import.meta.glob('../../content/srd-5.2.1/de/structure.json', { eager: true, import: 'default' }))[0] as SrdStructure;
@@ -22,6 +25,7 @@ const line = (score: number) => ({ score, mod: Math.floor((score - 10) / 2), sav
 const creature: SrdCreature = {
   id: 'srd-5.2.1:creatures:quickfang', category: 'creatures', name: 'Flinkzahn', nameEn: 'Quickfang', parent: 'srd-5.2.1:group:creatures-beast', order: 0,
   body: [],
+  header: 'Kleines Tier, gesinnungslos',
   size: 'Klein', sizes: ['small'], type: 'Tier', typeKey: 'beast', alignment: 'Gesinnungslos', ac: 13, initiative: { mod: 3, score: 13 },
   hp: { avg: 9, dice: '2W6+2' }, speed: '12 m',
   abilities: { str: line(8), dex: line(16), con: line(12), int: line(3), wis: line(12), cha: line(6) },
@@ -29,7 +33,11 @@ const creature: SrdCreature = {
   cr: '1/4', crValue: 0.25, xp: 50, pb: 2,
   traits: [{ name: 'Rudeltaktik', body: [{ type: 'p', c: ['Erfundener Text mit ', { type: 'ref', id: 'srd-5.2.1:spells:spark', text: 'Funke' }, '.'] }] }],
   actions: [{ name: 'Biss', usage: 'Aufladung 5–6', body: [{ type: 'p', c: ['Platzhalter.'] }, { type: 'p', c: ['Zweiter Absatz.'] }] }],
-  bonusActions: [], reactions: [], legendary: null,
+  bonusActions: [], reactions: [],
+  legendary: {
+    intro: [{ type: 'p', c: [{ type: 'b', text: 'Anwendungen legendärer Aktionen:' }, ' 3. Platzhalter.'] }],
+    items: [{ name: 'Sprung', body: [{ type: 'p', c: ['Platzhalter.'] }] }],
+  },
 };
 
 const spell: SrdSpell = {
@@ -210,13 +218,72 @@ describe('Übernahme: Seiten aus dem Datenstand', () => {
     expect(firstLine('srd521-classes-howler--spell-list')?.content?.map((n) => n.text ?? n.attrs?.['label'])).toEqual(['Zaubertricks: ', 'Funke']);
   });
 
-  it('Wesen: Abschnitte als Überschriften, leere fallen weg; benannter Text fett mit Gebrauch', () => {
+  it('Wesen: Wertekasten mit Werten und Abschnitten (h3, Reihenfolge der Arten), leere fallen weg; Einträge fett-kursiv', () => {
     const c = byId(pages, QUICKFANG).content.content ?? [];
-    const headings = c.filter((n) => n.type === 'heading').map((n) => n.content?.[0]?.text);
-    expect(headings).toEqual(['Merkmale', 'Aktionen']);
-    const bite = c.find((n) => n.content?.[0]?.text === 'Biss (Aufladung 5–6):');
+    expect(c[0]?.type).toBe(STATBLOCK);
+    const frame = c[0]?.content ?? [];
+    expect(frame[0]?.type).toBe('wwBlock');
+    expect((frame[0]?.attrs?.['data'] as BlockData).id).toBe(`${QUICKFANG}-stats`);
+    const headings = frame.filter((n) => n.type === 'heading');
+    expect(headings.map((n) => [n.attrs?.['level'], n.content?.[0]?.text])).toEqual([[3, 'Merkmale'], [3, 'Aktionen'], [3, 'Legendäre Aktionen']]);
+    // Keine alten Überschriften außerhalb, danach nur der Absatz zum Weiterschreiben.
+    expect(c.slice(1).map((n) => n.type)).toEqual(['paragraph']);
+    const bite = frame.find((n) => n.content?.[0]?.text === 'Biss (Aufladung 5–6):');
     expect(bite?.content?.map((n) => n.text)).toEqual(['Biss (Aufladung 5–6):', ' Platzhalter.']);
-    expect(c[0]?.type).toBe('wwBlock');
+    expect(bite?.content?.[0]?.marks).toEqual(ENTRY_MARKS);
+    expect(frame[frame.indexOf(bite!) + 1]?.content?.[0]).toEqual({ type: 'text', text: 'Zweiter Absatz.' });
+    // Die Einleitung der legendären Aktionen bleibt nur fett (Einleitung, kein Eintrag).
+    const intro = frame.find((n) => n.content?.[0]?.text === 'Anwendungen legendärer Aktionen:');
+    expect(intro?.content?.[0]?.marks).toEqual([{ type: 'bold' }]);
+    // Verweise im Text eines Eintrags bleiben Verweise.
+    expect(links(byId(pages, QUICKFANG).content)).toEqual([srdPageId(spell.id)]);
+  });
+
+  it('Wesen: Werte für Kopfzeile, Initiativewert und EP im Hort; Anordnung kommt aus der Feldliste', () => {
+    const stats = statsOf(byId(pages, QUICKFANG));
+    expect(stats.values['srd521-f-header']).toBe('Kleines Tier, gesinnungslos');
+    // Der Initiativewert ist 10 + Initiative: er wird nicht gespeichert, sondern gerechnet (folgt der Initiative).
+    expect(stats.values['srd521-f-initiative-score']).toBeUndefined();
+    expect(formulaResults(stats, stats.fields)['srd521-f-initiative-score']).toEqual({ value: 13 });
+
+    expect(stats.values['srd521-f-xp-lair']).toBeUndefined();
+    // Gebundene Blöcke tragen keine Kopie der Anordnung – sie lesen sie über die Feldliste.
+    expect(stats.layout).toBeUndefined();
+    const sets = findFieldSets(pages);
+    const def = boundDef(stats, sets);
+    expect(layoutOf(stats, def)?.sections.map((k) => k.key)).toEqual(['traits', 'actions', 'bonusActions', 'reactions', 'legendary', 'mythic', 'lair', 'regional']);
+  });
+
+  it('srdStatLayout: Schlüssel werden Kennungen, src fällt weg, übersteht reviveLayout unverändert', () => {
+    const spec = structure.fieldSets.find((f) => f.id === 'srd-5.2.1:fieldset:creature')?.layout;
+    expect(spec).toBeDefined();
+    const l = srdStatLayout(spec!);
+    expect(reviveLayout(l)).toEqual(l);
+    expect(JSON.stringify(l)).not.toContain('"src"');
+    expect(l.parts[0]).toEqual({ kind: 'subtitle', tpl: [{ first: [[{ f: 'srd521-f-header' }], [{ f: 'srd521-f-size' }, ', ', { f: 'srd521-f-type' }, ', ', { f: 'srd521-f-alignment' }]] }] });
+    const grid = l.parts.find((p) => p.kind === 'grid');
+    expect(grid?.kind === 'grid' && grid.grid.rows[0]).toEqual({ label: 'Stä', fields: ['srd521-f-str', 'srd521-f-str-mod', 'srd521-f-str-save'] });
+    expect(srdStatLayout(spec!)).toEqual(l);
+    // Die Feldliste auf ihrer Seite trägt die Anordnung.
+    const set = blocks(byId(pages, 'srd521-page-field-sets').content).find((b) => b.id === 'srd521-fs-creature');
+    expect(set?.kind === 'stats' && set.stats.layout).toEqual(l);
+  });
+
+  it('benannter Text ohne Wertekasten bleibt wie bisher: nur fett (Merkmale einer Spezies)', () => {
+    const [n] = srdTextItemsToDoc([{ name: 'Dunkelsicht', body: [{ type: 'p', c: ['Platzhalter.'] }] }], () => undefined);
+    expect(n?.content?.[0]).toEqual({ type: 'text', text: 'Dunkelsicht:', marks: [{ type: 'bold' }] });
+    const [e] = srdTextItemsToDoc([{ name: 'Biss', usage: '1-mal täglich', body: [] }], () => undefined, { entry: true, end: ':' });
+    expect(e).toEqual({ type: 'paragraph', content: [{ type: 'text', text: 'Biss (1-mal täglich):', marks: ENTRY_MARKS }] });
+  });
+
+  it('Vorlage „Wesen“: leerer Wertekasten mit Merkmale und Aktionen', () => {
+    const c = byId(pages, 'srd521-template-creature').content.content ?? [];
+    expect(c[0]?.type).toBe(STATBLOCK);
+    const frame = c[0]?.content ?? [];
+    expect(frame.map((n) => n.type)).toEqual(['wwBlock', 'heading', 'paragraph', 'heading', 'paragraph']);
+    expect(frame.filter((n) => n.type === 'heading').map((n) => n.content?.[0]?.text)).toEqual(['Merkmale', 'Aktionen']);
+    const b = frame[0]?.attrs?.['data'] as BlockData;
+    expect(b.kind === 'stats' && b.stats).toMatchObject({ def: { page: 'srd521-page-field-sets', key: 'srd521-fs-creature' }, values: {} });
   });
 
   it('leere Vorlagen aus denselben Bausteinen, Werte an die Feldliste gebunden, ohne Werte', () => {
@@ -294,7 +361,10 @@ describe('Übernahme: erneut übernehmen, ohne etwas zu verlieren', () => {
   it('eine eingetragene Zahl im Werte-Block zählt als Änderung', () => {
     const p = byId(pages, QUICKFANG);
     const s = statsOf(p);
-    const edited = { ...p, content: { ...p.content, content: (p.content.content ?? []).map((n) => (n.type === 'wwBlock' ? { ...n, attrs: { data: { ...(n.attrs?.['data'] as object), stats: { ...s, values: { ...s.values, 'srd521-f-ac': 15 } } } } } : n)) } };
+    // Der Werte-Block steht im Wertekasten – die Änderung zählt dort genauso.
+    const change = (n: DocNode): DocNode =>
+      n.type === 'wwBlock' ? { ...n, attrs: { data: { ...(n.attrs?.['data'] as object), stats: { ...s, values: { ...s.values, 'srd521-f-ac': 15 } } } } } : n.content ? { ...n, content: n.content.map(change) } : n;
+    const edited = { ...p, content: change(p.content) };
     expect(untouchedSinceImport(edited)).toBe(false);
   });
 
@@ -339,3 +409,132 @@ describe('Übernahme: erneut übernehmen, ohne etwas zu verlieren', () => {
     expect(tree.children(null, 'templates').length).toBe(structure.templates.filter((t) => t.parent === null).length);
   });
 });
+
+describe('Übernahme: Wesen aus 0.1.12 bekommen den Wertekasten', () => {
+  /** Seite in der Form von 0.1.12: Werte-Block oben, dann h2-Abschnitte mit fetten Namen; Prüfsumme dazu passend. */
+  const oldForm = (p: Page): Page => {
+    const [frame, ...after] = p.content.content ?? [];
+    const kids = frame?.type === STATBLOCK ? (frame.content ?? []) : [];
+    const flat = kids.map((n): DocNode => {
+      if (n.type === 'heading') return { ...n, attrs: { level: 2 } };
+      const first = n.content?.[0];
+      if (n.type === 'paragraph' && first?.marks?.length === 2) return { ...n, content: [{ ...first, marks: [{ type: 'bold' }] }, ...(n.content ?? []).slice(1)] };
+      return n;
+    });
+    const page = { ...p, content: { ...p.content, content: [...flat, ...after] } };
+    return { ...page, origin: { ...p.origin!, hash: srdPageHash(page) } };
+  };
+  /** Feldlisten-Seite von 0.1.12: ohne Anordnung und ohne die drei neuen Felder. */
+  const NEW_FIELDS = ['srd521-f-header', 'srd521-f-initiative-score', 'srd521-f-xp-lair'];
+  const oldSets = (p: Page, edit = false): Page => {
+    const strip = (n: DocNode): DocNode => {
+      const d = n.attrs?.['data'] as BlockData | undefined;
+      if (n.type === 'wwBlock' && d?.kind === 'stats') {
+        const { layout: _l, ...stats } = d.stats;
+        return { ...n, attrs: { data: { ...d, stats: { ...stats, fields: stats.fields.filter((f) => !NEW_FIELDS.includes(f.id)) } } } };
+      }
+      return n.content ? { ...n, content: n.content.map(strip) } : n;
+    };
+    const page = { ...p, content: strip(p.content) };
+    const stamped = { ...page, origin: { ...p.origin!, hash: srdPageHash(page) } };
+    if (!edit) return stamped;
+    // Eigene Änderung: ein Feld umbenannt und eine Notiz dazu.
+    const rename = (n: DocNode): DocNode => {
+      const d = n.attrs?.['data'] as BlockData | undefined;
+      if (n.type === 'wwBlock' && d?.kind === 'stats' && d.id === 'srd521-fs-creature')
+        return { ...n, attrs: { data: { ...d, stats: { ...d.stats, fields: d.stats.fields.map((f) => (f.id === 'srd521-f-ac' ? { ...f, name: 'Rüstung' } : f)) } } } };
+      return n.content ? { ...n, content: n.content.map(rename) } : n;
+    };
+    const content = rename(stamped.content);
+    return { ...stamped, content: { ...content, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Meine Notiz' }] }, ...(content.content ?? [])] } };
+  };
+  const SETS = 'srd521-page-field-sets';
+  const creatureSet = (p: Page) => {
+    const b = blocks(p.content).find((x) => x.id === 'srd521-fs-creature');
+    if (b?.kind !== 'stats') throw new Error('keine Feldliste');
+    return b.stats;
+  };
+
+  it('ein unberührtes Wesen und die unberührte Feldliste werden aufgefrischt und gezählt', () => {
+    const old = pages.map((p) => (p.id === QUICKFANG ? oldForm(p) : p.id === SETS ? oldSets(p) : p));
+    expect(byId(old, QUICKFANG).content.content?.[0]?.type).toBe('wwBlock');
+    const r = plan(old, first.imported);
+    expect(r.report.counts.updated).toBe(2);
+    expect(r.report.statblocks).toBe(1);
+    expect(r.report.layoutOffer).toEqual([]);
+    expect(byId(r.pages, QUICKFANG).content).toEqual(byId(pages, QUICKFANG).content);
+    expect(creatureSet(byId(r.pages, SETS)).layout).toBeDefined();
+    // Danach ist alles aktuell.
+    const again = plan(old.map((p) => r.pages.find((x) => x.id === p.id) ?? p), r.imported);
+    expect(again.pages).toEqual([]);
+  });
+
+  it('ein verändertes Wesen bleibt Zeichen für Zeichen, wie es ist', () => {
+    const mine = oldForm(byId(pages, QUICKFANG));
+    const edited = { ...mine, content: { ...mine.content, content: [...(mine.content.content ?? []), { type: 'paragraph', content: [{ type: 'text', text: 'Meine Notiz' }] }] } };
+    const r = plan(pages.map((p) => (p.id === QUICKFANG ? edited : p)), first.imported);
+    expect(r.report.counts.edited).toBe(1);
+    expect(r.report.edited).toEqual([QUICKFANG]);
+    expect(r.report.statblocks).toBe(0);
+    expect(r.pages.some((p) => p.id === QUICKFANG)).toBe(false);
+  });
+
+  it('eine veränderte Feldliste: Angebot; nur mit Häkchen kommt die Anordnung dazu, alles andere bleibt', () => {
+    const mine = oldSets(byId(pages, SETS), true);
+    const existing = pages.map((p) => (p.id === SETS ? mine : p));
+    const r = plan(existing, first.imported);
+    expect(r.report.layoutOffer).toEqual(['Wesen (5E)']);
+    expect(r.report.edited).toContain(SETS);
+    expect(r.pages.some((p) => p.id === SETS)).toBe(false);
+    expect(srdHasWork(r.report.counts)).toBe(false);
+    expect(srdHasWork(r.report.counts, r.report.layoutOffer.length)).toBe(true);
+
+    const yes = plan(existing, first.imported, { addLayout: true });
+    expect(yes.report.counts.updated).toBe(1);
+    expect(yes.report.layoutOffer).toEqual(['Wesen (5E)']);
+    const after = byId(yes.pages, SETS);
+    // Prüfsumme bleibt alt: die Seite gilt weiter als verändert.
+    expect(after.origin).toEqual(mine.origin);
+    expect(untouchedSinceImport(after)).toBe(false);
+    const set = creatureSet(after);
+    expect(set.layout).toEqual(creatureSet(byId(pages, SETS)).layout);
+    // Eigene Felder bleiben (Name, Reihenfolge), die drei neuen kommen hinten an.
+    const before = creatureSet(mine);
+    expect(set.fields.slice(0, before.fields.length)).toEqual(before.fields);
+    expect(set.fields.find((f) => f.id === 'srd521-f-ac')?.name).toBe('Rüstung');
+    expect(set.fields.slice(before.fields.length).map((f) => f.id).sort()).toEqual([...NEW_FIELDS].sort());
+    // Alle anderen Knoten unverändert, auch die Notiz und die übrigen Feldlisten.
+    const others = (p: Page) => (p.content.content ?? []).filter((n) => (n.attrs?.['data'] as BlockData | undefined)?.id !== 'srd521-fs-creature');
+    expect(others(after)).toEqual(others(mine));
+    expect(after.content.content?.[0]).toBe(mine.content.content?.[0]);
+    // Ein zweites Mal: nichts mehr anzubieten.
+    const again = plan(existing.map((p) => (p.id === SETS ? after : p)), yes.imported, { addLayout: true });
+    expect(again.report.layoutOffer).toEqual([]);
+    expect(again.pages).toEqual([]);
+  });
+
+  it('„Anordnung ergänzen“ bringt ein Feld, das der Spielleiter entfernt hat, nicht zurück', () => {
+    const mine = oldSets(byId(pages, SETS), true);
+    const drop = (n: DocNode): DocNode => {
+      const d = n.attrs?.['data'] as BlockData | undefined;
+      if (n.type === 'wwBlock' && d?.kind === 'stats' && d.id === 'srd521-fs-creature')
+        return { ...n, attrs: { data: { ...d, stats: { ...d.stats, fields: d.stats.fields.filter((f) => f.id !== 'srd521-f-gear') } } } };
+      return n.content ? { ...n, content: n.content.map(drop) } : n;
+    };
+    const withoutGear = { ...mine, content: drop(mine.content) };
+    const yes = plan(pages.map((p) => (p.id === SETS ? withoutGear : p)), first.imported, { addLayout: true });
+    const ids = creatureSet(byId(yes.pages, SETS)).fields.map((f) => f.id);
+    expect(ids).not.toContain('srd521-f-gear');
+    for (const id of NEW_FIELDS) expect(ids).toContain(id);
+  });
+
+  it('zählt nur Wesen als „bekommen den Wertekasten“, nicht die Vorlage „Wesen“', () => {
+    const TEMPLATE = srdPageId('srd-5.2.1:template:creature');
+    const old = pages.map((p) => (p.id === QUICKFANG || p.id === TEMPLATE ? oldForm(p) : p));
+    expect(byId(old, TEMPLATE).content.content?.[0]?.type).toBe('wwBlock');
+    const r = plan(old, first.imported);
+    expect(r.report.counts.updated).toBe(2);
+    expect(r.report.statblocks).toBe(1);
+  });
+});
+

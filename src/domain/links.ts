@@ -10,6 +10,7 @@ interface BlockRefs {
   rows?: { name?: unknown; value?: unknown }[];
   label?: unknown;
   levels?: { rows?: { cells?: Record<string, unknown> }[] };
+  stats?: { fields?: { id?: unknown; name?: unknown }[]; values?: Record<string, unknown> };
 }
 const blockData = (n: DocNode): BlockRefs | null => {
   const d: unknown = n.attrs?.data;
@@ -77,8 +78,22 @@ export function mentionedIn(pages: Iterable<Page>, id: string): Page[] {
 
 const BLOCK_TYPES = new Set(['paragraph', 'heading', 'listItem', 'taskItem', 'tableCell', 'tableHeader', 'codeBlock', 'detailsSummary']);
 
-/** Reiner Text eines Dokuments; Absätze durch Zeilenumbrüche getrennt. Geheimnisse optional ausgelassen. */
-export function plainText(doc: DocNode, opts: { skipSecrets?: boolean } = {}): string {
+/** Werte eines Werte-Blocks als Zeilen „Name Wert“ (Vorrat: sein Höchstes) – leere fallen weg. */
+function statsLines(b: BlockRefs): string[] {
+  const values = b.stats?.values;
+  if (!values || typeof values !== 'object') return [];
+  return (b.stats?.fields ?? []).flatMap((f) => {
+    const v = typeof f.id === 'string' ? values[f.id] : undefined;
+    const text = typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : typeof v === 'object' && v !== null && typeof (v as { max?: unknown }).max === 'number' ? String((v as { max: number }).max) : '';
+    return text === '' ? [] : [`${typeof f.name === 'string' ? f.name : ''} ${text}\n`];
+  });
+}
+
+/**
+ * Reiner Text eines Dokuments; Absätze durch Zeilenumbrüche getrennt. Geheimnisse optional ausgelassen. `stats`: auch
+ * die Werte der Werte-Blöcke (für die Suche).
+ */
+export function plainText(doc: DocNode, opts: { skipSecrets?: boolean; stats?: boolean } = {}): string {
   const parts: string[] = [];
   const walk = (n: DocNode) => {
     if (opts.skipSecrets && n.type === 'secret') return;
@@ -90,6 +105,7 @@ export function plainText(doc: DocNode, opts: { skipSecrets?: boolean } = {}): s
       if (b?.inn?.original) walk(b.inn.original);
       for (const r of b?.rows ?? []) parts.push(`${String(r.name ?? '')} ${String(r.value ?? '')}\n`);
       if (typeof b?.label === 'string' && b.label !== '') parts.push(`${b.label}\n`);
+      if (opts.stats && b) parts.push(...statsLines(b));
     } else if (n.type === 'hardBreak') parts.push('\n');
     n.content?.forEach(walk);
     if (BLOCK_TYPES.has(n.type)) parts.push('\n');
@@ -111,7 +127,24 @@ export function excerpt(doc: DocNode, maxChars = 280): string {
   return `${(space > maxChars * 0.6 ? cut.slice(0, space) : cut).trimEnd()} …`;
 }
 
+const ENDINGS = new Set(['', 'e', 'en', 'er', 'es', 'em', 'n', 's']);
+
+/**
+ * Was ein Verweis zeigt: den aktuellen Titel der Seite. Nur wenn er klein und gebeugt im Satz steht („ist gepackt“,
+ * „das gepackte Ziel“ zur Seite „Gepackt“), bleibt er so, wie er geschrieben ist – sonst änderte der Verweis den Satz.
+ */
+export function linkLabel(title: string, label: unknown): string {
+  if (typeof label !== 'string' || label === '') return title;
+  const first = label[0]!;
+  if (first === first.toLocaleUpperCase('de')) return title;
+  const t = title.trim().toLocaleLowerCase('de');
+  const l = label.trim().toLocaleLowerCase('de');
+
+  return t !== '' && l.startsWith(t) && ENDINGS.has(l.slice(t.length)) ? label : title;
+}
+
 /** Setzt in allen Verweisen auf `id` die Beschriftung neu (nach Umbenennen). */
+
 export function relabelLinks(doc: DocNode, id: string, label: string): DocNode | null {
   let changed = false;
   const walk = (n: DocNode): DocNode => {

@@ -28,7 +28,9 @@ import { EncounterBlock } from './EncounterBlock';
 import { LevelsBlock } from './LevelsBlock';
 import { formSafe } from './formSafe';
 import { PopOut } from './PopOut';
-import { StatsBlock } from './StatsBlock';
+import { adoptHere, canAdoptHere } from './Statblock';
+import { StatsBlock, type AdoptHost } from './StatsBlock';
+import { STATBLOCK } from '../domain/statblock';
 import { ScaleView } from '../ui/ScaleView';
 import { FieldsBlock, MeterBlock } from '../ui/Sidebar';
 import { logStamp } from '../ui/tableOps';
@@ -279,6 +281,12 @@ function BlockView({ node, updateAttributes, getPos, editor, extension }: NodeVi
   const b = node.attrs.data as BlockData | null;
   const pageId = (extension.options as { pageId?: string | null }).pageId ?? null;
   const change = (data: BlockData) => updateAttributes({ data });
+  // Im Rahmen eines Wertekastens zeichnet der Rahmen Kasten und Abschnitte; allein im Text kann der Block Abschnitte
+  // darunter in einen Rahmen holen.
+  const pos = getPos();
+  const framed = typeof pos === 'number' && editor.state.doc.resolve(pos).parent.type.name === STATBLOCK;
+  const adopt: AdoptHost | undefined =
+    !framed && b?.kind === 'stats' && editor.isEditable ? { can: (kinds) => canAdoptHere(editor, b.id, kinds), run: (kinds) => adoptHere(editor, b.id, kinds) } : undefined;
   const restore = (original: DocNode) => {
     const pos = getPos();
     if (pos !== undefined) editor.chain().focus().insertContentAt({ from: pos, to: pos + node.nodeSize }, original).run();
@@ -290,7 +298,7 @@ function BlockView({ node, updateAttributes, getPos, editor, extension }: NodeVi
       {b?.kind === 'meter' && <MeterBlock block={b} onChange={change} />}
       {b?.kind === 'embed' && <Embed source={b.source} set={(source) => change({ ...b, source })} />}
       {b?.kind === 'inn' && <Rooms inn={b.inn} set={(inn) => change({ ...b, inn })} restore={() => restore(b.inn.original)} />}
-      {b?.kind === 'stats' && <StatsBlock stats={b.stats} set={(stats) => change({ ...b, stats })} pageId={pageId} blockId={b.id} />}
+      {b?.kind === 'stats' && <StatsBlock stats={b.stats} set={(stats) => change({ ...b, stats })} pageId={pageId} blockId={b.id} framed={framed} adopt={adopt} />}
       {b?.kind === 'encounter' && <EncounterBlock enc={b.enc} set={(enc) => change({ ...b, enc })} at={pageId ? { pageId, blockId: b.id } : undefined} />}
       {b?.kind === 'levels' && <LevelsBlock levels={b.levels} set={(levels) => change({ ...b, levels })} pageId={pageId} />}
     </NodeViewWrapper>

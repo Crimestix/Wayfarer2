@@ -4,7 +4,7 @@ import { BLOCK_INFO, filterSlash, SLASH_GROUPS, slashInsertPos, slashItems, slas
 
 const items = slashItems(async () => 'bild');
 const titles = (q: string) => filterSlash(items, q).map((i) => i.title);
-const INTERACTIVE = ['Skala', 'Meter', 'Felder', 'Werte', 'Stufen', 'Begegnung', 'Unterkunft', 'Frage', 'Einbetten'];
+const INTERACTIVE = ['Skala', 'Meter', 'Felder', 'Werte', 'Wertekasten', 'Stufen', 'Begegnung', 'Unterkunft', 'Frage', 'Einbetten'];
 
 it('zeigt ohne Suchwort die interaktiven Bausteine zuerst', () => {
   expect(titles('')[0]).toBe('Skala');
@@ -65,7 +65,7 @@ it('legt die Unterkunft mit einem Befehl an – „Tabelle“ bleibt die leere T
 
 it('findet Werte und Begegnung je nur einmal, beide unter „Interaktiv“', () => {
   for (const q of ['begegnung', 'kampf', 'gegner', 'hinterhalt']) expect(titles(q)[0]).toBe('Begegnung');
-  expect(titles('monster').slice(0, 2).sort()).toEqual(['Begegnung', 'Werte']);
+  expect(titles('monster').slice(0, 3).sort()).toEqual(['Begegnung', 'Werte', 'Wertekasten']);
   expect(titles('trefferpunkte').slice(0, 2).sort()).toEqual(['Begegnung', 'Werte']);
   expect(items.find((i) => i.title === 'Werte')?.group).toBe('interactive');
   expect(items.find((i) => i.title === 'Begegnung')?.group).toBe('interactive');
@@ -82,4 +82,11 @@ it('legt einen Werte-Block mit den Daten des Editors an', () => {
   });
   expect(own.find((i) => i.title === 'Werte')).toBeDefined();
   expect(made).toBe(0);
+});
+
+it('findet den Wertekasten und legt ihn mit den ersten Abschnitten der Anordnung an', () => {
+  for (const q of ['wertekasten', 'legendär', 'mythisch']) expect(titles(q)[0]).toBe('Wertekasten');
+  expect(titles('statblock').slice(0, 2)).toEqual(['Werte', 'Wertekasten']);
+  const item = items.find((i) => i.title === 'Wertekasten');
+  expect(item?.group).toBe('interactive');
 });

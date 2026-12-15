@@ -8,7 +8,9 @@ import {
   addCellLink, addColumn, cellLinks, cellOf, cellText, dropOrphanColumn, editColumn, hiddenRows, LEVEL_COLUMN_TYPE_NAMES, moveColumn, offerNewLink, orphanColumns, removeCellLink, removeColumn,
   restoreColumn, setCellText, setLevelRange, shownLevels, type LevelColumn, type LevelColumnType, type LevelLink, type Levels,
 } from '../domain/levels';
+import { linkLabel } from '../domain/links';
 import { displayTitle, makeId } from '../domain/pages';
+
 import { searchPages } from '../domain/search';
 import { storyIcon } from '../domain/story';
 import { useApp, useWorkspace } from '../ui/context';
@@ -129,12 +131,12 @@ function Cell({ levels, level, column, set, pageId }: { levels: Levels; level: n
 }
 
 /** Verweis auf eine Seite: aktueller Titel, Klick öffnet, Darüberfahren zeigt eine Vorschau. */
-function LinkChip({ link }: { link: LevelLink }) {
+export function LinkChip({ link }: { link: LevelLink }) {
   const app = useApp();
   const ws = useWorkspace();
   const page = ws.get(link.id);
   const missing = !page || page.deletedAt !== null;
-  const label = page && !missing ? displayTitle(page) : link.label || 'Seite fehlt';
+  const label = page && !missing ? linkLabel(displayTitle(page), link.label) : link.label || 'Seite fehlt';
   const ref = useRef<HTMLButtonElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [hover, setHover] = useState<DOMRect | null>(null);

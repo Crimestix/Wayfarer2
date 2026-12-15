@@ -79,3 +79,41 @@ describe('Vorlagenänderungen angleichen', () => {
     expect(pagesOfTemplate([a, b, c], 'tpl').map((x) => x.id)).toEqual(['a']);
   });
 });
+
+describe('Vorlagenänderungen angleichen: Abschnitte im Wertekasten', () => {
+  const stats = (id: string): DocNode => ({ type: 'wwBlock', attrs: { data: { id, kind: 'stats', stats: { title: '', def: null, fields: [], values: {} } } } });
+  const frame = (id: string, ...rest: DocNode[]): DocNode => ({ type: 'wwStatblock', content: [stats(id), ...rest] });
+  const base = (content: DocNode): Page => ({ ...newPage({ id: 'tw', parentId: null, order: 1, now: 1, title: 'Wesen', isTemplate: true }), content });
+  const page = (content: DocNode): Page => ({ ...newPage({ id: 'w1', parentId: null, order: 1, now: 1, title: 'Erfundenes Wesen' }), kindIds: ['tw'], content });
+
+  it('bringt einen neuen Abschnitt aus dem Wertekasten der Vorlage in den Wertekasten der Seite', () => {
+    const tpl = base(doc(frame('t', h('Merkmale', 3), { type: 'paragraph' }, h('Aktionen', 3), { type: 'paragraph' }, h('Hortaktionen', 3), { type: 'paragraph' })));
+    const own = page(doc(frame('s', h('Merkmale', 3), p('Amphibisch.'), h('Aktionen', 3), p('Biss.')), p('Danach')));
+    const r = syncFromTemplate(tpl, own, id, 9);
+    expect(r.changes).toBe(1);
+    const kids = r.page.content.content?.[0]?.content ?? [];
+    expect(kids.map((k) => (k.type === 'heading' ? `H:${k.content?.[0]?.text}` : k.type))).toEqual(['wwBlock', 'H:Merkmale', 'paragraph', 'H:Aktionen', 'paragraph', 'H:Hortaktionen']);
+    expect(r.page.content.content?.[1]).toEqual(p('Danach'));
+    // Ein zweites Mal: nichts mehr.
+    expect(syncFromTemplate(tpl, r.page, id, 9).changes).toBe(0);
+  });
+
+  it('Überschriften der Vorlage oben im Text gelten als vorhanden, wenn sie im Wertekasten stehen', () => {
+    // Vorlage aus 0.1.12 (Abschnitte oben), Seite schon im Wertekasten: keine doppelten Überschriften.
+    const tpl = base(doc(stats('t'), h('Merkmale'), h('Aktionen'), h('Legendäre Aktionen')));
+    const own = page(doc(frame('s', h('Merkmale', 3), p('Amphibisch.'), h('Aktionen', 3), p('Biss.'))));
+    const r = syncFromTemplate(tpl, own, id, 9);
+    expect(r.changes).toBe(1);
+    // Nur die fehlende kommt dazu – hinter den Wertekasten (dort stand die Überschrift davor).
+    expect(r.page.content.content?.map((n) => n.type)).toEqual(['wwStatblock', 'heading']);
+    expect(r.page.content.content?.[1]).toEqual(h('Legendäre Aktionen'));
+    expect(r.page.content.content?.[0]).toBe(own.content.content?.[0]);
+  });
+
+  it('ohne Wertekasten auf der Seite kommt ein Abschnitt der Vorlage oben an', () => {
+    const tpl = base(doc(frame('t', h('Merkmale', 3), { type: 'paragraph' })));
+    const own = page(doc(p('Nur Text')));
+    const r = syncFromTemplate(tpl, own, id, 9);
+    expect(r.page.content.content).toEqual([p('Nur Text'), h('Merkmale', 3)]);
+  });
+});

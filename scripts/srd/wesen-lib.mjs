@@ -49,3 +49,57 @@ export function writeSrdFile(path, category, entries) {
 export function sortEntries(entries) {
   return entries.sort((a, b) => (a.parent < b.parent ? -1 : a.parent > b.parent ? 1 : a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)));
 }
+
+/** Zustände klein im Fließtext eines Wertekastens („ist gepackt“, „eine bezauberte Kreatur“) → Kennung (Endung egal). */
+export const CONDITION_WORDS = {
+  blind: 'blinded', bezaubert: 'charmed', taub: 'deafened', verängstigt: 'frightened', gepackt: 'grappled',
+  kampfunfähig: 'incapacitated', unsichtbar: 'invisible', gelähmt: 'paralyzed', versteinert: 'petrified',
+  vergiftet: 'poisoned', liegend: 'prone', festgesetzt: 'restrained', betäubt: 'stunned', bewusstlos: 'unconscious',
+};
+const CONDITION_RE = new RegExp(`(?<![\\p{L}])(${Object.keys(CONDITION_WORDS).join('|')})(?:e|en|er|es|em)?(?![\\p{L}])`, 'gu');
+
+/**
+ * Verweise im Fließtext eines Wertekastens wie im Buch: Zustände (klein geschrieben, mit Endung) und Zauber, die hinter
+ * „Zauber“/„Zaubers“ genannt sind („wirkt den Zauber Gegenzauber oder Schild“). `spells`: Name (klein) → Kennung,
+ * null = keine Zauber-Verweise. Liefert Texte und `ref`-Stücke; nur reiner Text wird angefasst.
+ */
+export function linkStatblockText(text, spells) {
+  const hits = [];
+  for (const m of text.matchAll(CONDITION_RE)) hits.push({ at: m.index, end: m.index + m[0].length, id: `srd-5.2.1:conditions:${CONDITION_WORDS[m[1]]}` });
+  if (spells) {
+    const names = [...spells.keys()].sort((a, b) => b.length - a.length);
+    const lower = text.toLowerCase();
+    const spellAt = (pos) => {
+      for (const n of names) {
+        if (!lower.startsWith(n, pos)) continue;
+        const next = text[pos + n.length];
+        if (next !== undefined && /[\p{L}\p{N}]/u.test(next)) continue;
+        return n;
+      }
+      return null;
+    };
+    for (const m of text.matchAll(/(?<![\p{L}])Zaubers? /gu)) {
+      let pos = m.index + m[0].length;
+      for (;;) {
+        const n = spellAt(pos);
+        if (!n) break;
+        hits.push({ at: pos, end: pos + n.length, id: spells.get(n) });
+        pos += n.length;
+        const more = /^(?: oder | und |, )/.exec(text.slice(pos));
+        if (!more) break;
+        pos += more[0].length;
+      }
+    }
+  }
+  hits.sort((a, b) => a.at - b.at);
+  const out = [];
+  let last = 0;
+  for (const h of hits) {
+    if (h.at < last) continue;
+    if (h.at > last) out.push(text.slice(last, h.at));
+    out.push({ type: 'ref', id: h.id, text: text.slice(h.at, h.end) });
+    last = h.end;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}

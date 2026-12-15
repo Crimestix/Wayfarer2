@@ -7,14 +7,22 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { formulaResults, resultHint, shownValue, type FormulaResult } from '../domain/formula';
 import { makeId } from '../domain/pages';
 import {
-  addField, bindTo, boundDef, defMissing, editField, fieldSetDoc, fieldSetName, fieldSetUsage, fieldsOf, followersText, lifeField, moveField, newFieldFrom, orphanValues, outOfRange,
-  parseBound, parseDefault, removeField, removeOrphan, setLifeField, setStatValue, STAT_TYPE_NAMES, toFieldSet, unbind, undoKeepAsSet, valueOf, valueText, type FieldSet, type Pool, type StatField,
-  type Stats, type StatType,
+  addField, bindTo, boundDef, layoutOf, defMissing, editField, fieldSetDoc, fieldSetName, fieldSetUsage, fieldsOf, followersText, lifeField, moveField, newFieldFrom, orphanValues, outOfRange,
+  numberDefault, parseBound, parseDefault, removeField,
+ removeOrphan, setLifeField, setStatValue, STAT_TYPE_NAMES, toFieldSet, unbind, undoKeepAsSet, valueOf, valueText, type FieldSet, type Pool, type StatField,
+  type StatSectionKind, type Stats, type StatType,
 } from '../domain/stats';
 import { useApp, useWorkspace } from '../ui/context';
 import { MeterView } from '../ui/Meter';
 import { fieldSetsOf } from './fieldSets';
 import { changeInlineBlock } from './inlineWrite';
+import { StatsBook } from './StatsBook';
+
+/** Für einen Werte-Block mit Anordnung allein im Text: Abschnitte darunter in einen Wertekasten holen. */
+export interface AdoptHost {
+  can: (kinds: readonly StatSectionKind[]) => boolean;
+  run: (kinds: readonly StatSectionKind[]) => void;
+}
 
 /** Nächstes Wertefeld des Blocks (Enter springt weiter wie Tab). */
 function focusNext(el: HTMLElement) {
@@ -28,7 +36,16 @@ const refKey = (s: Pick<FieldSet, 'ref'>) => `${s.ref.page}\u0000${s.ref.key}`;
  * Ein Werte-Block. `set` fehlt in einer Einbettung (nur ansehen). `pageId`/`blockId`: wo der Block steht (für
  * „wird von n benutzt“ und „Als Feldsatz merken“).
  */
-export function StatsBlock({ stats, set, pageId, blockId }: { stats: Stats; set?: (s: Stats) => void; pageId: string | null; blockId: string }) {
+export function StatsBlock(props: {
+  stats: Stats;
+  set?: (s: Stats) => void;
+  pageId: string | null;
+  blockId: string;
+  /** Steht im Rahmen eines Wertekastens (der Rahmen zeichnet Kasten und Abschnitte). */
+  framed?: boolean;
+  adopt?: AdoptHost;
+}) {
+  const { stats, set, pageId, blockId, framed = false, adopt } = props;
   const app = useApp();
   const ws = useWorkspace();
   const sets = fieldSetsOf(ws);
@@ -100,35 +117,132 @@ export function StatsBlock({ stats, set, pageId, blockId }: { stats: Stats; set?
     }
   };
 
+  const defSelect = set && !isSet && (others.length > 0 || stats.def) && (
+    <select
+      className="stats-def"
+      aria-label="Feldliste"
+      value={def ? refKey(def) : stats.def ? 'missing' : ''}
+      onChange={(e) => {
+        const chosen = others.find((s) => refKey(s) === e.target.value);
+        if (chosen) set(bindTo(stats, chosen));
+        else if (e.target.value === '') set(unbind(stats, def));
+      }}
+    >
+      {others.map((s) => (
+        <option key={refKey(s)} value={refKey(s)}>
+          Felder: {fieldSetName(s)}
+        </option>
+      ))}
+      {missing && <option value="missing">Feldliste nicht gefunden</option>}
+      <option value="">Eigene Felder</option>
+    </select>
+  );
+  const gear = set && (
+    <button type="button" className="stats-gear" aria-expanded={config} title="Felder einstellen" aria-label="Felder einstellen" onClick={() => setConfig(!config)}>
+      <Settings size={13} />
+    </button>
+  );
+  const orphanList = orphans.length > 0 && (
+    <div className="stats-orphans">
+      <small>Nicht mehr in der Feldliste</small>
+      {orphans.map((o) => (
+        <div key={o.id} className="ww-row">
+          <span>
+            {o.name || 'Wert'}: {valueText(o.value)}
+          </span>
+          {set && (
+            <button type="button" onClick={() => set(removeOrphan(stats, o.id))}>
+              Entfernen
+            </button>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+  const configPanel = config && set && (
+    <div className="stats-config">
+      {(ownFields || isSet) && (
+        <>
+          {fields.map((f, i) => (
+            <FieldEditor
+              key={f.id}
+              field={f}
+              life={f === life}
+              hint={resultHint(results[f.id])}
+              first={i === 0}
+              last={i === fields.length - 1}
+              change={(c) => set(editField(stats, f.id, c))}
+              setLife={(on) => set(setLifeField(stats, f.id, on))}
+              move={(dir) => set(moveField(stats, f.id, dir))}
+              remove={() => set(removeField(stats, f.id))}
+            />
+          ))}
+          {!adding && (
+            <button type="button" className="ww-ghost" onClick={() => setAdding(true)}>
+              <Plus size={14} /> Feld anlegen
+            </button>
+          )}
+          {!def && !stats.def && (
+            <label className="stats-switch">
+              <input type="checkbox" checked={isSet} onChange={(e) => toggleSet(e.target.checked)} />
+              Feldliste – andere Werte-Blöcke können diesen Feldern folgen
+            </label>
+          )}
+          {!isSet && fields.length > 0 && (
+            <button type="button" onClick={keepAsSet} title="Legt eine Seite im Regelwerk an; dieser Block folgt ihr dann">
+              Als Feldliste im Regelwerk merken
+            </button>
+          )}
+        </>
+      )}
+      {(def || stats.def) && (
+        <div className="ww-row">
+          {def && (
+            <button type="button" onClick={() => app.openPage(def.ref.page)}>
+              <ArrowUpRight size={13} /> Feldliste öffnen
+            </button>
+          )}
+          <small>Die Felder legt die Feldliste fest. „Eigene Felder“ löst die Bindung, die Werte bleiben.</small>
+        </div>
+      )}
+    </div>
+  );
+
+  // Wertekasten: Anordnung wie im Buch (aus der Feldliste). Die Feldliste selbst bleibt das Raster ihrer Vorgaben.
+  const layout = isSet ? null : layoutOf(stats, def);
+  if (layout) {
+    const offerAdopt = !framed && set && adopt && adopt.can(layout.sections);
+    return (
+      <div className={framed ? 'wk-stats' : 'wk-solo'}>
+        {offerAdopt && (
+          <div className="wk-hint">
+            Merkmale, Aktionen … darunter in den Wertekasten holen
+            <button type="button" className="ww-ghost" onClick={() => adopt.run(layout.sections)}>
+              Holen
+            </button>
+          </div>
+        )}
+        {missing && <small className="stats-hint">Feldliste nicht gefunden – die Werte bleiben erhalten.</small>}
+        <StatsBook layout={layout} fields={fields} stats={stats} results={results} commit={set ? (f, raw) => commit(f, raw) : undefined} life={life} playing={app.playing === true} tools={gear} rename={set ? (title) => set({ ...stats, title }) : undefined} />
+
+        {(orphanList || configPanel) && (
+          <div className="stats wk-config">
+            {configPanel && defSelect && <div className="ww-row">{defSelect}</div>}
+            {configPanel}
+            {adding && <NewField add={(f) => set?.(addField(stats, f, makeId))} done={() => setAdding(false)} />}
+            {orphanList}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className={`stats${isSet ? ' stats-set' : ''}`}>
       <div className="stats-head">
         <input className="stats-title" placeholder="Werte" value={stats.title} readOnly={!set} onChange={(e) => set?.({ ...stats, title: e.target.value })} aria-label="Titel des Werte-Blocks" />
-        {set && !isSet && (others.length > 0 || stats.def) && (
-          <select
-            className="stats-def"
-            aria-label="Feldliste"
-            value={def ? refKey(def) : stats.def ? 'missing' : ''}
-            onChange={(e) => {
-              const chosen = others.find((s) => refKey(s) === e.target.value);
-              if (chosen) set(bindTo(stats, chosen));
-              else if (e.target.value === '') set(unbind(stats, def));
-            }}
-          >
-            {others.map((s) => (
-              <option key={refKey(s)} value={refKey(s)}>
-                Felder: {fieldSetName(s)}
-              </option>
-            ))}
-            {missing && <option value="missing">Feldliste nicht gefunden</option>}
-            <option value="">Eigene Felder</option>
-          </select>
-        )}
-        {set && (
-          <button type="button" className="stats-gear" aria-expanded={config} title="Felder einstellen" aria-label="Felder einstellen" onClick={() => setConfig(!config)}>
-            <Settings size={13} />
-          </button>
-        )}
+        {defSelect}
+        {gear}
       </div>
       {missing && <small className="stats-hint">Feldliste nicht gefunden – die Werte bleiben erhalten.</small>}
       {fields.length === 0 && !adding ? (
@@ -160,72 +274,9 @@ export function StatsBlock({ stats, set, pageId, blockId }: { stats: Stats; set?
           done={() => setAdding(false)}
         />
       )}
-      {orphans.length > 0 && (
-        <div className="stats-orphans">
-          <small>Nicht mehr in der Feldliste</small>
-          {orphans.map((o) => (
-            <div key={o.id} className="ww-row">
-              <span>
-                {o.name || 'Wert'}: {valueText(o.value)}
-              </span>
-              {set && (
-                <button type="button" onClick={() => set(removeOrphan(stats, o.id))}>
-                  Entfernen
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
+      {orphanList}
       {isSet && pageId && <small className="stats-note">Feldliste · {followersText(fieldSetUsage(ws.all(), { page: pageId, key: blockId }))}</small>}
-      {config && set && (
-        <div className="stats-config">
-          {(ownFields || isSet) && (
-            <>
-              {fields.map((f, i) => (
-                <FieldEditor
-                  key={f.id}
-                  field={f}
-                  life={f === life}
-                  hint={resultHint(results[f.id])}
-                  first={i === 0}
-                  last={i === fields.length - 1}
-                  change={(c) => set(editField(stats, f.id, c))}
-                  setLife={(on) => set(setLifeField(stats, f.id, on))}
-                  move={(dir) => set(moveField(stats, f.id, dir))}
-                  remove={() => set(removeField(stats, f.id))}
-                />
-              ))}
-              {!adding && (
-                <button type="button" className="ww-ghost" onClick={() => setAdding(true)}>
-                  <Plus size={14} /> Feld anlegen
-                </button>
-              )}
-              {!def && !stats.def && (
-                <label className="stats-switch">
-                  <input type="checkbox" checked={isSet} onChange={(e) => toggleSet(e.target.checked)} />
-                  Feldliste – andere Werte-Blöcke können diesen Feldern folgen
-                </label>
-              )}
-              {!isSet && fields.length > 0 && (
-                <button type="button" onClick={keepAsSet} title="Legt eine Seite im Regelwerk an; dieser Block folgt ihr dann">
-                  Als Feldliste im Regelwerk merken
-                </button>
-              )}
-            </>
-          )}
-          {(def || stats.def) && (
-            <div className="ww-row">
-              {def && (
-                <button type="button" onClick={() => app.openPage(def.ref.page)}>
-                  <ArrowUpRight size={13} /> Feldliste öffnen
-                </button>
-              )}
-              <small>Die Felder legt die Feldliste fest. „Eigene Felder“ löst die Bindung, die Werte bleiben.</small>
-            </div>
-          )}
-        </div>
-      )}
+      {configPanel}
     </div>
   );
 }
@@ -514,7 +565,10 @@ function FieldEditor(props: {
           {text('Max', f.max === undefined ? '' : String(f.max), (v) => change({ max: parseBound(v) }), 52)}
         </>
       )}
-      {f.type !== 'formula' && text('Vorgabe', f.dflt === undefined ? '' : String(f.dflt), (v) => change({ dflt: parseDefault(f.type, v) }), 72)}
+      {f.type === 'number' &&
+        // Eine Vorgabe mit „=“ vorn ist eine Rechnung („= [Stä-Mod]“): ohne eigenen Wert zeigt das Feld ihr Ergebnis.
+        text('Vorgabe', f.auto ? `= ${f.auto}` : f.dflt === undefined ? '' : String(f.dflt), (v) => change(numberDefault(v)), f.auto ? 150 : 72)}
+      {f.type !== 'formula' && f.type !== 'number' && text('Vorgabe', f.dflt === undefined ? '' : String(f.dflt), (v) => change({ dflt: parseDefault(f.type, v) }), 72)}
       {(f.type === 'number' || f.type === 'formula') && (
         <label title="Zeigt „+2“ statt „2“">
           <input type="checkbox" checked={f.sign === true} onChange={(e) => change({ sign: e.target.checked ? true : undefined })} /> mit Vorzeichen

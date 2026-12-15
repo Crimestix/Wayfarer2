@@ -9,11 +9,6 @@
   "short": "Inhalte aus dem SRD 5.2.1 (CC-BY-4.0) – Herkunft und Lizenz: Lizenz und Herkunft"
  },
  "labels": {
-  "traits": "Merkmale",
-  "actions": "Aktionen",
-  "bonusActions": "Bonusaktionen",
-  "reactions": "Reaktionen",
-  "legendary": "Legendäre Aktionen",
   "speciesTraits": "Merkmale",
   "multiclass": "Klassenkombination",
   "spellClasses": "Klassen",
@@ -613,6 +608,13 @@
    ],
    "fields": [
     {
+     "key": "header",
+     "name": "Kopfzeile",
+     "type": "text",
+     "withLayout": true,
+     "src": "header"
+    },
+    {
      "key": "size",
      "name": "Größe",
      "type": "text",
@@ -641,7 +643,16 @@
      "name": "Initiative",
      "type": "number",
      "sign": true,
+     "auto": "[Ges-Mod]",
      "src": "initiative.mod"
+    },
+    {
+     "key": "initiative-score",
+     "name": "Initiativewert",
+     "type": "number",
+     "auto": "10 + Initiative",
+     "withLayout": true,
+     "src": "initiative.score"
     },
     {
      "key": "hp",
@@ -682,6 +693,7 @@
      "name": "Stä-RW",
      "type": "number",
      "sign": true,
+     "auto": "[Stä-Mod]",
      "src": "abilities.str.save"
     },
     {
@@ -704,6 +716,7 @@
      "name": "Ges-RW",
      "type": "number",
      "sign": true,
+     "auto": "[Ges-Mod]",
      "src": "abilities.dex.save"
     },
     {
@@ -726,6 +739,7 @@
      "name": "Kon-RW",
      "type": "number",
      "sign": true,
+     "auto": "[Kon-Mod]",
      "src": "abilities.con.save"
     },
     {
@@ -748,6 +762,7 @@
      "name": "Int-RW",
      "type": "number",
      "sign": true,
+     "auto": "[Int-Mod]",
      "src": "abilities.int.save"
     },
     {
@@ -770,6 +785,7 @@
      "name": "Wei-RW",
      "type": "number",
      "sign": true,
+     "auto": "[Wei-Mod]",
      "src": "abilities.wis.save"
     },
     {
@@ -792,6 +808,7 @@
      "name": "Cha-RW",
      "type": "number",
      "sign": true,
+     "auto": "[Cha-Mod]",
      "src": "abilities.cha.save"
     },
     {
@@ -849,13 +866,548 @@
      "src": "xp"
     },
     {
+     "key": "xp-lair",
+     "name": "EP im Hort",
+     "type": "number",
+     "withLayout": true,
+     "src": "xpLair"
+    },
+    {
      "key": "pb",
      "name": "ÜB",
      "type": "number",
      "sign": true,
+     "auto": "max(2, aufrunden(HG / 4) + 1)",
      "src": "pb"
     }
-   ]
+   ],
+   "layout": {
+    "parts": [
+     {
+      "kind": "subtitle",
+      "tpl": [
+       {
+        "first": [
+         [
+          {
+           "f": "header"
+          }
+         ],
+         [
+          {
+           "f": "size"
+          },
+          ", ",
+          {
+           "f": "type"
+          },
+          ", ",
+          {
+           "f": "alignment"
+          }
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "lines",
+      "lines": [
+       {
+        "label": "RK",
+        "tpl": [
+         {
+          "f": "ac"
+         }
+        ]
+       },
+       {
+        "label": "Initiative",
+        "join": true,
+        "tpl": [
+         {
+          "f": "initiative"
+         },
+         {
+          "opt": [
+           " (",
+           {
+            "f": "initiative-score"
+           },
+           ")"
+          ]
+         }
+        ]
+       },
+       {
+        "label": "TP",
+        "tpl": [
+         {
+          "f": "hp"
+         },
+         {
+          "opt": [
+           " (",
+           {
+            "f": "hit-dice"
+           },
+           ")"
+          ]
+         }
+        ]
+       },
+       {
+        "label": "Bewegungsrate",
+        "tpl": [
+         {
+          "f": "speed"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "grid",
+      "grid": {
+       "heads": [
+        "Mod",
+        "RW"
+       ],
+       "split": 3,
+       "rows": [
+        {
+         "label": "Stä",
+         "fields": [
+          "str",
+          "str-mod",
+          "str-save"
+         ]
+        },
+        {
+         "label": "Ges",
+         "fields": [
+          "dex",
+          "dex-mod",
+          "dex-save"
+         ]
+        },
+        {
+         "label": "Kon",
+         "fields": [
+          "con",
+          "con-mod",
+          "con-save"
+         ]
+        },
+        {
+         "label": "Int",
+         "fields": [
+          "int",
+          "int-mod",
+          "int-save"
+         ]
+        },
+        {
+         "label": "Wei",
+         "fields": [
+          "wis",
+          "wis-mod",
+          "wis-save"
+         ]
+        },
+        {
+         "label": "Cha",
+         "fields": [
+          "cha",
+          "cha-mod",
+          "cha-save"
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "kind": "lines",
+      "lines": [
+       {
+        "label": "Fertigkeiten",
+        "tpl": [
+         {
+          "f": "skills"
+         }
+        ]
+       },
+       {
+        "label": "Anfälligkeiten",
+        "tpl": [
+         {
+          "f": "vulnerabilities"
+         }
+        ]
+       },
+       {
+        "label": "Resistenzen",
+        "tpl": [
+         {
+          "f": "resistances"
+         }
+        ]
+       },
+       {
+        "label": "Immunitäten",
+        "tpl": [
+         {
+          "f": "immunities"
+         }
+        ]
+       },
+       {
+        "label": "Ausrüstung",
+        "tpl": [
+         {
+          "f": "gear"
+         }
+        ]
+       },
+       {
+        "label": "Sinne",
+        "tpl": [
+         {
+          "f": "senses"
+         }
+        ]
+       },
+       {
+        "label": "Sprachen",
+        "tpl": [
+         {
+          "f": "languages"
+         }
+        ],
+        "always": true
+       },
+       {
+        "label": "HG",
+        "tpl": [
+         {
+          "f": "cr"
+         },
+         {
+          "opt": [
+           " (EP ",
+           {
+            "f": "xp"
+           },
+           {
+            "opt": [
+             " oder ",
+             {
+              "f": "xp-lair"
+             },
+             " im Hort"
+            ]
+           },
+           "; ÜB ",
+           {
+            "f": "pb"
+           },
+           ")"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "sections": [
+     {
+      "key": "traits",
+      "title": "Merkmale",
+      "note": "Eigenschaften, die entweder stets oder in bestimmten Situationen aktiv sind.",
+      "initial": true,
+      "src": "traits",
+      "presets": [
+       {
+        "name": "Legendäre Resistenz",
+        "usage": "3-mal täglich",
+        "body": [
+         [
+          "Wenn [Name] bei einem Rettungswurf scheitert, kann [er] beschließen, ihn stattdessen zu bestehen."
+         ]
+        ]
+       },
+       {
+        "label": "Mythisches Merkmal",
+        "name": "[Mythisches Merkmal]",
+        "usage": "1-mal täglich",
+        "body": [
+         [
+          "Wenn [Name] auf 0 Trefferpunkte sinkt, [Wirkung]. Danach stehen [Name] die mythischen Aktionen zur Verfügung."
+         ]
+        ]
+       },
+       {
+        "name": "Zauberwirken",
+        "body": [
+         [
+          "[Name] wirkt einen der folgenden Zauber mit [Charisma] als Attribut zum Zauberwirken (Zauberrettungswurf-SG [13]):"
+         ],
+         [
+          {
+           "type": "i",
+           "text": "Beliebig oft:"
+          },
+          " [Zauber]"
+         ],
+         [
+          {
+           "type": "i",
+           "text": "Je 1-mal täglich:"
+          },
+          " [Zauber]"
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "key": "actions",
+      "title": "Aktionen",
+      "note": "Aktionen, die das Wesen statt der allgemeinen Aktionen ausführen kann.",
+      "initial": true,
+      "src": "actions",
+      "presets": [
+       {
+        "name": "Mehrfachangriff",
+        "body": [
+         [
+          "[Name] führt [zwei] [Waffen]angriffe aus."
+         ]
+        ]
+       },
+       {
+        "label": "Nahkampfangriff",
+        "name": "[Angriff]",
+        "body": [
+         [
+          {
+           "type": "i",
+           "text": "Nahkampfangriffswurf:"
+          },
+          " +[0], Reichweite 1,5 m. ",
+          {
+           "type": "i",
+           "text": "Treffer:"
+          },
+          " [0] ([1W6]) [Wucht]schaden."
+         ]
+        ]
+       },
+       {
+        "label": "Fernkampfangriff",
+        "name": "[Angriff]",
+        "body": [
+         [
+          {
+           "type": "i",
+           "text": "Fernkampfangriffswurf:"
+          },
+          " +[0], Reichweite [24/96] m. ",
+          {
+           "type": "i",
+           "text": "Treffer:"
+          },
+          " [0] ([1W6]) [Stich]schaden."
+         ]
+        ]
+       },
+       {
+        "label": "Rettungswurf-Effekt",
+        "name": "[Fähigkeit]",
+        "usage": "Aufladung 5–6",
+        "body": [
+         [
+          {
+           "type": "i",
+           "text": "[Geschicklichkeits]rettungswurf:"
+          },
+          " SG [12]; [jede Kreatur in einem Kegel von 4,5 Metern]. ",
+          {
+           "type": "i",
+           "text": "Misserfolg:"
+          },
+          " [0] ([1W6]) [Feuer]schaden. ",
+          {
+           "type": "i",
+           "text": "Erfolg:"
+          },
+          " Halber Schaden."
+         ]
+        ]
+       },
+       {
+        "name": "Zauberwirken",
+        "body": [
+         [
+          "[Name] wirkt einen der folgenden Zauber mit [Charisma] als Attribut zum Zauberwirken (Zauberrettungswurf-SG [13]):"
+         ],
+         [
+          {
+           "type": "i",
+           "text": "Beliebig oft:"
+          },
+          " [Zauber]"
+         ],
+         [
+          {
+           "type": "i",
+           "text": "Je 1-mal täglich:"
+          },
+          " [Zauber]"
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "key": "bonusActions",
+      "title": "Bonusaktionen",
+      "note": "Bonusaktionen, die dem Wesen zur Verfügung stehen.",
+      "src": "bonusActions",
+      "presets": [
+       {
+        "label": "Bonusaktion",
+        "name": "[Name der Bonusaktion]",
+        "body": [
+         [
+          "[Wirkung]"
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "key": "reactions",
+      "title": "Reaktionen",
+      "note": "Reaktionen des Wesens, zusammen mit ihren Auslösern.",
+      "src": "reactions",
+      "presets": [
+       {
+        "label": "Reaktion",
+        "name": "[Reaktion]",
+        "body": [
+         [
+          {
+           "type": "i",
+           "text": "Auslöser:"
+          },
+          " [Auslöser]. ",
+          {
+           "type": "i",
+           "text": "Antwort:"
+          },
+          " [Wirkung]."
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "key": "legendary",
+      "title": "Legendäre Aktionen",
+      "note": "Aktionen unmittelbar nach dem Zug einer anderen Kreatur, mit begrenzten Einsätzen je Runde.",
+      "intro": [
+       [
+        {
+         "type": "b",
+         "text": "Anwendungen legendärer Aktionen:"
+        },
+        " [3]. Unmittelbar nach dem Zug einer anderen Kreatur kann [Name] eine legendäre Aktion ausführen. Zu Beginn jedes seiner Züge stehen [Name] wieder alle ausgeführten legendären Aktionen zur Verfügung."
+       ]
+      ],
+      "src": "legendary",
+      "presets": [
+       {
+        "label": "Legendäre Aktion",
+        "name": "[Aktion]",
+        "body": [
+         [
+          "[Name] [führt einen Angriff aus]."
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "key": "mythic",
+      "title": "Mythische Aktionen",
+      "note": "Weitere legendäre Aktionen, sobald ein mythisches Merkmal ausgelöst ist.",
+      "intro": [
+       [
+        {
+         "type": "b",
+         "text": "Auslöser:"
+        },
+        " [Mythisches Merkmal]. Danach kann [Name] die folgenden Aktionen als legendäre Aktionen ausführen, bis [eine Stunde] vergangen ist."
+       ]
+      ],
+      "presets": [
+       {
+        "label": "Mythische Aktion",
+        "name": "[Aktion]",
+        "body": [
+         [
+          "[Name] [führt einen Angriff aus]."
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "key": "lair",
+      "title": "Hortaktionen",
+      "note": "Wirkungen, die das Wesen in seinem Hort bei Initiative 20 auslöst.",
+      "intro": [
+       [
+        "Solange [Name] im Hort ist, kann [Name] bei Initiative 20 (bei Gleichstand zuletzt) eine der folgenden Hortaktionen ausführen, aber nicht zweimal hintereinander dieselbe."
+       ]
+      ],
+      "presets": [
+       {
+        "label": "Effekt",
+        "name": "[Effekt]",
+        "body": [
+         [
+          "[Wirkung]"
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "key": "regional",
+      "title": "Regionale Effekte",
+      "note": "Wie die Gegend um den Hort sich durch das Wesen verändert.",
+      "intro": [
+       [
+        "Die Gegend um den Hort von [Name] verändert sich durch die Anwesenheit des Wesens. Stirbt [Name], enden diese Effekte nach [1W10 Tagen]."
+       ]
+      ],
+      "presets": [
+       {
+        "label": "Effekt",
+        "name": "[Effekt]",
+        "body": [
+         [
+          "[Wirkung]"
+         ]
+        ]
+       }
+      ]
+     }
+    ],
+    "entryEnd": ":"
+   }
   },
   {
    "id": "srd-5.2.1:fieldset:spell",
@@ -1906,62 +2458,10 @@
    "parent": null,
    "fieldSet": "srd-5.2.1:fieldset:creature",
    "levels": null,
-   "body": [
-    {
-     "type": "h",
-     "level": 2,
-     "c": [
-      "Merkmale"
-     ]
-    },
-    {
-     "type": "p",
-     "c": []
-    },
-    {
-     "type": "h",
-     "level": 2,
-     "c": [
-      "Aktionen"
-     ]
-    },
-    {
-     "type": "p",
-     "c": []
-    },
-    {
-     "type": "h",
-     "level": 2,
-     "c": [
-      "Bonusaktionen"
-     ]
-    },
-    {
-     "type": "p",
-     "c": []
-    },
-    {
-     "type": "h",
-     "level": 2,
-     "c": [
-      "Reaktionen"
-     ]
-    },
-    {
-     "type": "p",
-     "c": []
-    },
-    {
-     "type": "h",
-     "level": 2,
-     "c": [
-      "Legendäre Aktionen"
-     ]
-    },
-    {
-     "type": "p",
-     "c": []
-    }
+   "body": [],
+   "sections": [
+    "traits",
+    "actions"
    ],
    "for": [
     {

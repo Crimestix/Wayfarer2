@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  checkBlocks, checkSrdLinks, isSrdId, ownSrdIds, srdId, srdPageId, srdSlug, srdSpaceOf, validateSrdFile, validateSrdStructure,
+  checkBlocks, checkSrdLayout, checkSrdLinks, creatureHeaderProblem, isSrdId, ownSrdIds, srdId, srdPageId, srdSlug, srdSpaceOf, validateSrdFile, validateSrdStructure,
   type SrdClass, type SrdFile, type SrdStructure,
 } from './srdFormat';
 
@@ -101,5 +101,54 @@ describe('Aufbau (structure.json)', () => {
     const s = structure as SrdStructure;
     expect(validateSrdStructure({ ...s, labels: undefined })).toContainEqual({ at: 'labels', text: 'unvollständig' });
     expect(validateSrdStructure({ ...s, labels: { ...s.labels, spellLevel: 'Grad' } })).toContainEqual({ at: 'labels.spellLevel', text: '„{n}“ fehlt' });
+  });
+});
+
+describe('Wertekasten: Anordnung und Kopfzeile', () => {
+  const s = structure as SrdStructure;
+  const creatureSet = s.fieldSets.find((f) => f.id === 'srd-5.2.1:fieldset:creature')!;
+  const withSet = (change: (fs: typeof creatureSet) => typeof creatureSet): SrdStructure => ({
+    ...s,
+    fieldSets: s.fieldSets.map((f) => (f === creatureSet ? change(structuredClone(f)) : f)),
+  });
+
+  it('die Feldliste „Wesen (5E)“ hat eine Anordnung mit allen Abschnitten in Buchreihenfolge', () => {
+    expect(creatureSet.layout?.sections.map((k) => [k.key, k.src ?? null])).toEqual([
+      ['traits', 'traits'], ['actions', 'actions'], ['bonusActions', 'bonusActions'], ['reactions', 'reactions'], ['legendary', 'legendary'],
+      ['mythic', null], ['lair', null], ['regional', null],
+    ]);
+    expect(creatureSet.fields[0]?.key).toBe('header');
+    const keys = creatureSet.fields.map((f) => f.key);
+    expect(keys.indexOf('initiative-score')).toBe(keys.indexOf('initiative') + 1);
+    expect(keys.indexOf('xp-lair')).toBe(keys.indexOf('xp') + 1);
+    expect(s.templates.find((t) => t.id === 'srd-5.2.1:template:creature')).toMatchObject({ body: [], sections: ['traits', 'actions'] });
+    // Abschnittstitel kommen aus der Anordnung, nicht mehr aus den Bezeichnungen.
+    expect(Object.keys(s.labels)).not.toContain('traits');
+  });
+
+  it('meldet unbekannte Felder, doppelte Arten, leere Titel, fremde src und leeres entryEnd', () => {
+    const texts = (x: SrdStructure) => validateSrdStructure(x).map((p) => p.text);
+    expect(texts(withSet((f) => (f.layout!.parts.push({ kind: 'lines', lines: [{ label: 'X', tpl: [{ opt: [{ f: 'nope' }] }] }] }), f)))).toContain('Anordnung nennt unbekanntes Feld „nope“');
+    expect(texts(withSet((f) => (f.layout!.sections.push({ ...f.layout!.sections[0]! }), f)))).toContain('Abschnitt doppelt: traits');
+    expect(texts(withSet((f) => (f.layout!.sections[1]!.title = ' ', f)))).toContain('Abschnitt ohne key/title');
+    expect(texts(withSet((f) => (Object.assign(f.layout!.sections[5]!, { src: 'spells' }), f)))).toContain('src unbekannt: spells');
+    expect(texts(withSet((f) => (f.layout!.entryEnd = '', f)))).toContain('entryEnd fehlt');
+    const out: { at: string; text: string }[] = [];
+    checkSrdLayout({ parts: [{ kind: 'grid', grid: { heads: [], split: 0, rows: [{ label: 'A', fields: ['a', 'b'] }] } }], sections: [], entryEnd: ':' }, new Set(['a']), 'x', out);
+    expect(out).toEqual([{ at: 'x', text: 'Anordnung nennt unbekanntes Feld „b“' }]);
+  });
+
+  it('Abschnitte einer Vorlage müssen in der Anordnung ihrer Feldliste stehen', () => {
+    const bad = { ...s, templates: s.templates.map((t) => (t.id === 'srd-5.2.1:template:creature' ? { ...t, sections: ['traits', 'spells'] } : t)) };
+    expect(validateSrdStructure(bad).map((p) => p.text)).toContain('Abschnitt „spells“ fehlt in der Anordnung der Feldliste');
+  });
+
+  it('Kopfzeile: nicht leer, beginnt mit der gebeugten Größe, nennt jede Größe und die Gesinnung', () => {
+    expect(creatureHeaderProblem('Große Aberration, rechtschaffen böse', 'Groß', 'rechtschaffen böse')).toBeNull();
+    expect(creatureHeaderProblem('Kleiner oder mittelgroßer Humanoide, neutral', 'Klein oder Mittelgroß', 'neutral')).toBeNull();
+    expect(creatureHeaderProblem('', 'Groß', 'neutral')).toBe('Kopfzeile fehlt');
+    expect(creatureHeaderProblem('Riesige Aberration, neutral', 'Groß', 'neutral')).toContain('beginnt nicht');
+    expect(creatureHeaderProblem('Kleiner Humanoide, neutral', 'Klein oder Mittelgroß', 'neutral')).toContain('jede Größe');
+    expect(creatureHeaderProblem('Großes Tier, gesinnungslos', 'Groß', 'neutral')).toContain('Gesinnung');
   });
 });

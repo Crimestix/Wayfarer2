@@ -224,11 +224,45 @@ function evaluate(expr: Expr, lookup: Lookup): FormulaResult {
   }
 }
 
+/** Hat das Feld eine Vorgabe als Rechnung, die gerade gilt (Zahl ohne eigenen Wert und ohne feste Vorgabe)? */
+const autoApplies = (stats: Stats, f: StatField): boolean => f.type === 'number' && !!f.auto && valueOf(stats, f) === undefined;
+
 /**
  * Ergebnisse aller Rechnungen eines Werte-Blocks (nach Kennung des Feldes). `fields` sind die Felder, die der Block
- * zeigt. Nur Felder der Art „Rechnung“ stehen darin.
+ * zeigt. Darin stehen die Felder der Art „Rechnung“ – und Zahlen ohne eigenen Wert, deren Vorgabe eine Rechnung ist
+ * (`auto`): ihr Ergebnis ist dann der gezeigte Wert.
  */
 export function formulaResults(stats: Stats, fields: readonly StatField[]): Record<string, FormulaResult> {
+  const { formulaOf, autoOf } = evaluator(stats, fields);
+  const out: Record<string, FormulaResult> = {};
+  for (const f of fields) {
+    if (f.type === 'formula') out[f.id] = formulaOf(f);
+    else if (autoApplies(stats, f)) out[f.id] = autoOf(f);
+  }
+  return out;
+}
+
+/**
+ * Eigene Werte, die genau dem Ergebnis ihrer Vorgabe-Rechnung (`auto`) entsprechen, fallen weg – so folgen sie
+ * künftig den anderen Werten (Rettungswurf = Mod, bis er geübt ist). Andere Werte bleiben unverändert.
+ */
+export function dropDerived(stats: Stats, fields: readonly StatField[]): Stats {
+  const { autoOf } = evaluator(stats, fields);
+  const drop = fields.filter((f) => {
+    if (f.type !== 'number' || !f.auto) return false;
+    const own = stats.values[f.id];
+    if (typeof own !== 'number') return false;
+    const r = autoOf(f);
+    return 'value' in r && r.value === own;
+  });
+  if (!drop.length) return stats;
+  const values = { ...stats.values };
+  for (const f of drop) delete values[f.id];
+  return { ...stats, values };
+}
+
+/** Rechnet Felder eines Blocks aus (mit Merken und Schutz vor Kreisen). `autoOf` rechnet die Vorgabe, auch wenn ein Wert da ist. */
+function evaluator(stats: Stats, fields: readonly StatField[]): { formulaOf: (f: StatField) => FormulaResult; autoOf: (f: StatField) => FormulaResult } {
   const byName = new Map<string, StatField>();
   for (const f of fields) {
     const key = normalize(f.name.trim());
@@ -237,34 +271,38 @@ export function formulaResults(stats: Stats, fields: readonly StatField[]): Reco
   const done = new Map<string, FormulaResult>();
   const busy = new Set<string>();
 
-  const formulaOf = (f: StatField): FormulaResult => {
+  const run = (f: StatField, src: string): FormulaResult => {
     const known = done.get(f.id);
     if (known) return known;
     if (busy.has(f.id)) return hint(`Kreis über „${f.name.trim() || 'Feld'}“`);
     busy.add(f.id);
-    const parsed = parseFormula(f.expr ?? '');
+    const parsed = parseFormula(src);
     const r = 'hint' in parsed ? parsed : evaluate(parsed.expr, lookup);
     busy.delete(f.id);
     done.set(f.id, r);
     return r;
   };
+  const formulaOf = (f: StatField): FormulaResult => run(f, f.expr ?? '');
+  const autoOf = (f: StatField): FormulaResult => run(f, f.auto ?? '');
 
   const lookup: Lookup = (name) => {
     const f = byName.get(normalize(name.trim()));
     if (!f) return hint(`unbekanntes Feld „${name}“`);
     if (f.type === 'formula') return formulaOf(f);
+    if (autoApplies(stats, f)) return autoOf(f);
     const v = valueOf(stats, f);
     const shown = f.name.trim();
     if (v === undefined || (typeof v === 'string' && v.trim() === '')) return hint(`„${shown}“ ist leer`);
     if (typeof v === 'number') return { value: v };
     if (typeof v === 'object') return { value: v.max };
-    const n = parseNumber(v);
+    // Ein Bruch wie „1/8“ (Herausforderungsgrad) zählt als Zahl.
+    const frac = /^\s*(\d+)\s*\/\s*(\d+)\s*$/.exec(v);
+    const n = frac && Number(frac[2]) !== 0 ? Number(frac[1]) / Number(frac[2]) : parseNumber(v);
     return n === null ? hint(`„${shown}“ ist keine Zahl`) : { value: n };
+
   };
 
-  const out: Record<string, FormulaResult> = {};
-  for (const f of fields) if (f.type === 'formula') out[f.id] = formulaOf(f);
-  return out;
+  return { formulaOf, autoOf };
 }
 
 /**
@@ -289,6 +327,9 @@ export function shownValue(field: StatField, value: StatValue | undefined, resul
     return 'hint' in result ? { text: '', hint: result.hint } : { text: formatNumber(result.value, field.sign === true) };
   }
   if (field.type === 'number' && field.sign && typeof value === 'number') return { text: formatNumber(value, true) };
+  // Zahl ohne Wert mit Vorgabe-Rechnung: ihr Ergebnis.
+  if (field.type === 'number' && value === undefined && result && 'value' in result) return { text: formatNumber(result.value, field.sign === true) };
+
   return { text: valueText(value) };
 }
 

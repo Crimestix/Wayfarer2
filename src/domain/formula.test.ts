@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatNumber, formulaResults, parseFormula, shownValue } from './formula';
+import { dropDerived, formatNumber, formulaResults, parseFormula, shownValue } from './formula';
 import type { StatField, Stats } from './stats';
 
 const num = (id: string, name: string, extra: Partial<StatField> = {}): StatField => ({ id, name, type: 'number', ...extra });
@@ -120,5 +120,48 @@ describe('resultHint', () => {
     expect(resultHint({ value: 1 })).toBeUndefined();
     expect(resultHint({ hint: 'Rechnung: noch leer' })).toBe('Rechnung: noch leer');
     expect(resultHint(undefined)).toBeUndefined();
+  });
+});
+
+describe('Vorgabe als Rechnung (auto)', () => {
+  // Erfundene Werte: „Kraft“ mit Mod und einem Rettungswurf, der ohne eigenen Wert dem Mod folgt.
+  const kraft = num('k', 'Kraft');
+  const mod = calc('m', 'Kraft-Mod', 'abrunden((Kraft - 10) / 2)', { sign: true });
+  const rw = num('rw', 'Kraft-RW', { sign: true, auto: '[Kraft-Mod]' });
+  const wert = num('w', 'Wert', { auto: '10 + [Kraft-RW]' });
+  const fields = [kraft, mod, rw, wert];
+
+  it('zeigt ohne eigenen Wert das Ergebnis – auch weiter verwendet – und ein eigener Wert geht vor', () => {
+    const r = formulaResults(stats({ k: 21 }), fields);
+    expect(r['rw']).toEqual({ value: 5 });
+    expect(r['w']).toEqual({ value: 15 });
+    expect(shownValue(rw, undefined, r['rw']).text).toBe('+5');
+    const geübt = formulaResults(stats({ k: 21, rw: 9 }), fields);
+    expect(geübt['rw']).toBeUndefined();
+    expect(geübt['w']).toEqual({ value: 19 });
+    // Attribut steigt: der Rettungswurf folgt.
+    expect(formulaResults(stats({ k: 23 }), fields)['rw']).toEqual({ value: 6 });
+    // Feste Vorgabe geht vor der Rechnung.
+    expect(formulaResults(stats({ k: 21 }), [kraft, mod, { ...rw, dflt: 2 }])['rw']).toBeUndefined();
+    // Ohne Grundlage nur ein Hinweis.
+    expect(formulaResults(stats({}), fields)['rw']).toMatchObject({ hint: expect.stringContaining('Kraft') });
+  });
+
+  it('lässt übernommene Werte weg, die genau ihrer Rechnung entsprechen – sonst bleibt alles', () => {
+    const s = { ...stats({ k: 21, rw: 5, w: 15 }), fields };
+    const d = dropDerived(s, fields);
+    expect(d.values).toEqual({ k: 21 });
+    expect(formulaResults(d, fields)['w']).toEqual({ value: 15 });
+    const geübt = { ...stats({ k: 21, rw: 9, w: 19 }), fields };
+    expect(dropDerived(geübt, fields).values).toEqual({ k: 21, rw: 9 });
+    const none = { ...stats({ k: 21, rw: 8 }), fields };
+    expect(dropDerived(none, fields)).toBe(none);
+  });
+
+  it('liest einen Bruch wie „1/8“ als Zahl', () => {
+    const hg = { id: 'hg', name: 'HG', type: 'text' as const };
+    expect(run('max(2, aufrunden(HG / 4) + 1)', [hg], { hg: '1/8' })).toEqual({ value: 2 });
+    expect(run('max(2, aufrunden(HG / 4) + 1)', [hg], { hg: '10' })).toEqual({ value: 4 });
+    expect(run('max(2, aufrunden(HG / 4) + 1)', [hg], { hg: '17' })).toEqual({ value: 6 });
   });
 });

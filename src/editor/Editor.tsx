@@ -19,7 +19,10 @@ import type { DocNode, Page } from '../domain/types';
 import { innProblem, looksLikeInnHead } from '../domain/rooms';
 import { useApp, type AppApi } from '../ui/context';
 import { PageIcon } from '../ui/icons';
-import { emptyStats, usualFieldSet } from '../domain/stats';
+import { boundDef, emptyStats, layoutOf, statblockStats, usualFieldSet, type Stats } from '../domain/stats';
+
+import { STATBLOCK } from '../domain/statblock';
+import { Statblock } from './Statblock';
 import { sectionOf } from '../domain/tree';
 import { Column, Columns, convertTable, Smart } from './Blocks';
 import { fieldSetsOf } from './fieldSets';
@@ -79,6 +82,9 @@ export function PageEditor({ page, tabId, addButton = true, onEdit }: { page: Pa
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const editorRef = useRef<TiptapEditor | null>(null);
 
+  /** Anordnung als Wertekasten zu einem Werte-Block – aus seiner Feldliste. */
+  const layoutFor = (stats: Stats) => layoutOf(stats, boundDef(stats, fieldSetsOf(appRef.current.ws)));
+
   const { extensions, items } = useMemo(() => {
     const items = slashItems(
       (f) => appRef.current.saveImageFile(f),
@@ -89,6 +95,15 @@ export function PageEditor({ page, tabId, addButton = true, onEdit }: { page: Pa
         const sets = fieldSetsOf(ws);
         const section = sectionOf(ws.get(page.id) ?? page);
         return emptyStats(sets, section === 'rules', usualFieldSet(sets, ws.all(), section));
+      },
+      (stats) => layoutFor(stats),
+      // „/Wertekasten“: einer Feldliste mit Abschnitten folgen (auch auf Szenen- und Weltseiten), sonst wie „/Werte“.
+      () => {
+        const ws = appRef.current.ws;
+        const sets = fieldSetsOf(ws);
+        const section = sectionOf(ws.get(page.id) ?? page);
+        const usual = usualFieldSet(sets, ws.all(), section);
+        return statblockStats(sets, usual, () => emptyStats(sets, section === 'rules', usual));
       },
     );
     const SlashMenu = Extension.create({
@@ -150,6 +165,10 @@ export function PageEditor({ page, tabId, addButton = true, onEdit }: { page: Pa
         includeChildren: true,
         placeholder: ({ editor: ed, node, pos }) => {
           if (node.type.name === 'detailsSummary') return 'Titel des Aufklappers';
+          // Im Wertekasten: Abschnitte und Einträge.
+          const inFrame = pos > 0 && pos <= ed.state.doc.content.size && ed.state.doc.resolve(pos).parent.type.name === STATBLOCK;
+          if (inFrame && node.type.name === 'heading') return 'Abschnitt';
+          if (inFrame) return 'Eintrag: Name, dann „:“ – oder Text';
           if (node.type.name === 'heading') return 'Überschrift';
           // Eine ganz leere Seite nennt die Bausteine beim Namen – der einzige Hinweis, ohne eigene Fläche.
           if (ed.isEmpty && pos === 0) return 'Schreibe los … „/“ öffnet Bausteine wie Skala, Meter, Felder oder Unterkunft, „@“ verweist auf Seiten';
@@ -167,6 +186,7 @@ export function PageEditor({ page, tabId, addButton = true, onEdit }: { page: Pa
       Scale.configure({ pageId: page.id }),
       Columns,
       Column,
+      Statblock.configure({ layoutFor: (stats: Stats) => layoutFor(stats) }),
       Smart.configure({ pageId: page.id }),
       QuestionBlock.configure({ pageId: page.id }),
       PageLink,

@@ -50,6 +50,8 @@ export function SrdImportDialog({ onClose }: { onClose: () => void }) {
   const ws = useWorkspace();
   const [phase, setPhase] = useState<Phase>({ k: 'loading' });
   const [restoreMissing, setRestoreMissing] = useState(false);
+  /** Feldlisten, denen der Spielleiter die Anordnung als Wertekasten trotz eigener Änderungen ergänzen lässt. */
+  const [addLayout, setAddLayout] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -74,8 +76,8 @@ export function SrdImportDialog({ onClose }: { onClose: () => void }) {
 
   // Vorschau: dieselbe Planung wie beim Übernehmen, nur ohne zu schreiben.
   const preview: SrdImportReport | null = useMemo(
-    () => (phase.k === 'ready' ? planSrdImport(phase.snapshot, phase.structure, ws.all(), phase.imported, 0, { restoreMissing }).report : null),
-    [phase, ws, restoreMissing],
+    () => (phase.k === 'ready' ? planSrdImport(phase.snapshot, phase.structure, ws.all(), phase.imported, 0, { restoreMissing, addLayout }).report : null),
+    [phase, ws, restoreMissing, addLayout],
   );
 
   const run = async () => {
@@ -86,7 +88,7 @@ export function SrdImportDialog({ onClose }: { onClose: () => void }) {
     await frame();
     try {
       const t0 = performance.now();
-      const plan = planSrdImport(snapshot, structure, ws.all(), imported, Date.now(), { restoreMissing });
+      const plan = planSrdImport(snapshot, structure, ws.all(), imported, Date.now(), { restoreMissing, addLayout });
       setPhase({ k: 'working', text: `${plan.pages.length.toLocaleString('de-DE')} Seiten werden gespeichert …` });
       await frame();
       // Alles in einem Schritt (eine Übergabe an die Ablage, dort eine Transaktion).
@@ -109,7 +111,8 @@ export function SrdImportDialog({ onClose }: { onClose: () => void }) {
   const ready = phase.k === 'ready' ? phase : null;
   const counts = preview?.counts ?? null;
   const again = counts !== null && srdIsReimport(counts);
-  const work = counts !== null && srdHasWork(counts);
+  const offers = preview?.layoutOffer ?? [];
+  const work = counts !== null && srdHasWork(counts, offers.length);
 
   return (
     <Dialog title="Regelwerk übernehmen (SRD 5.2.1, 5E-kompatibel)" onClose={phase.k === 'working' ? () => undefined : onClose} width={560}>
@@ -135,6 +138,17 @@ export function SrdImportDialog({ onClose }: { onClose: () => void }) {
                 ))}
               </ul>
             )}
+            {preview.statblocks > 0 && (
+              <p className="dialog-text">
+                {preview.statblocks === 1 ? 'Ein Wesen bekommt' : `${preview.statblocks.toLocaleString('de-DE')} Wesen bekommen`} den neuen Wertekasten.
+              </p>
+            )}
+            {offers.map((name) => (
+              <label key={name} className="w1-check">
+                <input type="checkbox" checked={addLayout} onChange={() => setAddLayout(!addLayout)} />
+                <span>Feldliste „{name}“ hast du verändert – Anordnung als Wertekasten trotzdem ergänzen (deine Felder bleiben, nur Neues kommt dazu)</span>
+              </label>
+            ))}
             {counts.missing > 0 || restoreMissing ? (
               <label className="w1-check">
                 <input type="checkbox" checked={restoreMissing} onChange={() => setRestoreMissing(!restoreMissing)} />

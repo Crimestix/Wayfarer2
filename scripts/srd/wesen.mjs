@@ -12,7 +12,8 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cleanText, num, srdSlug, sortEntries, writeSrdFile } from './wesen-lib.mjs';
+import { cleanText, linkStatblockText, num, srdSlug, sortEntries, writeSrdFile } from './wesen-lib.mjs';
+
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../..');
@@ -177,7 +178,8 @@ function inline(text) {
     last = at + m[0].length;
   }
   if (last < text.length) out.push(text.slice(last));
-  return out.flatMap((x) => (typeof x === 'string' ? conditionRefs(x) : [x]));
+  // Zustände klein im Fließtext und Zauber hinter „Zauber“ werden Verweise (gleiche Regel wie wesen-verweise.mjs).
+  return out.flatMap((x) => (typeof x === 'string' ? conditionRefs(x) : [x])).flatMap((x) => (typeof x === 'string' ? linkStatblockText(x, spellIndex) : [x]));
 }
 
 /** „den Zustand Liegend“: Zustand groß geschrieben hinter „Zustand“ – eindeutig, wird ein Verweis. */
@@ -425,6 +427,8 @@ for (let b = 0; b < typeIdx.length; b++) {
   const typeKey = TYPE_KEYS.find(([re]) => re.test(typeText))?.[1];
   if (!typeKey) problem(at, `Kreaturentyp unbekannt: ${typeText}`);
   const alignment = tm[4];
+  // Kopfzeile unter dem Namen, wörtlich wie gedruckt („Große Aberration, rechtschaffen böse“).
+  const header = cleanText(lines[t].text, report.fixes);
 
   // Ende: Name (und ggf. Familienüberschrift) des nächsten Wertekastens.
   let end = b + 1 < typeIdx.length ? typeIdx[b + 1] - 1 : lines.length;
@@ -474,6 +478,7 @@ for (let b = 0; b < typeIdx.length; b++) {
   blocks.push({
     name,
     page: lines[t].page,
+    header,
     size,
     sizes,
     type,
@@ -615,6 +620,12 @@ for (const b of blocks) {
   if (bonus !== n * b.abilities.con.mod) mismatch(b.name, `TP-Bonus ${bonus} ≠ ${n} × Kon-Mod ${b.abilities.con.mod}`);
 }
 
+// Kopfzeile: beginnt mit der Größe und nennt die Gesinnung (wie srdFormat.ts prüft).
+for (const b of blocks) {
+  const first = b.size.split(' oder ')[0];
+  if (!b.header.startsWith(first) || !b.header.includes(b.alignment)) problem(b.name, `Kopfzeile passt nicht: „${b.header}“`);
+}
+
 const enNames = new Set(blocks.map((b) => b.nameEn).filter(Boolean));
 for (const m of bits) if (!enNames.has(m.name) && !usedEn.has(m.name)) report.notes.push(`5e-bits ohne deutschen Wertekasten: ${m.name}`);
 
@@ -644,6 +655,7 @@ for (const [typeKey, list] of byGroup) {
       order,
       body: [],
       pdfPage: b.page,
+      header: b.header,
       size: b.size,
       sizes: b.sizes,
       type: b.type,

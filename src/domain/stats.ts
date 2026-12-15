@@ -45,6 +45,11 @@ export interface StatField {
   expr?: string;
   /** Anzeige mit Vorzeichen („+2“, „−1“, „+0“) – bei Zahl und Rechnung. */
   sign?: true;
+  /**
+   * Nur bei `number`: Vorgabe als Rechnung (Grammatik wie `expr`), z. B. `[Stä-Mod]` für einen Rettungswurf. Ohne
+   * eigenen Wert zeigt das Feld ihr Ergebnis und folgt so den anderen Werten; ein eingetragener Wert geht vor (geübt).
+   */
+  auto?: string;
 }
 
 export type Pool = { cur: number; max: number };
@@ -62,6 +67,85 @@ export interface Stats {
   values: Record<string, StatValue>;
   /** Namen von Werten, deren Feld es nicht mehr gibt (zum Anzeigen unter „Nicht mehr im Feldsatz“). */
   gone?: Record<string, string>;
+  /**
+   * Anordnung als Wertekasten (wie im Buch). Nur an Feldlisten (`define`) oder eigenen Feldern – gebundene Blöcke lesen
+   * sie aus ihrer Feldliste und bekommen nie eine Kopie (siehe `layoutOf`).
+   */
+  layout?: StatLayout;
+}
+
+// ---------------------------------------------------------------- Anordnung als Wertekasten
+
+/**
+ * Teil einer Zeilenvorlage. `f` = Kennung eines Feldes.
+ * - Text: steht so da
+ * - `{ f }`: der gezeigte Wert des Feldes
+ * - `{ opt }`: nur, wenn jedes direkt darin genannte Feld (nicht in tieferem opt/first) „da“ ist
+ * - `{ first }`: die erste Möglichkeit, deren direkte Felder alle da sind; sonst die erste mit wenigstens einem; sonst nichts
+ * „Da“ = hat einen Wert (eigenen oder Vorgabe; Rechnung: ein Ergebnis) oder wurde mit „+ Wert“ geöffnet.
+ */
+export type StatTplPart = string | { f: string } | { opt: StatTpl } | { first: StatTpl[] };
+export type StatTpl = StatTplPart[];
+
+export interface StatLine {
+  /** Fette Beschriftung vorn („RK“); '' = keine. */
+  label: string;
+  tpl: StatTpl;
+  /** Auf derselben Zeile wie die vorige weiter („RK 17   Initiative +7 (17)“). */
+  join?: true;
+  /** Immer zeigen, auch leer (dann mit „–“), wie „Sprachen –“ im Buch. */
+  always?: true;
+}
+
+export interface StatGrid {
+  /** Spaltenköpfe nach der Spalte des Wertes, z. B. ["Mod", "RW"]. */
+  heads: string[];
+  /** Je Zeile: Beschriftung und Felder [Wert, …eines je Kopf]. Fehlt eine Kennung, steht „–“. */
+  rows: { label: string; fields: string[] }[];
+  /** Zeilen je Hälfte (zwei Hälften nebeneinander); 0 = eine Tabelle. */
+  split: number;
+}
+
+export type StatPart =
+  | { kind: 'subtitle'; tpl: StatTpl }
+  | { kind: 'lines'; lines: StatLine[] }
+  | { kind: 'grid'; grid: StatGrid };
+
+/** Kleines Format für Einleitungen und Vorschläge: Text, fett (b) oder kursiv (i). */
+export type StatInline = string | { type: 'b' | 'i'; text: string };
+export type StatPara = StatInline[];
+
+export interface StatEntryPreset {
+  /** Name im Menü („Nahkampfangriff“); fehlt = `name`. */
+  label?: string;
+  /** Eingesetzter Name des Eintrags („[Angriff]“). */
+  name: string;
+  /** Steht als „ (usage)“ im Namen („3-mal täglich“). */
+  usage?: string;
+  /** Absätze; der erste setzt den Absatz des Namens nach einem Leerzeichen fort. */
+  body: StatPara[];
+}
+
+export interface StatSectionKind {
+  /** Fest innerhalb einer Anordnung („traits“, „legendary“). */
+  key: string;
+  /** Überschrift („Legendäre Aktionen“) – wird über normalize() wiedererkannt. */
+  title: string;
+  /** Eine Zeile unter dem Titel im Menü „+ Abschnitt“. */
+  note?: string;
+  /** Absätze unter der Überschrift beim Anlegen. Ein fetter Anfang = Beschriftung der Einleitung (nie ein Eintrag). */
+  intro?: StatPara[];
+  /** Kommt mit „/Wertekasten“ und Vorlagen gleich mit. */
+  initial?: true;
+  presets?: StatEntryPreset[];
+}
+
+export interface StatLayout {
+  parts: StatPart[];
+  /** Reihenfolge wie im Buch; „+ Abschnitt“ setzt in dieser Reihenfolge ein. */
+  sections: StatSectionKind[];
+  /** Schließt den Namen eines Eintrags ab, im deutschen Druck „:“ („Mehrfachangriff:“). */
+  entryEnd: string;
 }
 
 /** Ein Feldsatz in der Kampagne. */
@@ -72,6 +156,8 @@ export interface FieldSet {
   pageTitle: string;
   inRules: boolean;
   fields: StatField[];
+  /** Anordnung als Wertekasten, wenn die Feldliste eine hat. */
+  layout?: StatLayout;
 }
 
 /** Namen, an denen Lebenspunkte erkannt werden (wie bisher beim Meter am Tisch). */
@@ -97,6 +183,7 @@ function reviveField(raw: unknown): StatField | null {
   // Rechnung und Vorzeichen bleiben erhalten (auch wenn die Art wechselt – nichts geht verloren).
   if (typeof r['expr'] === 'string') f.expr = r['expr'];
   if (r['sign'] === true) f.sign = true;
+  if (typeof r['auto'] === 'string' && r['auto'].trim() !== '') f.auto = r['auto'];
   return f;
 }
 
@@ -127,7 +214,143 @@ export function reviveStats(raw: unknown): Stats {
     for (const [k, v] of Object.entries(r['gone'] as Record<string, unknown>)) if (typeof v === 'string') gone[k] = v;
     if (Object.keys(gone).length) stats.gone = gone;
   }
+  const layout = reviveLayout(r['layout']);
+  if (layout) stats.layout = layout;
   return stats;
+}
+
+const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
+
+function reviveTpl(raw: unknown): StatTpl {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((p): StatTplPart[] => {
+    if (typeof p === 'string') return [p];
+    if (!isObj(p)) return [];
+    if (typeof p['f'] === 'string' && p['f'] !== '') return [{ f: p['f'] }];
+    if (Array.isArray(p['opt'])) return [{ opt: reviveTpl(p['opt']) }];
+    if (Array.isArray(p['first'])) return [{ first: p['first'].filter(Array.isArray).map(reviveTpl) }];
+    return [];
+  });
+}
+
+function revivePara(raw: unknown): StatPara | null {
+  if (!Array.isArray(raw)) return null;
+  return raw.flatMap((x): StatInline[] => {
+    if (typeof x === 'string') return [x];
+    if (isObj(x) && (x['type'] === 'b' || x['type'] === 'i') && typeof x['text'] === 'string') return [{ type: x['type'], text: x['text'] }];
+    return [];
+  });
+}
+
+const reviveParas = (raw: unknown): StatPara[] => (Array.isArray(raw) ? raw.map(revivePara).filter((p): p is StatPara => p !== null) : []);
+
+function revivePart(raw: unknown): StatPart | null {
+  if (!isObj(raw)) return null;
+  if (raw['kind'] === 'subtitle') return Array.isArray(raw['tpl']) ? { kind: 'subtitle', tpl: reviveTpl(raw['tpl']) } : null;
+  if (raw['kind'] === 'lines') {
+    if (!Array.isArray(raw['lines'])) return null;
+    const lines = raw['lines'].flatMap((l): StatLine[] => {
+      if (!isObj(l) || !Array.isArray(l['tpl'])) return [];
+      const line: StatLine = { label: typeof l['label'] === 'string' ? l['label'] : '', tpl: reviveTpl(l['tpl']) };
+      if (l['join'] === true) line.join = true;
+      if (l['always'] === true) line.always = true;
+      return [line];
+    });
+    return { kind: 'lines', lines };
+  }
+  if (raw['kind'] === 'grid') {
+    const g = raw['grid'];
+    if (!isObj(g) || !Array.isArray(g['rows'])) return null;
+    const heads = Array.isArray(g['heads']) ? g['heads'].filter((h): h is string => typeof h === 'string') : [];
+    const rows = g['rows'].flatMap((r) =>
+      isObj(r) && Array.isArray(r['fields']) ? [{ label: typeof r['label'] === 'string' ? r['label'] : '', fields: r['fields'].filter((f): f is string => typeof f === 'string') }] : [],
+    );
+    const split = isNum(g['split']) && g['split'] >= 0 ? Math.floor(g['split']) : 0;
+    return { kind: 'grid', grid: { heads, rows, split } };
+  }
+  return null;
+}
+
+function reviveKind(raw: unknown): StatSectionKind | null {
+  if (!isObj(raw) || typeof raw['key'] !== 'string' || raw['key'] === '' || typeof raw['title'] !== 'string') return null;
+  const k: StatSectionKind = { key: raw['key'], title: raw['title'] };
+  if (typeof raw['note'] === 'string') k.note = raw['note'];
+  if (Array.isArray(raw['intro'])) k.intro = reviveParas(raw['intro']);
+  if (raw['initial'] === true) k.initial = true;
+  if (Array.isArray(raw['presets'])) {
+    k.presets = raw['presets'].flatMap((p): StatEntryPreset[] => {
+      if (!isObj(p) || typeof p['name'] !== 'string') return [];
+      const out: StatEntryPreset = { name: p['name'], body: reviveParas(p['body']) };
+      if (typeof p['label'] === 'string') out.label = p['label'];
+      if (typeof p['usage'] === 'string') out.usage = p['usage'];
+      return [out];
+    });
+  }
+  return k;
+}
+
+/** Anordnung aus der Datei: Unbrauchbares fällt weg, alles Brauchbare bleibt; ohne Anordnung undefined. */
+export function reviveLayout(raw: unknown): StatLayout | undefined {
+  if (!isObj(raw) || (!Array.isArray(raw['parts']) && !Array.isArray(raw['sections']))) return undefined;
+  const parts = Array.isArray(raw['parts']) ? raw['parts'].flatMap((p) => revivePart(p) ?? []) : [];
+  const seen = new Set<string>();
+  const sections = (Array.isArray(raw['sections']) ? raw['sections'] : []).flatMap((x) => {
+    const k = reviveKind(x);
+    if (!k || seen.has(k.key)) return [];
+    seen.add(k.key);
+    return [k];
+  });
+  const entryEnd = typeof raw['entryEnd'] === 'string' ? raw['entryEnd'] : ':';
+  return { parts, sections, entryEnd };
+}
+
+/** Kennungen aller Felder, die eine Anordnung nennt (Reihenfolge wie darin, ohne Doppelte). */
+export function layoutFieldIds(layout: StatLayout): string[] {
+  const out: string[] = [];
+  const add = (id: string) => {
+    if (!out.includes(id)) out.push(id);
+  };
+  const walk = (tpl: StatTpl) => {
+    for (const p of tpl) {
+      if (typeof p === 'string') continue;
+      if ('f' in p) add(p.f);
+      else if ('opt' in p) walk(p.opt);
+      else p.first.forEach(walk);
+    }
+  };
+  for (const part of layout.parts) {
+    if (part.kind === 'subtitle') walk(part.tpl);
+    else if (part.kind === 'lines') part.lines.forEach((l) => walk(l.tpl));
+    else part.grid.rows.forEach((r) => r.fields.forEach(add));
+  }
+  return out;
+}
+
+/**
+ * Die Anordnung, nach der ein Block gezeigt wird: eine Feldliste ihre eigene; ein gebundener Block die seiner
+ * Feldliste (sonst eine eigene, falls er eine hat); eigene Felder ihre eigene. null = keine (Raster wie bisher).
+ */
+export function layoutOf(stats: Stats, def: FieldSet | null): StatLayout | null {
+  if (stats.define) return stats.layout ?? null;
+  if (stats.def || def) return def?.layout ?? stats.layout ?? null;
+  return stats.layout ?? null;
+}
+
+/**
+ * Anordnung einer Feldliste nachtragen (nur dazu, nie weg): fehlt `layout`, kommt die geplante dazu; Felder, die die
+ * geplante Anordnung nennt, die der Feldliste fehlen **und** in `added` stehen (erst mit der Anordnung dazugekommen),
+ * kommen hinten an – ein Feld, das der Spielleiter selbst entfernt hat, kommt so nie zurück. Namen, Reihenfolge,
+ * Arten, Werte und Vorhandenes bleiben. null, wenn sich nichts ändert (oder es keine Feldliste ist).
+ */
+export function mergeFieldSetLayout(current: Stats, planned: Stats, added: ReadonlySet<string> = new Set()): Stats | null {
+  if (!current.define || !planned.layout) return null;
+  const have = new Set(current.fields.map((f) => f.id));
+  const wanted = new Set(layoutFieldIds(planned.layout));
+  const extra = planned.fields.filter((f) => wanted.has(f.id) && added.has(f.id) && !have.has(f.id)).map((f) => ({ ...f }));
+  if (current.layout && extra.length === 0) return null;
+  const next: Stats = { ...current, fields: [...current.fields, ...extra] };
+  if (!current.layout) next.layout = planned.layout;
+  return next;
 }
 
 // ---------------------------------------------------------------- Feldsätze
@@ -153,7 +376,24 @@ export function emptyStats(sets: readonly FieldSet[], inRules: boolean, usual: F
   return only ? { title: '', def: { ...only.ref }, fields: only.fields.map((f) => ({ ...f })), values: {} } : { title: '', def: null, fields: [], values: {} };
 }
 
+/**
+ * Die Feldliste für einen neuen Wertekasten („/Wertekasten“): eine mit Abschnitten in ihrer Anordnung – die im Bereich
+ * übliche, wenn sie eine hat, sonst die erste im Regelwerk, sonst die erste. null, wenn keine eine Anordnung hat.
+ */
+export function statblockFieldSet(sets: readonly FieldSet[], usual: FieldSet | null): FieldSet | null {
+  const fit = sets.filter((s) => (s.layout?.sections.length ?? 0) > 0);
+  if (usual && fit.includes(usual)) return usual;
+  return fit.find((s) => s.inRules) ?? fit[0] ?? null;
+}
+
+/** Werte eines neuen Wertekastens: gebunden an `statblockFieldSet`, sonst wie ein neuer Werte-Block (`fallback`). */
+export function statblockStats(sets: readonly FieldSet[], usual: FieldSet | null, fallback: () => Stats): Stats {
+  const fs = statblockFieldSet(sets, usual);
+  return fs ? { title: '', def: { ...fs.ref }, fields: fs.fields.map((f) => ({ ...f })), values: {} } : fallback();
+}
+
 const statsOf = (b: BlockData): Stats | null => (b.kind === 'stats' ? b.stats : null);
+
 
 const sectionOfPage = (p: Pick<Page, 'isTemplate' | 'story' | 'area'>): Section => (p.isTemplate ? 'templates' : p.story ? 'story' : (p.area ?? 'world'));
 
@@ -196,7 +436,10 @@ export function findFieldSets(pages: Iterable<Page>): FieldSet[] {
     if (p.deletedAt !== null) continue;
     for (const b of blockSources(p)) {
       const s = statsOf(b);
-      if (s?.define) sets.push({ ref: { page: p.id, key: b.id }, title: s.title, pageTitle: displayTitle(p), inRules: p.area === 'rules', fields: s.fields });
+      if (!s?.define) continue;
+      const set: FieldSet = { ref: { page: p.id, key: b.id }, title: s.title, pageTitle: displayTitle(p), inRules: p.area === 'rules', fields: s.fields };
+      if (s.layout) set.layout = s.layout;
+      sets.push(set);
     }
   }
   const name = (s: FieldSet) => s.title.trim() || s.pageTitle;
@@ -383,7 +626,7 @@ export function editField(stats: Stats, id: string, change: Partial<Omit<StatFie
       if (f.id !== id) return f;
       const next: StatField = { ...f, ...change };
       // undefined heißt: Angabe entfernen.
-      for (const k of ['min', 'max', 'life', 'dflt', 'expr', 'sign'] as const) if (next[k] === undefined) delete next[k];
+      for (const k of ['min', 'max', 'life', 'dflt', 'expr', 'sign', 'auto'] as const) if (next[k] === undefined) delete next[k];
       return next;
     }),
   };
@@ -404,7 +647,21 @@ export function parseDefault(type: StatType, raw: string): string | number | und
   return parseNumber(t) ?? t;
 }
 
+/**
+ * Eingabe der Vorgabe einer Zahl: „= [Stä-Mod]“ ist eine Rechnung (`auto`), sonst eine feste Vorgabe wie bei
+ * `parseDefault`. Die jeweils andere Angabe fällt weg (Änderung für `editField`).
+ */
+export function numberDefault(raw: string): Pick<StatField, 'dflt' | 'auto'> {
+  const t = raw.trim();
+  if (t.startsWith('=')) {
+    const expr = t.slice(1).trim();
+    return { auto: expr === '' ? undefined : expr, dflt: undefined };
+  }
+  return { dflt: parseDefault('number', raw), auto: undefined };
+}
+
 /** Eingabe einer Grenze (Min/Max): eine Zahl, sonst keine Grenze. */
+
 export function parseBound(raw: string): number | undefined {
   return parseNumber(raw) ?? undefined;
 }
@@ -467,15 +724,23 @@ export function bindTo(stats: Stats, set: FieldSet): Stats {
   return withDef({ ...next, def: { ...set.ref } }, set);
 }
 
-/** Bindung lösen: die zuletzt bekannten Felder werden eigene. */
+/**
+ * Bindung lösen: die zuletzt bekannten Felder werden eigene – und die Anordnung als Wertekasten kommt mit (sonst fiele
+ * der Block auf das Raster zurück und verlöre seine Abschnitte im Menü).
+ */
 export function unbind(stats: Stats, def: FieldSet | null): Stats {
   const fields = (def ? def.fields : stats.fields).map((f) => ({ ...f }));
-  return { ...stats, def: null, fields };
+  const next: Stats = { ...stats, def: null, fields };
+  const layout = def?.layout ?? stats.layout;
+  if (layout) next.layout = layout;
+  return next;
 }
 
-/** Ein Feldsatz aus den eigenen Feldern (dieselben Kennungen – gebundene Blöcke behalten ihre Werte). */
+/** Ein Feldsatz aus den eigenen Feldern (dieselben Kennungen – gebundene Blöcke behalten ihre Werte), mit Anordnung. */
 export function toFieldSet(stats: Stats): Stats {
-  return { title: stats.title, define: true, def: null, fields: stats.fields.map((f) => ({ ...f })), values: {} };
+  const out: Stats = { title: stats.title, define: true, def: null, fields: stats.fields.map((f) => ({ ...f })), values: {} };
+  if (stats.layout) out.layout = stats.layout;
+  return out;
 }
 
 /** Text einer neuen Seite, die nur einen Feldsatz trägt (für „Als Feldsatz im Regelwerk merken“). */

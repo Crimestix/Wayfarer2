@@ -40,6 +40,27 @@ describe('Datenstand: Wesen (SRD 5.2.1)', () => {
     }
   });
 
+  it('jedes Wesen hat seine Kopfzeile wie gedruckt (Größe gebeugt, Gesinnung)', () => {
+    const all = creatures.entries as SrdCreature[];
+    for (const e of all) {
+      expect(e.header, e.id).toMatch(new RegExp(`^${e.size.split(' oder ')[0]}`));
+      expect(e.header.includes(e.alignment), e.id).toBe(true);
+    }
+    expect(all.find((e) => e.nameEn === 'Aboleth')?.header).toBe('Große Aberration, rechtschaffen böse');
+    expect(all.find((e) => e.nameEn === 'Owlbear')?.header).toBe('Große Monstrosität, gesinnungslos');
+  });
+
+  it('legendäre Resistenz ist ein Merkmal mit Gebrauch; legendäre Aktionen mit Einleitung', () => {
+    const all = creatures.entries as SrdCreature[];
+    const lr = all.flatMap((e) => e.traits.filter((t) => t.name === 'Legendäre Resistenz'));
+    expect(lr.length).toBeGreaterThan(20);
+    for (const t of lr) expect(t.usage, JSON.stringify(t)).toMatch(/^\d+-mal täglich/);
+    for (const e of all.filter((x) => x.legendary)) {
+      expect(JSON.stringify(e.legendary?.intro), e.id).toContain('Anwendungen legendärer Aktionen:');
+      expect(e.legendary?.items.length, e.id).toBeGreaterThan(0);
+    }
+  });
+
   it('TP-Würfel ergeben den Durchschnitt (Druckfehler im deutschen PDF berichtigt)', () => {
     for (const e of creatures.entries as SrdCreature[]) {
       const m = /^(\d+)W(\d+)(?:([+−])(\d+))?$/.exec(e.hp.dice);

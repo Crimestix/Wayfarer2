@@ -31,14 +31,50 @@ function adoptScale(own: ScaleData, tpl: ScaleData): ScaleData {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** Text einer Seite an den Text der Vorlage angleichen (nur oberste Ebene). */
+/** Rahmen eines Wertekastens: seine Überschriften sind Abschnitte (siehe domain/statblock). */
+const FRAME = 'wwStatblock';
+
+/** Wo eine Überschrift auf der Seite steht: oben im Text oder als Abschnitt in einem Wertekasten (Index des Rahmens). */
+type Loc = { frame: null; i: number } | { frame: number; i: number };
+
+/**
+ * Text einer Seite an den Text der Vorlage angleichen (oberste Ebene und Abschnitte im Wertekasten). Eine Überschrift
+ * gilt als vorhanden, wo immer sie steht – oben oder im Wertekasten. Ein Abschnitt aus dem Wertekasten der Vorlage
+ * kommt in den Wertekasten der Seite (hinter den Abschnitt davor); hat die Seite keinen, kommt er nach oben.
+ */
 export function syncDoc(tpl: DocNode, own: DocNode): { doc: DocNode; changes: number } {
   const nodes = [...(own.content ?? [])];
   let changes = 0;
   /** Überschrift der Vorlage, unter der wir gerade sind (Schlüssel). */
   let anchor: string | null = null;
+  /** Kinder der Wertekästen der Seite (nach Index in `nodes`), erst beim Ändern kopiert. */
+  const frameKids = new Map<number, DocNode[]>();
+  const kidsOf = (f: number): DocNode[] => {
+    let k = frameKids.get(f);
+    if (!k) {
+      k = [...(nodes[f]?.content ?? [])];
+      frameKids.set(f, k);
+    }
+    return k;
+  };
 
   const headingIndex = (key: string) => nodes.findIndex((n) => headingKey(n) === key);
+  const locate = (key: string): Loc | null => {
+    const i = headingIndex(key);
+    if (i >= 0) return { frame: null, i };
+    for (let f = 0; f < nodes.length; f++) {
+      if (nodes[f]?.type !== FRAME) continue;
+      const j = kidsOf(f).findIndex((n) => headingKey(n) === key);
+      if (j >= 0) return { frame: f, i: j };
+    }
+    return null;
+  };
+  const firstFrame = () => nodes.findIndex((n) => n.type === FRAME);
+  /** Ende des Abschnitts im Wertekasten: vor der nächsten Überschrift dort. */
+  const frameSectionEnd = (k: DocNode[], i: number) => {
+    for (let j = i + 1; j < k.length; j++) if (k[j]?.type === 'heading') return j;
+    return k.length;
+  };
   /** Ende des Abschnitts ab Überschrift i: vor der nächsten Überschrift gleicher oder höherer Ebene. */
   const sectionEnd = (i: number) => {
     const level = Number(nodes[i]?.attrs?.['level'] ?? 1);
@@ -55,15 +91,48 @@ export function syncDoc(tpl: DocNode, own: DocNode): { doc: DocNode; changes: nu
     return j;
   };
 
-  for (const t of tpl.content ?? []) {
+  /** Ein Knoten kam oben bei `at` dazu: Rahmen dahinter rücken eins weiter. */
+  const shiftFrames = (at: number) => {
+    const moved = [...frameKids.entries()].map(([f, k]): [number, DocNode[]] => [f >= at ? f + 1 : f, k]);
+    frameKids.clear();
+    for (const [f, k] of moved) frameKids.set(f, k);
+  };
+  const fresh = (t: DocNode, level: unknown): DocNode => ({ type: 'heading', attrs: { level }, content: t.content ? cloneJson(t.content) : undefined });
+
+  /** Fehlende Überschrift oben einsetzen (hinter dem Abschnitt bzw. Wertekasten des Ankers). */
+  const insertTop = (t: DocNode) => {
+    const a = anchor !== null ? locate(anchor) : null;
+    const at = !a ? nodes.length : a.frame === null ? sectionEnd(a.i) : a.frame + 1;
+    nodes.splice(at, 0, fresh(t, t.attrs?.['level'] ?? 2));
+    shiftFrames(at);
+    changes++;
+  };
+
+  for (const top of tpl.content ?? []) {
+    // Abschnitte im Wertekasten der Vorlage.
+    if (top.type === FRAME) {
+      for (const t of top.content ?? []) {
+        const hk = headingKey(t);
+        if (hk === null || hk === '') continue;
+        if (!locate(hk)) {
+          const f = firstFrame();
+          if (f < 0) insertTop(t);
+          else {
+            const k = kidsOf(f);
+            const a = anchor !== null ? locate(anchor) : null;
+            const at = a && a.frame === f ? frameSectionEnd(k, a.i) : k.length;
+            k.splice(at, 0, fresh(t, t.attrs?.['level'] ?? 3));
+            changes++;
+          }
+        }
+        anchor = hk;
+      }
+      continue;
+    }
+    const t = top;
     const hk = headingKey(t);
     if (hk !== null) {
-      if (hk !== '' && headingIndex(hk) < 0) {
-        const a = anchor !== null ? headingIndex(anchor) : -1;
-        const at = a >= 0 ? sectionEnd(a) : nodes.length;
-        nodes.splice(at, 0, { type: 'heading', attrs: { level: t.attrs?.['level'] ?? 2 }, content: t.content ? cloneJson(t.content) : undefined });
-        changes++;
-      }
+      if (hk !== '' && !locate(hk)) insertTop(t);
       if (hk !== '') anchor = hk;
       continue;
     }
@@ -82,9 +151,16 @@ export function syncDoc(tpl: DocNode, own: DocNode): { doc: DocNode; changes: nu
     const a = anchor !== null ? headingIndex(anchor) : -1;
     const at = a >= 0 ? underHeading(a) : 0;
     nodes.splice(at, 0, { type: 'scale', attrs: { scale: { ...ts, value: null } } });
+    shiftFrames(at);
     changes++;
   }
-  return { doc: changes ? { ...own, content: nodes } : own, changes };
+  if (!changes) return { doc: own, changes };
+  for (const [f, k] of frameKids) {
+    const n = nodes[f];
+    if (n && n.content && (k.length !== n.content.length || k.some((x, i) => x !== n.content?.[i]))) nodes[f] = { ...n, content: k };
+  }
+  return { doc: { ...own, content: nodes }, changes };
+
 }
 
 function syncBlocks(tpl: SidebarBlock[], own: SidebarBlock[], makeId: IdMaker): { blocks: SidebarBlock[]; changes: number } {

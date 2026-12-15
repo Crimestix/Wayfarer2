@@ -13,6 +13,8 @@
  * - Verweise zwischen Einträgen immer über Kennungen (`SrdId`), nie als bloßer Text.
  */
 
+import type { StatPart, StatSectionKind } from './stats';
+
 // ---------------------------------------------------------------- Kennungen
 
 export const SRD_SOURCE = 'srd-5.2.1' as const;
@@ -181,6 +183,8 @@ export interface SrdAbilityLine {
 }
 
 export interface SrdCreature extends SrdEntryBase<'creatures'> {
+  /** Kopfzeile unter dem Namen, wörtlich wie gedruckt: „Große Aberration, rechtschaffen böse“. */
+  header: string;
   /** Wie gedruckt: „Groß“, „Klein oder Mittelgroß“. */
   size: string;
   sizes: SrdSize[];
@@ -475,12 +479,41 @@ export interface SrdFieldSpec {
   /** Nur bei `formula`: Rechnung (Grammatik siehe domain/stats, StatField.expr). */
   expr?: string;
   /**
+   * Nur bei `number`: Vorgabe als Rechnung (StatField.auto), z. B. `[Stä-Mod]`. Ein übernommener Wert, der genau ihr
+   * Ergebnis ist, wird nicht gespeichert – das Feld folgt dann den anderen Werten.
+   */
+  auto?: string;
+  /**
+   * Kam erst mit der Anordnung als Wertekasten dazu: nur solche Felder trägt „Anordnung ergänzen“ in eine veränderte
+   * Feldliste nach (ein Feld, das der Spielleiter entfernt hat, kommt so nie zurück).
+   */
+  withLayout?: true;
+  /**
    * Woher der Wert beim Übernehmen kommt: Pfad im Eintrag („ac“, „hp.avg“, „abilities.str.score“). Fehlt = leer lassen.
    * Umsetzung: Zahl → Zahl; Text → Text (leer = kein Wert); true/false → „Ja“/„Nein“;
    * Liste von Zahlen/Texten → „, “-verbunden; bei `pool` Zahl n → { cur: n, max: n }. null/fehlend → kein Wert.
    * Rechnungen bekommen nie einen Wert.
    */
   src?: string;
+}
+
+/** Teile eines Eintrags, die ein Abschnitt des Wertekastens aufnehmen kann (Pfad im Eintrag, siehe `src`). */
+export const SRD_SECTION_SOURCES = ['traits', 'actions', 'bonusActions', 'reactions', 'legendary'] as const;
+export type SrdSectionSource = (typeof SRD_SECTION_SOURCES)[number];
+
+/**
+ * Art eines Abschnitts im Wertekasten, wie in der Anordnung einer Feldliste – dazu `src`: woher die Übernahme die
+ * Einträge nimmt (Liste benannter Texte oder `{ intro, items }`). Fehlt = nur zum Hinzufügen („+ Abschnitt“).
+ */
+export interface SrdSectionKindSpec extends StatSectionKind {
+  src?: SrdSectionSource;
+}
+
+/** Anordnung als Wertekasten (FORMAT.md § 10). In `{ f }` und in Rasterzeilen stehen Feld-Schlüssel, keine Kennungen. */
+export interface SrdLayoutSpec {
+  parts: StatPart[];
+  sections: SrdSectionKindSpec[];
+  entryEnd: string;
 }
 
 export interface SrdFieldSetSpec {
@@ -490,6 +523,8 @@ export interface SrdFieldSetSpec {
   name: string;
   for: SrdTarget[];
   fields: SrdFieldSpec[];
+  /** Anordnung als Wertekasten (Kopf wie im Buch, Abschnitte); fehlt = Raster wie bisher. */
+  layout?: SrdLayoutSpec;
 }
 
 export interface SrdTemplateSpec {
@@ -504,6 +539,8 @@ export interface SrdTemplateSpec {
   fieldSet: SrdId | null;
   /** Leerer Stufen-Baustein mit diesen Spalten; null = keiner. */
   levels: { first: number; last: number; columns: SrdLevelColumn[] } | null;
+  /** Abschnitte des Wertekastens (Schlüssel der Arten in der Anordnung der Feldliste); fehlt = kein Wertekasten. */
+  sections?: string[];
   /** Gerüst des Textes (Überschriften). */
   body: SrdBlock[];
   /** Übernommene Einträge dieser Ziele bekommen die Vorlage als Art (`kindIds`). */
@@ -516,7 +553,7 @@ export interface SrdTemplateSpec {
  * Datenstand, nicht zu Weltwerk. `spellLevel` enthält „{n}“ für den Grad.
  */
 export const SRD_LABEL_KEYS = [
-  'traits', 'actions', 'bonusActions', 'reactions', 'legendary', 'speciesTraits', 'multiclass', 'spellClasses', 'backgroundFeat', 'cantrips', 'spellLevel',
+  'speciesTraits', 'multiclass', 'spellClasses', 'backgroundFeat', 'cantrips', 'spellLevel',
 ] as const;
 export type SrdLabelKey = (typeof SRD_LABEL_KEYS)[number];
 
@@ -622,6 +659,74 @@ export function ownSrdIds(e: SrdEntry): SrdId[] {
 }
 
 /**
+ * Kopfzeile eines Wesens: nicht leer, beginnt mit der (gebeugten) ersten Größe („Groß“ → „Große …“), nennt jede
+ * weitere Größe und die Gesinnung. null = in Ordnung.
+ */
+export function creatureHeaderProblem(header: unknown, size: unknown, alignment: unknown): string | null {
+  if (!nonEmpty(header)) return 'Kopfzeile fehlt';
+  const sizes = isStr(size) ? size.split(' oder ').map((x) => x.trim()).filter(Boolean) : [];
+  const [first, ...more] = sizes;
+  if (!first || !header.startsWith(first)) return `Kopfzeile beginnt nicht mit der Größe „${String(size)}“`;
+  const lower = header.toLowerCase();
+  if (more.some((m) => !lower.includes(m.toLowerCase()))) return `Kopfzeile nennt nicht jede Größe „${String(size)}“`;
+  if (!nonEmpty(alignment) || !header.includes(alignment)) return `Kopfzeile nennt die Gesinnung „${String(alignment)}“ nicht`;
+  return null;
+}
+
+/** Feld-Schlüssel, die eine Zeilenvorlage nennt (auch in opt/first). */
+function tplKeys(tpl: unknown, into: unknown[]): void {
+  if (!Array.isArray(tpl)) return void into.push(tpl);
+  for (const p of tpl) {
+    if (typeof p === 'string') continue;
+    if (!isObj(p)) into.push(p);
+    else if ('f' in p) into.push(p['f']);
+    else if ('opt' in p) tplKeys(p['opt'], into);
+    else if ('first' in p && Array.isArray(p['first'])) p['first'].forEach((t) => tplKeys(t, into));
+    else into.push(p);
+  }
+}
+
+/**
+ * Prüft die Anordnung einer Feldliste: jeder genannte Schlüssel ist ein Feld der Liste, Arten eindeutig und mit Titel,
+ * `src` nur aus `SRD_SECTION_SOURCES`, `entryEnd` nicht leer. Gibt die Schlüssel der Arten zurück.
+ */
+export function checkSrdLayout(raw: unknown, fieldKeys: ReadonlySet<string>, at: string, out: SrdProblem[]): Set<string> {
+  const kinds = new Set<string>();
+  if (!isObj(raw)) {
+    out.push({ at, text: 'Anordnung unbrauchbar' });
+    return kinds;
+  }
+  const keys: unknown[] = [];
+  if (!Array.isArray(raw['parts'])) out.push({ at, text: 'Anordnung ohne parts' });
+  else
+    for (const p of raw['parts']) {
+      if (!isObj(p)) {
+        out.push({ at, text: 'Teil der Anordnung unbrauchbar' });
+        continue;
+      }
+      if (p['kind'] === 'subtitle') tplKeys(p['tpl'], keys);
+      else if (p['kind'] === 'lines' && Array.isArray(p['lines'])) p['lines'].forEach((l) => tplKeys(isObj(l) ? l['tpl'] : null, keys));
+      else if (p['kind'] === 'grid' && isObj(p['grid']) && Array.isArray(p['grid']['rows']))
+        p['grid']['rows'].forEach((r) => (isObj(r) && Array.isArray(r['fields']) ? keys.push(...(r['fields'] as unknown[])) : keys.push(r)));
+      else out.push({ at, text: `Teil der Anordnung: unbekannte Art „${String(p['kind'])}“` });
+    }
+  for (const k of keys) if (!isStr(k) || !fieldKeys.has(k)) out.push({ at, text: `Anordnung nennt unbekanntes Feld „${String(k)}“` });
+  if (!Array.isArray(raw['sections'])) out.push({ at, text: 'Anordnung ohne sections' });
+  else
+    for (const k of raw['sections']) {
+      if (!isObj(k) || !nonEmpty(k['key']) || !nonEmpty(k['title'])) {
+        out.push({ at, text: 'Abschnitt ohne key/title' });
+        continue;
+      }
+      if (kinds.has(k['key'])) out.push({ at, text: `Abschnitt doppelt: ${k['key']}` });
+      kinds.add(k['key']);
+      if (k['src'] !== undefined && !(SRD_SECTION_SOURCES as readonly unknown[]).includes(k['src'])) out.push({ at: `${at}.${k['key']}`, text: `src unbekannt: ${String(k['src'])}` });
+    }
+  if (!nonEmpty(raw['entryEnd'])) out.push({ at, text: 'entryEnd fehlt' });
+  return kinds;
+}
+
+/**
  * Knappe Prüfung einer Datei: Form, Kategorie, Kennungen (gültig, passend, eindeutig, Unterteile unter ihrem Eintrag),
  * Namen und Text. Gibt alle Probleme zurück; leer = in Ordnung. Ob Verweisziele existieren, prüft `checkSrdLinks`.
  */
@@ -647,6 +752,10 @@ export function validateSrdFile(raw: unknown, category: SrdCategory): SrdProblem
     if (!isSrdId(e['parent'])) out.push({ at, text: 'parent fehlt' });
     if (typeof e['order'] !== 'number') out.push({ at, text: 'order fehlt' });
     checkBlocks(e['body'], `${at}.body`, out);
+    if (category === 'creatures') {
+      const problem = creatureHeaderProblem(e['header'], e['size'], e['alignment']);
+      if (problem) out.push({ at, text: problem });
+    }
     if (category !== 'classes' || !isStr(e['id'])) return;
     const base = `${e['id']}/`;
     const feats = (list: unknown, prefix: string) =>
@@ -714,6 +823,7 @@ export function validateSrdStructure(raw: unknown): SrdProblem[] {
     if (p['parent'] !== null && !(isStr(p['parent']) && ids.has(p['parent']))) out.push({ at: String(p['id']), text: 'parent unbekannt' });
     checkBlocks(p['body'], `${String(p['id'])}.body`, out);
   }
+  const kindsOf = new Map<string, Set<string>>();
   for (const s of sets) {
     const keys = new Set<string>();
     for (const f of Array.isArray(s['fields']) ? s['fields'] : []) {
@@ -724,10 +834,19 @@ export function validateSrdStructure(raw: unknown): SrdProblem[] {
       if (keys.has(f['key'])) out.push({ at: String(s['id']), text: `Feld doppelt: ${f['key']}` });
       keys.add(f['key']);
       if (f['type'] === 'formula' ? !nonEmpty(f['expr']) || f['src'] !== undefined : f['expr'] !== undefined) out.push({ at: `${String(s['id'])}.${f['key']}`, text: 'expr nur und immer bei Rechnungen, nie mit src' });
+      if (f['auto'] !== undefined && (f['type'] !== 'number' || !nonEmpty(f['auto']))) out.push({ at: `${String(s['id'])}.${f['key']}`, text: 'auto nur bei Zahlen und nie leer' });
+      if (f['withLayout'] !== undefined && f['withLayout'] !== true) out.push({ at: `${String(s['id'])}.${f['key']}`, text: 'withLayout nur true' });
+
     }
+    if (s['layout'] !== undefined) kindsOf.set(String(s['id']), checkSrdLayout(s['layout'], keys, `${String(s['id'])}.layout`, out));
   }
   for (const t of templates) {
     for (const k of ['fieldSet', 'parent'] as const) if (t[k] !== null && !(isStr(t[k]) && ids.has(t[k]))) out.push({ at: String(t['id']), text: `${k} unbekannt` });
+    if (t['sections'] !== undefined) {
+      const kinds = kindsOf.get(String(t['fieldSet'])) ?? new Set<string>();
+      if (!Array.isArray(t['sections'])) out.push({ at: String(t['id']), text: 'sections: Liste erwartet' });
+      else for (const k of t['sections']) if (!isStr(k) || !kinds.has(k)) out.push({ at: String(t['id']), text: `Abschnitt „${String(k)}“ fehlt in der Anordnung der Feldliste` });
+    }
     checkBlocks(t['body'], `${String(t['id'])}.body`, out);
   }
   return out;

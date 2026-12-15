@@ -45,7 +45,7 @@ function pageText(page: Page): { text: string; normText: string } {
   const hit = textCache.get(page);
   if (hit && hit.content === page.content && hit.tabs === page.tabs && hit.summary === page.summary) return hit;
   // Die Kurzfassung (Geschichte) zählt wie Text.
-  const text = [page.summary, ...pageDocs(page).map((d) => plainText(d))].filter((t) => t !== '').join(' ');
+  const text = [page.summary, ...pageDocs(page).map((d) => plainText(d, { stats: true }))].filter((t) => t !== '').join(' ');
   const entry = { content: page.content, tabs: page.tabs, summary: page.summary, text, normText: normalize(text) };
   textCache.set(page, entry);
   return entry;

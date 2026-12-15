@@ -3,18 +3,28 @@
  * immer der Text der Seite: ist sie in einem Editor offen, ändert der den Block an Ort und Stelle (Schreibmarke und
  * Rollstand bleiben) und speichert gleich; sonst wird die Seite direkt geändert.
  */
+import { ArrowUpRight } from 'lucide-react';
 import { inlineBlock, type BlockData } from '../domain/blocks';
-import { useWorkspace } from '../ui/context';
+import { displayTitle } from '../domain/pages';
+import { frameOf, frameRoles, type FrameRole } from '../domain/statblock';
+import { useApp, useWorkspace } from '../ui/context';
 import { ScaleView } from '../ui/ScaleView';
 import { FieldsBlock, MeterBlock } from '../ui/Sidebar';
 import { Rooms } from './Blocks';
 import { EncounterBlock } from './EncounterBlock';
 import { LevelsBlock } from './LevelsBlock';
+import { StaticDoc } from './StaticDoc';
+import { boundDef, layoutOf } from '../domain/stats';
+import { fieldSetsOf } from './fieldSets';
 import { StatsBlock } from './StatsBlock';
+
 import { writeInlineBlock } from './inlineWrite';
+
+const ROLE_CLASS: Partial<Record<FrameRole, string>> = { lead: 'wk-lead', heading: 'wk-sec', intro: 'wk-intro', entry: 'wk-entry', cont: 'wk-cont' };
 
 export function InlineBlockPanel({ pageId, blockId }: { pageId: string; blockId: string }) {
   const ws = useWorkspace();
+  const app = useApp();
   const page = ws.get(pageId);
   const block = page ? inlineBlock(page, blockId) : undefined;
   if (!page || !block) return <p className="ww-missing">Dieser Block steht nicht mehr auf der Seite.</p>;
@@ -52,12 +62,34 @@ export function InlineBlockPanel({ pageId, blockId }: { pageId: string; blockId:
           <Rooms inn={block.inn} set={(inn) => write({ ...block, inn })} />
         </div>
       );
-    case 'stats':
+    case 'stats': {
+      // Im Wertekasten: der ganze Kasten – Werte hier eintragbar, Fähigkeiten zum Lesen (bearbeitet auf der Seite).
+      const frame = frameOf(page, blockId);
+      if (frame) {
+        const roles = frameRoles(frame, layoutOf(block.stats, boundDef(block.stats, fieldSetsOf(ws)))?.sections ?? []);
+        return (
+          <div className={`wk${app.playing ? ' is-playing' : ''}`}>
+            <div className="wk-name">{displayTitle(page)}</div>
+            <div className="wk-content">
+              <div className="ww-block">
+                <StatsBlock stats={block.stats} set={(stats) => write({ ...block, stats })} pageId={page.id} blockId={block.id} framed />
+              </div>
+              <StaticDoc nodes={(frame.content ?? []).slice(1)} classOf={(i) => ROLE_CLASS[roles[i + 1] ?? 'lead']} />
+            </div>
+            <div className="wk-foot is-inline">
+              <button type="button" className="wk-add" onClick={() => app.openPage(page.id)}>
+                Auf der Seite bearbeiten <ArrowUpRight size={13} />
+              </button>
+            </div>
+          </div>
+        );
+      }
       return (
         <div className="ww-block">
           <StatsBlock stats={block.stats} set={(stats) => write({ ...block, stats })} pageId={page.id} blockId={block.id} />
         </div>
       );
+    }
     case 'encounter':
       return (
         <div className="ww-block">

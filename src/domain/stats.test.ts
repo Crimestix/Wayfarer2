@@ -4,6 +4,8 @@ import {
   addField, bindTo, boundDef, defMissing, editField, emptyStats, fieldSetUsage, fieldsOf, findFieldSets, LIFE_NAME, lifeField, lifeOf, moveField, orphanValues, outOfRange,
   fieldSetDoc, followersText, newFieldFrom, parseBound, parseDefault, setLifeField, soleFieldSet, undoKeepAsSet,
   parseAdjust, poolInput, removeField, removeOrphan, reviveStats, setStatValue, toFieldSet, unbind, usualFieldSet, type FieldSet, type StatField, type Stats,
+  layoutFieldIds, layoutOf, mergeFieldSetLayout, numberDefault, reviveLayout, statblockFieldSet, statblockStats, type StatLayout,
+
 } from './stats';
 import type { DocNode, Page, ShelfArea } from './types';
 
@@ -330,5 +332,118 @@ describe('Rechnung und Feldliste nach Bereich', () => {
     expect(emptyStats([wesen, zauber], false, wesen).def).toEqual(wesen.ref);
     expect(emptyStats([wesen, zauber], false, null).def).toBeNull();
     expect(emptyStats([wesen], false, zauber).def).toEqual(wesen.ref);
+  });
+});
+
+describe('Anordnung als Wertekasten', () => {
+  const layout: StatLayout = {
+    parts: [
+      { kind: 'subtitle', tpl: [{ first: [[{ f: 'no' }], ['x']] }] },
+      { kind: 'lines', lines: [{ label: 'RK', tpl: [{ f: 'rk' }, { opt: [' (', { f: 'neu' }, ')'] }] }, { label: 'TP', join: true, tpl: [{ f: 'tp' }] }] },
+      { kind: 'grid', grid: { heads: ['Mod'], split: 3, rows: [{ label: 'A', fields: ['rk', 'tp'] }] } },
+    ],
+    sections: [
+      { key: 'traits', title: 'Merkmale', note: 'Immer aktiv', initial: true, intro: [[{ type: 'b', text: 'Fett:' }, ' Text']], presets: [{ label: 'L', name: '[N]', usage: '1/Tag', body: [['a', { type: 'i', text: 'b' }]] }] },
+      { key: 'actions', title: 'Aktionen' },
+    ],
+    entryEnd: ':',
+  };
+  const neu: StatField = { id: 'neu', name: 'Neu', type: 'number' };
+
+  it('lädt eine gültige Anordnung unverändert, Unbrauchbares fällt einzeln weg', () => {
+    expect(reviveLayout(JSON.parse(JSON.stringify(layout)))).toEqual(layout);
+    const messy = reviveLayout({
+      parts: [{ kind: 'quatsch' }, null, { kind: 'lines', lines: [{ label: 'X', tpl: [{ f: '' }, 3, 'a', { opt: 'kein' }, { f: 'rk' }] }, 'kaputt'] }, { kind: 'grid' }],
+      sections: [{ key: 'a', title: 'A' }, { key: 'a', title: 'doppelt' }, { title: 'ohne' }, { key: 'b', title: 'B', presets: [{ body: [] }, { name: 'n', body: [['x', { type: 'u', text: 'y' }]] }] }],
+    });
+    expect(messy).toEqual({
+      parts: [{ kind: 'lines', lines: [{ label: 'X', tpl: ['a', { f: 'rk' }] }] }],
+      sections: [{ key: 'a', title: 'A' }, { key: 'b', title: 'B', presets: [{ name: 'n', body: [['x']] }] }],
+      entryEnd: ':',
+    });
+    expect(reviveLayout('nein')).toBeUndefined();
+    expect(reviveLayout({})).toBeUndefined();
+    expect(reviveStats({ define: true, fields: [rk], layout }).layout).toEqual(layout);
+    expect(reviveStats({ fields: [rk], layout: 7 }).layout).toBeUndefined();
+  });
+
+  it('behält „always“ an Zeilen und die Vorgabe-Rechnung an Zahlen', () => {
+    const l = reviveLayout({ parts: [{ kind: 'lines', lines: [{ label: 'S', always: true, tpl: [{ f: 'rk' }] }, { label: 'T', always: 'ja', tpl: [] }] }], sections: [] });
+    expect(l?.parts[0]).toEqual({ kind: 'lines', lines: [{ label: 'S', always: true, tpl: [{ f: 'rk' }] }, { label: 'T', tpl: [] }] });
+    expect(reviveStats({ fields: [{ ...rk, auto: '[Mod]' }] }).fields[0]?.auto).toBe('[Mod]');
+    expect(reviveStats({ fields: [{ ...rk, auto: ' ' }] }).fields[0]).not.toHaveProperty('auto');
+    // „= …“ in der Vorgabe ist eine Rechnung, sonst eine feste Vorgabe; die andere Angabe fällt weg.
+    expect(numberDefault('= [Stä-Mod]')).toEqual({ auto: '[Stä-Mod]', dflt: undefined });
+    expect(numberDefault('12')).toEqual({ dflt: 12, auto: undefined });
+    expect(numberDefault('=')).toEqual({ auto: undefined, dflt: undefined });
+    const withAuto = editField(own([{ ...rk, dflt: 3 }]), 'rk', numberDefault('= 10 + RK'));
+    expect(withAuto.fields[0]).toEqual({ ...rk, auto: '10 + RK' });
+    expect(editField(withAuto, 'rk', numberDefault('')).fields[0]).toEqual(rk);
+  });
+
+  it('„/Wertekasten“ folgt einer Feldliste mit Abschnitten – der üblichen, sonst der im Regelwerk', () => {
+    const ref = (key: string) => ({ page: 'p', key });
+    const plain: FieldSet = { ref: ref('a'), title: 'Einfach', pageTitle: 'R', inRules: true, fields: [rk] };
+    const book: FieldSet = { ref: ref('b'), title: 'Buch', pageTitle: 'R', inRules: false, fields: [rk, tp], layout };
+    const bookRules: FieldSet = { ...book, ref: ref('c'), inRules: true };
+    expect(statblockFieldSet([plain, book, bookRules], null)).toBe(bookRules);
+    expect(statblockFieldSet([plain, book, bookRules], book)).toBe(book);
+    expect(statblockFieldSet([plain, book], plain)).toBe(book);
+    expect(statblockFieldSet([plain], plain)).toBeNull();
+    expect(statblockFieldSet([{ ...book, layout: { ...layout, sections: [] } }], null)).toBeNull();
+    const s = statblockStats([plain, book], plain, () => own([]));
+    expect(s.def).toEqual(ref('b'));
+    expect(s.fields.map((f) => f.id)).toEqual(['rk', 'tp']);
+    expect(s).not.toHaveProperty('layout');
+    expect(statblockStats([plain], null, () => own([], { x: 1 })).values).toEqual({ x: 1 });
+  });
+
+  it('liest die Anordnung aus der Feldliste – gebundene Blöcke bekommen nie eine Kopie', () => {
+    const fs: Stats = { ...set([rk, tp]), layout };
+    const pages = [page('r', 'Regeln', doc(block('w', fs)), 'rules')];
+    const [found] = findFieldSets(pages);
+    expect(found?.layout).toBe(layout);
+    expect(findFieldSets([page('r', 'Regeln', doc(block('w', set([rk]))), 'rules')])[0]).not.toHaveProperty('layout');
+    expect(layoutOf(fs, null)).toBe(layout);
+    const bound = bindTo(own([rk], { rk: 12 }), found!);
+    expect(bound).not.toHaveProperty('layout');
+    expect(layoutOf(bound, found!)).toBe(layout);
+    // Feldliste verschwunden: keine Anordnung (die Werte bleiben im Raster).
+    expect(layoutOf(bound, null)).toBeNull();
+    expect(layoutOf(own([rk]), null)).toBeNull();
+    expect(layoutOf({ ...own([rk]), layout }, null)).toBe(layout);
+    const after = setStatValue(bound, rk, '14', found!);
+    expect(after).not.toHaveProperty('layout');
+    // „Eigene Felder“: die Anordnung kommt mit – sonst fiele der Block aufs Raster zurück.
+    const loose = unbind(bound, found!);
+    expect(loose.layout).toBe(layout);
+    expect(layoutOf(loose, null)).toBe(layout);
+    expect(unbind(own([rk]), null)).not.toHaveProperty('layout');
+    // „Als Feldliste merken“ nimmt die Anordnung mit.
+    expect(toFieldSet(loose).layout).toBe(layout);
+    expect(toFieldSet(own([rk]))).not.toHaveProperty('layout');
+  });
+
+  it('ergänzt eine Feldliste nur: Anordnung und fehlende genannte Felder hinten an', () => {
+    const current: Stats = { ...set([{ ...tp, name: 'Leben' }, rk]), values: {} };
+    const planned: Stats = { ...set([rk, tp, neu, notiz]), layout };
+    const added = new Set(['neu', 'no']);
+    const merged = mergeFieldSetLayout(current, planned, added)!;
+    expect(merged.fields.map((f) => f.id)).toEqual(['tp', 'rk', 'neu', 'no']);
+    // Ohne Angabe, was neu ist, kommt kein Feld dazu – nur die Anordnung (ein entferntes Feld kommt nie zurück).
+    expect(mergeFieldSetLayout(current, planned)!.fields.map((f) => f.id)).toEqual(['tp', 'rk']);
+    expect(mergeFieldSetLayout(current, planned, new Set(['neu']))!.fields.map((f) => f.id)).toEqual(['tp', 'rk', 'neu']);
+    expect(merged.fields[0]?.name).toBe('Leben');
+    expect(merged.layout).toBe(layout);
+    expect(mergeFieldSetLayout(merged, planned, added)).toBeNull();
+    expect(mergeFieldSetLayout(current, { ...planned, layout: undefined })).toBeNull();
+    expect(mergeFieldSetLayout(own([rk]), planned)).toBeNull();
+    // Eigene Anordnung bleibt; nur fehlende Felder kommen dazu.
+    const mine: Stats = { ...current, layout: { ...layout, entryEnd: '.' } };
+    const m2 = mergeFieldSetLayout(mine, planned, added)!;
+
+    expect(m2.layout?.entryEnd).toBe('.');
+    expect(m2.fields.map((f) => f.id)).toEqual(['tp', 'rk', 'neu', 'no']);
+    expect(layoutFieldIds(layout)).toEqual(['no', 'rk', 'neu', 'tp']);
   });
 });

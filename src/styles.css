@@ -10369,3 +10369,518 @@ path.map-plain {
 .ww-hover .scale-step {
   font-size: 17px;
 }
+
+/* ------------------------------------------------------------------------------------------------
+   Wertekasten (editor/Statblock, editor/StatsBook): Werte wie im Buch, darunter Abschnitte mit
+   Einträgen. Ruhig: Fläche, feine Linien, Inter; Gold nur für Verweise und Auswahl, Rot nur bei
+   Lebenspunkten am Boden. Knöpfe erscheinen beim Darüberfahren und nehmen keinen Platz ein.
+   ------------------------------------------------------------------------------------------------ */
+.wk,
+.wk-solo {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 14px 20px;
+  margin: 12px 0;
+  container: wk / inline-size;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-body);
+}
+.prose > .react-renderer > .wk,
+.prose .wk {
+  margin: 12px 0 18px;
+}
+.ww-block > .wk-solo {
+  margin: 0;
+}
+.ww-block:has(> .wk-solo) {
+  overflow: visible;
+}
+.wk .ww-block {
+  overflow: visible;
+}
+.wk-name {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text);
+  margin-bottom: 2px;
+}
+.wk-name .wk-val,
+.wk-name .wk-edit {
+  font-weight: 600;
+  color: var(--text);
+}
+.wk-head {
+  position: relative;
+}
+.wk-sub {
+  font-size: 13px;
+  font-style: italic;
+  color: var(--text-2);
+  margin-bottom: 8px;
+}
+.wk-sub .wk-val,
+.wk-sub .wk-lit {
+  color: var(--text-2);
+}
+.wk-rule {
+  height: 1px;
+  background: var(--line-strong);
+  margin: 10px 0;
+}
+.wk-lines {
+  display: grid;
+  gap: 1px;
+}
+.wk-line {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 14px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+/* Beschriftung und Wert laufen wie im Buch als Text weiter; ein langer Wert bricht unter sich um. */
+.wk-item {
+  min-width: 0;
+  max-width: 100%;
+}
+.wk-label {
+  font-weight: 600;
+  color: var(--text);
+}
+.wk-val {
+  color: var(--text-body);
+  font-variant-numeric: tabular-nums;
+  border-radius: 2px;
+  outline: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.wk-val[role='button'] {
+  cursor: text;
+}
+.wk-val[role='button']:hover,
+.wk-val[role='button']:focus-visible {
+  color: var(--text);
+  box-shadow: inset 0 -1px var(--line-strong);
+}
+.wk-val[role='button']:focus-visible {
+  background: var(--hover);
+}
+.wk-val.is-empty {
+  color: var(--text-3);
+}
+/* Ein leerer Wert ist nur ein Strich – größere Trefferfläche, ohne dass die Zeile sich verschiebt. */
+.wk-val.is-empty[role='button'] {
+  padding: 3px 4px;
+  margin: -3px -4px;
+}
+.wk-val.is-calc {
+  cursor: default;
+}
+.wk-val.wk-low {
+  color: var(--red);
+}
+/* Text der Vorlage („(EP“, „oder“, „im Hort; ÜB“) in derselben Farbe wie die Werte – die Zeile flackert nicht. */
+.wk-lit {
+  white-space: pre-wrap;
+}
+.wk-head .wk-edit {
+  font: inherit;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line-strong);
+  border-radius: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 3ch;
+  max-width: 100%;
+  outline: none;
+  vertical-align: baseline;
+  font-variant-numeric: tabular-nums;
+}
+.wk-head textarea.wk-edit {
+  resize: none;
+  overflow: hidden;
+  vertical-align: top;
+  line-height: inherit;
+}
+.wk-head .wk-edit:focus {
+  border-bottom-color: var(--gold-line);
+}
+.wk-head .wk-edit::placeholder {
+  color: var(--text-3);
+}
+
+/* Raster der Attribute: zwei Hälften über die Spalte verteilt, mit deutlichem Abstand dazwischen. */
+.wk-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  column-gap: 28px;
+  max-width: 560px;
+}
+.wk-grid table.wk-half {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0 2px;
+  margin: 0;
+  overflow: visible;
+  font-size: 13px;
+}
+.wk-grid .wk-half th,
+.wk-grid .wk-half td {
+  border: 0;
+  min-width: 0;
+  position: static;
+  vertical-align: middle;
+}
+.wk-grid .wk-half th {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-3);
+  text-align: center;
+  padding: 0 0 1px;
+  line-height: 1.2;
+  background: none;
+}
+.wk-grid .wk-half td {
+  height: 24px;
+  padding: 0;
+  font-size: 13px;
+  line-height: 24px;
+  white-space: nowrap;
+}
+.wk-grid .wk-half th:nth-child(1),
+.wk-glabel {
+  width: 26%;
+  font-weight: 600;
+  color: var(--text);
+}
+.wk-grid .wk-half th:nth-child(2),
+.wk-score {
+  width: 20%;
+  text-align: right;
+  padding-right: 10px !important;
+}
+.wk-mod,
+.wk-save {
+  text-align: center;
+  background: var(--hover);
+}
+.wk-save {
+  background: var(--active);
+}
+.wk-half td.wk-mod {
+  border-radius: 3px 0 0 3px;
+}
+.wk-half td.wk-save {
+  border-radius: 0 3px 3px 0;
+}
+.wk-half td.wk-mod:last-child {
+  border-radius: 3px;
+}
+.wk-grid .wk-edit {
+  width: 4ch !important;
+  text-align: center;
+}
+
+/* Knöpfe oben rechts: „+ Wert“, Zahnrad – und daneben „Als eigene Fläche“, alle auf einer Höhe. */
+.wk-tools {
+  position: absolute;
+  top: -6px;
+  right: 16px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.wk:hover .wk-tools,
+.wk-solo:hover .wk-tools,
+.wk:focus-within .wk-tools,
+.wk-solo:focus-within .wk-tools {
+  opacity: 1;
+}
+.wk-tools button,
+.ww-block:has(> .wk-solo) > button.ww-popout,
+.wk .ww-block > button.ww-popout {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--text-3);
+}
+.wk-tools button:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.wk .ww-block > button.ww-popout {
+  top: -6px;
+  right: -10px;
+}
+.ww-block:has(> .wk-solo) > button.ww-popout {
+  top: 8px;
+  right: 10px;
+}
+.wk-solo .wk-tools {
+  right: 16px;
+}
+.wk-more {
+  white-space: nowrap;
+}
+.wk-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-2);
+  margin: -4px 0 10px;
+}
+.wk-config {
+  margin-top: 10px;
+}
+.wk-config .stats-config {
+  margin-top: 0;
+}
+
+/* Abschnitte und Einträge im Rahmen */
+.wk .wk-content {
+  color: var(--text-body);
+}
+.wk .wk-sec {
+  position: relative;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text);
+  border-bottom: 1px solid var(--line-strong);
+  margin: 16px 0 6px;
+  padding-bottom: 3px;
+}
+.wk .wk-entry,
+.wk .wk-cont,
+.wk .wk-intro,
+.wk .wk-lead {
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 0 0 6px;
+}
+.wk .wk-entry {
+  position: relative;
+}
+/* Name des Eintrags (fett-kursiv, auch hinter seinem Griff); Kursives sonst in voller Farbe („Treffer:“). */
+.wk .wk-entry > :is(strong, em):first-child,
+.wk .wk-entry > .wk-handle + :is(strong, em),
+.wk .wk-entry > :is(strong, em):first-child :is(strong, em),
+.wk .wk-entry > .wk-handle + :is(strong, em) :is(strong, em) {
+  color: var(--text);
+  font-weight: 600;
+  font-style: italic;
+}
+.wk .wk-intro {
+  color: var(--text-2);
+  font-style: italic;
+}
+.wk .wk-intro strong {
+  color: var(--text-2);
+  font-weight: 600;
+  font-style: normal;
+}
+/* Verweise ruhig: ohne Symbol, laufen mit dem Text um. */
+.wk .wk-content .page-link {
+  display: inline;
+  font-style: normal;
+}
+.wk .wk-content .page-link-icon {
+  display: none;
+}
+.wk .wk-content ul,
+.wk .wk-content ol {
+  margin: 0 0 6px;
+}
+.wk .wk-lead:first-of-type {
+  margin-top: 10px;
+}
+/* Leere Zeile eines Abschnitts: hier beginnt ein neuer Eintrag. */
+.prose .wk p.wk-slot.wk-slot::before,
+.wk .wk-slot::before {
+
+  content: attr(data-hint);
+  color: var(--text-3);
+  pointer-events: none;
+  float: left;
+  height: 0;
+  font-style: normal;
+  font-weight: 400;
+}
+.wk:not(:hover):not(:focus-within) .wk-slot::before {
+  content: none !important;
+}
+.wk-handle {
+  position: absolute;
+  left: -22px;
+  top: 1px;
+  width: 18px;
+  padding: 0 !important;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: -2px;
+  color: var(--text-3);
+  background: none;
+  border: none;
+  border-radius: 3px;
+  cursor: pointer;
+  opacity: 0;
+  user-select: none;
+}
+.wk-handle-entry {
+  top: 2px;
+}
+.wk-sec:hover .wk-handle,
+.wk-entry:hover > .wk-handle,
+.wk-handle:focus-visible,
+.wk-sec:focus-within .wk-handle {
+  opacity: 1;
+}
+.wk-handle:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+/* Unten: „+ Abschnitt“ und „Auflösen“ sitzen auf der Kante (nur beim Darüberfahren), ohne Platz im Kasten. */
+.wk-foot {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: -11px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.wk-foot button {
+  pointer-events: auto;
+}
+.wk-foot .wk-tools {
+  position: static;
+  margin-left: auto;
+}
+.wk-add,
+.wk-foot .wk-tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--text-3);
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.wk:hover .wk-add,
+.wk:focus-within .wk-add,
+.wk-add:focus-visible,
+.wk:hover .wk-foot .wk-tools button,
+.wk-foot .wk-tools button:focus-visible {
+  opacity: 1;
+}
+
+.wk-add:hover,
+.wk-foot .wk-tools button:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+/* In der Fläche „Als eigene Fläche“: der Knopf steht unter dem Kasten und ist immer zu sehen. */
+.wk-foot.is-inline {
+  position: static;
+  margin-top: 8px;
+  pointer-events: auto;
+}
+.wk-foot.is-inline .wk-add {
+  opacity: 1;
+}
+.wk-adjust {
+  width: 5ch;
+  margin-left: 10px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--hover);
+  border: 0;
+  border-radius: 3px;
+  padding: 0 4px;
+  outline: none;
+  text-align: center;
+  vertical-align: baseline;
+}
+.wk-adjust::placeholder {
+  color: var(--text-2);
+}
+.wk-adjust:focus {
+  box-shadow: inset 0 -1px var(--gold-line);
+}
+.wk.is-playing .wk-line,
+.wk.is-playing .wk-entry,
+.wk.is-playing .wk-cont {
+  line-height: 1.4;
+}
+
+/* Breite: ab 640 px zwei Spalten wie im Buch; schmal ein Raster aus sechs Zeilen. */
+@container wk (min-width: 640px) {
+  .wk-content [data-node-view-content-react],
+  .wk-content:not(:has([data-node-view-content-react])) {
+    column-count: 2;
+    column-gap: 28px;
+  }
+  .wk-content .react-renderer:first-child,
+  .wk-content .wk-head,
+  .wk-content > .ww-block:first-child {
+    break-inside: avoid;
+  }
+  .wk .wk-sec {
+    break-after: avoid;
+  }
+  .wk .wk-entry,
+  .wk .wk-cont,
+  .wk .wk-intro {
+    break-inside: avoid;
+  }
+  .wk .wk-sec:first-child {
+    margin-top: 0;
+  }
+
+  .wk-grid {
+    column-gap: 18px;
+  }
+}
+@container wk (max-width: 419px) {
+  .wk-grid {
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    row-gap: 0;
+  }
+  .wk-half + .wk-half thead {
+    display: none;
+  }
+  .wk-line {
+    flex-direction: column;
+  }
+}

@@ -14,16 +14,18 @@
  *   („fehlende wieder anlegen“) zurück – aus dem Papierkorb nie.
  */
 import type { BlockData } from './blocks';
+import { dropDerived } from './formula';
 import type { LevelCell, LevelColumn, LevelLink, LevelRow, Levels } from './levels';
 import { cleanAliases, newPage } from './pages';
 import type { Ref } from './rooms';
-import type { StatField, StatValue, Stats } from './stats';
+import { ENTRY_MARKS, sectionNodes, STATBLOCK, statblockNode } from './statblock';
+import { mergeFieldSetLayout, type StatField, type StatLayout, type StatPart, type StatTpl, type StatValue, type Stats } from './stats';
 import { sectionOf } from './tree';
 import type { DocNode, Page, Section, ShelfArea } from './types';
 import {
   srdColumnId, srdFieldId, srdPageId, SRD_CATEGORIES, SRD_SOURCE,
   type SrdArea, type SrdBlock, type SrdCategory, type SrdClass, type SrdEntry, type SrdFeature, type SrdFieldSetSpec, type SrdFile,
-  type SrdId, type SrdInline, type SrdLevelTable, type SrdRefItem, type SrdSpellList, type SrdStructure, type SrdStructurePage,
+  type SrdId, type SrdInline, type SrdLayoutSpec, type SrdLevelTable, type SrdRefItem, type SrdSpellList, type SrdStructure, type SrdStructurePage,
   type SrdSubclass, type SrdTarget, type SrdTemplateSpec, type SrdTextItem,
 } from './srdFormat';
 
@@ -181,22 +183,79 @@ export function srdBlocksToDoc(blocks: readonly SrdBlock[], name: (id: SrdId) =>
   return out;
 }
 
-/** Benannter Text: „**Name (Gebrauch):** Text“, weitere Absätze folgen. */
-export function srdTextItemsToDoc(items: readonly SrdTextItem[], name: (id: SrdId) => string | undefined): DocNode[] {
+/**
+ * Benannter Text: „**Name (Gebrauch):** Text“, weitere Absätze folgen. Mit `entry` wird er ein Eintrag im Wertekasten:
+ * der Name fett und kursiv, abgeschlossen mit `end` (aus der Anordnung, im Deutschen „:“).
+ */
+export function srdTextItemsToDoc(
+  items: readonly SrdTextItem[],
+  name: (id: SrdId) => string | undefined,
+  opts: { entry?: true; end?: string } = {},
+): DocNode[] {
   const out: DocNode[] = [];
+  const end = opts.entry ? (opts.end ?? ':') : ':';
   for (const it of items) {
-    const label = it.usage ? `${it.name} (${it.usage}):` : `${it.name}:`;
-    const [first, ...rest] = it.body;
+    const label = `${it.usage ? `${it.name} (${it.usage})` : it.name}${end}`;
+    const head = opts.entry ? [textNode(label, ENTRY_MARKS.map((m) => ({ ...m })))] : inlineNodes([{ type: 'b', text: label }], name);
+    // Im Wertekasten stehen Aufzählungen (Zauberlisten „Beliebig oft: …“) als eigene Zeilen wie im Buch – genauso, wie
+    // ein Eintrag aus dem Menü sie anlegt.
+    const [first, ...rest] = opts.entry ? flattenLists(it.body) : it.body;
     if (first?.type === 'p') {
-      out.push(para(inlineNodes([{ type: 'b', text: label }, ' ', ...first.c], name)));
+      out.push(para([...head, ...inlineNodes([' ', ...first.c], name)]));
       out.push(...srdBlocksToDoc(rest, name));
     } else {
-      out.push(para(inlineNodes([{ type: 'b', text: label }], name)));
+      out.push(para(head));
       out.push(...srdBlocksToDoc(it.body, name));
     }
   }
   return out;
 }
+
+/** Aufzählungspunkte (ohne Nummern) werden gewöhnliche Absätze; alles andere bleibt. */
+function flattenLists(blocks: readonly SrdBlock[]): SrdBlock[] {
+  return blocks.flatMap((b): SrdBlock[] => (b.type === 'ul' ? b.items.flatMap(flattenLists) : [b]));
+}
+
+const heading3 = (text: string): DocNode => ({ type: 'heading', attrs: { level: 3 }, content: [{ type: 'text', text }] });
+
+/** Vorlage einer Zeile: Feld-Schlüssel → Feld-Kennung. */
+function tplIds(tpl: StatTpl): StatTpl {
+  return tpl.map((p) => {
+    if (typeof p === 'string') return p;
+    if ('f' in p) return { f: srdFieldId(p.f) };
+    if ('opt' in p) return { opt: tplIds(p.opt) };
+    return { first: p.first.map(tplIds) };
+  });
+}
+
+function partIds(p: StatPart): StatPart {
+  switch (p.kind) {
+    case 'subtitle':
+      return { kind: 'subtitle', tpl: tplIds(p.tpl) };
+    case 'lines':
+      return { kind: 'lines', lines: p.lines.map((l) => ({ ...l, tpl: tplIds(l.tpl) })) };
+    case 'grid':
+      return { kind: 'grid', grid: { ...p.grid, rows: p.grid.rows.map((r) => ({ label: r.label, fields: r.fields.map(srdFieldId) })) } };
+  }
+}
+
+/**
+ * Anordnung aus structure.json als Anordnung einer Feldliste: Schlüssel werden Kennungen (`srd521-f-<key>`), `src`
+ * fällt weg (gehört nur zur Übernahme). Rein und deterministisch.
+ */
+export function srdStatLayout(spec: SrdLayoutSpec): StatLayout {
+  return {
+    parts: spec.parts.map(partIds),
+    sections: spec.sections.map(({ src: _src, ...k }) => k),
+    entryEnd: spec.entryEnd,
+  };
+}
+
+/** Hat die Anordnung Abschnitte, die die Übernahme füllt? Dann kommt der Werte-Block in einen Wertekasten. */
+const framesEntries = (fs: SrdFieldSetSpec | null): fs is SrdFieldSetSpec & { layout: SrdLayoutSpec } =>
+  fs?.layout !== undefined && fs.layout.sections.some((k) => k.src !== undefined);
+
+const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 
 const heading2 = (text: string): DocNode => ({ type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text }] });
 
@@ -221,6 +280,7 @@ export function srdStatField(f: SrdFieldSetSpec['fields'][number]): StatField {
   if (f.dflt !== undefined) out.dflt = f.dflt;
   if (f.type === 'formula' && f.expr !== undefined) out.expr = f.expr;
   if (f.sign) out.sign = true;
+  if (f.type === 'number' && f.auto !== undefined) out.auto = f.auto;
   return out;
 }
 
@@ -276,6 +336,13 @@ export interface SrdImportReport {
   edited: string[];
   /** Verweise auf Einträge, die im Datenstand fehlen (sollte 0 sein). */
   unresolved: number;
+  /** Aufgefrischte Seiten, die dabei zum ersten Mal einen Wertekasten bekommen (Wesen aus 0.1.12). */
+  statblocks: number;
+  /**
+   * Feldlisten (Namen), deren Seite der Spielleiter verändert hat und denen die Anordnung als Wertekasten fehlt, die
+   * der Datenstand jetzt hat. Nur mit `addLayout` wird sie ergänzt – sonst bleibt die Seite, wie sie ist.
+   */
+  layoutOffer: string[];
 }
 
 export interface SrdImportPlan {
@@ -289,6 +356,11 @@ export interface SrdImportPlan {
 export interface SrdImportOptions {
   /** „Fehlende wieder anlegen“: früher übernommene, endgültig gelöschte Seiten neu anlegen. */
   restoreMissing?: boolean;
+  /**
+   * Anordnung als Wertekasten auch in veränderte Feldlisten eintragen (`layoutOffer`): nur die betroffenen Feldlisten
+   * ändern sich, und nur dazu (`mergeFieldSetLayout`); alles andere bleibt, die Seite gilt weiter als verändert.
+   */
+  addLayout?: boolean;
 }
 
 /** Eine geplante Seite, bevor sie mit dem Bestand abgeglichen wird. */
@@ -388,9 +460,24 @@ export function planSrdImport(
         if (v !== undefined) values[srdFieldId(f.key)] = v;
       }
     }
-    const stats: Stats = { title: '', def, fields, values };
+    // Werte, die genau ihrer Vorgabe-Rechnung entsprechen (Rettungswurf = Mod), bleiben leer und folgen so den Attributen.
+    const stats = dropDerived({ title: '', def, fields, values }, fields);
     return [blockNode({ id: `${pageId}-stats`, kind: 'stats', stats })];
+
   };
+
+  /** Abschnitte des Wertekastens in der Reihenfolge der Arten; leere fallen weg (FORMAT.md § 5). */
+  const sectionDocs = (layout: SrdLayoutSpec, entry: unknown): DocNode[] =>
+    layout.sections.flatMap((k) => {
+      if (k.src === undefined) return [];
+      const v = pathValue(entry, k.src);
+      const opts = { entry: true as const, end: layout.entryEnd };
+      let nodes: DocNode[] = [];
+      if (Array.isArray(v)) nodes = srdTextItemsToDoc(v as SrdTextItem[], name, opts);
+      else if (isRecord(v) && Array.isArray(v['items']))
+        nodes = [...srdBlocksToDoc(Array.isArray(v['intro']) ? (v['intro'] as SrdBlock[]) : [], name), ...srdTextItemsToDoc(v['items'] as SrdTextItem[], name, opts)];
+      return nodes.length ? [heading3(k.title), ...nodes] : [];
+    });
 
   const levelsBlock = (pageId: string, t: Pick<SrdLevelTable, 'first' | 'last' | 'columns'> & { title?: string; rows?: SrdLevelTable['rows'] }): DocNode => {
     const columns: LevelColumn[] = t.columns.map((c) => {
@@ -446,6 +533,7 @@ export function planSrdImport(
     if (s.fieldSets) {
       for (const fs of structure.fieldSets) {
         const stats: Stats = { title: fs.name, define: true, def: null, fields: fs.fields.map(srdStatField), values: {} };
+        if (fs.layout) stats.layout = srdStatLayout(fs.layout);
         content.push(blockNode({ id: `srd521-fs-${fs.id.split(':')[2] ?? ''}`, kind: 'stats', stats }));
       }
     }
@@ -477,23 +565,16 @@ export function planSrdImport(
     const area = resolveArea(e.parent);
     const icon = kinds[0]?.icon ?? resolveIcon(e.parent);
     const pageId = srdPageId(e.id);
-    const content: DocNode[] = [...statsBlock(pageId, setFor(what), e)];
+    const fs = setFor(what);
+    const stats = statsBlock(pageId, fs, e);
+    // Mit Abschnitten aus dem Eintrag (Wesen): Werte und Abschnitte stehen zusammen im Wertekasten.
+    const content: DocNode[] = framesEntries(fs) && stats[0] ? [statblockNode(stats[0], sectionDocs(fs.layout, e))] : [...stats];
     if (e.category === 'classes') content.push(levelsBlock(pageId, e.table));
     // Verweiszeilen (fest lesbare Form, siehe FORMAT.md § 3).
     if (e.category === 'spells' && e.classes.length) content.push(refsLine(L.spellClasses, e.classes.map((id) => ({ id })), name));
     if (e.category === 'backgrounds') content.push(refsLine(L.backgroundFeat, [e.feat], name));
     // Waffen: Eigenschaften und Meisterschaft stehen schon als Verweiszeilen im Text (mit Reichweite wie gedruckt).
     content.push(...srdBlocksToDoc(e.body, name));
-    if (e.category === 'creatures') {
-      const section = (title: string, nodes: DocNode[]) => {
-        if (nodes.length) content.push(heading2(title), ...nodes);
-      };
-      section(L.traits, srdTextItemsToDoc(e.traits, name));
-      section(L.actions, srdTextItemsToDoc(e.actions, name));
-      section(L.bonusActions, srdTextItemsToDoc(e.bonusActions, name));
-      section(L.reactions, srdTextItemsToDoc(e.reactions, name));
-      if (e.legendary) section(L.legendary, [...srdBlocksToDoc(e.legendary.intro, name), ...srdTextItemsToDoc(e.legendary.items, name)]);
-    }
     if (e.category === 'species' && e.traits.length) content.push(heading2(L.speciesTraits), ...srdTextItemsToDoc(e.traits, name));
     if (e.category === 'classes' && e.multiclass.length) content.push(heading2(L.multiclass), ...srdBlocksToDoc(e.multiclass, name));
     make(e.id, e.parent, { title: e.name, order: e.order, icon, area, aliases: [e.nameEn, ...(e.aliases ?? [])], content, kinds });
@@ -537,7 +618,16 @@ export function planSrdImport(
   structure.templates.forEach((t, i) => {
     const pageId = srdPageId(t.id);
     const fs = t.fieldSet ? structure.fieldSets.find((x) => x.id === t.fieldSet) ?? null : null;
-    const content: DocNode[] = [...statsBlock(pageId, fs, null)];
+    const stats = statsBlock(pageId, fs, null);
+    const kinds = fs?.layout?.sections ?? [];
+    // Vorlage mit Abschnitten: ein leerer Wertekasten mit diesen Abschnitten (Überschrift und ein leerer Absatz je Art).
+    const content: DocNode[] =
+      t.sections && kinds.length && stats[0]
+        ? [statblockNode(stats[0], t.sections.flatMap((key) => {
+            const kind = kinds.find((k) => k.key === key);
+            return kind ? sectionNodes(kind) : [];
+          }))]
+        : [...stats];
     if (t.levels) content.push(levelsBlock(pageId, { ...t.levels, title: '' }));
     content.push(...srdBlocksToDoc(t.body, name));
     make(t.id, t.parent, { title: t.name, order: i, icon: t.icon, area: null, isTemplate: true, content });
@@ -558,9 +648,13 @@ function reconcile(
   const existing = new Map<string, Page>();
   for (const p of existingPages) existing.set(p.id, p);
   const known = new Set(imported);
+  /** Felder, die erst mit der Anordnung dazukamen – nur sie trägt „Anordnung ergänzen“ nach. */
+  const withLayout = new Set(structure.fieldSets.flatMap((fs) => fs.fields.filter((f) => f.withLayout).map((f) => srdFieldId(f.key))));
   const counts: Record<SrdPlanStatus, number> = { new: 0, restored: 0, updated: 0, same: 0, edited: 0, trashed: 0, missing: 0 };
   const byArea: Record<SrdPlanArea, number> = { party: 0, bestiary: 0, items: 0, spells: 0, rules: 0, templates: 0 };
   const edited: string[] = [];
+  const layoutOffer: string[] = [];
+  let statblocks = 0;
   const out: Page[] = [];
   /** Seiten, die nach dem Übernehmen sichtbar da sind (lebend, nicht im Papierkorb). */
   const alive = new Set<string>();
@@ -586,6 +680,15 @@ function reconcile(
       continue;
     }
     if (cur.origin?.id !== pl.srdId || !untouchedSinceImport(cur)) {
+      const offer = cur.origin?.id === pl.srdId ? layoutOffers(cur, p, withLayout) : [];
+      for (const o of offer) if (!layoutOffer.includes(o.name)) layoutOffer.push(o.name);
+      if (offer.length && opts.addLayout) {
+        // Nur die Feldlisten bekommen ihre Anordnung dazu; Prüfsumme bleibt alt – die Seite bleibt „verändert“.
+        const merged = new Map(offer.map((o) => [o.id, o.stats]));
+        counts.updated++;
+        out.push({ ...cur, content: mergeDefines(cur.content, merged), tabs: cur.tabs.map((t) => ({ ...t, content: mergeDefines(t.content, merged) })), updatedAt: now });
+        continue;
+      }
       counts.edited++;
       edited.push(cur.id);
       continue;
@@ -595,6 +698,8 @@ function reconcile(
       continue;
     }
     counts.updated++;
+    // Gezählt werden Wesen, nicht die Vorlage „Wesen“, die ebenfalls einen Rahmen bekommt.
+    if (!p.isTemplate && !hasStatblock(cur.content) && hasStatblock(p.content)) statblocks++;
     // Aufgefrischt wird nur, was aus dem Datenstand kommt; Stelle, Symbol, Ausblenden, Banner … bleiben bei ihm – auch
     // die Arten: sie werden nur beim Anlegen gesetzt, eine entfernte Art kommt nie wieder.
     out.push({ ...cur, title: p.title, aliases: p.aliases, content: p.content, tabs: p.tabs, blocks: p.blocks, origin: p.origin, updatedAt: now });
@@ -638,7 +743,56 @@ function reconcile(
 
   const importedNext = new Set(imported);
   for (const pl of planned) if (alive.has(pl.page.id) || existing.has(pl.page.id)) importedNext.add(pl.srdId);
-  return { pages: out, report: { counts, byArea, edited, unresolved }, imported: [...importedNext].sort() };
+  return { pages: out, report: { counts, byArea, edited, unresolved, statblocks, layoutOffer }, imported: [...importedNext].sort() };
+}
+
+const hasStatblock = (n: DocNode): boolean => n.type === STATBLOCK || (n.content ?? []).some(hasStatblock);
+
+const statsData = (n: DocNode): { id: string; stats: Stats } | null => {
+  if (n.type !== 'wwBlock') return null;
+  const d = n.attrs?.['data'] as BlockData | undefined;
+  return d?.kind === 'stats' ? { id: d.id, stats: d.stats } : null;
+};
+
+const defineBlocks = (doc: DocNode, into: Map<string, Stats> = new Map()): Map<string, Stats> => {
+  const b = statsData(doc);
+  if (b?.stats.define) into.set(b.id, b.stats);
+  doc.content?.forEach((c) => defineBlocks(c, into));
+  return into;
+};
+
+/**
+ * Feldlisten einer veränderten Seite, denen die geplante Anordnung fehlt (gleiche Block-Kennung, irgendwo auf der
+ * Seite): je Block der nachgetragene Stand (`mergeFieldSetLayout`) und der Name der Feldliste.
+ */
+function layoutOffers(cur: Page, planned: Page, added: ReadonlySet<string>): { id: string; name: string; stats: Stats }[] {
+  const wanted = defineBlocks(planned.content);
+  const have = new Map<string, Stats>();
+  for (const d of [cur.content, ...cur.tabs.map((t) => t.content)]) defineBlocks(d, have);
+  const out: { id: string; name: string; stats: Stats }[] = [];
+  for (const [id, plan] of wanted) {
+    const mine = have.get(id);
+    if (!plan.layout || !mine || mine.layout) continue;
+    const next = mergeFieldSetLayout(mine, plan, added);
+
+    if (next) out.push({ id, name: plan.title || mine.title, stats: next });
+  }
+  return out;
+}
+
+/** Ersetzt nur die Daten der genannten Feldlisten; jeder andere Knoten bleibt dasselbe Objekt. */
+function mergeDefines(n: DocNode, merged: ReadonlyMap<string, Stats>): DocNode {
+  const b = statsData(n);
+  const next = b ? merged.get(b.id) : undefined;
+  if (b && next && n.attrs) return { ...n, attrs: { ...n.attrs, data: { ...(n.attrs['data'] as object), stats: next } } };
+  if (!n.content) return n;
+  let changed = false;
+  const content = n.content.map((c) => {
+    const m = mergeDefines(c, merged);
+    if (m !== c) changed = true;
+    return m;
+  });
+  return changed ? { ...n, content } : n;
 }
 
 /** Ziele aller Verweise eines Textes: `pageLink` und Verweis-Zellen in Stufen-Blöcken. */
@@ -687,7 +841,7 @@ export function srdIsReimport(c: Record<SrdPlanStatus, number>): boolean {
   return c.updated + c.same + c.edited + c.trashed + c.missing > 0;
 }
 
-/** Ist etwas zu tun (neu anlegen oder auffrischen)? */
-export function srdHasWork(c: Record<SrdPlanStatus, number>): boolean {
-  return c.new + c.restored + c.updated > 0;
+/** Ist etwas zu tun (neu anlegen, auffrischen oder eine Anordnung anbieten)? */
+export function srdHasWork(c: Record<SrdPlanStatus, number>, offers = 0): boolean {
+  return c.new + c.restored + c.updated + offers > 0;
 }

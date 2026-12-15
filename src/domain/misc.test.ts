@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { excerpt, linkedIds, mentionedIn, plainText, relabelLinks } from './links';
+import { excerpt, linkedIds, linkLabel, mentionedIn, plainText, relabelLinks } from './links';
 import { arcPath, clampMeter, fraction, symbolClick, wedgePath } from './meter';
 import { fillFromTemplate, isBlankPage, newPage, pageFromTemplate } from './pages';
 import { normalize, pushRecent, searchPages } from './search';
@@ -242,5 +242,19 @@ describe('Bereich beim Laden', () => {
     const story = revivePage({ id: 'b', area: 'rules', story: true });
     expect(story?.area).toBeNull();
     expect(story && sectionOf(story)).toBe('story');
+  });
+});
+
+describe('Beschriftung eines Verweises', () => {
+  it('zeigt den aktuellen Titel – außer klein und gebeugt im Satz geschrieben', () => {
+    expect(linkLabel('Gepackt', 'gepackt')).toBe('gepackt');
+    expect(linkLabel('Gepackt', 'gepackte')).toBe('gepackte');
+    expect(linkLabel('Verängstigt', 'verängstigten')).toBe('verängstigten');
+    // Groß geschrieben (wie beim Anlegen eines Verweises) oder etwas anderes: der Titel.
+    expect(linkLabel('Gepackt (Zustand)', 'Gepackt')).toBe('Gepackt (Zustand)');
+    expect(linkLabel('Hans', 'hansa')).toBe('Hans');
+    expect(linkLabel('Gepackt', 'gefesselt')).toBe('Gepackt');
+    expect(linkLabel('Gepackt', '')).toBe('Gepackt');
+    expect(linkLabel('Gepackt', undefined)).toBe('Gepackt');
   });
 });

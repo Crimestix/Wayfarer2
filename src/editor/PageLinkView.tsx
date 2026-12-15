@@ -1,6 +1,8 @@
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react';
 import { useRef, useState } from 'react';
+import { linkLabel } from '../domain/links';
 import { displayTitle } from '../domain/pages';
+
 import { useApp, useWorkspace } from '../ui/context';
 import { HoverPreview } from '../ui/HoverPreview';
 import { PageIcon } from '../ui/icons';
@@ -13,7 +15,7 @@ export function PageLinkView({ node, selected }: NodeViewProps) {
   const id = String(node.attrs['id'] ?? '');
   const page = ws.get(id);
   const missing = !page || page.deletedAt !== null;
-  const label = page && !missing ? displayTitle(page) : String(node.attrs['label'] || 'Seite fehlt');
+  const label = page && !missing ? linkLabel(displayTitle(page), node.attrs['label']) : String(node.attrs['label'] || 'Seite fehlt');
   const ref = useRef<HTMLSpanElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [hover, setHover] = useState<DOMRect | null>(null);

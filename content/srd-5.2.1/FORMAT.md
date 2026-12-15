@@ -83,7 +83,13 @@ bold text ending in `:` followed only by pageLinks, `, ` separators and parenthe
 
 Text items (`SrdTextItem`: creature traits/actions, species traits) render as: paragraph
 `[bold "<name> (<usage>):", " ", …inlines of body[0] if it is a p]`, then the remaining body blocks. Without usage:
-`"<name>:"`.
+`"<name>:"`. Inside a Wertekasten (creature sections, §5) the name run is an **entry**: marks `bold` + `italic`
+(`ENTRY_MARKS` of `src/domain/statblock.ts`), ended by the layout's `entryEnd` (`":"`). Species traits stay bold only. Lists inside an
+entry (`ul`) become plain paragraphs below it (`flattenLists`), so every block of the Wertekasten is an entry or its
+continuation. Condition words (`CONDITION_WORDS`, any ending: „bezaubert“, „gepackte“) and spells after „Zauber“
+(also chains with „oder“, „und“, „,“) in creature texts are `ref`s (`linkStatblockText` in
+`scripts/srd/wesen-lib.mjs`; `scripts/srd/wesen-verweise.mjs` adds them to an existing `creatures.json`,
+idempotent). A link shows the page title, except when written lowercase and inflected in the sentence (`linkLabel`).
 
 Converter rules for text: German from the German PDF; repair hyphenation and split words ("Schut zherr" →
 "Schutzherr", "Tentakel angriffe" → "Tentakelangriffe"); typographic quotes „…“; dice as printed with `W` ("2W6+5");
@@ -117,11 +123,15 @@ pdfPage?`. Strings are "as printed" (German); a missing value is `""` (strings) 
 - **spells** `level (0 = Zaubertrick), school, schoolName, castingTime, ritual, range, components{v,s,m,material?},
   componentsText, duration, concentration, classes (class ids)`. "Verwenden von Zauberplätzen höheren Grades" /
   "Verbesserung des Zaubertricks" stays in `body` as a paragraph with a bold label. `parent = group:spells-<level>`.
-- **creatures** `size, sizes[], type, typeKey, alignment, ac, initiative{mod,score}, hp{avg,dice}, speed,
+- **creatures** `header, size, sizes[], type, typeKey, alignment, ac, initiative{mod,score}, hp{avg,dice}, speed,
   abilities{str…cha:{score,mod,save}}, skills, vulnerabilities, resistances, immunities, gear, senses, languages, cr,
   crValue, xp, xpLair?, pb, traits, actions, bonusActions, reactions, legendary{intro,items}|null`.
-  `parent = group:creatures-<typeKey>` (swarms by their creature type). 336 stat blocks in 5.2.1 (incl. the
-  Animals appendix).
+  `parent = group:creatures-<typeKey>` (swarms by their creature type). 330 stat blocks in 5.2.1 (incl. the
+  Animals appendix). `header` = the line printed under the name, verbatim („Große Aberration, rechtschaffen böse“,
+  „Kleiner oder mittelgroßer Humanoide (Magier), neutral“); it starts with the inflected first size, names every
+  size and contains `alignment` (`creatureHeaderProblem`). Legendary Resistance is a trait with `usage`
+  („3-mal täglich, im Hort 4-mal täglich“); `legendary.intro` keeps its bold-only „Anwendungen legendärer Aktionen:“.
+  SRD 5.2.1 has no mythic actions, lair actions or regional effects; the layout offers them for the GM's own text.
 - **magicItems** `categoryText, categoryKey, rarityText, rarity, attunement, attunementNote?, attunementText ("Nein" |
   "Ja" | "Ja (von einem Magier)"), weight?, price?, effect, base?`. One page per base item; "+1/+2/+3" variants stay
   one entry. `parent = group:magic-items-<categoryKey>`.
@@ -152,14 +162,18 @@ Pages (all normal pages; `area` from the structure page / category: rules, besti
    Content, top to bottom:
    - Werte block (if a Feldliste targets the entry): `{type:'wwBlock', attrs:{data:{id:'<pageId>-stats',
      kind:'stats', stats:{title:'', def:<Feldliste ref>, fields:<copy of the Feldliste's StatFields>, values}}}}`;
-     `values` from `src` (§7).
+     `values` from `src` (§7). The layout is never copied into bound blocks; they read it through the Feldliste.
+   - **Wertekasten**: if the Feldliste's `layout.sections` has at least one kind with `src` (today: creatures), the
+     Werte block goes into a frame `{type:'wwStatblock', content:[<Werte block>, ...sections]}` (no attrs). Per kind
+     in layout order with `src`: `v = entry[src]`; an array of `SrdTextItem` gives the items, `{intro, items}` gives
+     the intro blocks and then the items; nothing → section omitted; else `heading level 3 (kind.title)` followed by
+     the nodes, items as entries (§3). Everything else (Stufen, Verweiszeilen, body) follows after the frame.
    - Stufen block for classes and subclasses with a table: `{id:'<pageId>-levels', kind:'levels',
      levels:{title, first, last, columns, rows}}` (§6).
    - Verweiszeilen: spells `Klassen:`; backgrounds `Talent:`; weapons `Eigenschaften:` and `Meisterschaft:`.
    - `body`.
-   - creatures: sections `h2` "Merkmale", "Aktionen", "Bonusaktionen", "Reaktionen", "Legendäre Aktionen"
-     (intro, then items) – empty sections omitted. species: `h2` "Merkmale" + traits. classes: `h2`
-     "Klassenkombination" + multiclass (if any).
+   - species: `h2` "Merkmale" + traits. classes: `h2` "Klassenkombination" + multiclass (if any). (Creature
+     sections are inside the Wertekasten, see above; 0.1.12 put them as `h2` below the Werte block.)
 3. **Class parts** as subpages of the class page: features (order = `feature.order`), then subclasses
    (order 1000 + index), then the spell list (order 2000). Subclass features are subpages of the subclass.
    Feature page: Werte (Merkmal (5E): "Stufe" = levels joined "4, 8, 12, 16, 19") + body. Spell list page: per
@@ -167,7 +181,13 @@ Pages (all normal pages; `area` from the structure page / category: rules, besti
 4. **Vorlagen** (`structure.templates`, the one exception to "keine mitgelieferten Vorlagen", only via this import):
    `isTemplate: true`, `area: null`, `parentId` = parent template page or null, title, icon; content = a Werte
    block **bound** to the Feldliste (not `define`, no values), an empty Stufen block with the given columns, then the
-   skeleton body. Origin set like entries.
+   skeleton body. With `sections` (kind keys of the Feldliste's layout) the Werte block is a Wertekasten holding
+   `sectionNodes(kind)` per key (h3 title, intro, one empty paragraph): „Wesen“ = Merkmale + Aktionen. Origin set
+   like entries.
+
+The „Feldlisten (5E)“ define block of a Feldliste with `layout` carries `stats.layout = srdStatLayout(spec)`: every
+`{f: key}` and grid field key becomes `srdFieldId(key)`, `src` is dropped; deterministic, passes `reviveLayout`
+unchanged.
 
 Werte block placement: inline `wwBlock` at the top of the page text (as `fieldSetDoc` does), never in the sidebar.
 
@@ -223,20 +243,56 @@ number → that number. Empty/unparsable value, unknown name, cycle, division by
   (b) hash differs → untouched, reported "N Seiten hast du verändert – nicht angefasst"; (c) in trash → untouched;
   (d) id in the imported list but page gone → not recreated unless the GM ticks "fehlende wieder anlegen";
   (e) never imported → created. Nothing is ever deleted or moved.
+- Report: `statblocks` = updated pages that get their first `wwStatblock` („<n> Wesen bekommen den neuen
+  Wertekasten.“). `layoutOffer` = names of Feldlisten on an **edited** page whose define block (same block id, any
+  depth, also in tabs) lacks the `layout` the plan has. Only with the option `addLayout` (unticked checkbox in the
+  dialog) such a page is written with just those blocks replaced by `mergeFieldSetLayout(current, planned)` (layout
+  added, missing referenced fields appended; names, order, values unchanged); every other node stays identical and
+  `origin.hash` is not restamped, so the page stays „verändert“. It counts as `updated`.
+- Upgrade from 0.1.12 (never automatic on open): one „Regelwerk übernehmen“ refreshes the untouched Feldliste
+  (layout + `header`, `initiative-score`, `xp-lair`), so every bound creature block draws the book head; untouched
+  creature pages and the „Wesen“ template get the Wertekasten; edited pages keep their form and get the adopt hint
+  („… darunter in den Wertekasten holen“) in the editor.
 
 ## 10. Feldlisten and Vorlagen (data: `structure.json`)
 
 Labels (`labels`, all required): the headings and ref-line labels the import puts around parts of an entry –
-`traits`, `actions`, `bonusActions`, `reactions`, `legendary` (creature sections), `speciesTraits`, `multiclass`,
+`speciesTraits`, `multiclass`,
 `spellClasses` (ref line of a spell), `backgroundFeat`, `cantrips`, `spellLevel` (with "{n}" for the level). Weltwerk
 itself holds no visible rules text.
 
 Feldlisten (`fieldSets`, names end in "(5E)"): Wesen, Zauber, Gegenstand, Waffe, Rüstung, Klasse, Merkmal, Spezies,
 Hintergrund, Talent, Spielerfigur. Highlights:
-- Wesen: Größe, Typ, Gesinnung, RK, Initiative (sign), TP (pool, life), Trefferpunktewürfel, Bewegungsrate,
+- Wesen: Kopfzeile (`header`), Größe, Typ, Gesinnung, RK, Initiative (sign), Initiativewert (`initiative-score`,
+  number – two creatures print a score ≠ 10 + mod), TP (pool, life), Trefferpunktewürfel, Bewegungsrate,
   per ability `Stä` (1–30) / `Stä-Mod` (Rechnung `abrunden((Stä - 10) / 2)`, sign) / `Stä-RW` (number, sign;
   printed in 5.2.1), Fertigkeiten, Anfälligkeiten, Resistenzen, Immunitäten, Ausrüstung, Sinne, Sprachen, HG (text,
-  "1/4"), EP, ÜB (sign).
+  "1/4"), EP, EP im Hort (`xp-lair`), ÜB (sign).
+- Derived values (`SrdFieldSpec.auto?`, numbers only, never empty → `StatField.auto`): a Rechnung used while the
+  value is empty; typing a number overrides it, emptying it brings the Rechnung back. Wesen: `Stä-RW` … `Cha-RW` =
+  `[Stä-Mod]` …, Initiative = `[Ges-Mod]`, Initiativewert = `10 + Initiative`, ÜB = `max(2, aufrunden(HG / 4) + 1)`
+  (HG "1/8" counts as a fraction). The import stores no value that equals its Rechnung (`dropDerived`), so only the
+  book's exceptions are kept. EP is not derived from HG (the table is not a formula).
+- `withLayout?: true` on a field: on an **edited** Feldliste the field is appended only together with the layout
+  (`mergeFieldSetLayout(current, planned, added)`); a field the GM removed otherwise is never re-added. Today:
+  `header`, `initiative-score`, `xp-lair`.
+- A layout line with `always: true` is drawn even when empty (Sprachen: „—“ like the book).
+
+Layout (`SrdFieldSetSpec.layout?: SrdLayoutSpec`, Wesen only): the Wertekasten as in the book, all ids are field
+keys.
+- `parts`: subtitle `first: [header] | [size, ", ", type, ", ", alignment]`; lines RK / Initiative (joined,
+  `+7 (17)`) / TP (`150 (20W10+40)`) / Bewegungsrate; grid `heads ["Mod","RW"]`, `split 3`, rows Stä Ges Kon / Int
+  Wei Cha (score, mod, save); lines Fertigkeiten, Anfälligkeiten, Resistenzen, Immunitäten, Ausrüstung, Sinne,
+  Sprachen, HG `10 (EP 5.900 oder 7.200 im Hort; ÜB +4)`.
+- `sections` (`SrdSectionKindSpec` = `StatSectionKind` + `src?`), book order: Merkmale (`traits`, initial), Aktionen
+  (`actions`, initial), Bonusaktionen, Reaktionen, Legendäre Aktionen (intro „Anwendungen legendärer Aktionen:“),
+  Mythische Aktionen (intro „Auslöser:“), Hortaktionen, Regionale Effekte. `src` only on the first five
+  (`SRD_SECTION_SOURCES`). Presets: Legendäre Resistenz (3-mal täglich), Mythisches Merkmal, Zauberwirken,
+  Mehrfachangriff, Nah-/Fernkampfangriff, Rettungswurf-Effekt, Bonusaktion, Reaktion (Auslöser/Antwort), Legendäre
+  Aktion, Effekt. Mythic, lair and regional texts are not in SRD 5.2.1; their notes and intros are our own words.
+- `entryEnd: ":"`.
+- Validation: every key is a field of the set; kind keys unique, titles non-empty; `src` ∈ `SRD_SECTION_SOURCES`;
+  `entryEnd` non-empty; a template's `sections` exist in the layout of its `fieldSet`.
 - Spielerfigur (no entries yet; for the later player sheet in "Gruppe"): Stufe (1–20), ÜB =
   `aufrunden(Stufe / 4) + 1`, abilities (default 10) with Mod, `Stä-RW geübt` (0/1) and `Stä-RW =
   [Stä-Mod] + ÜB * [Stä-RW geübt]`, 18 skills with `<Fertigkeit> geübt` (0/1/2 = expertise) and
@@ -246,7 +302,7 @@ Hintergrund, Talent, Spielerfigur. Highlights:
   (no check field type now).
 
 Vorlagen (`templates`): Klasse (Werte + Stufen 1–20: Übungsbonus, Klassenmerkmale), Unterklasse (Stufen 3–20:
-Merkmale), Merkmal, Wesen (headings Merkmale/Aktionen/Bonusaktionen/Reaktionen/Legendäre Aktionen), Zauber,
+Merkmale), Merkmal, Wesen (Wertekasten with `sections: ["traits", "actions"]`, empty body), Zauber,
 Gegenstand with sub-kinds Waffe and Rüstung, Spezies, Hintergrund, Talent. No "Spielerfigur" template yet.
 
 ## 11. Legal
