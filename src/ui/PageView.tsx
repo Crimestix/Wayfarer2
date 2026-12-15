@@ -30,6 +30,7 @@ import { ForkMark, kindChoiceEntries, NewChildInput, PlayMark, storyMenuEntries 
 import { changeSummary } from './storyOps';
 import { TemplateSyncButton } from './TemplateSync';
 import { MapView, type MapFocusRequest } from './MapView';
+import { TimelineView } from './TimelineView';
 import { MapList } from './MapList';
 import { MapSide } from './MapSide';
 import { MapTrip } from './MapTrip';
@@ -155,6 +156,7 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
   }, [tabRequest, page.id]);
   const tab = validTab(page, tabState);
   const mapTab = page.tabs.find((t) => t.id === tab && t.map !== undefined);
+  const timelineTab = page.tabs.find((t) => t.id === tab && t.timeline !== undefined);
   // Alle Kartenänderungen laufen hierdurch (sofort gespeichert, mit Rückgängig für diesen Besuch).
   const mapHistory = useMapHistory(ws, page.id, mapTab?.id ?? null);
   const currentMap = mapTab?.map;
@@ -422,6 +424,8 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
             </>
           )}
         </div>
+      ) : timelineTab?.timeline ? (
+        <TimelineView key={timelineTab.id} page={page} tabId={timelineTab.id} timeline={timelineTab.timeline} />
       ) : (
         <>
           <div className="page-layout">

@@ -1,5 +1,6 @@
-import { ArrowLeft, ArrowRight, FileText, Map as MapIcon, Pencil, Plus, Trash } from 'lucide-react';
+import { ArrowLeft, ArrowRight, FileText, GanttChart, Map as MapIcon, Pencil, Plus, Trash } from 'lucide-react';
 import { addMapTab, isMapUsed, mapInventory } from '../domain/map';
+import { addTimelineTab, isTimelineUsed, timelineInventory } from '../domain/timelineTab';
 import { useEffect, useRef, useState } from 'react';
 import { flushEditors } from '../editor/flush';
 import { addTab, isEmptyDoc, MAIN_TAB_NAME, makeId, moveTab, nextTabName, removeTab, renameTab } from '../domain/pages';
@@ -41,7 +42,8 @@ export function PageTabs({ page, current, onSelect, renameFirst = null }: Props)
     flushEditors();
     const tab = ws.get(page.id)?.tabs.find((t) => t.id === tabId);
     const mapUsed = tab?.map !== undefined && isMapUsed(tab.map);
-    if (!tab || (isEmptyDoc(tab.content) && !mapUsed)) remove(tabId);
+    const timelineUsed = tab?.timeline !== undefined && isTimelineUsed(tab.timeline);
+    if (!tab || (isEmptyDoc(tab.content) && !mapUsed && !timelineUsed)) remove(tabId);
     else setConfirmDelete(tabId);
   };
 
@@ -78,7 +80,7 @@ export function PageTabs({ page, current, onSelect, renameFirst = null }: Props)
             }}
             title="Doppelklick zum Umbenennen, Rechtsklick für mehr"
           >
-            {t.map ? <MapIcon size={15} /> : <FileText size={15} />} {t.name || 'Ohne Namen'}
+            {t.map ? <MapIcon size={15} /> : t.timeline ? <GanttChart size={15} /> : <FileText size={15} />} {t.name || 'Ohne Namen'}
           </button>
         ),
       )}
@@ -99,7 +101,11 @@ export function PageTabs({ page, current, onSelect, renameFirst = null }: Props)
       {toDelete && (
         <Dialog title="Reiter löschen?" onClose={() => setConfirmDelete(null)} width={420}>
           <p className="dialog-text">
-            {toDelete.map ? `Der Reiter „${toDelete.name}“ enthält eine Karte${mapInventory(toDelete.map) ? `: ${mapInventory(toDelete.map)}` : ''}.` : `Im Reiter „${toDelete.name}“ steht Text.`} Gelöschte Reiter kommen nicht in den Papierkorb.
+            {toDelete.map
+              ? `Der Reiter „${toDelete.name}“ enthält eine Karte${mapInventory(toDelete.map) ? `: ${mapInventory(toDelete.map)}` : ''}.`
+              : toDelete.timeline
+                ? `Der Reiter „${toDelete.name}“ enthält eine Zeitleiste${timelineInventory(toDelete.timeline) ? `: ${timelineInventory(toDelete.timeline)}` : ''}.`
+                : `Im Reiter „${toDelete.name}“ steht Text.`} Gelöschte Reiter kommen nicht in den Papierkorb.
           </p>
           <div className="dialog-actions">
             <button type="button" className="btn" onClick={() => setConfirmDelete(null)}>Behalten</button>
@@ -115,10 +121,15 @@ export function PageTabs({ page, current, onSelect, renameFirst = null }: Props)
 function AddTabButton({ page, onAdded }: { page: Page; onAdded: (tabId: string) => void }) {
   const ws = useWorkspace();
   const [at, setAt] = useState<Point | null>(null);
-  const add = (kind: 'text' | 'map') => {
+  const add = (kind: 'text' | 'map' | 'timeline') => {
     flushEditors();
     const id = makeId();
-    ws.update(page.id, (p) => (kind === 'map' ? addMapTab(p, id, nextTabName(p, 'Karte')) : addTab(p, id, nextTabName(p))), { immediate: true });
+    const laneId = makeId();
+    ws.update(
+      page.id,
+      (p) => (kind === 'map' ? addMapTab(p, id, nextTabName(p, 'Karte')) : kind === 'timeline' ? addTimelineTab(p, id, nextTabName(p, 'Zeitleiste'), laneId) : addTab(p, id, nextTabName(p))),
+      { immediate: true },
+    );
     onAdded(id);
   };
   return (
@@ -141,6 +152,7 @@ function AddTabButton({ page, onAdded }: { page: Page; onAdded: (tabId: string) 
           entries={[
             { label: 'Text', icon: <FileText size={14} />, onSelect: () => add('text') },
             { label: 'Karte', icon: <MapIcon size={14} />, onSelect: () => add('map') },
+            { label: 'Zeitleiste', icon: <GanttChart size={14} />, onSelect: () => add('timeline') },
           ]}
         />
       )}

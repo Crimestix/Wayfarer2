@@ -1,0 +1,404 @@
+/* Zeitleistenreiter (TimelineView). Eigene Datei, damit styles.css unberührt bleibt. */
+
+.tl-layout {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.tl-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tl-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tl-grow {
+  flex: 1;
+}
+
+.tl-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  margin-right: 6px;
+  cursor: pointer;
+}
+
+.tl-stage {
+  position: relative;
+  flex: none;
+  max-height: 58%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--line);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.tl-stage:active {
+  cursor: grabbing;
+}
+
+.tl-axis {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+
+.tl-tick {
+  position: absolute;
+  bottom: 6px;
+  transform: translateX(-50%);
+  font-size: 11.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.tl-body {
+  position: relative;
+  min-height: 120px;
+  padding-bottom: 18px;
+}
+
+.tl-grid {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--line);
+  pointer-events: none;
+}
+
+.tl-now {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--gold-line);
+  z-index: 2;
+  pointer-events: none;
+}
+
+.tl-era {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 0;
+  border-left: 1px solid color-mix(in srgb, var(--tl-color) 55%, transparent);
+  border-right: 1px solid color-mix(in srgb, var(--tl-color) 35%, transparent);
+  background: color-mix(in srgb, var(--tl-color) 10%, transparent);
+  pointer-events: none;
+}
+
+.tl-era.selected {
+  box-shadow: inset 0 0 0 1px var(--gold-line);
+}
+
+.tl-era-strip {
+  position: relative;
+  z-index: 1;
+  height: 28px;
+}
+
+.tl-era-name {
+  top: 3px;
+  padding: 0 8px;
+  color: var(--text-2);
+  font-size: 12px;
+  overflow: hidden;
+}
+
+.tl-era-name .tl-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tl-lane {
+  position: relative;
+  z-index: 1;
+  border-top: 1px solid var(--line);
+}
+
+.tl-era-strip + .tl-lane,
+.tl-lane:first-of-type {
+  border-top-color: var(--line);
+}
+
+.tl-lane-name {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 132px;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-2);
+  background: var(--bg);
+  border-right: 1px solid var(--line);
+  cursor: text;
+  overflow: hidden;
+}
+
+input.tl-lane-name {
+  bottom: auto;
+  margin: 4px;
+  width: 124px;
+}
+
+.tl-lane-name.static {
+  cursor: default;
+}
+
+.tl-lane-remove {
+  margin-left: auto;
+  opacity: 0;
+}
+
+.tl-lane-name:hover .tl-lane-remove {
+  opacity: 1;
+}
+
+.tl-item {
+  position: absolute;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-body);
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tl-range {
+  padding: 0 8px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--tl-color) 24%, transparent);
+  border-left: 2px solid var(--tl-color);
+  overflow: visible;
+}
+
+.tl-point {
+  transform: translateX(-5px);
+}
+
+.tl-dot {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--tl-color);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+.tl-item.selected .tl-label {
+  color: var(--gold);
+}
+
+.tl-range.selected {
+  box-shadow: 0 0 0 1px var(--gold-line);
+}
+
+.tl-point.selected .tl-dot {
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--gold);
+}
+
+.tl-sessions {
+  border-top: 1px dashed var(--line-strong);
+}
+
+.tl-session {
+  position: absolute;
+  height: 22px;
+  line-height: 22px;
+  padding: 0 8px;
+  border-radius: 4px;
+  background: var(--active);
+  color: var(--text-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.tl-empty-lane {
+  position: absolute;
+  left: 146px;
+  top: 8px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.tl-scale-hint {
+  position: absolute;
+  right: 10px;
+  bottom: 4px;
+  font-size: 11px;
+  color: var(--text-3);
+  pointer-events: none;
+}
+
+.tl-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 12px 24px;
+}
+
+.tl-list-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-3);
+  font-size: 13px;
+  padding: 12px 6px;
+}
+
+.tl-row {
+  display: grid;
+  grid-template-columns: 10px minmax(150px, 230px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-body);
+  text-align: left;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.tl-row:hover {
+  background: var(--hover);
+}
+
+.tl-row.selected {
+  background: var(--gold-soft);
+}
+
+.tl-row-color {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.tl-row-when {
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tl-row-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tl-row-era {
+  margin-left: 8px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.tl-row-page {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--gold);
+}
+
+.tl-side {
+  flex: none;
+  width: 320px;
+  overflow-y: auto;
+  border-left: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.tl-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px 20px;
+}
+
+.tl-editor-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.tl-editor-title {
+  font-weight: 600;
+}
+
+.tl-field-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.tl-date {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 80px;
+  gap: 6px;
+}
+
+.tl-date.invalid .input {
+  border-color: var(--red);
+}
+
+.tl-colors {
+  display: flex;
+  gap: 6px;
+}
+
+.tl-color {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: none;
+  cursor: pointer;
+}
+
+.tl-color.active {
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--gold);
+}
+
+.tl-note {
+  resize: vertical;
+  font: inherit;
+}
+
+.tl-editor-foot {
+  margin-top: 10px;
+}

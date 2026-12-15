@@ -1,5 +1,6 @@
 import type { PageMap } from './map';
 import type { ScaleData } from './scale';
+import type { PageTimeline } from './timelineTab';
 /** Ein Knoten im Text einer Seite (Aufbau wie bei TipTap/ProseMirror). */
 export interface DocNode {
   type: string;
@@ -39,6 +40,8 @@ export interface PageTab {
   content: DocNode;
   /** Kartenreiter: Kartenbild mit Pins. Fehlt bei Textreitern. */
   map?: PageMap;
+  /** Zeitleistenreiter: Spuren mit Ereignissen. Fehlt bei Text- und Kartenreitern. */
+  timeline?: PageTimeline;
 }
 
 /**

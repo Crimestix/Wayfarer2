@@ -66,12 +66,13 @@ export function linkedIds(doc: DocNode, opts: { embeds?: boolean } = {}): Set<st
   return out;
 }
 
-/** Seiten (nicht im Papierkorb), die auf `id` verweisen oder etwas von ihr einbetten – „Wird erwähnt in“. */
+/** Seiten (nicht im Papierkorb), die auf `id` verweisen, etwas von ihr einbetten oder sie auf einer Zeitleiste nennen – „Wird erwähnt in“. */
 export function mentionedIn(pages: Iterable<Page>, id: string): Page[] {
   const out: Page[] = [];
   for (const p of pages) {
     if (p.id === id || p.deletedAt !== null) continue;
-    if (pageDocs(p).some((d) => linkedIds(d, { embeds: true }).has(id))) out.push(p);
+    const onTimeline = p.tabs.some((t) => t.timeline?.items.some((i) => i.pageId === id) === true);
+    if (onTimeline || pageDocs(p).some((d) => linkedIds(d, { embeds: true }).has(id))) out.push(p);
   }
   return out.sort((a, b) => a.title.localeCompare(b.title, 'de'));
 }
