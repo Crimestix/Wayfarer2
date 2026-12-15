@@ -13,7 +13,9 @@ permissions:
 
 jobs:
   mac:
-    runs-on: macos-latest
+    # Intel-Rechner: GitHub hat davon mehr frei als von den Apple-Silicon-Rechnern (dort fiel der Bau
+    # mehrmals mangels freier Rechner aus). Das Paket enthält trotzdem beide Arten (universal).
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
