@@ -30,9 +30,16 @@ interface Props {
   panel: MapPanel | null;
   /** Kennung der Fläche, in der die Karte liegt – nur die Karte der aktiven Fläche hört auf Tasten. */
   hostId: string;
+  /**
+   * Die Karte steht in der einzigen Ansicht des Tisches (`LiveDesk`): eine Seite oder andere Karte öffnet dann dort
+   * (die Karte bleibt unter „Zurück“ und „Karte der Gruppe“ erreichbar), die Karte hört immer auf Tasten.
+   */
+  oneView?: boolean;
+  /** Nur mit `oneView`: steht die Karte gerade vorn? Ausgeblendet bleibt sie stehen (mit Reise und Verlauf), hört aber nicht auf Tasten. */
+  shown?: boolean;
 }
 
-export function TableMap({ pageId, tabId, panel, hostId }: Props) {
+export function TableMap({ pageId, tabId, panel, hostId, oneView = false, shown = true }: Props) {
   const ws = useWorkspace();
   const app = useApp();
   const page = ws.get(pageId);
@@ -40,7 +47,7 @@ export function TableMap({ pageId, tabId, panel, hostId }: Props) {
   const [picked, setPicked] = useState<string[]>([]);
   const [zoom, setZoom] = useState(0);
   const history = useMapHistory(ws, pageId, tabId);
-  const travel = useMapTravel(map, `${pageId}:${tabId}`, { atTable: true });
+  const travel = useMapTravel(map, `${pageId}:${tabId}`, { atTable: true, oneView });
   // Was es nicht mehr gibt, ist auch nicht mehr gewählt.
   const selection = useMemo(() => {
     if (!map) return picked;
@@ -74,7 +81,10 @@ export function TableMap({ pageId, tabId, panel, hostId }: Props) {
     }
     const wantedTab = wanted !== undefined ? target.tabs.find((t) => t.id === wanted) : undefined;
     const to = wantedTab ? (wantedTab.map && hasCanvas(wantedTab.map) ? { map: { pageId: id, tabId: wantedTab.id } } : { pageId: id }) : pinTarget(target);
-    if (panel && 'map' in to && !(to.map.pageId === pageId && to.map.tabId === tabId)) changeTable(ws, (t) => enterMap(t, panel.id, to.map));
+    const otherMap = 'map' in to && !(to.map.pageId === pageId && to.map.tabId === tabId);
+    if (panel && 'map' in to && otherMap) changeTable(ws, (t) => enterMap(t, panel.id, to.map));
+    // Ein Eingang führt auch am Tisch mit einer Ansicht auf seine Karte, nicht auf den Text.
+    else if (oneView && 'map' in to && otherMap) app.openPage(to.map.pageId, { tabId: to.map.tabId });
     else if (wantedTab) app.openPage(id, { tabId: wantedTab.id });
     else app.openPage(id);
   };
@@ -86,7 +96,8 @@ export function TableMap({ pageId, tabId, panel, hostId }: Props) {
       const last = panel.back[panel.back.length - 1];
       const stepBack = opts?.back === true && last !== undefined && last.pageId === toPage && last.tabId === toTab;
       changeTable(ws, (t) => (stepBack ? mapBack(t, panel.id) : enterMap(t, panel.id, { pageId: toPage, tabId: toTab })));
-    } else if(hostId==="live") app.openPage(toPage,{tabId:toTab}); else openOnTable(ws, mapRef(toPage, toTab), { activate: true });
+    } else if (oneView) app.openPage(toPage, { tabId: toTab });
+    else openOnTable(ws, mapRef(toPage, toTab), { activate: true });
   };
 
   // Beim Messen und bei der Route stehen die Angaben von Anfang an neben der Karte – so verdeckt später
@@ -115,7 +126,7 @@ export function TableMap({ pageId, tabId, panel, hostId }: Props) {
           onRedo={step(history.redo)}
           onZoomFraction={setZoom}
           travel={travel}
-          keysActive={hostId==="live"||activePanel(tableNow(ws))?.id === hostId}
+          keysActive={oneView ? shown : activePanel(tableNow(ws))?.id === hostId}
           topBar={<MapTrip pageId={pageId} tabId={tabId} map={map} travel={travel} commit={history.commit} showMap={showMap} />}
           pageId={pageId}
           tabId={tabId}

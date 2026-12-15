@@ -3,15 +3,38 @@ import type { DocNode, Page } from './types';
 
 export const PAGE_LINK = 'pageLink';
 
-/** Alle Seiten-IDs, auf die ein Text verweist. */
-export function linkedIds(doc: DocNode): Set<string> {
+/** Das, was `links` an den Daten eines Blocks im Text (`wwBlock`, siehe editor/Blocks) braucht. */
+interface BlockRefs {
+  source?: { page?: unknown };
+  inn?: { original?: DocNode; rule?: { source?: { page?: unknown } } };
+  rows?: { name?: unknown; value?: unknown }[];
+  label?: unknown;
+}
+const blockData = (n: DocNode): BlockRefs | null => {
+  const d: unknown = n.attrs?.data;
+  return typeof d === 'object' && d !== null ? (d as BlockRefs) : null;
+};
+
+/**
+ * Seite, aus der ein Block im Text etwas zeigt oder nimmt: die Quelle einer Einbettung oder die Skala hinter der
+ * Preisregel einer Unterkunft.
+ */
+function blockSource(n: DocNode): string | null {
+  if (n.type !== 'wwBlock') return null;
+  const d = blockData(n);
+  const id = d?.source?.page ?? d?.inn?.rule?.source?.page;
+  return typeof id === 'string' && id !== '' ? id : null;
+}
+
+/**
+ * Alle Seiten-IDs, auf die ein Text mit „@“ verweist. `embeds`: auch Seiten, aus denen ein Block etwas einbettet
+ * (zählt für „Wird erwähnt in“, nicht für die Beteiligten einer Szene).
+ */
+export function linkedIds(doc: DocNode, opts: { embeds?: boolean } = {}): Set<string> {
   const out = new Set<string>();
   const walk = (n: DocNode) => {
-    if(n.type==='wwBlock'){
-      const d=n.attrs?.data as {source?:{page?:string};inn?:{rule?:{source?:{page?:string}}}}|undefined;
-      const id=d?.source?.page??d?.inn?.rule?.source?.page;
-      if(id)out.add(id);
-    }
+    const source = opts.embeds ? blockSource(n) : null;
+    if (source !== null) out.add(source);
     if (n.type === PAGE_LINK) {
       const id = n.attrs?.['id'];
       if (typeof id === 'string' && id !== '') out.add(id);
@@ -22,12 +45,12 @@ export function linkedIds(doc: DocNode): Set<string> {
   return out;
 }
 
-/** Seiten (nicht im Papierkorb), die auf `id` verweisen – „Wird erwähnt in“. */
+/** Seiten (nicht im Papierkorb), die auf `id` verweisen oder etwas von ihr einbetten – „Wird erwähnt in“. */
 export function mentionedIn(pages: Iterable<Page>, id: string): Page[] {
   const out: Page[] = [];
   for (const p of pages) {
     if (p.id === id || p.deletedAt !== null) continue;
-    if (pageDocs(p).some((d) => linkedIds(d).has(id))) out.push(p);
+    if (pageDocs(p).some((d) => linkedIds(d, { embeds: true }).has(id))) out.push(p);
   }
   return out.sort((a, b) => a.title.localeCompare(b.title, 'de'));
 }
@@ -41,13 +64,13 @@ export function plainText(doc: DocNode, opts: { skipSecrets?: boolean } = {}): s
     if (opts.skipSecrets && n.type === 'secret') return;
     if (n.type === 'text' && typeof n.text === 'string') parts.push(n.text);
     else if (n.type === PAGE_LINK) parts.push(String(n.attrs?.['label'] ?? ''));
-    else if(n.type==='wwBlock'){
-      const b=n.attrs?.data as {inn?:{original:DocNode};rows?:{name:string;value:string}[];label?:string}|undefined;
-      if(b?.inn?.original)walk(b.inn.original);
-      if(b?.rows)b.rows.forEach(r=>parts.push(r.name+' '+r.value+'\n'));
-      if(b?.label)parts.push(b.label+'\n');
-    }
-    else if (n.type === 'hardBreak') parts.push('\n');
+    else if (n.type === 'wwBlock') {
+      // Ein Block zählt mit seinem Text: Tabelle der Unterkunft, Zeilen der Felder, Name des Meters.
+      const b = blockData(n);
+      if (b?.inn?.original) walk(b.inn.original);
+      for (const r of b?.rows ?? []) parts.push(`${String(r.name ?? '')} ${String(r.value ?? '')}\n`);
+      if (typeof b?.label === 'string' && b.label !== '') parts.push(`${b.label}\n`);
+    } else if (n.type === 'hardBreak') parts.push('\n');
     n.content?.forEach(walk);
     if (BLOCK_TYPES.has(n.type)) parts.push('\n');
   };

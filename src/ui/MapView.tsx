@@ -2034,6 +2034,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
     const scenesHere = pinRef ? scenesForPin(pinRef, ws.all(), ws.world, travel.atTable) : [];
     const sections = objectMenu({
       atTable: travel.atTable,
+      oneView: travel.oneView,
       pins: pins.length,
       shapes: refs.filter((r) => r.type === 'shape').length,
       labels: refs.filter((r) => r.type === 'label').length,

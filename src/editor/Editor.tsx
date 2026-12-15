@@ -1,5 +1,3 @@
-import { Columns, Column, Smart, convertTable } from './Blocks';
-import { BedDouble } from 'lucide-react';
 import { Extension, type Editor as TiptapEditor } from '@tiptap/core';
 import { Details, DetailsContent, DetailsSummary } from '@tiptap/extension-details';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
@@ -12,7 +10,7 @@ import { BubbleMenu } from '@tiptap/react/menus';
 import StarterKit from '@tiptap/starter-kit';
 import Suggestion from '@tiptap/suggestion';
 import {
-  ArrowDownToLine, ArrowRightToLine, Columns3, Plus, Rows3, Trash,
+  ArrowDownToLine, ArrowRightToLine, BedDouble, Columns3, Plus, Rows3, Trash,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import { displayTitle, setTabDoc, tabDoc } from '../domain/pages';
@@ -20,6 +18,7 @@ import { searchPages } from '../domain/search';
 import type { DocNode, Page } from '../domain/types';
 import { useApp, type AppApi } from '../ui/context';
 import { PageIcon } from '../ui/icons';
+import { Column, Columns, convertTable, Smart } from './Blocks';
 import { filterSlash, slashItems, type SlashItem } from './commands';
 import { DragSelect } from './dragSelect';
 import { registerFlusher, registerReloader } from './flush';
@@ -133,7 +132,10 @@ export function PageEditor({ page, tabId }: { page: Page; tabId: string | null }
       DetailsContent,
       Secret,
       Callout,
-      Scale, Columns, Column, Smart,
+      Scale,
+      Columns,
+      Column,
+      Smart,
       QuestionBlock.configure({ pageId: page.id }),
       PageLink,
       createImage((file) => appRef.current.imageUrl(file)),
@@ -243,7 +245,14 @@ export function PageEditor({ page, tabId }: { page: Page; tabId: string | null }
           }}
           className="bubble"
         >
-          <BubbleButton title="Als Unterkunft nutzen" onClick={()=>{if(!convertTable(editor))app.notify({text:"Drei einfache Spalten mit Kopfzeile nötig, z. B. Doppelzimmer | 4 | 2 SM pro Nacht."})}}><BedDouble size={15}/></BubbleButton>
+          <BubbleButton
+            title="Als Unterkunft nutzen"
+            onClick={() => {
+              if (!convertTable(editor)) app.notify({ text: 'Für eine Unterkunft braucht die Tabelle drei einfache Spalten (Raum, Bestand, Kosten), eine Kopfzeile und ganze Preise wie „2 SM pro Nacht“.' });
+            }}
+          >
+            <BedDouble size={15} />
+          </BubbleButton>
           <BubbleButton title="Zeile darunter" onClick={() => editor.chain().focus().addRowAfter().run()}><Plus size={13} /><ArrowDownToLine size={14} /></BubbleButton>
           <BubbleButton title="Spalte rechts" onClick={() => editor.chain().focus().addColumnAfter().run()}><Plus size={13} /><ArrowRightToLine size={14} /></BubbleButton>
           <span className="bubble-sep" />

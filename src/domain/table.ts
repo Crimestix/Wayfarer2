@@ -150,15 +150,33 @@ export interface UpcomingView {
 export const UPCOMING_MAX_DAYS = 999;
 export const UPCOMING_DEFAULT: UpcomingView = { days: 7, elsewhere: false };
 
+/** Ein Punkt der Liste „Im Blick“ am Tisch mit einer Ansicht (`LiveDesk`). */
+export interface DeskNote {
+  text: string;
+  done: boolean;
+}
+
+/**
+ * Was der Tisch mit einer Ansicht (`LiveDesk`) in der Kampagne behält – so steht es auch am anderen Rechner und
+ * nach dem Umzug des Ordners da: die Figuren der Gruppe (Seiten) und die Liste „Im Blick“.
+ */
+export interface DeskData {
+  party: string[];
+  notes: DeskNote[];
+}
+
+export const EMPTY_DESK: DeskData = { party: [], notes: [] };
+
 /** Alles, was zum Tisch gehört und in der Kampagne gespeichert wird. */
 export interface Table extends TableLayout {
   clocks: Clock[];
   setups: Setup[];
   upcoming: UpcomingView;
+  desk: DeskData;
 }
 
 export const EMPTY_LAYOUT_TABLE: TableLayout = { columns: [], split: 0.5, active: { col: 0, row: 0 }, zoom: null };
-export const EMPTY_TABLE: Table = { ...EMPTY_LAYOUT_TABLE, clocks: [], setups: [], upcoming: UPCOMING_DEFAULT };
+export const EMPTY_TABLE: Table = { ...EMPTY_LAYOUT_TABLE, clocks: [], setups: [], upcoming: UPCOMING_DEFAULT, desk: EMPTY_DESK };
 
 export const MAX_COLUMNS = 2;
 export const MAX_ROWS = 2;
@@ -1096,5 +1114,15 @@ export function reviveTable(raw: unknown): Table {
         }),
       )
     : [];
-  return { ...reviveLayout(raw), clocks, setups, upcoming: reviveUpcoming(raw.upcoming) };
+  return { ...reviveLayout(raw), clocks, setups, upcoming: reviveUpcoming(raw.upcoming), desk: reviveDesk(raw.desk) };
+}
+
+/** Gruppe und „Im Blick“ aus gespeicherten Daten; Beschädigtes fällt weg, Fehlendes ist leer. */
+export function reviveDesk(raw: unknown): DeskData {
+  if (!isRecord(raw)) return EMPTY_DESK;
+  const party = Array.isArray(raw.party) ? [...new Set(raw.party.filter((id): id is string => typeof id === 'string' && id !== ''))] : [];
+  const notes = Array.isArray(raw.notes)
+    ? raw.notes.flatMap((n): DeskNote[] => (isRecord(n) && typeof n.text === 'string' && n.text.trim() !== '' ? [{ text: n.text, done: n.done === true }] : []))
+    : [];
+  return { party, notes };
 }

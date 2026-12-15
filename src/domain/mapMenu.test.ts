@@ -60,6 +60,14 @@ describe('Menü an Objekten', () => {
     expect(items(table)).toContain('passTime');
   });
 
+  it('öffnet am Tisch mit nur einer Ansicht nichts „daneben“ und legt keine Karte als eigene Fläche hin', () => {
+    const place = objectMenu(ctx({ atTable: true, oneView: true, single: single({ hasPage: true, placeWithMap: true }) }));
+    expect(place[0]?.items).toEqual(['openMap', 'openText', 'unlink']);
+    expect(items(place)).toContain('passTime');
+    const plain = objectMenu(ctx({ atTable: true, oneView: true, single: single({ hasPage: true }) }));
+    expect(plain[0]?.items).toEqual(['openPage', 'unlink']);
+  });
+
   it('zeigt Reisen nur, wo es geht', () => {
     const none = items(objectMenu(ctx({ single: single({ canStandHere: false }) })));
     expect(none).not.toContain('travelHere');

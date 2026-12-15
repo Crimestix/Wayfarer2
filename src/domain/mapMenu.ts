@@ -96,6 +96,8 @@ export interface SingleObjectContext {
 
 export interface ObjectMenuContext {
   atTable: boolean;
+  /** Am Spieltisch mit nur einer Ansicht (`LiveDesk`): öffnen statt „daneben“, keine Karte als eigene Fläche. */
+  oneView?: boolean;
   pins: number;
   shapes: number;
   labels: number;
@@ -110,8 +112,9 @@ function openItems(c: ObjectMenuContext, s: SingleObjectContext): MapMenuItem[] 
   if (!s.hasPage) return ['newPageFrom', 'linkPage'];
   const isPin = s.type === 'pin';
   let open: MapMenuItem[];
-  if (isPin && s.placeWithMap) open = c.atTable ? ['openMap', 'openBeside', 'mapOnTable'] : ['openMap', 'openText'];
-  else open = c.atTable ? ['openBeside'] : ['openPage'];
+  const beside = c.atTable && c.oneView !== true;
+  if (isPin && s.placeWithMap) open = beside ? ['openMap', 'openBeside', 'mapOnTable'] : ['openMap', 'openText'];
+  else open = beside ? ['openBeside'] : ['openPage'];
   return [...open, 'unlink'];
 }
 

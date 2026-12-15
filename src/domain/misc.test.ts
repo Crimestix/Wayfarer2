@@ -23,6 +23,15 @@ describe('Verweise', () => {
     expect(mentionedIn([a, b, c], 'b').map((p) => p.id)).toEqual(['c', 'a']);
   });
 
+  it('zählt eingebettete Blöcke für „Wird erwähnt in“, aber nicht als @-Verweis', () => {
+    const embed: DocNode = { type: 'wwBlock', attrs: { data: { id: 'e', kind: 'embed', source: { page: 'b', key: 'm' } } } };
+    const inn: DocNode = { type: 'wwBlock', attrs: { data: { id: 'i', kind: 'inn', inn: { rooms: [], stays: [], rule: { source: { page: 'd', key: 's' } } } } } };
+    const e = pageWith('e', 'Szene', [embed, inn]);
+    expect([...linkedIds(e.content)]).toEqual([]);
+    expect([...linkedIds(e.content, { embeds: true })].sort()).toEqual(['b', 'd']);
+    expect(mentionedIn([a, b, e], 'b').map((p) => p.id)).toEqual(['e', 'a']);
+  });
+
   it('ignoriert Seiten im Papierkorb', () => {
     expect(mentionedIn([{ ...a, deletedAt: 5 }, b], 'b')).toEqual([]);
   });

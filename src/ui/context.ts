@@ -41,6 +41,8 @@ export interface TabRequest {
 
 export interface AppApi {
   ws: Workspace;
+  /** Wird gerade geleitet (an einem der beiden Tische)? Dann schreiben etwa Buchungen in die Mitschrift. */
+  playing?: boolean;
   currentId: string | null;
   /**
    * `tabId`: gleich diesen Reiter zeigen (Verweis-Eintrag mit Zielreiter); `null` heißt ausdrücklich die
