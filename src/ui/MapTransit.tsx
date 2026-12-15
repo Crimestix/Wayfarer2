@@ -11,7 +11,7 @@
  *   Marken).
  * Die Reise selbst wird nicht gespeichert – nur, was sie an Zeit, Ort und Marken ändert.
  */
-import { Check, Compass, Flag, Undo2, X } from 'lucide-react';
+import { Check, Compass, Flag, Play, Undo2, X } from 'lucide-react';
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { pinView, setParty, setPartyAtPin, updateMap, type MapPin, type PageMap } from '../domain/map';
 import { partyPlaceOf } from '../domain/pinKind';
@@ -33,7 +33,7 @@ import { PageIcon } from './icons';
 import { currentTravelMode } from './MapTravel';
 import { PlayMark } from './StoryMarks';
 import { changePlayState } from './storyOps';
-import { passWorld, takeBackWorld } from './tableOps';
+import { passWorld, playScene, takeBackWorld } from './tableOps';
 import { commitMapAt } from './useMapHistory';
 
 /** Eine Reise über das Netz – nur angezeigt, nie gespeichert. */
@@ -218,13 +218,8 @@ export function TransitBar({ pageId, tabId, atTable, showMap, view }: BarProps &
     setTransitTrip(ws, { ...trip, ...(onward ? {} : { origin: from }), from: step.at, stop: { at: step.at, sceneIds: step.scenes.map((s) => s.id), arrived: step.arrived }, journey: { text, parts: [...earlier, part] } });
     // Liegt die Haltestelle auf einer anderen Karte, zeigt die Kartenfläche jetzt diese.
     if (step.at.mapPageId !== pageId || step.at.mapTabId !== tabId) showMap(step.at.mapPageId, step.at.mapTabId);
-    // Am Tisch öffnet daneben, was jetzt dran ist: erst das Ziel, dann die Szene (die liegt dann vorn).
-    if (atTable) {
-      const target = pinPage(ws, step.at) ?? ('pageId' in trip.target && step.arrived ? (ws.get(trip.target.pageId) ?? null) : null);
-      if (step.arrived && target) app.openPage(target.id);
-      const first = step.scenes[0];
-      if (first) app.openPage(first.id);
-    }
+    // Ankommen ändert nur den Ort der Gruppe – was am Tisch offen ist und welche Szene läuft, bleibt. Die Szenen hier
+    // stehen in der Leiste: ansehen oder gleich spielen.
   };
 
   const takeBack = () => {
@@ -270,6 +265,11 @@ export function TransitBar({ pageId, tabId, atTable, showMap, view }: BarProps &
               <PlayMark state={s.playState} />
               <PageIcon name={storyIcon(s)} size={13} /> Szene „{displayTitle(s)}“
             </button>
+            {atTable && ws.table.desk.scene !== s.id && (
+              <button type="button" className="ghost-btn" title="Als aktuelle Szene spielen" onClick={() => playScene(ws, s.id)}>
+                <Play size={13} /> Spielen
+              </button>
+            )}
             {s.playState !== 'played' && (
               <button type="button" className="ghost-btn" title="Spielstand: gespielt (mit Zurücknehmen)" onClick={() => changePlayState(app, s.id, 'played')}>
                 <Check size={13} /> Szene gespielt

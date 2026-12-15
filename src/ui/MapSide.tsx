@@ -90,7 +90,7 @@ export function MapSide({ page, tabId, map, selection, onSelect, onOpen, commit,
     if (compact) return null;
     return (
       <div className="map-side-body">
-        <PageEditor key={`${page.id}:main`} page={page} tabId={null} />
+        <PageEditor key={`${page.id}:main`} page={page} tabId={null} addButton={false} />
       </div>
     );
   }
@@ -316,7 +316,7 @@ function Preview({ linked }: { linked: Page | null }) {
   if (!linked) return null;
   return (
     <div className="pin-preview">
-      <PageEditor key={`${linked.id}:main`} page={linked} tabId={null} />
+      <PageEditor key={`${linked.id}:main`} page={linked} tabId={null} addButton={false} />
     </div>
   );
 }

@@ -5,13 +5,13 @@
  * 2. „Reisen“ geht bis zum ersten Pin, an dem bei Ankunft eine Szene wartet, sonst bis zum Ziel: die Zeit vergeht
  *    Stück für Stück in einem Zeitsprung (mit „Zurücknehmen“ und Strg+Z wie bei der Route), die Gruppe steht danach
  *    auf dem Pin.
- * 3. Halt: „Halt bei B: Szene „…““ – „Szene gespielt“, „Weiterreisen“, „Hier bleiben“. Am Tisch öffnet die Szene
- *    als Fläche daneben.
- * 4. Ankunft: am Tisch öffnet die Seite des Ziels daneben (dort steht „Hier sind“).
+ * 3. Halt: „Halt bei B: Szene „…““ – „Szene gespielt“, „Weiterreisen“, „Hier bleiben“; am Tisch
+ *    auch „Spielen“ (aktuelle Szene).
+ * 4. Ankunft: die Gruppe ist dort – am Tisch öffnet sich davon nichts von selbst (Ort, Szene und Ansicht sind unabhängig).
  * Nichts davon hält auf: die Leiste lässt sich schließen, die Gruppe weiter frei setzen. Gerechnet wird in
  * `domain/pointcrawl`.
  */
-import { Check, Flag, Undo2, X } from 'lucide-react';
+import { Check, Flag, Play, Undo2, X } from 'lucide-react';
 import { pinView, setPartyAtPin, type PageMap } from '../domain/map';
 import { displayTitle } from '../domain/pages';
 import { chainRest, planTripChain, timeWeight, tripText, walkTrip } from '../domain/pointcrawl';
@@ -25,7 +25,7 @@ import { currentTravelMode, journeyLive, takeBackLastJourney, type MapTravelStat
 import { storyIcon } from '../domain/story';
 import { changePlayState } from './storyOps';
 import { PlayMark } from './StoryMarks';
-import { passWorld } from './tableOps';
+import { passWorld, playScene } from './tableOps';
 import { TransitBar, useTransitView } from './MapTransit';
 import type { MapCommit } from './useMapHistory';
 
@@ -87,13 +87,10 @@ export function MapTrip({ pageId, tabId, map, travel, commit, showMap }: Props) 
     // Weiter geht es später über die Zwischenpunkte, die noch nicht erreicht sind.
     const rest = chainRest(p.path, step.legs.length);
     travel.setTrip({ pinId: step.pinId, destPinId: to, rest, sceneIds: step.scenes.map((s) => s.id), arrived: step.arrived });
-    // Am Tisch öffnet daneben, was jetzt dran ist: erst das Ziel, dann die Szene (die liegt dann vorn).
-    if (travel.atTable) {
-      const target = pinPage(step.pinId);
-      if (step.arrived && target) app.openPage(target.id);
-      const first = step.scenes[0];
-      if (first) app.openPage(first.id);
-    }
+    // Angekommen: die Leiste oben sagt es (mit Zurücknehmen) – die Fläche „Route“ daneben geht zu, die Karte hat wieder Platz.
+    if (step.arrived) travel.setTool('select');
+    // Ankommen ändert nur den Ort der Gruppe – was am Tisch offen ist und welche Szene läuft, bleibt. Die Szenen hier
+    // stehen in der Leiste: ansehen oder gleich spielen.
   };
 
   // Halt oder Ankunft gelten nur, solange die Gruppe noch dort steht – wurde sie von Hand versetzt, ist die Reise vorbei.
@@ -112,6 +109,11 @@ export function MapTrip({ pageId, tabId, map, travel, commit, showMap }: Props) 
               <PlayMark state={s.playState} />
               <PageIcon name={storyIcon(s)} size={13} /> Szene „{displayTitle(s)}“
             </button>
+            {travel.atTable && ws.table.desk.scene !== s.id && (
+              <button type="button" className="ghost-btn" title="Als aktuelle Szene spielen" onClick={() => playScene(ws, s.id)}>
+                <Play size={13} /> Spielen
+              </button>
+            )}
             {s.playState !== 'played' && (
               <button type="button" className="ghost-btn" title="Spielstand: gespielt (mit Zurücknehmen)" onClick={() => changePlayState(app, s.id, 'played')}>
                 <Check size={13} /> Szene gespielt

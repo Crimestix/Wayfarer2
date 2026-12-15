@@ -1,4 +1,4 @@
-/* Tisch mit einer Ansicht (LiveDesk): Ort links, Seite oder Karte in der Mitte, Mitschrift rechts, Gruppe unten. */
+/* Spieltisch (LiveDesk): Ort links, Flächen des Tisches in der Mitte, Mitschrift rechts, Gruppe unten. */
 
 .shell.desk-shell {
   grid-template-columns: minmax(0, 1fr);
@@ -26,33 +26,135 @@
 .ld-left,
 .ld-right,
 .ld-mid,
-.ld-log,
-.ld-scroll,
-.ld-mapview {
+.ld-log {
   min-width: 0;
   min-height: 0;
 }
 .ld-left,
-.ld-scroll,
 .ld-tasks,
 .ld-options {
   overflow: auto;
   scrollbar-width: thin;
 }
 .ld-mid,
-.ld-right,
-.ld-mapview {
+.ld-right {
   display: flex;
   flex-direction: column;
 }
-.ld-log,
-.ld-scroll,
-.ld-mapview {
+.ld-log {
   flex: 1;
 }
-.ld-scroll[hidden],
-.ld-mapview[hidden] {
-  display: none;
+
+/* Die Flächen des Tisches füllen die Mitte unter der Leiste. */
+.ld-table {
+  flex: 1;
+  position: relative;
+  min-height: 0;
+}
+.ld-table > .table {
+  position: absolute;
+  inset: 0;
+}
+
+/* „Szene: …“ – der Weg zurück zur aktuellen Szene, immer oben in der Mitte. */
+.ld-scene-anchor {
+  display: flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 62%;
+}
+/* Schmaler Tisch: Knöpfe der Leiste nur mit Symbol, damit der Titel der Szene ganz bleibt. */
+@media (max-width: 1500px) {
+  .ld-bar .ld-wide-label {
+    display: none;
+  }
+}
+.ld .ld-scene {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 11px;
+  background: var(--surface);
+  color: var(--text-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ld .ld-scene:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.ld .ld-scene[aria-pressed='true'] {
+  color: var(--gold);
+  background: var(--gold-soft);
+}
+.ld-scene-anchor .ld-scene:first-child:not(:last-child) {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.ld .ld-scene.ld-scene-more {
+  padding: 0 7px;
+  border-left: none;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.ld-scene-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+  font-weight: 560;
+}
+.ld-scene[aria-pressed='true'] .ld-scene-title {
+  color: inherit;
+}
+
+/* „Szenen hier“: Zeile ansehen, daneben leise „Spielen“. */
+.ld-scene-row {
+  display: flex;
+  align-items: center;
+}
+.ld .ld-scene-row .ld-play {
+  flex: none;
+  color: var(--text-3);
+}
+.ld .ld-scene-row .ld-play:hover,
+.ld .ld-scene-row .ld-play:focus-visible {
+  color: var(--text);
+}
+.ld-scene-row.is-scene .ld-item {
+  color: var(--text);
+  font-weight: 600;
+}
+.ld .ld-scene-row.is-scene .ld-scene-mark {
+  color: var(--text);
+}
+
+/* Kopf einer Seite am Tisch: Szene, ohne Rahmen. */
+.tp-page-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 2px;
+}
+.tp-played {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+/* Vorschau: die nächste geöffnete Seite ersetzt sie. */
+.tp-tab.peek .tp-tab-title {
+  font-style: italic;
 }
 .ld-split {
   cursor: col-resize;
@@ -64,8 +166,24 @@
 }
 .ld-focus > .ld-left,
 .ld-focus > .ld-right,
-.ld-focus > .ld-split {
+.ld-focus > .ld-split,
+.ld-shut > .ld-left,
+.ld-shut > .ld-split-left {
   visibility: hidden;
+  overflow: hidden;
+}
+
+/* Eingeklappte Spalte des Ortes: nur eine Zeile oben über dem Tisch. */
+.ld .ld-place-line {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 34%;
+}
+.ld .ld-place-line span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Kopf des Ortes: ohne Banner eine ruhige Zeile, mit Banner das Bild mit dem Namen darauf. */
@@ -188,7 +306,7 @@
   display: grid;
   place-items: center;
 }
-.ld-item > span:not(.ld-av),
+.ld-item > span:not(.ld-av):not(.play-mark),
 .ld-bar > span,
 .ld-member-name {
   min-width: 0;
@@ -229,74 +347,11 @@
   margin: 8px 0;
 }
 
-/* Seite in der Mitte */
-.ld-page {
-  padding: clamp(21px, 3.8vh, 42px) clamp(22px, 3vw, 58px) 65px;
-  max-width: 845px;
-  margin: 0 auto;
-  font-size: 16px;
-}
-.ld-page-head {
-  margin-bottom: 14px;
-}
-.ld-page-head .ld-controls {
-  margin: 6px 0 0;
-}
-.ld-played {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-2);
-  font-size: 13px;
-}
-.ld-page h1 {
-  font-size: 29px;
-  font-weight: 650;
-  letter-spacing: -0.65px;
-  line-height: 1.28;
-  margin: 0 0 20px;
-}
-.ld-page .prose {
-  font-size: 16px;
-  line-height: 1.65;
-  color: var(--text-body);
-}
-.ld-page .page-tabs {
-  margin: 0 0 12px;
-}
 .ld-controls {
   margin: 16px 0;
   color: var(--text-2);
   font-size: 13px;
   flex-wrap: wrap;
-}
-.ld-blocks {
-  margin-top: 20px;
-  display: grid;
-  gap: 10px;
-}
-.ld-blocks .side-image {
-  max-width: 230px;
-}
-
-/* Karte in der Mitte: so breit wie die Spalte; ist die schmal, stehen die Angaben der Route unter der Karte. */
-.ld-mapview .page-tabs {
-  padding: 0 15px;
-  margin: 8px 0 0;
-}
-@container (max-width: 899px) {
-  .ld-mapview .tp-map-layout {
-    flex-direction: column;
-  }
-  .ld-mapview .tp-map-side {
-    width: auto;
-    max-height: 42%;
-    border-left: none;
-    border-top: 1px solid var(--line);
-  }
-  .ld-mapview .tp-map-side.idle {
-    display: none;
-  }
 }
 
 /* Rechts: Mitschrift und „Im Blick“ */
@@ -312,6 +367,9 @@
 }
 .ld-right .tlog-nosession {
   flex-wrap: wrap;
+}
+.ld-right .tlog-nosession > span {
+  flex: 1 1 160px;
 }
 .ld-right .tlog-empty {
   padding: 20px;
@@ -450,9 +508,6 @@
 .ld .ww-settings > button:first-child {
   opacity: 1;
 }
-.ld .ld-page .prose > h1:first-child {
-  margin-top: 0;
-}
 .ld .tlog-head {
   flex-wrap: wrap;
 }
@@ -463,9 +518,6 @@
 @media (max-width: 1180px) {
   .ld-pad {
     padding-inline: 12px;
-  }
-  .ld-page {
-    padding-inline: 21px;
   }
   .ld-bar {
     gap: 1px;

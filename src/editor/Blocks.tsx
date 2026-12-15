@@ -9,16 +9,20 @@
 import { Node, type Editor } from '@tiptap/core';
 import { Plugin } from '@tiptap/pm/state';
 import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react';
-import { Fragment, useState } from 'react';
+import { Plus } from 'lucide-react';
+import { Fragment, useState, type KeyboardEvent } from 'react';
 import { dayIndexOf, formatLongDate } from '../domain/calendar';
-import { displayTitle, makeId, pageDocs } from '../domain/pages';
-import { bookingLine, cancelLine, editRoom, parseInn, quote, remaining, reserve, type Inn, type Ref, type Room } from '../domain/rooms';
-import { stepLabel, type ScaleData } from '../domain/scale';
+import { blockSources, type BlockData } from '../domain/blocks';
+import { displayTitle, makeId } from '../domain/pages';
+import { addRoom, bookingLine, cancelLine, editRoom, parseInn, parseNewRoom, quote, remaining, reserve, type Inn, type Ref, type Room } from '../domain/rooms';
+import { stepLabel } from '../domain/scale';
 import { normalize } from '../domain/search';
 import { addNote } from '../domain/sessionLog';
-import type { DocNode, Page, SidebarBlock } from '../domain/types';
+import type { DocNode } from '../domain/types';
 import { useApp, useWorkspace } from '../ui/context';
 import { MeterView } from '../ui/Meter';
+import { formSafe } from './formSafe';
+import { PopOut } from './PopOut';
 import { ScaleView } from '../ui/ScaleView';
 import { FieldsBlock, MeterBlock } from '../ui/Sidebar';
 import { logStamp } from '../ui/tableOps';
@@ -69,7 +73,7 @@ function ColumnView({ node, updateAttributes, getPos, editor }: NodeViewProps) {
 
 // ---------------------------------------------------------------- Blöcke
 
-export type BlockData = SidebarBlock | { kind: 'inn'; id: string; inn: Inn } | { kind: 'embed'; id: string; source?: Ref };
+export type { BlockData };
 
 const KINDS = new Set(['image', 'fields', 'meter', 'scale', 'inn', 'embed']);
 
@@ -111,8 +115,9 @@ const uniqueIds = () => new Plugin({
   },
   });
 
-export const Smart = Node.create({
+export const Smart = Node.create<{ pageId: string | null }>({
   name: 'wwBlock',
+  addOptions: () => ({ pageId: null }),
   group: 'block',
   atom: true,
   draggable: true,
@@ -131,7 +136,7 @@ export const Smart = Node.create({
     },
   ],
   addProseMirrorPlugins: () => [uniqueIds()],
-  addNodeView: () => ReactNodeViewRenderer(BlockView),
+  addNodeView: () => formSafe(ReactNodeViewRenderer(BlockView)),
 });
 
 /** Die Tabelle, in der die Schreibmarke steht, wird zur Unterkunft. false, wenn sie nicht passt. */
@@ -149,22 +154,6 @@ export function convertTable(editor: Editor): boolean {
       .run();
   }
   return false;
-}
-
-/** Blöcke einer Seite, die sich einbetten lassen: Seitenleiste, Skalen und Blöcke im Text (ohne Einbettungen). */
-function sources(p: Page): BlockData[] {
-  const blocks: BlockData[] = [...p.blocks];
-  const visit = (n: DocNode) => {
-    if (n.type === 'scale') {
-      const s = n.attrs?.scale as ScaleData | undefined;
-      if (s && typeof s === 'object' && s.key) blocks.push({ ...s, kind: 'scale', id: s.key });
-    }
-    const b = n.type === 'wwBlock' ? (n.attrs?.data as BlockData | null | undefined) : undefined;
-    if (b && b.kind !== 'embed') blocks.push(b);
-    n.content?.forEach(visit);
-  };
-  pageDocs(p).forEach(visit);
-  return blocks;
 }
 
 /** Name eines Blocks für Auswahl und Zwischenablage. */
@@ -189,7 +178,7 @@ export function blockName(b: BlockData): string {
 function useSource(ref?: Ref) {
   const ws = useWorkspace();
   const page = ref ? ws.get(ref.page) : undefined;
-  const found = page && page.deletedAt === null ? sources(page).filter((b) => b.id === ref?.key) : [];
+  const found = page && page.deletedAt === null ? blockSources(page).filter((b) => b.id === ref?.key) : [];
   return { page, block: found.length === 1 ? found[0] : undefined };
 }
 
@@ -201,7 +190,7 @@ function Picker({ select, scales = false }: { select: (ref: Ref) => void; scales
     .all()
     .filter((p) => p.deletedAt === null && !p.isTemplate && normalize(displayTitle(p)).includes(q))
     .sort((a, b) => b.updatedAt - a.updatedAt)
-    .flatMap((p) => sources(p).filter((b) => !scales || b.kind === 'scale').map((b) => ({ p, b })))
+    .flatMap((p) => blockSources(p).filter((b) => !scales || b.kind === 'scale').map((b) => ({ p, b })))
     .slice(0, 40);
   return (
     <div className="ww-pick">
@@ -252,8 +241,9 @@ function Embed({ source, set }: { source?: Ref; set: (s?: Ref) => void }) {
   );
 }
 
-function BlockView({ node, updateAttributes, getPos, editor }: NodeViewProps) {
+function BlockView({ node, updateAttributes, getPos, editor, extension }: NodeViewProps) {
   const b = node.attrs.data as BlockData | null;
+  const pageId = (extension.options as { pageId?: string | null }).pageId ?? null;
   const change = (data: BlockData) => updateAttributes({ data });
   const restore = (original: DocNode) => {
     const pos = getPos();
@@ -261,6 +251,7 @@ function BlockView({ node, updateAttributes, getPos, editor }: NodeViewProps) {
   };
   return (
     <NodeViewWrapper className="ww-block" contentEditable={false}>
+      {b && b.kind !== 'embed' && <PopOut pageId={pageId} blockId={b.id} />}
       {b?.kind === 'fields' && <FieldsBlock block={b} onChange={change} />}
       {b?.kind === 'meter' && <MeterBlock block={b} onChange={change} />}
       {b?.kind === 'embed' && <Embed source={b.source} set={(source) => change({ ...b, source })} />}
@@ -283,13 +274,14 @@ function Counter({ label, value, max, change }: { label: string; value: number; 
  * Zimmer, Buchungen und Einstellungen einer Unterkunft. `set` fehlt in einer Einbettung (dort nur zum Ansehen).
  * Beim Leiten (an beiden Tischen) kommen Buchen und Aufheben in die Mitschrift, beim Vorbereiten nicht.
  */
-function Rooms({ inn, set, restore }: { inn: Inn; set?: (v: Inn) => void; restore?: () => void }) {
+export function Rooms({ inn, set, restore }: { inn: Inn; set?: (v: Inn) => void; restore?: () => void }) {
   const ws = useWorkspace();
   const app = useApp();
   const [row, setRow] = useState(-1);
   const [count, setCount] = useState(1);
   const [nights, setNights] = useState(1);
   const [config, setConfig] = useState(false);
+  const [adding, setAdding] = useState(false);
   const cal = ws.world.calendar;
   const day = cal ? dayIndexOf(ws.world.now) : null;
   const { block } = useSource(inn.rule?.source);
@@ -315,6 +307,26 @@ function Rooms({ inn, set, restore }: { inn: Inn; set?: (v: Inn) => void; restor
   };
   const head = inn.original.content?.[0]?.content ?? [];
   const stayShown = (s: Inn['stays'][number]) => day === null || s.start === null || (day >= s.start && day < s.start + s.nights);
+
+  if (inn.rooms.length === 0)
+    return (
+      <div className="ww-inn-empty">
+        <span className="ww-empty">Noch kein Zimmer.</span>
+        {set &&
+          (adding ? (
+            <NewRoom add={(room) => set(addRoom(inn, room) ?? inn)} done={() => setAdding(false)} />
+          ) : (
+            <button type="button" className="ww-ghost" onClick={() => setAdding(true)}>
+              <Plus size={14} /> Zimmer hinzufügen
+            </button>
+          ))}
+        {set && restore && !adding && (
+          <button type="button" className="ww-ghost" onClick={restore} title="Die Unterkunft wieder als Tabelle „Raum | Bestand | Kosten“">
+            Als Tabelle
+          </button>
+        )}
+      </div>
+    );
 
   return (
     <>
@@ -408,6 +420,7 @@ function Rooms({ inn, set, restore }: { inn: Inn; set?: (v: Inn) => void; restor
 /** Räume bearbeiten (Name, Bestand, Preis, Plätze), Preisregel mit einer Skala, Rückwandeln in die Tabelle. */
 function InnSettings({ inn, set, restore }: { inn: Inn; set: (v: Inn) => void; restore?: () => void }) {
   const [confirm, setConfirm] = useState(false);
+  const [adding, setAdding] = useState(false);
   const { block, page } = useSource(inn.rule?.source);
   const scale = block?.kind === 'scale' ? block : undefined;
   const rule = inn.rule;
@@ -416,6 +429,13 @@ function InnSettings({ inn, set, restore }: { inn: Inn; set: (v: Inn) => void; r
       {inn.rooms.map((r, i) => (
         <RoomEditor key={i} room={r} change={(c) => set(editRoom(inn, i, c))} />
       ))}
+      {adding ? (
+        <NewRoom add={(room) => set(addRoom(inn, room) ?? inn)} done={() => setAdding(false)} />
+      ) : (
+        <button type="button" className="ww-ghost" onClick={() => setAdding(true)}>
+          <Plus size={14} /> Zimmer hinzufügen
+        </button>
+      )}
       {rule ? (
         <div className="ww-row">
           {scale && page ? (
@@ -452,16 +472,55 @@ function InnSettings({ inn, set, restore }: { inn: Inn; set: (v: Inn) => void; r
         </details>
       )}
       {inn.stays.length > 0 && <small>{inn.stays.length} Buchung(en) gespeichert. Beim Zurückwandeln in die Tabelle entfallen alle Buchungen und Regeln.</small>}
+      {restore && (
       <button
         type="button"
         onClick={() => {
-          if ((!inn.stays.length && !rule) || confirm) restore?.();
+          if ((!inn.stays.length && !rule) || confirm) restore();
           else setConfirm(true);
         }}
       >
         {confirm ? 'Ja, Buchungen und Regeln entfernen' : 'Wieder als Tabelle'}
       </button>
+      )}
     </>
+  );
+}
+
+/** Neues Zimmer: Name, Bestand und Kosten wie in der Tabelle („2 SM pro Nacht“). Übernommen erst mit „Hinzufügen“. */
+function NewRoom({ add, done }: { add: (room: Pick<Room, 'name' | 'stock' | 'price' | 'unit' | 'suffix'>) => void; done: () => void }) {
+  const [name, setName] = useState('');
+  const [stock, setStock] = useState('1');
+  const [cost, setCost] = useState('');
+  const parsed = parseNewRoom(name, stock, cost);
+  const problem = 'problem' in parsed ? parsed.problem : undefined;
+  const submit = () => {
+    if ('problem' in parsed) return;
+    add(parsed.room);
+    done();
+  };
+  const key = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') submit();
+    if (e.key === 'Escape') done();
+  };
+  return (
+    <div className="ww-row ww-new-room">
+      <label>
+        Raum <input autoFocus value={name} onChange={(e) => setName(e.target.value)} onKeyDown={key} placeholder="Name" style={{ width: 150 }} />
+      </label>
+      <label>
+        Bestand <input value={stock} onChange={(e) => setStock(e.target.value)} onKeyDown={key} style={{ width: 48 }} />
+      </label>
+      <label>
+        Kosten <input value={cost} onChange={(e) => setCost(e.target.value)} onKeyDown={key} placeholder="2 SM pro Nacht" style={{ width: 130 }} />
+      </label>
+      <button type="button" className="ww-ok" disabled={!!problem} title={problem} onClick={submit}>
+        Hinzufügen
+      </button>
+      <button type="button" onClick={done}>
+        Abbrechen
+      </button>
+    </div>
   );
 }
 

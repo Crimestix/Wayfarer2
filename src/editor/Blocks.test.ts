@@ -4,7 +4,8 @@ import { TableKit } from '@tiptap/extension-table';
 import StarterKit from '@tiptap/starter-kit';
 import { expect, it } from 'vitest';
 import { Column, Columns, Smart, convertTable } from './Blocks';
-import { filterSlash, slashItems } from './commands';
+import type { DocNode } from '../domain/types';
+import { filterSlash, slashInsertPos, slashItems } from './commands';
 
 const items = slashItems(async () => 'bild');
 const create = (content?: JSONContent) => new Editor({ extensions: [StarterKit, TableKit, Smart, Columns, Column], content });
@@ -62,12 +63,25 @@ it('lässt nach einem Block eine leere Zeile mit der Schreibmarke – Getipptes 
   e.destroy();
 });
 
-it('legt für die Unterkunft eine leere Tabelle an, ohne Beispielzimmer', () => {
+it('legt mit „/Unterkunft“ gleich den Block an – ohne Beispielzimmer, und zurück wird eine gültige Tabelle', () => {
   const e = create();
   run(e, 'gasthaus');
-  const text = JSON.stringify(e.getJSON());
-  expect(text).toContain('Bestand');
-  expect(text).not.toContain('Doppelzimmer');
+  const doc = e.getJSON();
+  const blocks = doc.content?.filter((n) => n.type === 'wwBlock') ?? [];
+  expect(blocks).toHaveLength(1);
+  const data = blocks[0]?.attrs?.data as { kind: string; inn: { rooms: unknown[]; stays: unknown[]; original: JSONContent } };
+  expect(data.kind).toBe('inn');
+  expect(data.inn.rooms).toEqual([]);
+  expect(data.inn.stays).toEqual([]);
+  expect(JSON.stringify(doc)).not.toContain('Doppelzimmer');
+  // Neu geladen bleibt alles gleich.
+  e.commands.setContent(doc);
+  expect(e.getJSON()).toEqual(doc);
+  // „Wieder als Tabelle“ setzt die Originaltabelle ein – sie muss ins Schema passen.
+  e.commands.setContent({ type: 'doc', content: [data.inn.original] });
+  e.state.doc.check();
+  expect(e.state.doc.firstChild?.type.name).toBe('table');
+  expect(e.getText()).toContain('Bestand');
   e.destroy();
 });
 
@@ -138,5 +152,40 @@ it('liest fremdes HTML ohne Blockdaten nicht als Block ein', () => {
   e.commands.setContent('<div data-ww-block data-ww-data="{&quot;kind&quot;:&quot;virus&quot;}">Felder</div><div data-ww-block>Alt</div>');
   expect(blockIds(e)).toEqual([]);
   expect(e.getText()).toContain('Felder');
+  e.destroy();
+});
+
+it('führt „Block hinzufügen“ in einen leeren Absatz und öffnet dort das „/“-Menü', () => {
+  const e = create({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Text' }] }, innTable] });
+  const { pos, needsParagraph } = slashInsertPos(e.getJSON() as DocNode, e.state.doc.content.size);
+  expect(needsParagraph).toBe(true);
+  e.chain().insertContentAt(e.state.doc.content.size, { type: 'paragraph' }).setTextSelection(pos).insertContent('/').run();
+  const doc = e.getJSON();
+  expect(doc.content?.map((n) => n.type)).toEqual(['paragraph', 'table', 'paragraph']);
+  expect((doc.content?.[2]?.content?.[0] as DocNode | undefined)?.text).toBe('/');
+  e.destroy();
+});
+
+it('gibt kopierten und älteren Skalen eigene Schlüssel, die erste behält ihren', async () => {
+  const { Scale } = await import('./nodes');
+  const { newScale } = await import('../domain/scale');
+  const e = new Editor({ extensions: [StarterKit, Scale] });
+  const sc = { ...newScale('k1'), title: 'Haltung' };
+  e.commands.setContent({
+    type: 'doc',
+    content: [
+      { type: 'scale', attrs: { scale: sc } },
+      { type: 'scale', attrs: { scale: sc } },
+      { type: 'scale', attrs: { scale: { ...sc, key: '' } } },
+      { type: 'scale' },
+    ],
+  });
+  const keys: string[] = [];
+  e.state.doc.descendants((n) => {
+    if (n.type.name === 'scale') keys.push((n.attrs.scale as { key: string }).key);
+  });
+  expect(keys[0]).toBe('k1');
+  expect(new Set(keys).size).toBe(4);
+  expect(keys.every((k) => k !== '')).toBe(true);
   e.destroy();
 });

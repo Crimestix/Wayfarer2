@@ -1,7 +1,10 @@
 /**
- * Rechnungen des Tisches mit einer Ansicht (`ui/LiveDesk`): welche Szene am Ort wartet, ob die Mitte einem
- * Ortswechsel folgt, wohin „Ort wechseln“ führt, wo die Gruppenmarke dann steht – und die gespeicherte Gruppe und
- * Liste „Im Blick“ (`DeskData`, mit dem Tisch in der Kampagne).
+ * Rechnungen des Spieltisches (`ui/LiveDesk`): welche Szene am Ort wartet, welche Szene gerade gespielt wird, wie
+ * breit die Seitenspalten anfangs sind, wohin „Ort wechseln“ führt, wo die Gruppenmarke dann steht – und die
+ * gespeicherte Gruppe und Liste „Im Blick“ (`DeskData`, mit dem Tisch in der Kampagne).
+ *
+ * Drei Dinge sind voneinander unabhängig: der Ort der Gruppe (`World.placeId`), die aktive Szene (`DeskData.scene`)
+ * und das, was der Spielleiter gerade ansieht (die Flächen des Tisches). Keines ändert ein anderes von selbst.
  */
 import { linksOf, type PageMap } from './map';
 import { sceneTimeMatches } from './scenes';
@@ -42,28 +45,22 @@ export function scenesHere(place: Page | undefined, pages: readonly Page[], worl
     .sort((a, b) => a.order - b.order);
 }
 
-/** Was die Mitte nach einem Ortswechsel vorschlägt: die erste noch nicht gespielte Szene dort, sonst den Ort selbst. */
+/** Was am Ort naheliegt: die erste noch nicht gespielte Szene dort, sonst der Ort selbst (für den ersten Tisch). */
 export function suggestionAt(place: Page | undefined, here: readonly Page[]): Page | undefined {
   return here.find((p) => p.playState === null) ?? place;
 }
 
-/**
- * Folgt die Mitte einem Ortswechsel? Nur, wenn sie gerade dem Ort folgte: nichts offen, der Text des alten Ortes oder
- * die dort vorgeschlagene Szene. Eine Karte, eine andere Seite oder eine festgehaltene Ansicht bleibt stehen –
- * so reißt eine Reise auf der Karte die Karte nicht weg.
- */
-export function followsPlace(input: { pinned: boolean; view: DeskView | null; oldPlaceId: string | null; oldSuggestionId: string | null }): boolean {
-  const { pinned, view, oldPlaceId, oldSuggestionId } = input;
-  if (pinned) return false;
-  if (view === null) return true;
-  if (view.tab !== null) return false;
-  return view.id === oldPlaceId || view.id === oldSuggestionId;
+/** Die Ansicht, die der Tisch in 0.1.9 zuletzt zeigte (auf diesem Rechner gemerkt) – oder null, wenn nichts Brauchbares dasteht. */
+export function storedDeskView(raw: unknown): DeskView | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as { id?: unknown; tab?: unknown };
+  if (typeof r.id !== 'string' || r.id === '') return null;
+  return { id: r.id, tab: typeof r.tab === 'string' ? r.tab : null };
 }
 
-/** Ein Schritt im Verlauf „Zurück“: das Neue kommt dazu, sofern es nicht dasselbe ist; höchstens `max` Schritte. */
-export function pushHistory(history: readonly DeskView[], from: DeskView | null, to: DeskView, max = 30): DeskView[] {
-  if (from === null || (from.id === to.id && from.tab === to.tab)) return [...history];
-  return [...history, from].slice(-max);
+/** Breite der Seitenspalten (Ort links, Mitschrift rechts) in Prozent, solange nichts gemerkt ist – schmale Fenster lassen der Mitte mehr. */
+export function defaultSideWidths(windowWidth: number): { left: number; right: number } {
+  return windowWidth < 1400 ? { left: 20, right: 20 } : { left: 22, right: 22 };
 }
 
 /** Die nächste Seite der Geschichte unter derselben Elternseite. */
@@ -141,6 +138,20 @@ export function placeBrief(place: Pick<Page, 'summary' | 'content'>, max = 230):
   return text.length > max ? `${text.slice(0, max).trimEnd()} …` : text;
 }
 
+// ---------------------------------------------------------------- Aktive Szene
+
+/** „Szene spielen“ (oder mit null: keine Szene). Ort der Gruppe und Flächen bleiben davon unberührt. */
+export function setDeskScene(desk: DeskData, sceneId: string | null): DeskData {
+  return desk.scene === sceneId ? desk : { ...desk, scene: sceneId };
+}
+
+/** Die Szene, die gerade gespielt wird – nicht, wenn sie im Papierkorb liegt oder eine Vorlage ist. */
+export function activeScene(desk: Pick<DeskData, 'scene'>, get: Lookup): Page | undefined {
+  if (desk.scene === null) return undefined;
+  const p = get(desk.scene);
+  return usablePage(p) ? p : undefined;
+}
+
 // ---------------------------------------------------------------- Gespeicherte Gruppe und „Im Blick“
 
 export function toggleMember(desk: DeskData, id: string): DeskData {
@@ -177,6 +188,7 @@ export function mergeLegacyDesk(desk: DeskData, raw: unknown): DeskData {
     : [];
   const known = new Set(desk.notes.map((n) => n.text));
   return {
+    ...desk,
     party: [...new Set([...desk.party, ...party])],
     notes: [...desk.notes, ...tasks.filter((t) => !known.has(t.text))],
   };

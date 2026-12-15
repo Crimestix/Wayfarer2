@@ -37,7 +37,13 @@ export function PageLinkView({ node, selected }: NodeViewProps) {
         onMouseLeave={leave}
         onClick={(e) => {
           e.preventDefault();
-          if (page && !missing) app.openPage(page.id);
+          // Am Tisch: Strg/⌘-Klick legt die Seite als eigene Fläche daneben, statt in die Vorschau.
+          if (page && !missing) app.openPage(page.id, app.playing && (e.ctrlKey || e.metaKey) ? { beside: true } : undefined);
+        }}
+        onAuxClick={(e) => {
+          if (e.button !== 1 || !page || missing || !app.playing) return;
+          e.preventDefault();
+          app.openPage(page.id, { beside: true });
         }}
         title={missing ? (page ? 'Seite liegt im Papierkorb' : 'Seite gibt es nicht mehr') : undefined}
       >

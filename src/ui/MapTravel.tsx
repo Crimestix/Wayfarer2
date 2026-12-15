@@ -72,11 +72,6 @@ export interface MapTravelState {
    * „Zeit verstreichen lassen“, und die rechte Fläche zeigt keine Seitenvorschau (die Seite öffnet daneben).
    */
   atTable: boolean;
-  /**
-   * Am Spieltisch gibt es nur eine Ansicht in der Mitte (der Tisch mit Ort und Mitschrift, `LiveDesk`): nichts öffnet
-   * „daneben“, und keine Karte kommt als eigene Fläche auf den Tisch.
-   */
-  oneView: boolean;
   tool: MapTool;
   setTool: (tool: MapTool) => void;
   measure: MeasureState;
@@ -143,10 +138,9 @@ function currentEnd(map: PageMap, end: RouteEnd | null): RouteEnd | null {
  * dieselbe Karte, kennen beide sie – Strg+Z in der einen nimmt Zeit und Ort auch dann mit zurück,
  * wenn die Reise in der anderen angetreten wurde.
  */
-export function useMapTravel(map: PageMap | undefined, scope: string, opts: { atTable?: boolean; oneView?: boolean } = {}): MapTravelState {
+export function useMapTravel(map: PageMap | undefined, scope: string, opts: { atTable?: boolean } = {}): MapTravelState {
   const ws = useWorkspace();
   const atTable = opts.atTable === true;
-  const oneView = atTable && opts.oneView === true;
   const first: MapTool = atTable ? 'route' : 'select';
   const [stored, setStored] = useState<Stored>(() => fresh(scope, first));
   const st = stored.scope === scope ? stored : fresh(scope, first);
@@ -198,7 +192,6 @@ export function useMapTravel(map: PageMap | undefined, scope: string, opts: { at
 
   return {
     atTable,
-    oneView,
     tool: st.tool,
     setTool: (tool) => patch({ tool }),
     measure: st.measure,

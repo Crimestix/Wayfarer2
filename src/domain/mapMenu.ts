@@ -30,6 +30,8 @@ export type MapMenuItem =
   | 'measureInfo' | 'dashed' | 'editPoints' | 'toLink'
   // Gebiete: das Menü der freien Karte an dieser Stelle (Neue Seite hier, Pin hier, Einfügen …)
   | 'placeHere'
+  // Am Spieltisch: „Bearbeiten …“ öffnet die Einträge zum Ändern als zweites Menü (`objectEditMenu`)
+  | 'editMenu'
   // Immer
   | 'copy' | 'duplicate' | 'delete';
 
@@ -96,8 +98,6 @@ export interface SingleObjectContext {
 
 export interface ObjectMenuContext {
   atTable: boolean;
-  /** Am Spieltisch mit nur einer Ansicht (`LiveDesk`): öffnen statt „daneben“, keine Karte als eigene Fläche. */
-  oneView?: boolean;
   pins: number;
   shapes: number;
   labels: number;
@@ -112,7 +112,7 @@ function openItems(c: ObjectMenuContext, s: SingleObjectContext): MapMenuItem[] 
   if (!s.hasPage) return ['newPageFrom', 'linkPage'];
   const isPin = s.type === 'pin';
   let open: MapMenuItem[];
-  const beside = c.atTable && c.oneView !== true;
+  const beside = c.atTable;
   if (isPin && s.placeWithMap) open = beside ? ['openMap', 'openBeside', 'mapOnTable'] : ['openMap', 'openText'];
   else open = beside ? ['openBeside'] : ['openPage'];
   return [...open, 'unlink'];
@@ -133,6 +133,15 @@ export function objectMenu(c: ObjectMenuContext): MapMenuSection[] {
     ]);
   }
   if (s.type === 'pin') {
+    // Am Spieltisch: Ansehen, Reisen und Geschichte zuerst; alles zum Ändern liegt hinter „Bearbeiten …“.
+    if (c.atTable) {
+      return clean([
+        { heading: null, items: openItems(c, s) },
+        { heading: 'Reisen', items: [...when(s.canTravelHere, 'travelHere'), ...when(s.inRoute === true, 'routeOut'), ...when(s.canStandHere, 'partyToPin'), 'passTime'] },
+        { heading: 'Geschichte', items: [...when((s.scenesHere ?? 0) > 0, 'scenesHere'), ...when(s.canStage, 'sceneHere', 'stageHere'), ...when(s.hasPage, 'whoIsHere')] },
+        { heading: null, items: ['editMenu'] },
+      ]);
+    }
     return clean([
       { heading: null, items: openItems(c, s) },
       { heading: 'Geschichte', items: [...when((s.scenesHere ?? 0) > 0, 'scenesHere'), ...when(s.canStage, 'sceneHere', 'stageHere'), ...when(s.hasPage, 'whoIsHere')] },
@@ -155,6 +164,17 @@ export function objectMenu(c: ObjectMenuContext): MapMenuSection[] {
     { heading: null, items: when(s.type === 'region', 'placeHere') },
     { heading: null, items: ['measureInfo', 'dashed', 'editPoints', ...when(s.type === 'path' && s.pathToLink, 'toLink')] },
     { heading: null, items: ['rename', 'group', 'color'] },
+    { heading: null, items: [...endItems] },
+  ]);
+}
+
+/** „Bearbeiten …“ eines Pins am Spieltisch: was dort nicht vorn steht (Art, Name, Symbol, Verbinden, Farbe, Löschen …). */
+export function objectEditMenu(c: ObjectMenuContext): MapMenuSection[] {
+  const s = c.pins + c.shapes + c.labels === 1 ? c.single : null;
+  if (!s || s.type !== 'pin') return [];
+  return clean([
+    { heading: null, items: ['kind', 'rename', 'icon', 'group', 'color'] },
+    { heading: null, items: ['connect', 'entrance'] },
     { heading: null, items: [...endItems] },
   ]);
 }

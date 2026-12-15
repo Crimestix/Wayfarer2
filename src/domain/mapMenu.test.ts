@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addGroup, addLink, addPin, addShape, EMPTY_MAP, newLabel, newPin, newShape, type PageMap } from './map';
 import { copyObjects, copyUnlinked, clipSize, pasteObjects, showGroupsOf } from './mapClip';
-import { canTakeBackPage, emptyMapMenu, newPageSpot, objectMenu, pathLinkEnds, pathToLink, routeCanStepBack, shapeMeasureText, travelBuilding, undoLinkTo, type ObjectMenuContext, type SingleObjectContext } from './mapMenu';
+import { canTakeBackPage, emptyMapMenu, newPageSpot, objectEditMenu, objectMenu, pathLinkEnds, pathToLink, routeCanStepBack, shapeMeasureText, travelBuilding, undoLinkTo, type ObjectMenuContext, type SingleObjectContext } from './mapMenu';
 import { newPage } from './pages';
 
 // Erfundene Welt: eine schlichte Karte 1000 × 600 mit drei Pins.
@@ -60,12 +60,21 @@ describe('Menü an Objekten', () => {
     expect(items(table)).toContain('passTime');
   });
 
-  it('öffnet am Tisch mit nur einer Ansicht nichts „daneben“ und legt keine Karte als eigene Fläche hin', () => {
-    const place = objectMenu(ctx({ atTable: true, oneView: true, single: single({ hasPage: true, placeWithMap: true }) }));
-    expect(place[0]?.items).toEqual(['openMap', 'openText', 'unlink']);
-    expect(items(place)).toContain('passTime');
-    const plain = objectMenu(ctx({ atTable: true, oneView: true, single: single({ hasPage: true }) }));
-    expect(plain[0]?.items).toEqual(['openPage', 'unlink']);
+  it('stellt am Tisch Reisen und Geschichte vor, alles zum Ändern liegt hinter „Bearbeiten …“', () => {
+    const c = ctx({ atTable: true, single: single({ hasPage: true, canTravelHere: true }) });
+    const table = objectMenu(c);
+    expect(table.map((s) => s.heading)).toEqual([null, 'Reisen', 'Geschichte', null]);
+    expect(table[1]?.items).toEqual(['travelHere', 'partyToPin', 'passTime']);
+    expect(items(table).slice(-1)).toEqual(['editMenu']);
+    for (const edit of ['kind', 'rename', 'color', 'copy', 'duplicate', 'delete', 'connect'] as const) expect(items(table)).not.toContain(edit);
+    expect(items(objectEditMenu(c))).toEqual(['kind', 'rename', 'icon', 'group', 'color', 'connect', 'entrance', 'copy', 'duplicate', 'delete']);
+    // Beim Vorbereiten bleibt alles, wie es war.
+    expect(items(objectMenu({ ...c, atTable: false }))).not.toContain('editMenu');
+  });
+
+  it('öffnet am Tisch auch eine Seite ohne Karte daneben', () => {
+    const plain = objectMenu(ctx({ atTable: true, single: single({ hasPage: true }) }));
+    expect(plain[0]?.items).toEqual(['openBeside', 'unlink']);
   });
 
   it('zeigt Reisen nur, wo es geht', () => {

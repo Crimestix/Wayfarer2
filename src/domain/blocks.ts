@@ -1,0 +1,124 @@
+/**
+ * Blöcke einer Seite – in der Seitenleiste und im Text (`wwBlock`, Skala). Eine Regel für Einbetten, Auswählen und
+ * „Als eigene Fläche“ am Tisch, damit alle Wege dieselben Blöcke finden.
+ */
+import { pageDocs } from './pages';
+import type { Inn, Ref } from './rooms';
+import type { ScaleData } from './scale';
+import type { DocNode, Page, SidebarBlock } from './types';
+
+/** Daten eines Blocks im Text (und der Seitenleiste, wenn er von dort stammt). */
+export type BlockData = SidebarBlock | { kind: 'inn'; id: string; inn: Inn } | { kind: 'embed'; id: string; source?: Ref };
+
+/** Blöcke einer Seite, die sich einbetten oder als Fläche zeigen lassen: Seitenleiste, Skalen und Blöcke im Text (ohne Einbettungen). */
+export function blockSources(p: Pick<Page, 'blocks' | 'content' | 'tabs'>): BlockData[] {
+  const blocks: BlockData[] = [...p.blocks];
+  const visit = (n: DocNode) => {
+    if (n.type === 'scale') {
+      const s = n.attrs?.scale as ScaleData | undefined;
+      if (s && typeof s === 'object' && s.key) blocks.push({ ...s, kind: 'scale', id: s.key });
+    }
+    const b = n.type === 'wwBlock' ? (n.attrs?.data as BlockData | null | undefined) : undefined;
+    if (b && b.kind !== 'embed') blocks.push(b);
+    n.content?.forEach(visit);
+  };
+  pageDocs(p).forEach(visit);
+  return blocks;
+}
+
+/** Der Block mit dieser Kennung im Text der Seite (ohne Seitenleiste und Einbettungen) – nur, wenn er eindeutig ist. */
+export function inlineBlock(p: Pick<Page, 'content' | 'tabs'>, id: string): BlockData | undefined {
+  const found = blockSources({ ...p, blocks: [] }).filter((b) => b.id === id);
+  return found.length === 1 ? found[0] : undefined;
+}
+
+/**
+ * Daten eines Blocks im Text ersetzen: `wwBlock` nach Kennung, Skala nach Schlüssel. Sonst bleibt alles, wie es ist.
+ * null, wenn der Block nicht (genau einmal) vorkommt oder die Art nicht passt.
+ */
+export function replaceInlineBlock(doc: DocNode, id: string, data: BlockData): DocNode | null {
+  let hits = 0;
+  let fits = true;
+  const visit = (n: DocNode): DocNode => {
+    if (n.type === 'wwBlock') {
+      const b = n.attrs?.data as BlockData | null | undefined;
+      if (b && b.id === id && b.kind !== 'embed') {
+        hits++;
+        if (b.kind !== data.kind) fits = false;
+        return fits ? { ...n, attrs: { ...n.attrs, data: { ...data, id } } } : n;
+      }
+    }
+    if (n.type === 'scale') {
+      const s = n.attrs?.scale as ScaleData | undefined;
+      if (s && typeof s === 'object' && s.key === id) {
+        hits++;
+        if (data.kind !== 'scale') {
+          fits = false;
+          return n;
+        }
+        const scale: ScaleData = { key: id, title: data.title, steps: data.steps, value: data.value, from: data.from, to: data.to };
+        return { ...n, attrs: { ...n.attrs, scale } };
+      }
+    }
+    if (!n.content) return n;
+    const content = n.content.map(visit);
+    // Unberührte Teile bleiben dasselbe Objekt.
+    return content.some((c, i) => c !== n.content?.[i]) ? { ...n, content } : n;
+  };
+  const next = visit(doc);
+  return hits === 1 && fits ? next : null;
+}
+
+/** Dasselbe für die ganze Seite (Hauptseite und Reiter). null, wenn der Block nicht eindeutig im Text steht. */
+export function replaceInlineBlockInPage<P extends Pick<Page, 'content' | 'tabs'>>(page: P, id: string, data: BlockData): P | null {
+  if (!inlineBlock(page, id)) return null;
+  const content = replaceInlineBlock(page.content, id, data);
+  if (content) return { ...page, content };
+  for (const [i, t] of page.tabs.entries()) {
+    const c = replaceInlineBlock(t.content, id, data);
+    if (c) return { ...page, tabs: page.tabs.map((x, j) => (j === i ? { ...x, content: c } : x)) };
+  }
+  return null;
+}
+
+/**
+ * Schlüssel der Skalen einer Seite in Reihenfolge: für jede, die einen neuen braucht (leer oder schon vergeben), der
+ * neue Schlüssel, sonst null. Die erste mit einem Schlüssel behält ihn.
+ */
+export function scaleKeyFixes(keys: readonly string[], makeId: () => string): (string | null)[] {
+  const taken = new Set(keys.filter((k) => k !== ''));
+  const kept = new Set<string>();
+  return keys.map((k) => {
+    if (k !== '' && !kept.has(k)) {
+      kept.add(k);
+      return null;
+    }
+    let next = makeId();
+    while (taken.has(next) || next === '') next = makeId();
+    taken.add(next);
+    return next;
+  });
+}
+
+/**
+ * Neue Attribute für den Knoten eines Blocks im Text (`wwBlock` oder Skala) mit diesen Daten – so, wie
+ * `replaceInlineBlock` sie schreibt. null, wenn die Art nicht passt.
+ */
+export function inlineBlockAttrs(nodeType: string, id: string, data: BlockData): { data: BlockData } | { scale: ScaleData } | null {
+  if (nodeType === 'wwBlock') return data.kind === 'embed' ? null : { data: { ...data, id } };
+  if (nodeType === 'scale' && data.kind === 'scale') return { scale: { key: id, title: data.title, steps: data.steps, value: data.value, from: data.from, to: data.to } };
+  return null;
+}
+
+/** Kennung eines Blocks im Text: die des `wwBlock` oder der Schlüssel der Skala – sonst null. */
+export function inlineBlockId(nodeType: string, attrs: Record<string, unknown> | undefined): string | null {
+  if (nodeType === 'wwBlock') {
+    const b = attrs?.['data'] as BlockData | null | undefined;
+    return b && b.kind !== 'embed' && typeof b.id === 'string' ? b.id : null;
+  }
+  if (nodeType === 'scale') {
+    const sc = attrs?.['scale'] as ScaleData | null | undefined;
+    return sc && typeof sc === 'object' && typeof sc.key === 'string' && sc.key !== '' ? sc.key : null;
+  }
+  return null;
+}

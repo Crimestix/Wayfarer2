@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { bookingLine, cancelLine, editRoom, innTableIndex, parseCost, parseInn, quote, remaining, reserve } from './rooms';
+import { addRoom, parseNewRoom, bookingLine, cancelLine, editRoom, emptyInn, innProblem, innTableIndex, looksLikeInnHead, parseCost, parseInn, quote, remaining, reserve } from './rooms';
 import { newScale } from './scale';
 import type { DocNode } from './types';
 
@@ -89,4 +89,53 @@ it('ändert einen Raum, ohne die Buchungen zu verlieren, und schreibt die Origin
   expect(parseInn(next.original)?.rooms[1]).toMatchObject({ name: 'Schlafsaal', stock: 10, price: 4, unit: 'KM', suffix: ' Pro Nacht' });
   expect(editRoom(booked, 1, { name: ' ' })).toBe(booked);
   expect(editRoom(booked, 1, { stock: -1 })).toBe(booked);
+});
+
+it('erkennt die Kopfzeile einer Unterkunft und nennt kurz, was noch fehlt', () => {
+  expect(looksLikeInnHead(table)).toBe(true);
+  expect(looksLikeInnHead(tableOf([['Zimmer', 'Anzahl', 'Preis']], true))).toBe(true);
+  expect(looksLikeInnHead(tableOf([['Name', 'Alter', 'Ort']], true))).toBe(false);
+  expect(looksLikeInnHead(tableOf([['Raum', 'Bestand']], true))).toBe(false);
+  expect(innProblem(table)).toBeNull();
+  expect(innProblem(tableOf([['Raum', 'Bestand', 'Kosten']], true))).toBe('Es fehlt noch ein Zimmer.');
+  expect(innProblem(tableOf([['Raum', 'Bestand', 'Kosten'], ['Bett', 'viele', '2 SM']], true))).toBe('Zeile 2: Bestand muss eine ganze Zahl sein.');
+  expect(innProblem(tableOf([['Raum', 'Bestand', 'Kosten'], ['Bett', '2', '2 SM'], ['Suite', '1', '2,5 GM']], true))).toMatch(/^Zeile 3: Kosten wie „2 SM“/);
+  expect(innProblem(tableOf([['Raum', 'Bestand', 'Kosten'], ['', '2', '2 SM']], true))).toBe('Zeile 2: Der Raum braucht einen Namen.');
+  expect(innProblem(tableOf([['A', 'B'], ['C', 'D']], true))).toMatch(/^Zeile 1: Es braucht genau drei/);
+});
+
+it('beginnt eine neue Unterkunft ohne Zimmer, nur mit der Kopfzeile', () => {
+  const e = emptyInn();
+  expect(e.rooms).toEqual([]);
+  expect(e.stays).toEqual([]);
+  expect(e.original.content).toHaveLength(1);
+  expect(looksLikeInnHead(e.original)).toBe(true);
+  expect(innProblem(e.original)).toBe('Es fehlt noch ein Zimmer.');
+});
+
+it('hängt Zimmer an und hält die Originaltabelle passend', () => {
+  const one = addRoom(emptyInn(), { name: ' Doppelzimmer ', stock: 3, price: 2, unit: 'SM', suffix: ' pro Nacht' })!;
+  const two = addRoom(one, { name: 'Schlafsaal', stock: 10, price: 5, unit: 'KM', suffix: '' })!;
+  expect(two.rooms.map((r) => [r.name, r.stock, r.price, r.unit, r.seats])).toEqual([
+    ['Doppelzimmer', 3, 2, 'SM', 2],
+    ['Schlafsaal', 10, 5, 'KM', 1],
+  ]);
+  // Die Tabelle ergibt wieder genau diese Unterkunft – „Wieder als Tabelle“ verliert nichts.
+  expect(parseInn(two.original)?.rooms).toEqual(two.rooms);
+  expect(reserve(two, 1, 2, 1, null)?.stays[0]?.total).toBe(10);
+});
+
+it('nimmt kein Zimmer ohne Namen, Einheit oder mit Unsinn als Zahl', () => {
+  const e = emptyInn();
+  expect(addRoom(e, { name: ' ', stock: 1, price: 1, unit: 'SM', suffix: '' })).toBeNull();
+  expect(addRoom(e, { name: 'A', stock: 1, price: 1, unit: '', suffix: '' })).toBeNull();
+  expect(addRoom(e, { name: 'A', stock: 1.5, price: 1, unit: 'SM', suffix: '' })).toBeNull();
+  expect(addRoom(e, { name: 'A', stock: 1, price: NaN, unit: 'SM', suffix: '' })).toBeNull();
+});
+
+it('prüft ein neues Zimmer wie eine Tabellenzeile', () => {
+  expect(parseNewRoom(' Suite ', ' 2 ', '3 GM pro Nacht')).toEqual({ room: { name: 'Suite', stock: 2, price: 3, unit: 'GM', suffix: ' pro Nacht' } });
+  expect(parseNewRoom('', '1', '1 SM')).toEqual({ problem: 'Der Raum braucht einen Namen.' });
+  expect('problem' in parseNewRoom('A', 'zwei', '1 SM')).toBe(true);
+  expect('problem' in parseNewRoom('A', '1', '2,5 GM')).toBe(true);
 });

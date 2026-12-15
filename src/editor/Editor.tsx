@@ -5,7 +5,7 @@ import { TableKit } from '@tiptap/extension-table';
 import { BackgroundColor, Color, TextStyle } from '@tiptap/extension-text-style';
 import { Placeholder } from '@tiptap/extensions';
 import { PluginKey } from '@tiptap/pm/state';
-import { EditorContent, useEditor } from '@tiptap/react';
+import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import StarterKit from '@tiptap/starter-kit';
 import Suggestion from '@tiptap/suggestion';
@@ -16,14 +16,16 @@ import { useEffect, useMemo, useRef } from 'react';
 import { displayTitle, setTabDoc, tabDoc } from '../domain/pages';
 import { searchPages } from '../domain/search';
 import type { DocNode, Page } from '../domain/types';
+import { innProblem, looksLikeInnHead } from '../domain/rooms';
 import { useApp, type AppApi } from '../ui/context';
 import { PageIcon } from '../ui/icons';
 import { Column, Columns, convertTable, Smart } from './Blocks';
-import { filterSlash, slashItems, type SlashItem } from './commands';
+import { filterSlash, slashInsertPos, slashItems, slashSections, type SlashItem } from './commands';
 import { DragSelect } from './dragSelect';
-import { registerFlusher, registerReloader } from './flush';
+import { registerBlockWriter, registerFlusher, registerReloader } from './flush';
+import { inlineBlockAttrs, inlineBlockId } from '../domain/blocks';
 import { TextAlignment } from './format';
-import { Callout, createImage, PageLink, QuestionBlock, Scale, Secret, Shortcuts } from './nodes';
+import { Callout, createImage, KEY_FIX_META, PageLink, QuestionBlock, Scale, Secret, Shortcuts } from './nodes';
 import { SelectionToolbar } from './SelectionToolbar';
 import { SuggestPopup, SuggestStore } from './suggest';
 import { storyIcon } from '../domain/story';
@@ -46,23 +48,35 @@ function linkItems(app: AppApi, query: string, selfId: string): LinkItem[] {
   return q && !exact ? [...pages, { kind: 'create', title: q }] : pages;
 }
 
+/** Die Tabelle, in der die Schreibmarke steht (als JSON), sonst null. */
+function tableAt(editor: TiptapEditor): DocNode | null {
+  const { $from } = editor.state.selection;
+  for (let d = $from.depth; d > 0; d--) if ($from.node(d).type.name === 'table') return $from.node(d).toJSON() as DocNode;
+  return null;
+}
+
 function imageFiles(list: FileList | null | undefined): File[] {
   return [...(list ?? [])].filter((f) => f.type.startsWith('image/'));
 }
 
 /** Der Text einer Seite – immer bearbeitbar, gespeichert wird von selbst. */
-/** `tabId` = weiterer Reiter; `null` = Hauptseite. */
-export function PageEditor({ page, tabId }: { page: Page; tabId: string | null }) {
+/** `tabId` = weiterer Reiter; `null` = Hauptseite. `addButton`: ruhiger Knopf „Block hinzufügen“ unter dem Text. */
+export function PageEditor({ page, tabId, addButton = true, onEdit }: { page: Page; tabId: string | null; addButton?: boolean; onEdit?: () => void }) {
   const app = useApp();
   const appRef = useRef(app);
   appRef.current = app;
+  // Wer hier zum ersten Mal schreibt (am Tisch: die Vorschau wird dann behalten).
+  const onEditRef = useRef(onEdit);
+  onEditRef.current = onEdit;
+  // Das „/“, das „Block hinzufügen“ gesetzt hat – bleibt die Wahl aus, kommt es wieder weg.
+  const blockMenu = useRef<{ from: number; addedParagraph: boolean; chosen: boolean } | null>(null);
   const slashStore = useMemo(() => new SuggestStore<SlashItem>(), []);
   const linkStore = useMemo(() => new SuggestStore<LinkItem>(), []);
   const pending = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const editorRef = useRef<TiptapEditor | null>(null);
 
-  const extensions = useMemo(() => {
+  const { extensions, items } = useMemo(() => {
     const items = slashItems((f) => appRef.current.saveImageFile(f));
     const SlashMenu = Extension.create({
       name: 'slashMenu',
@@ -75,8 +89,11 @@ export function PageEditor({ page, tabId }: { page: Page; tabId: string | null }
             startOfLine: false,
             allowSpaces: false,
             items: ({ query }) => filterSlash(items, query),
-            command: ({ editor, range, props }) => props.run(editor, range),
-            render: slashStore.renderer(),
+            command: ({ editor, range, props }) => {
+              if (blockMenu.current) blockMenu.current.chosen = true;
+              props.run(editor, range);
+            },
+            render: slashStore.renderer(() => dropUnusedSlash()),
           }),
         ];
       },
@@ -111,16 +128,18 @@ export function PageEditor({ page, tabId }: { page: Page; tabId: string | null }
         ];
       },
     });
-    return [
+    const extensions = [
       StarterKit.configure({
         link: { openOnClick: false, autolink: true },
         heading: { levels: [1, 2, 3] },
       }),
       Placeholder.configure({
         includeChildren: true,
-        placeholder: ({ node }) => {
+        placeholder: ({ editor: ed, node, pos }) => {
           if (node.type.name === 'detailsSummary') return 'Titel des Aufklappers';
           if (node.type.name === 'heading') return 'Überschrift';
+          // Eine ganz leere Seite nennt die Bausteine beim Namen – der einzige Hinweis, ohne eigene Fläche.
+          if (ed.isEmpty && pos === 0) return 'Schreibe los … „/“ öffnet Bausteine wie Skala, Meter, Felder oder Unterkunft, „@“ verweist auf Seiten';
           return 'Schreibe hier … „/“ für Bausteine, „@“ für Verweise';
         },
       }),
@@ -132,10 +151,10 @@ export function PageEditor({ page, tabId }: { page: Page; tabId: string | null }
       DetailsContent,
       Secret,
       Callout,
-      Scale,
+      Scale.configure({ pageId: page.id }),
       Columns,
       Column,
-      Smart,
+      Smart.configure({ pageId: page.id }),
       QuestionBlock.configure({ pageId: page.id }),
       PageLink,
       createImage((file) => appRef.current.imageUrl(file)),
@@ -148,9 +167,31 @@ export function PageEditor({ page, tabId }: { page: Page; tabId: string | null }
       SlashMenu,
       LinkMenu,
     ];
+    return { extensions, items };
     // Der Editor entsteht je Seite neu (Schlüssel = Seiten-ID); Erweiterungen bleiben gleich.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  /** Nach „Block hinzufügen“ ohne Wahl: das „/“ (und den dafür angelegten Absatz) wieder entfernen. */
+  const dropUnusedSlash = () => {
+    const menu = blockMenu.current;
+    blockMenu.current = null;
+    if (!menu || menu.chosen) return;
+    setTimeout(() => {
+      const ed = editorRef.current;
+      if (!ed || ed.isDestroyed) return;
+      const { doc } = ed.state;
+      if (menu.from > doc.content.size) return;
+      const $at = doc.resolve(menu.from);
+      const para = $at.parent;
+      if (para.type.name !== 'paragraph' || !/^\/\S*$/.test(para.textContent)) return;
+      const start = $at.before();
+      const tr = ed.state.tr;
+      if (menu.addedParagraph && doc.childCount > 1 && $at.depth === 1) tr.delete(start, start + para.nodeSize);
+      else tr.delete(start + 1, start + 1 + para.content.size);
+      ed.view.dispatch(tr.setMeta('addToHistory', false));
+    }, 0);
+  };
 
   const save = () => {
     if (timer.current) clearTimeout(timer.current);
@@ -194,7 +235,8 @@ export function PageEditor({ page, tabId }: { page: Page; tabId: string | null }
         return true;
       },
     },
-    onUpdate: () => {
+    onUpdate: ({ transaction }) => {
+      if (onEditRef.current && !transaction.getMeta(KEY_FIX_META)) onEditRef.current();
       pending.current = true;
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(save, 300);
@@ -228,9 +270,54 @@ export function PageEditor({ page, tabId }: { page: Page; tabId: string | null }
     [editor],
   );
 
+  // Ein Block dieser Seite wird als eigene Fläche am Tisch geändert: hier an Ort und Stelle mitändern (statt neu zu laden).
+  useEffect(
+    () =>
+      registerBlockWriter((pageId, blockId, data) => {
+        const ed = editorRef.current;
+        if (pageId !== page.id || !ed || ed.isDestroyed) return false;
+        const hits: number[] = [];
+        ed.state.doc.descendants((n, pos) => {
+          if (inlineBlockId(n.type.name, n.attrs) === blockId) hits.push(pos);
+        });
+        const pos = hits.length === 1 ? hits[0] : undefined;
+        const node = pos !== undefined ? ed.state.doc.nodeAt(pos) : null;
+        const attrs = node ? inlineBlockAttrs(node.type.name, blockId, data) : null;
+        if (pos === undefined || !node || !attrs) return false;
+        ed.view.dispatch(ed.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...attrs }));
+        return true;
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [editor],
+  );
+
+  /** „Block hinzufügen“: Schreibmarke ans Ende (in einen leeren Absatz) und „/“ – es öffnet sich dasselbe Menü wie beim Tippen. */
+  const openBlockMenu = () => {
+    if (!editor || editor.isDestroyed) return;
+    const { pos, needsParagraph } = slashInsertPos(editor.getJSON() as DocNode, editor.state.doc.content.size);
+    const chain = editor.chain().focus();
+    if (needsParagraph) chain.insertContentAt(editor.state.doc.content.size, { type: 'paragraph' });
+    blockMenu.current = { from: pos, addedParagraph: needsParagraph, chosen: false };
+    chain.setTextSelection(pos).insertContent('/').run();
+  };
+
+  // Sieht die Tabelle unter der Schreibmarke wie eine Unterkunft aus, wird der Knopf beschriftet.
+  const innHead = useEditorState({
+    editor,
+    selector: ({ editor: ed }) => {
+      const t = ed ? tableAt(ed) : null;
+      return t ? looksLikeInnHead(t) : false;
+    },
+  });
+
   return (
     <div className="editor">
       <EditorContent editor={editor} />
+      {addButton && editor?.isEditable && (
+        <button type="button" className="text-add" title="Baustein in den Text einfügen – wie „/“ beim Schreiben" onMouseDown={(e) => e.preventDefault()} onClick={openBlockMenu}>
+          <Plus size={14} /> Baustein im Text
+        </button>
+      )}
       {editor && <SelectionToolbar editor={editor} app={app} selfId={page.id} />}
       {editor && (
         <BubbleMenu
@@ -246,12 +333,14 @@ export function PageEditor({ page, tabId }: { page: Page; tabId: string | null }
           className="bubble"
         >
           <BubbleButton
-            title="Als Unterkunft nutzen"
+            title="Als Unterkunft nutzen – Zimmer werden buchbar"
             onClick={() => {
-              if (!convertTable(editor)) app.notify({ text: 'Für eine Unterkunft braucht die Tabelle drei einfache Spalten (Raum, Bestand, Kosten), eine Kopfzeile und ganze Preise wie „2 SM pro Nacht“.' });
+              const table = tableAt(editor);
+              if (!convertTable(editor)) app.notify({ text: (table && innProblem(table)) ?? 'Für eine Unterkunft braucht die Tabelle drei Spalten: Raum, Bestand, Kosten.' });
             }}
           >
             <BedDouble size={15} />
+            {innHead && <span className="bubble-label">Als Unterkunft nutzen</span>}
           </BubbleButton>
           <BubbleButton title="Zeile darunter" onClick={() => editor.chain().focus().addRowAfter().run()}><Plus size={13} /><ArrowDownToLine size={14} /></BubbleButton>
           <BubbleButton title="Spalte rechts" onClick={() => editor.chain().focus().addColumnAfter().run()}><Plus size={13} /><ArrowRightToLine size={14} /></BubbleButton>
@@ -263,11 +352,19 @@ export function PageEditor({ page, tabId }: { page: Page; tabId: string | null }
       )}
       <SuggestPopup
         store={slashStore}
-        empty="Kein Baustein gefunden"
+        empty="Kein Baustein gefunden – „/interaktiv“ zeigt alle interaktiven Blöcke"
+        sections={(q) => slashSections(items, q)}
         render={(item) => (
           <>
             <item.icon size={16} strokeWidth={1.75} className="suggest-icon" />
-            <span className="suggest-title">{item.title}</span>
+            {item.description ? (
+              <span className="suggest-text">
+                <span className="suggest-title">{item.title}</span>
+                <span className="suggest-desc">{item.description}</span>
+              </span>
+            ) : (
+              <span className="suggest-title">{item.title}</span>
+            )}
             {item.hint && <kbd className="suggest-hint">{item.hint}</kbd>}
           </>
         )}

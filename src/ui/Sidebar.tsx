@@ -1,6 +1,6 @@
-import { ArrowDown, ArrowUp, Diamond, Gauge, Image as ImageIcon, ListPlus, Minus, PictureInPicture2, Plus, Trash, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Image as ImageIcon, Minus, PictureInPicture2, Plus, Slash, Trash, X } from 'lucide-react';
 import { useState } from 'react';
-import { pickImageFile } from '../editor/commands';
+import { BLOCK_INFO, pickImageFile, type SharedBlockKind } from '../editor/commands';
 import { clampMeter, METER_STYLES } from '../domain/meter';
 import { makeId } from '../domain/pages';
 import type { FieldRow, MeterStyle, Page, SidebarBlock } from '../domain/types';
@@ -63,7 +63,7 @@ export function Sidebar({ page, only, onPopOut }: SidebarProps) {
             setMenu({ x: r.left, y: r.bottom + 4 });
           }}
         >
-          <Plus size={14} /> Block hinzufügen
+          <Plus size={14} /> In die Seitenleiste
         </button>
       )}
       {menu && (
@@ -71,15 +71,25 @@ export function Sidebar({ page, only, onPopOut }: SidebarProps) {
           at={menu}
           onClose={() => setMenu(null)}
           entries={[
-            { label: 'Bild', icon: <ImageIcon size={15} />, onSelect: () => add({ id: makeId(), kind: 'image', file: null, caption: '' }) },
-            { label: 'Felder', icon: <ListPlus size={15} />, onSelect: () => add({ id: makeId(), kind: 'fields', rows: [{ id: makeId(), name: '', value: '' }] }) },
-            { label: 'Meter', icon: <Gauge size={15} />, onSelect: () => add({ id: makeId(), kind: 'meter', style: 'bar', label: '', value: 5, max: 10 }) },
-            { label: 'Skala', icon: <Diamond size={15} />, onSelect: () => add({ id: makeId(), kind: 'scale', ...newScale() }) },
+            { heading: 'In die Seitenleiste' },
+            { ...info('image'), onSelect: () => add({ id: makeId(), kind: 'image', file: null, caption: '' }) },
+            { ...info('fields'), onSelect: () => add({ id: makeId(), kind: 'fields', rows: [{ id: makeId(), name: '', value: '' }] }) },
+            { ...info('meter'), onSelect: () => add({ id: makeId(), kind: 'meter', style: 'bar', label: '', value: 5, max: 10 }) },
+            { ...info('scale'), onSelect: () => add({ id: makeId(), kind: 'scale', ...newScale() }) },
+            'separator',
+            { label: 'Im Text: „/“ tippen', note: 'Unterkunft, Frage, Einbetten, Spalten …', icon: <Slash size={15} />, disabled: true, onSelect: () => {} },
           ]}
         />
       )}
     </div>
   );
+}
+
+/** Name, Erklärung und Symbol aus demselben Verzeichnis wie das „/“-Menü. */
+function info(kind: SharedBlockKind) {
+  const b = BLOCK_INFO[kind];
+  const Icon = b.icon;
+  return { label: b.label, note: b.sideNote ? `${b.note}. ${b.sideNote}` : b.note, icon: <Icon size={15} /> };
 }
 
 type Of<K extends SidebarBlock['kind']> = Extract<SidebarBlock, { kind: K }>;

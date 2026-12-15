@@ -4,17 +4,52 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { makeId } from '../domain/pages';
+import { emptyInn } from '../domain/rooms';
 import { newScale } from '../domain/scale';
 import { normalize } from '../domain/search';
+import type { DocNode } from '../domain/types';
 import { requestPickerFocus } from './QuestionView';
+
+export type SlashGroup = 'interactive' | 'text' | 'structure' | 'insert';
+
+/** Überschriften des „/“-Menüs, in dieser Reihenfolge. */
+export const SLASH_GROUPS: Record<SlashGroup, string> = {
+  interactive: 'Interaktiv',
+  text: 'Text',
+  structure: 'Kästen und Aufbau',
+  insert: 'Einfügen',
+};
+
+const GROUP_ORDER = Object.keys(SLASH_GROUPS) as SlashGroup[];
 
 export interface SlashItem {
   title: string;
+  group: SlashGroup;
+  /** Kurze Erklärung unter dem Namen (nur bei Bausteinen, die nicht für sich sprechen). */
+  description?: string;
   hint?: string;
   keywords: string;
   icon: LucideIcon;
   run: (editor: Editor, range: Range) => void;
 }
+
+/** Bausteine, die es im Text und in der Seitenleiste gibt: ein Name, eine Erklärung für beide Stellen. */
+export type SharedBlockKind = 'image' | 'fields' | 'meter' | 'scale';
+
+export const BLOCK_INFO: Record<SharedBlockKind, { label: string; note: string; icon: LucideIcon; sideNote?: string }> = {
+  image: { label: 'Bild', note: 'Bild aus einer Datei', icon: Image },
+  fields: { label: 'Felder', note: 'Steckbrief aus Zeilen „Name: Wert“', icon: ListPlus },
+  meter: {
+    label: 'Meter',
+    note: 'Balken, Kreis, Anzeige oder Marken zum Zählen – für feste Stufen: Skala',
+    icon: Gauge,
+    sideNote: 'Mit dem Namen „TP“ auch Lebensbalken am Spieltisch',
+  },
+  scale: { label: 'Skala', note: 'Rauten-Leiste für Haltung, Ruf oder Stufen – für Zahlen: Meter', icon: Diamond },
+};
+
+/** Suchwörter, die alle interaktiven Bausteine teilen („/interaktiv“ zeigt sie alle). */
+const INTERACTIVE = 'interaktiv block baustein';
 
 /** Datei wählen lassen (für Bilder). */
 export function pickImageFile(): Promise<File | null> {
@@ -35,56 +70,91 @@ export function slashItems(saveImage: (f: File) => Promise<string>): SlashItem[]
     const extra = kind === 'fields' ? { rows: [{ id: makeId(), name: '', value: '' }] } : kind === 'meter' ? { style: 'bar', label: '', value: 5, max: 10 } : {};
     insertBlock(e, r, { type: 'wwBlock', attrs: { data: { kind, id: makeId(), ...extra } } });
   };
-  /** Leere Tabelle „Raum | Bestand | Kosten“ – ausgefüllt wird sie über das Bett im Tabellenmenü zur Unterkunft. */
-  const innTable = (): JSONContent => ({
-    type: 'table',
-    content: [
-      ['Raum', 'Bestand', 'Kosten'],
-      ['', '', ''],
-    ].map((row, i) => ({
-      type: 'tableRow',
-      content: row.map((text) => ({ type: i === 0 ? 'tableHeader' : 'tableCell', content: [{ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] }] })),
-    })),
-  });
-  return [
-    { title: 'Text', keywords: 'absatz paragraph text', icon: Pilcrow, run: (e, r) => e.chain().focus().deleteRange(r).setParagraph().run() },
-    { title: 'Überschrift 1', hint: '#', keywords: 'h1 titel heading', icon: Heading1, run: (e, r) => e.chain().focus().deleteRange(r).setHeading({ level: 1 }).run() },
-    { title: 'Überschrift 2', hint: '##', keywords: 'h2 heading', icon: Heading2, run: (e, r) => e.chain().focus().deleteRange(r).setHeading({ level: 2 }).run() },
-    { title: 'Überschrift 3', hint: '###', keywords: 'h3 heading', icon: Heading3, run: (e, r) => e.chain().focus().deleteRange(r).setHeading({ level: 3 }).run() },
-    { title: 'Aufzählung', hint: '-', keywords: 'liste punkte bullet', icon: List, run: (e, r) => e.chain().focus().deleteRange(r).toggleBulletList().run() },
-    { title: 'Nummerierte Liste', hint: '1.', keywords: 'liste zahlen ordered', icon: ListOrdered, run: (e, r) => e.chain().focus().deleteRange(r).toggleOrderedList().run() },
-    { title: 'Aufgabe', hint: '[]', keywords: 'todo checkliste haken task', icon: ListTodo, run: (e, r) => e.chain().focus().deleteRange(r).toggleTaskList().run() },
-    { title: 'Geheimnis', hint: '??', keywords: 'secret verborgen spielleiter', icon: EyeOff, run: (e, r) => e.chain().focus().deleteRange(r).toggleSecret().run() },
-    { title: 'Hinweis-Kasten', hint: '!!', keywords: 'callout info kasten notiz', icon: Info, run: (e, r) => e.chain().focus().deleteRange(r).toggleCallout().run() },
-    { title: 'Aufklapper', hint: '>>', keywords: 'toggle details einklappen', icon: ChevronRight, run: (e, r) => e.chain().focus().deleteRange(r).setDetails().updateAttributes('details', { open: true }).run() },
-    { title: 'Skala', keywords: 'haltung rauten stufen leiste ruf meinung scale', icon: Diamond, run: (e, r) => insertBlock(e, r, { type: 'scale', attrs: { scale: newScale() } }) },
+  const items: SlashItem[] = [
+    // Interaktiv
+    {
+      title: BLOCK_INFO.scale.label,
+      group: 'interactive',
+      description: BLOCK_INFO.scale.note,
+      keywords: `haltung rauten stufen leiste ruf meinung scale ansehen beziehung reputation fraktion stimmung ${INTERACTIVE}`,
+      icon: BLOCK_INFO.scale.icon,
+      run: (e, r) => insertBlock(e, r, { type: 'scale', attrs: { scale: newScale() } }),
+    },
+    {
+      title: BLOCK_INFO.meter.label,
+      group: 'interactive',
+      description: BLOCK_INFO.meter.note,
+      keywords: `zähler fortschritt ressourcen balken zaehler tp hp lp leben trefferpunkte lebensbalken zauberplätze munition vorrat countdown uhr kreis halbkreis marken bewertung sterne ${INTERACTIVE}`,
+      icon: BLOCK_INFO.meter.icon,
+      run: smart('meter'),
+    },
+    {
+      title: BLOCK_INFO.fields.label,
+      group: 'interactive',
+      description: BLOCK_INFO.fields.note,
+      keywords: `steckbrief details werte eigenschaften attribute info name wert ${INTERACTIVE}`,
+      icon: BLOCK_INFO.fields.icon,
+      run: smart('fields'),
+    },
+    {
+      title: 'Unterkunft',
+      group: 'interactive',
+      description: 'Zimmer mit Bestand und Preis – am Spieltisch buchbar',
+      keywords: `gasthaus hotel zimmer buchen übernachtung taverne herberge inn bett raum preis unterkunft ${INTERACTIVE}`,
+      icon: BedDouble,
+      // Gleich der Block, ohne Zimmer: „Zimmer hinzufügen“ darin. Tabellen „Raum | Bestand | Kosten“ lassen sich weiter umwandeln.
+      run: (e, r) => insertBlock(e, r, { type: 'wwBlock', attrs: { data: { kind: 'inn', id: makeId(), inn: emptyInn() } } }),
+    },
     {
       title: 'Frage',
-      keywords: 'frage entscheidung question offen geschichte',
+      group: 'interactive',
+      description: 'Eine offene Frage der Geschichte hier zeigen und entscheiden',
+      keywords: `frage entscheidung question offen geschichte rätsel ungeklärt entscheiden ${INTERACTIVE}`,
       icon: CircleQuestionMark,
       run: (e, r) => {
         requestPickerFocus();
         e.chain().focus().deleteRange(r).insertContent({ type: 'question', attrs: { questionId: null } }).run();
       },
     },
-    { title: 'Tabelle', hint: '===', keywords: 'table raster', icon: Table, run: (e, r) => e.chain().focus().deleteRange(r).insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
+    {
+      title: 'Einbetten',
+      group: 'interactive',
+      description: 'Zeigt einen Block einer anderen Seite – Änderungen dort erscheinen hier',
+      keywords: `block quelle spiegeln referenz kopie verknüpfen anzeigen zeigen spiegel ${INTERACTIVE}`,
+      icon: Link2,
+      run: smart('embed'),
+    },
+    // Text
+    { title: 'Text', group: 'text', keywords: 'absatz paragraph text', icon: Pilcrow, run: (e, r) => e.chain().focus().deleteRange(r).setParagraph().run() },
+    { title: 'Überschrift 1', group: 'text', hint: '#', keywords: 'h1 ü1 # titel heading', icon: Heading1, run: (e, r) => e.chain().focus().deleteRange(r).setHeading({ level: 1 }).run() },
+    { title: 'Überschrift 2', group: 'text', hint: '##', keywords: 'h2 ü2 ## heading', icon: Heading2, run: (e, r) => e.chain().focus().deleteRange(r).setHeading({ level: 2 }).run() },
+    { title: 'Überschrift 3', group: 'text', hint: '###', keywords: 'h3 ü3 ### heading', icon: Heading3, run: (e, r) => e.chain().focus().deleteRange(r).setHeading({ level: 3 }).run() },
+    { title: 'Aufzählung', group: 'text', hint: '-', keywords: 'liste punkte bullet', icon: List, run: (e, r) => e.chain().focus().deleteRange(r).toggleBulletList().run() },
+    { title: 'Nummerierte Liste', group: 'text', hint: '1.', keywords: 'liste zahlen ordered', icon: ListOrdered, run: (e, r) => e.chain().focus().deleteRange(r).toggleOrderedList().run() },
+    { title: 'Aufgabe', group: 'text', hint: '[]', keywords: 'todo checkliste haken task', icon: ListTodo, run: (e, r) => e.chain().focus().deleteRange(r).toggleTaskList().run() },
+    { title: 'Zitat', group: 'text', hint: '>', keywords: 'quote blockquote', icon: Quote, run: (e, r) => e.chain().focus().deleteRange(r).toggleBlockquote().run() },
+    { title: 'Code', group: 'text', hint: '```', keywords: 'codeblock', icon: Code, run: (e, r) => e.chain().focus().deleteRange(r).toggleCodeBlock().run() },
+    // Kästen und Aufbau
+    { title: 'Geheimnis', group: 'structure', description: 'Nur für dich, nie für die Spieler', hint: '??', keywords: 'secret verborgen spielleiter', icon: EyeOff, run: (e, r) => e.chain().focus().deleteRange(r).toggleSecret().run() },
+    { title: 'Hinweis-Kasten', group: 'structure', hint: '!!', keywords: 'callout info kasten notiz', icon: Info, run: (e, r) => e.chain().focus().deleteRange(r).toggleCallout().run() },
+    { title: 'Aufklapper', group: 'structure', hint: '>>', keywords: 'toggle details einklappen', icon: ChevronRight, run: (e, r) => e.chain().focus().deleteRange(r).setDetails().updateAttributes('details', { open: true }).run() },
+    { title: 'Tabelle', group: 'structure', hint: '===', keywords: 'table raster', icon: Table, run: (e, r) => e.chain().focus().deleteRange(r).insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
     {
       title: 'Spalten',
-      keywords: 'layout nebeneinander zweispaltig columns',
+      group: 'structure',
+      description: 'Inhalt nebeneinander, Breite verstellbar',
+      keywords: 'layout nebeneinander zweispaltig columns spalte zwei',
       icon: Columns2,
       run: (e, r) => e.chain().focus().deleteRange(r).insertContent({ type: 'wwColumns', content: [0, 1].map(() => ({ type: 'wwColumn', content: [{ type: 'paragraph' }] })) }).run(),
     },
-    { title: 'Felder', keywords: 'steckbrief details werte', icon: ListPlus, run: smart('fields') },
-    { title: 'Meter', keywords: 'zähler fortschritt ressourcen balken zaehler', icon: Gauge, run: smart('meter') },
-    { title: 'Einbetten', keywords: 'block quelle spiegeln referenz', icon: Link2, run: smart('embed') },
-    { title: 'Unterkunft', keywords: 'gasthaus hotel zimmer buchen übernachtung', icon: BedDouble, hint: 'Tabelle → Bett', run: (e, r) => e.chain().focus().deleteRange(r).insertContent(innTable()).run() },
-    { title: 'Zitat', hint: '>', keywords: 'quote blockquote', icon: Quote, run: (e, r) => e.chain().focus().deleteRange(r).toggleBlockquote().run() },
-    { title: 'Trennlinie', hint: '---', keywords: 'linie divider hr', icon: Minus, run: (e, r) => e.chain().focus().deleteRange(r).setHorizontalRule().run() },
-    { title: 'Code', hint: '```', keywords: 'codeblock', icon: Code, run: (e, r) => e.chain().focus().deleteRange(r).toggleCodeBlock().run() },
+    { title: 'Trennlinie', group: 'structure', hint: '---', keywords: 'linie divider hr', icon: Minus, run: (e, r) => e.chain().focus().deleteRange(r).setHorizontalRule().run() },
+    // Einfügen
     {
-      title: 'Bild',
+      title: BLOCK_INFO.image.label,
+      group: 'insert',
+      description: BLOCK_INFO.image.note,
       keywords: 'image foto grafik',
-      icon: Image,
+      icon: BLOCK_INFO.image.icon,
       run: (e, r) => {
         e.chain().focus().deleteRange(r).run();
         void pickImageFile().then(async (f) => {
@@ -94,14 +164,16 @@ export function slashItems(saveImage: (f: File) => Promise<string>): SlashItem[]
         });
       },
     },
-    { title: 'Verweis auf Seite', hint: '@', keywords: 'link mention seite', icon: AtSign, run: (e, r) => e.chain().focus().deleteRange(r).insertContent('@').run() },
+    { title: 'Verweis auf Seite', group: 'insert', hint: '@', keywords: 'link mention seite', icon: AtSign, run: (e, r) => e.chain().focus().deleteRange(r).insertContent('@').run() },
   ];
+  // Gruppen in fester Reihenfolge, innerhalb einer Gruppe wie oben aufgeführt.
+  return GROUP_ORDER.flatMap((g) => items.filter((i) => i.group === g));
 }
 
+/** Gerankt: genauer Name vor Anfang des Namens vor Stichwort vor Anfang eines Stichworts vor irgendwo darin. Gleichstand: Gruppe, dann Liste. */
 export function filterSlash(items: SlashItem[], query: string): SlashItem[] {
   const q = normalize(query.trim());
   if (q === '') return items;
-  // Genauer Name vor Anfang des Namens vor Stichwort vor Anfang eines Stichworts vor irgendwo darin.
   const rank = (i: SlashItem) => {
     const t = normalize(i.title);
     const words = normalize(i.keywords).split(' ');
@@ -111,5 +183,29 @@ export function filterSlash(items: SlashItem[], query: string): SlashItem[] {
     if (words.some((w) => w.startsWith(q))) return 3;
     return [t, ...words].some((w) => w.includes(q)) ? 4 : 5;
   };
-  return items.filter((i) => rank(i) < 5).sort((a, b) => rank(a) - rank(b));
+  return items
+    .map((item, index) => ({ item, index, rank: rank(item), group: GROUP_ORDER.indexOf(item.group) }))
+    .filter((x) => x.rank < 5)
+    .sort((a, b) => a.rank - b.rank || a.group - b.group || a.index - b.index)
+    .map((x) => x.item);
+}
+
+/** Überschriften des Menüs: nur ohne Suchwort, jeweils an der Stelle des ersten Bausteins ihrer Gruppe. */
+export function slashSections(items: SlashItem[], query: string): { group: SlashGroup; label: string; start: number }[] {
+  if (normalize(query.trim()) !== '') return [];
+  return GROUP_ORDER.flatMap((group) => {
+    const start = items.findIndex((i) => i.group === group);
+    return start < 0 ? [] : [{ group, label: SLASH_GROUPS[group], start }];
+  }).sort((a, b) => a.start - b.start);
+}
+
+const isEmptyParagraph = (n: DocNode | undefined) => n?.type === 'paragraph' && !(n.content?.length);
+
+/**
+ * Wohin „Block hinzufügen“ die Schreibmarke setzt: in den leeren Absatz am Ende, sonst in einen neuen Absatz dahinter.
+ * `size` = Größe des Inhalts im Editor (`doc.content.size`).
+ */
+export function slashInsertPos(doc: DocNode, size: number): { pos: number; needsParagraph: boolean } {
+  const last = doc.content?.[doc.content.length - 1];
+  return isEmptyParagraph(last) ? { pos: size - 1, needsParagraph: false } : { pos: size + 1, needsParagraph: true };
 }

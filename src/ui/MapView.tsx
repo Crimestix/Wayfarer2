@@ -21,7 +21,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
   ArrowUpRight, CalendarDays, ClipboardCopy, ClipboardPaste, Compass, Copy, DoorOpen, FilePlus, FileText, Flag, Hourglass, ImagePlus, Layers, LayoutGrid, Link2, Link2Off, List, Lock,
-  Map as MapIcon, MapPin as MapPinIcon, Maximize, MousePointer2, Package, PanelRight, Pencil, Pentagon, Replace, Ruler, Shapes, Spline, Square, Trash, Type, UserRound, Users, Waypoints,
+  Ellipsis, Map as MapIcon, MapPin as MapPinIcon, Maximize, MousePointer2, Package, PanelRight, Pencil, Pentagon, Replace, Ruler, Shapes, Spline, Square, Trash, Type, UserRound, Users, Waypoints,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -36,7 +36,7 @@ import {
 } from '../domain/map';
 import { displayTitle, makeId, nextTabName } from '../domain/pages';
 import { copyObjects, copyUnlinked, pasteObjects, showGroupsOf } from '../domain/mapClip';
-import { canTakeBackPage, emptyMapMenu, KIND_OF_ITEM, newPageSpot, objectMenu, pathLinkEnds, pathToLink, PIN_ITEM_KIND, routeCanStepBack, shapeMeasureText, travelBuilding, undoLinkTo, type MapMenuItem, type MapMenuSection } from '../domain/mapMenu';
+import { canTakeBackPage, emptyMapMenu, KIND_OF_ITEM, newPageSpot, objectEditMenu, objectMenu, pathLinkEnds, pathToLink, PIN_ITEM_KIND, routeCanStepBack, shapeMeasureText, travelBuilding, undoLinkTo, type MapMenuItem, type MapMenuSection, type ObjectMenuContext } from '../domain/mapMenu';
 import { presentAt } from '../domain/presence';
 import { KIND_ICONS, kindName, playStateLabel, storyIcon } from '../domain/story';
 import { pinNameWithScenes, scenesForPin } from '../domain/scenes';
@@ -65,6 +65,8 @@ import { addLine, lineById, lineLabel } from '../domain/transit';
 import type { MapCommit } from './useMapHistory';
 
 type Tool = MapTool;
+/** Werkzeuge zum Zeichnen (am Spieltisch hinter „…“). */
+const DRAW_TOOLS: readonly Tool[] = ['pin', 'label', 'region', 'path', 'link'];
 type XY = [number, number];
 
 interface Props {
@@ -290,6 +292,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
   /** Die Vorschau der Route unter der Maus wird höchstens einmal je Bild gezeichnet. */
   const travelFrame = useRef(false);
   const [locked, setLocked] = useState(false);
+  const [drawOpen, setDrawOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** Rechtsklick auf ein Objekt; `spot` = Stelle auf dem Bild (für „Hier anlegen …“ in einem Gebiet). */
@@ -2032,9 +2035,8 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
     const synced = pin !== undefined && linked !== null && pin.sync;
     const pinRef: PinRef | null = pin && pageId !== undefined && tabId !== undefined ? { mapPageId: pageId, mapTabId: tabId, pinId: pin.id } : null;
     const scenesHere = pinRef ? scenesForPin(pinRef, ws.all(), ws.world, travel.atTable) : [];
-    const sections = objectMenu({
+    const menuContext: ObjectMenuContext = {
       atTable: travel.atTable,
-      oneView: travel.oneView,
       pins: pins.length,
       shapes: refs.filter((r) => r.type === 'shape').length,
       labels: refs.filter((r) => r.type === 'label').length,
@@ -2052,14 +2054,15 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
             pathToLink: pathEnds !== null,
           }
         : null,
-    });
+    };
+    const sections = objectMenu(menuContext);
     const groupsOf = new Set(refs.map((r) => r.object.groupId));
     const sameGroup = groupsOf.size === 1 ? [...groupsOf][0] : undefined;
     const colors = new Set(refs.map((r) => r.object.color));
     const sameColor = colors.size === 1 ? ([...colors][0] ?? null) : null;
     const many = ids.length > 1;
 
-    return toEntries(sections, (item): MenuEntry | null => {
+    const entryOf = (item: MapMenuItem): MenuEntry | null => {
       const kind = KIND_OF_ITEM[item];
       if (kind !== undefined) {
         const auto = pin ? autoPinKind(pin, ix) : null;
@@ -2067,6 +2070,8 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
         return { label, checked: pins.length > 0 && pins.every((p) => p.kind === kind), onSelect: () => commit((m) => setPinsKind(m, pinIds, kind)) };
       }
       switch (item) {
+        case 'editMenu':
+          return { label: 'Bearbeiten …', icon: <Pencil size={14} />, hint: 'Art, Name, Farbe, Löschen', onSelect: () => subMenu(at, toEntries(objectEditMenu(menuContext), entryOf)) };
         case 'kind': {
           if (!pin) return null;
           const auto = autoPinKind(pin, ix);
@@ -2094,7 +2099,7 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
         case 'openPage':
           return linked ? { label: 'Seite öffnen', icon: <ArrowUpRight size={14} />, hint: dblOpensPage ? 'Doppelklick' : undefined, onSelect: () => onOpen(linked.id) } : null;
         case 'openBeside':
-          return linked ? { label: 'Daneben öffnen', icon: <PanelRight size={14} />, hint: dblOpensPage ? 'Doppelklick' : undefined, onSelect: () => app.openPage(linked.id) } : null;
+          return linked ? { label: 'Daneben öffnen', icon: <PanelRight size={14} />, hint: dblOpensPage ? 'Doppelklick' : undefined, onSelect: () => app.openPage(linked.id, { beside: true }) } : null;
         case 'mapOnTable':
           return linked && placeTab
             ? { label: 'Karte auf den Tisch legen', icon: <LayoutGrid size={14} />, hint: 'als eigene Fläche', onSelect: () => { flushEditors(); openOnTable(ws, mapRef(linked.id, placeTab), { activate: true }); } }
@@ -2243,9 +2248,14 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
         default:
           return null;
       }
-    });
+    };
+    return toEntries(sections, entryOf);
   };
 
+  // Am Spieltisch eine schlanke Leiste: Zeigen, Messen, Route. Die Zeichenwerkzeuge liegen hinter „…“ (oder stehen,
+  // solange eines gewählt ist); „Karte ersetzen“ gehört zum Vorbereiten.
+  const slim = travel.atTable;
+  const showDraw = !slim || drawOpen || DRAW_TOOLS.includes(tool);
   const toolButton = (id: Tool, title: string, icon: ReactNode) => (
     <button type="button" className={tool === id ? 'on' : ''} title={title} aria-pressed={tool === id} onMouseDown={(e) => e.preventDefault()} onClick={() => setTool(tool === id ? 'select' : id)}>
       {icon}
@@ -2305,23 +2315,40 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
           </>
         )}
         {toolButton('select', 'Zeigen und auswählen (Esc) – Klick wählt, Umschalt-Ziehen wählt mehrere, Doppelklick öffnet die Seite', <MousePointer2 size={16} />)}
-        {toolButton('pin', 'Pin setzen – auf die Karte klicken', <MapPinIcon size={16} />)}
-        {toolButton('label', 'Beschriftung setzen – auf die Karte klicken, Text rechts eintippen', <Type size={16} />)}
-        {toolButton('region', 'Fläche zeichnen – Klick setzt Punkte, Rechtsklick nimmt den letzten zurück, Klick auf den ersten Punkt oder Enter schließt', <Pentagon size={16} />)}
-        {toolButton('path', 'Weg zeichnen – Klick setzt Punkte, Rechtsklick nimmt den letzten zurück, Doppelklick oder Enter beendet', <Spline size={16} />)}
-        {toolButton('link', 'Verbinden – erst einen Pin anklicken, dann den nächsten: Verbindung für einen Pointcrawl; Klicks dazwischen setzen Knickpunkte wie bei einem Weg', <Waypoints size={16} />)}
+        {showDraw && (
+          <>
+            {toolButton('pin', 'Pin setzen – auf die Karte klicken', <MapPinIcon size={16} />)}
+            {toolButton('label', 'Beschriftung setzen – auf die Karte klicken, Text rechts eintippen', <Type size={16} />)}
+            {toolButton('region', 'Fläche zeichnen – Klick setzt Punkte, Rechtsklick nimmt den letzten zurück, Klick auf den ersten Punkt oder Enter schließt', <Pentagon size={16} />)}
+            {toolButton('path', 'Weg zeichnen – Klick setzt Punkte, Rechtsklick nimmt den letzten zurück, Doppelklick oder Enter beendet', <Spline size={16} />)}
+            {toolButton('link', 'Verbinden – erst einen Pin anklicken, dann den nächsten: Verbindung für einen Pointcrawl; Klicks dazwischen setzen Knickpunkte wie bei einem Weg', <Waypoints size={16} />)}
+          </>
+        )}
         {toolButton('measure', 'Messen (M) – Klick setzt Punkte einer Strecke, Doppelklick oder Enter beendet sie, Rechtsklick nimmt den letzten Punkt zurück; hier wird auch der Maßstab geeicht', <Ruler size={16} />)}
         {toolButton('route', 'Route – erst den Start anklicken, dann das Ziel (auch Pins); die Route folgt den eingezeichneten Wegen und zeigt Strecke und Reisedauer', <Compass size={16} />)}
-        <button type="button" className={locked ? 'on' : ''} title="Werkzeug festhalten: mehrere Objekte hintereinander setzen" aria-pressed={locked} onMouseDown={(e) => e.preventDefault()} onClick={() => setLocked(!locked)}>
-          <Lock size={14} />
-        </button>
+        {showDraw && (
+          <>
+            <button type="button" className={locked ? 'on' : ''} title="Werkzeug festhalten: mehrere Objekte hintereinander setzen" aria-pressed={locked} onMouseDown={(e) => e.preventDefault()} onClick={() => setLocked(!locked)}>
+              <Lock size={14} />
+            </button>
+          </>
+        )}
+        {slim && (
+          <button type="button" className={drawOpen ? 'on' : ''} title={drawOpen ? 'Zeichenwerkzeuge ausblenden' : 'Zeichenwerkzeuge zeigen: Pin, Beschriftung, Fläche, Weg, Verbinden'} aria-pressed={drawOpen} onMouseDown={(e) => e.preventDefault()} onClick={() => setDrawOpen(!drawOpen)}>
+            <Ellipsis size={16} />
+          </button>
+        )}
         <span className="map-tools-sep" />
         <button type="button" title="Alles zeigen" onMouseDown={(e) => e.preventDefault()} onClick={fit}>
           <Maximize size={15} />
         </button>
-        <button type="button" className="map-tools-text" title="Anderes Bild für diese Karte – Pins, Wege und Beschriftungen ziehen anteilig mit" disabled={busy} onClick={() => void chooseImage()}>
-          <Replace size={15} /> <span>{map.file ? 'Karte ersetzen' : 'Bild einsetzen'}</span>
-        </button>
+        {!slim && (
+          <>
+            <button type="button" className="map-tools-text" title="Anderes Bild für diese Karte – Pins, Wege und Beschriftungen ziehen anteilig mit" disabled={busy} onClick={() => void chooseImage()}>
+              <Replace size={15} /> <span>{map.file ? 'Karte ersetzen' : 'Bild einsetzen'}</span>
+            </button>
+          </>
+        )}
       </div>
       {bar && (
         <div className="map-scale" title="Maßstab der Karte">

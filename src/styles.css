@@ -850,6 +850,31 @@ kbd {
   flex: 1;
 }
 
+.menu-item.with-note {
+  align-items: flex-start;
+}
+
+.menu-item.with-note .menu-icon {
+  margin-top: 2px;
+}
+
+/* Rein erklärender Eintrag (etwa „Im Text: „/“ tippen“): lesbar, aber nicht wählbar. */
+.menu-item.with-note:disabled {
+  opacity: 0.8;
+}
+
+.menu-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.menu-note {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text-3);
+}
+
 .menu-check {
   display: inline-flex;
   flex: none;
@@ -1097,8 +1122,8 @@ kbd {
 }
 
 .suggest {
-  width: 290px;
-  max-height: 320px;
+  width: 320px;
+  max-height: min(440px, 60vh);
   overflow-y: auto;
   padding: 5px;
 }
@@ -1126,6 +1151,42 @@ kbd {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.suggest-heading {
+  padding: 8px 8px 3px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+
+.suggest-heading:first-child {
+  padding-top: 3px;
+}
+
+/* Baustein mit Erklärung: Name und eine Zeile darunter. */
+.suggest-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.suggest-item:has(.suggest-text) {
+  align-items: flex-start;
+}
+
+.suggest-item:has(.suggest-text) .suggest-icon {
+  margin-top: 2px;
+}
+
+.suggest-desc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text-3);
 }
 
 .suggest-empty {
@@ -1212,6 +1273,11 @@ kbd {
 
 .bubble-btn.danger:hover {
   color: var(--red);
+}
+
+.bubble-label {
+  margin-left: 5px;
+  font-size: 13px;
 }
 
 .bubble-sep {
@@ -1670,6 +1736,18 @@ kbd {
   color: var(--text-2);
 }
 
+.side-toggle:has(.side-count) {
+  width: auto;
+  padding: 0 5px;
+}
+
+/* Zugeklappte Seitenleiste mit Blöcken: ihre Zahl neben dem Symbol, damit nichts unbemerkt verborgen bleibt. */
+.side-count {
+  margin-left: 3px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
 /* Gliederung am rechten Rand */
 .outline {
   position: fixed;
@@ -1749,6 +1827,56 @@ kbd {
 /* ---------- Text (TipTap) ---------- */
 
 .editor {
+  position: relative;
+}
+
+/* „Block hinzufügen“ unter dem Text – wie in der Seitenleiste: leise, ohne Rahmen. */
+.text-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 5px 10px 5px 8px;
+  border-radius: 6px;
+  color: var(--text-3);
+  font-size: 13px;
+  opacity: 0.75;
+}
+
+.text-add:hover,
+.text-add:focus-visible {
+  opacity: 1;
+  background: var(--hover);
+  color: var(--text-2);
+}
+
+/* Am Tisch: Block im Text als eigene Fläche. Erscheint beim Darüberfahren. */
+.scale-node > .ww-popout,
+.ww-block > button.ww-popout {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 1;
+  display: inline-flex;
+  padding: 4px;
+  border-radius: 4px;
+  color: var(--text-3);
+  opacity: 0;
+}
+
+.ww-block:hover > .ww-popout,
+.scale-node:hover > .ww-popout,
+.ww-popout:focus-visible {
+  opacity: 1;
+}
+
+.scale-node > .ww-popout:hover,
+.ww-block > button.ww-popout:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.scale-node {
   position: relative;
 }
 
@@ -3784,6 +3912,24 @@ body.resizing {
   max-width: 26ch;
 }
 
+/* Schmal (am Tisch neben anderen Flächen): Titel und Wahl oben, die Rauten darunter in einer Reihe. */
+.scale-node {
+  container-type: inline-size;
+}
+@container (max-width: 520px) {
+  .scale.wide .scale-main {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'title tools'
+      'current current'
+      'steps steps';
+    gap: 4px 8px;
+  }
+  .scale.wide .scale-title {
+    max-width: none;
+  }
+}
+
 /* ---------------------------------------------------------------- Karten */
 
 .page-scroll.map-mode {
@@ -4930,20 +5076,25 @@ span.travel-icon {
   border-top: 1px solid var(--line);
 }
 
+/* Viele Reiter: jeder bleibt lesbar, die Reihe rollt seitlich (Mausrad, Trackpad) statt auf ein Symbol zu schrumpfen. */
 .tp-tabs {
   flex: 1;
   display: flex;
   min-width: 0;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.tp-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .tp-tab {
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 7px;
-  min-width: 44px;
-  max-width: 280px;
+  max-width: 220px;
   padding: 0 5px 0 12px;
   border-right: 1px solid var(--line);
   font-size: 13px;
@@ -9588,7 +9739,64 @@ path.map-plain {
   color: var(--text);
 }
 .ww-block .ww-rooms {
-  min-width: 365px;
+  width: 100%;
+}
+/* Schmal: Spalten nach Inhalt, „Buchen“ steht unter dem Preis statt daneben – nie seitlich rollen. */
+.ww-block:has(.ww-rooms) {
+  container-type: inline-size;
+}
+@container (max-width: 420px) {
+  .ww-block table.ww-rooms {
+    table-layout: auto;
+  }
+  .ww-block table.ww-rooms th:nth-child(2),
+  .ww-block table.ww-rooms th:last-child {
+    width: auto;
+  }
+  .ww-block .ww-rooms th,
+  .ww-block .ww-rooms td {
+    overflow-wrap: normal;
+    word-break: normal;
+    hyphens: auto;
+  }
+  .ww-block .ww-book {
+    float: none;
+    display: block;
+    margin: 0 0 2px auto;
+  }
+  .ww-row .ww-ok {
+    margin-left: 0;
+  }
+}
+.ww-inn-empty {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--hover);
+  border-radius: 6px;
+}
+.ww-inn-empty .ww-empty {
+  color: var(--text-3);
+  font-size: 14px;
+  margin-right: 4px;
+}
+.ww-inn-empty .ww-new-room {
+  flex-basis: 100%;
+}
+.ww-inn-empty button:hover {
+  background: var(--active);
+}
+.ww-missing {
+  padding: 12px;
+  color: var(--text-3);
+  font-size: 14px;
+}
+.ww-block .ww-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 .ww-block .ww-rooms th:nth-child(2) {
   width: 21%;

@@ -1,63 +1,64 @@
 /**
- * Der Tisch mit einer Ansicht (Leiten, Vorgabe; der klassische Tisch mit Flächen bleibt über das Symbol unten rechts):
- * links der Ort der Gruppe (wer und was dort ist, Szenen, Ort wechseln), in der Mitte eine Seite oder Karte, rechts
- * Mitschrift und „Im Blick“, unten die Gruppe. Gezeigt werden dieselben Seiten, Karten und Bausteine wie im Wiki
- * (`PageEditor`, `TableMap`, `Sidebar`, `HereSection`) – nichts davon ist hier noch einmal gebaut.
+ * Der Spieltisch (Leiten): links der Ort der Gruppe (wer und was dort ist, Szenen, Ort wechseln), in der Mitte die
+ * Flächen des Tisches (`PanelArea`: mehrere Seiten, Karten und Bausteine nebeneinander, als Reiter, als Hälften oder
+ * Viertel, Vollbild), rechts Mitschrift und „Im Blick“, unten die Gruppe. Gezeigt werden dieselben Seiten, Karten und
+ * Bausteine wie im Wiki – nichts davon ist hier noch einmal gebaut.
  *
- * - Eine Karte bleibt stehen, solange eine andere Seite vorn ist: Reise, Halt („Szene gespielt“, „Weiterreisen“),
- *   „Zurücknehmen“ und der Verlauf der Karte sind nach „Zurück“ oder „Karte der Gruppe“ wieder da.
- * - Wechselt der Ort der Gruppe, folgt die Mitte nur, wenn sie gerade dem Ort folgte (`domain/desk` followsPlace).
- * - Gruppe und „Im Blick“ stehen mit dem Tisch in der Kampagne; Spaltenbreiten und Ansicht nur auf diesem Rechner.
- * Gerechnet wird in `domain/desk`.
+ * Drei Dinge sind voneinander unabhängig:
+ * - der Ort der Gruppe (`World.placeId`) – ändert sich nur durch Ankommen auf der Karte, „Gruppe hierher stellen“
+ *   und „Ort wechseln“; er öffnet, ersetzt oder holt nie eine Fläche nach vorn;
+ * - die aktive Szene (`DeskData.scene`) – ändert sich nur durch „Szene spielen“ / „Nächste“; die neue Szene kommt
+ *   dorthin, wo die alte lag;
+ * - was der Spielleiter ansieht (die Flächen) – jedes Öffnen (Baum, Suche, Verweis, Personen …) ist nur Ansehen, über
+ *   `app.openPage` in die Vorschau des Tisches. „Szene: …“ oben führt mit einem Klick zurück.
+ * Für den neuen Ort gemerkte Aufstellungen werden angeboten, nie von allein geladen. Flächen, Szene, Gruppe und
+ * „Im Blick“ stehen mit dem Tisch in der Kampagne; Spaltenbreiten nur auf diesem Rechner.
+ * Gerechnet wird in `domain/desk` und `domain/table`.
  */
 import {
-  ArrowLeft, ArrowRight, BookOpen, CalendarClock, Check, ChevronRight, CircleDashed, Dices, ListTree, Map as MapIcon, Maximize2, Minimize2, Moon,
-  PanelsTopLeft, Pin, Plus, Search, Sun, Users, X,
+  ArrowRight, CalendarClock, ChevronDown, ChevronRight, CircleDashed, Dices, LayoutGrid, ListTree, Map as MapIcon, Maximize2, Minimize2, Moon, PanelLeftClose, PanelLeftOpen, Play, Plus,
+  Search, Sun, Users, X,
 } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import {
-  addDeskNote, destinations, followsPlace, hitPoints, linkedPlaces, mapTabOf, mergeLegacyDesk, nextScene, pinOfPlace, placeBrief, pushHistory,
-  recentPlaces, removeDeskNote, scenesHere, suggestionAt, toggleDeskNote, toggleMember, usablePage, type DeskView,
+  activeScene, addDeskNote, defaultSideWidths, destinations, hitPoints, linkedPlaces, mapTabOf, mergeLegacyDesk, pinOfPlace, placeBrief, recentPlaces,
+  removeDeskNote, scenesHere, storedDeskView, suggestionAt, toggleDeskNote, toggleMember, usablePage,
 } from '../domain/desk';
 import { keyLabel } from '../domain/keys';
 import { setPartyAtPin } from '../domain/map';
 import { displayTitle as title, makeId, validTab } from '../domain/pages';
 import { presentAt } from '../domain/presence';
-import { innTableIndex, parseInn } from '../domain/rooms';
 import { addNote } from '../domain/sessionLog';
-import { playStateLabel } from '../domain/story';
-import { addClock, clockName, newClock, partyMap, type DeskData } from '../domain/table';
+import { activePanel, addClock, clockName, isEmptyTable, newClock, openRefFor, partyMap, type DeskData } from '../domain/table';
 import type { Page } from '../domain/types';
 import { entryPlainLine } from '../domain/logLine';
 import { journal } from '../domain/sessions';
-import { PageEditor } from '../editor/Editor';
-import { flushEditors, reloadEditors } from '../editor/flush';
+import { flushEditors } from '../editor/flush';
 import { readLocal, useApp, useWorkspace, writeLocal } from './context';
-import { PageTabs } from './PageTabs';
-import { TitleInput } from './PageView';
 import { SaveIndicator } from './SaveIndicator';
 import { Sidebar } from './Sidebar';
-import { changePlayState } from './storyOps';
 import { PlayMark } from './StoryMarks';
 import { TableClock } from './TableClock';
 import { TableEvents } from './TableEvents';
 import { TableLog } from './TableLog';
-import { TableMap } from './TableMap';
-import { changeTable, logStamp, tableNow } from './tableOps';
+import { SetupList, SetupOffer, SetupsDialog } from './TableSetups';
+import { PanelArea } from './PanelArea';
+import { changeTable, logStamp, openOnTable, playScene, tableNow } from './tableOps';
 import { commitMapAt } from './useMapHistory';
-import { HereSection } from './WhereWhen';
 import './live.css';
 
-/** Was nur auf diesem Rechner gemerkt wird (Bequemlichkeit): Ansicht, Festhalten, Spaltenbreiten, zuletzt besuchte Orte. */
+/** Was nur auf diesem Rechner gemerkt wird (Bequemlichkeit): Spaltenbreiten, zuletzt besuchte Orte. */
 interface DeskLocal {
   place: string | null;
-  view: DeskView | null;
-  pin: boolean;
   left: number;
   right: number;
   recent: string[];
   /** Gruppe und „Im Blick“ aus 0.1.9 sind schon in die Kampagne übernommen. */
   migrated?: boolean;
+  /** Die Ansicht des Tisches aus 0.1.9 liegt schon als Fläche auf dem Tisch. */
+  panels?: boolean;
+  /** Spalte des Aufenthaltsorts eingeklappt – der Ort steht dann nur als Zeile oben über dem Tisch. */
+  placeShut?: boolean;
 }
 
 /** Fenster über dem Tisch. */
@@ -66,7 +67,7 @@ type DeskDialog = { kind: 'place' } | { kind: 'party' } | { kind: 'story' } | { 
 const DIALOG_TITLES: Record<Exclude<DeskDialog['kind'], 'member'>, string> = {
   place: 'Ort wechseln',
   party: 'Gruppe',
-  story: 'Geschichte',
+  story: 'Szene wählen',
   dice: 'Würfeln',
   clocks: 'Uhren',
   events: 'Anstehende Ereignisse',
@@ -74,10 +75,6 @@ const DIALOG_TITLES: Record<Exclude<DeskDialog['kind'], 'member'>, string> = {
 
 const DICE = [4, 6, 8, 10, 12, 20, 100];
 const CLOCK_SIZES = [4, 6, 8];
-const DEFAULT_LEFT = 26;
-const DEFAULT_RIGHT = 25;
-
-const target = (p: Page, tab: string | null = null): DeskView => ({ id: p.id, tab });
 
 function picture(p: Page): string | null {
   const b = p.blocks.find((x) => x.kind === 'image');
@@ -91,14 +88,11 @@ function Avatar({ p }: { p: Page }) {
 }
 
 interface Props {
-  /** Seiten, die geöffnet werden sollen (Verweise, Suche, Reise auf der Karte) – der Reihe nach, jede kommt in „Zurück“. */
-  requests: DeskView[];
-  onRequestsTaken: () => void;
-  /** Seite, die beim Vorbereiten offen war – mit ihr beginnt der Tisch, wenn noch nichts gemerkt ist. */
+  /** Seite, die beim Vorbereiten offen war – mit ihr beginnt ein Tisch, auf dem noch nie etwas lag. */
   initial?: string;
-  /** Seite, die gerade vorn steht (für Fenstertitel und Baum). */
-  onShow: (id: string | null) => void;
-  classic: () => void;
+  /** Aufstellung, die der Tisch nach einem Ortswechsel anbietet (nie von allein geladen). */
+  setupOffer: string | null;
+  onSetupOfferDone: () => void;
   treeOpen: boolean;
   onToggleTree: () => void;
   theme: 'dark' | 'light';
@@ -118,13 +112,27 @@ export function LiveDesk(props: Props) {
   const at = place?.id ?? null;
   const nearby = scenesHere(place, all, ws.world, (id) => ws.get(id));
   const suggest = suggestionAt(place, nearby);
-  const desk = tableNow(ws).desk;
+  const table = tableNow(ws);
+  const desk = table.desk;
+  const front = activePanel(table);
+  const scene = activeScene(desk, (id) => ws.get(id));
+  const sceneShown = scene !== undefined && front?.kind === 'page' && front.pageId === scene.id;
   const changeDesk = (fn: (d: DeskData) => DeskData) => changeTable(ws, (t) => ({ ...t, desk: fn(t.desk) }));
 
+  // Was 0.1.9 zuletzt in der einzigen Ansicht zeigte – für den ersten Tisch mit Flächen.
+  const [legacyView] = useState(() => storedDeskView(readLocal<{ view?: unknown } | null>(key, null)?.view));
   const [local, setLocal] = useState<DeskLocal>(() => {
-    const prepared = get(props.initial);
-    const start = prepared?.story ? prepared : (suggest ?? prepared);
-    return readLocal<DeskLocal>(key, { place: at, view: start ? target(start) : null, pin: false, left: DEFAULT_LEFT, right: DEFAULT_RIGHT, recent: [] });
+    const sides = defaultSideWidths(window.innerWidth);
+    const stored = readLocal<Partial<DeskLocal> | null>(key, null);
+    return {
+      place: stored?.place !== undefined ? stored.place : at,
+      left: typeof stored?.left === 'number' ? stored.left : sides.left,
+      right: typeof stored?.right === 'number' ? stored.right : sides.right,
+      recent: Array.isArray(stored?.recent) ? stored.recent : [],
+      ...(stored?.migrated ? { migrated: true } : {}),
+      ...(stored?.panels ? { panels: true } : {}),
+      ...(stored?.placeShut ? { placeShut: true } : {}),
+    };
   });
   const patch = (d: Partial<DeskLocal>) => setLocal((old) => ({ ...old, ...d }));
   useLayoutEffect(() => {
@@ -141,88 +149,57 @@ export function LiveDesk(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Einmal: liegt noch nichts auf dem Tisch, kommt die Seite darauf, die 0.1.9 zuletzt zeigte (sonst die beim
+  // Vorbereiten offene, sonst der Vorschlag am Ort). Ein Tisch, auf dem schon Flächen liegen, bleibt, wie er ist.
+  useLayoutEffect(() => {
+    if (local.panels) return;
+    if (isEmptyTable(tableNow(ws))) {
+      const old = get(legacyView?.id);
+      const start = old ?? get(props.initial) ?? suggest;
+      if (start) openOnTable(ws, openRefFor(start, old && legacyView ? validTab(old, legacyView.tab) : null), { activate: true });
+    }
+    patch({ panels: true });
+    // Nur beim ersten Zeigen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const [dialog, setDialog] = useState<DeskDialog | null>(null);
+  const [setupsOpen, setSetupsOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [focus, setFocus] = useState(false);
-  const [history, setHistory] = useState<DeskView[]>([]);
   const [roll, setRoll] = useState('');
   const modal = useRef<HTMLDialogElement>(null);
-  const scroll = useRef<HTMLDivElement>(null);
 
-  const page = get(local.view?.id) ?? suggest;
-  const tab = page && local.view?.id === page.id ? validTab(page, local.view.tab) : null;
-  const view = page ? target(page, tab) : null;
-  const isMap = (v: DeskView | null) => {
-    const p = v ? get(v.id) : undefined;
-    return p !== undefined && v !== null && p.tabs.some((t) => t.id === v.tab && t.map !== undefined);
-  };
-  const showingMap = isMap(view);
-  // Die zuletzt gezeigte Karte bleibt stehen (ausgeblendet), solange etwas anderes vorn ist.
-  const [lastMap, setLastMap] = useState<DeskView | null>(() => (isMap(view) ? view : null));
-  const keptMap = showingMap ? view : isMap(lastMap) ? lastMap : null;
-  const keptPage = keptMap ? get(keptMap.id) : undefined;
-
-  const viewRef = useRef(view);
-  viewRef.current = view;
   const open = (d: DeskDialog | null) => {
     flushEditors();
     setQuery('');
     setDialog(d);
   };
-  function go(to: DeskView, remember = true) {
-    flushEditors();
-    const from = viewRef.current;
-    if (remember) setHistory((h) => pushHistory(h, from, to));
-    viewRef.current = to;
-    if (isMap(to)) setLastMap(to);
-    patch({ view: to });
+  /**
+   * Eine Seite (oder ihre Karte) ansehen – derselbe Weg wie Baum, Suche und Verweise (`app.openPage`): in die Vorschau
+   * des Tisches oder nach vorn. Ort und Szene bleiben.
+   */
+  function show(p: Page, tab?: string) {
     setDialog(null);
+    app.openPage(p.id, tab === undefined ? {} : { tabId: tab });
   }
-  const goBack = () => {
-    const last = history[history.length - 1];
-    if (!last) return;
-    setHistory(history.slice(0, -1));
-    go(last, false);
-  };
+  /** „Szene spielen“: aktive Szene wird diese, an der Stelle der vorigen. Der Ort bleibt. */
+  function play(p: Page) {
+    setDialog(null);
+    playScene(ws, p.id);
+  }
 
   useLayoutEffect(() => {
     if (dialog) modal.current?.showModal();
     else modal.current?.close();
   }, [dialog]);
 
-  // Ortswechsel: die Mitte folgt nur, wenn sie dem alten Ort folgte – eine Karte oder eine andere Seite bleibt.
-  const prevSuggestion = useRef<string | null>(suggest?.id ?? null);
+  // Ortswechsel: nur die zuletzt besuchten Orte rücken nach. Was offen ist und welche Szene läuft, bleibt, wie es ist.
   useLayoutEffect(() => {
     if (local.place === at) return;
-    flushEditors();
-    const follow = followsPlace({ pinned: local.pin, view: viewRef.current, oldPlaceId: local.place, oldSuggestionId: prevSuggestion.current });
-    if (follow && suggest) go(target(suggest));
     patch({ place: at, recent: recentPlaces(local.recent, local.place, at) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [at, local.place]);
-  useLayoutEffect(() => {
-    prevSuggestion.current = suggest?.id ?? null;
-  });
-
-  // Anfragen der Reihe nach – so stehen nach einer Ankunft Ziel und Szene beide in „Zurück“.
-  useLayoutEffect(() => {
-    if (props.requests.length === 0) return;
-    for (const r of props.requests) {
-      const p = get(r.id);
-      if (p) go(target(p, validTab(p, r.tab)));
-    }
-    props.onRequestsTaken();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.requests]);
-
-  useLayoutEffect(() => {
-    if (scroll.current) scroll.current.scrollTop = 0;
-  }, [page?.id, tab]);
-  const shownId = page?.id ?? null;
-  const { onShow } = props;
-  useLayoutEffect(() => {
-    onShow(shownId);
-  }, [shownId, onShow]);
 
   const party = desk.party.map((id) => get(id)).filter(usablePage);
   const here = place ? presentAt(place.id, ws.world, all, ws.events) : null;
@@ -235,6 +212,8 @@ export function LiveDesk(props: Props) {
     get,
   });
   const groupMap = partyMap(ws.tree(), at);
+  const groupMapShown = groupMap !== null && front?.kind === 'map' && front.pageId === groupMap.pageId && front.tabId === groupMap.tabId;
+  const frontPage = front && 'pageId' in front ? get(front.pageId) : undefined;
 
   /** „Ort wechseln“ ohne Zeit (wie „Gruppe hierher stellen“): die Gruppenmarke geht mit, wenn ein Pin zum Ort führt. */
   const arrive = (p: Page) => {
@@ -247,12 +226,12 @@ export function LiveDesk(props: Props) {
   const choose = (p: Page) => {
     if (dialog?.kind === 'place') arrive(p);
     else if (dialog?.kind === 'party') changeDesk((d) => toggleMember(d, p.id));
-    else go(target(p));
+    else play(p);
   };
   const options = (() => {
     if (dialog?.kind === 'story') {
       const story = all.filter((p) => p.story).sort((a, b) => a.order - b.order);
-      return [...new Set([...nearby, ...story.filter((p) => p.storyKind === 'scene'), ...story])];
+      return [...new Set([...(scene ? [scene] : []), ...nearby, ...story.filter((p) => p.storyKind === 'scene'), ...story])];
     }
     if (dialog?.kind === 'party') return [...new Set([...party, ...all.filter((p) => !p.story)])];
     if (dialog?.kind === 'place') return [...new Set([...goals, ...all.filter((p) => !p.story && mapTabOf(p)), ...all.filter((p) => !p.story)])];
@@ -272,24 +251,6 @@ export function LiveDesk(props: Props) {
     };
   }
 
-  /** Die erste passende Tabelle der Seite wird zur Unterkunft – gesucht wird im Text, wie er nach dem Speichern ist. */
-  function activateInn(p: Page) {
-    flushEditors();
-    ws.update(
-      p.id,
-      (cur) => {
-        const i = innTableIndex(cur.content);
-        const nodes = [...(cur.content.content ?? [])];
-        const inn = i >= 0 ? parseInn(nodes[i]!) : null;
-        if (!inn) return cur;
-        nodes[i] = { type: 'wwBlock', attrs: { data: { id: makeId(), kind: 'inn', inn } } };
-        return { ...cur, content: { ...cur.content, content: nodes } };
-      },
-      { immediate: true },
-    );
-    reloadEditors(p.id);
-  }
-
   const exportLog = async () => {
     const entries = journal(ws.log, ws.log.entries.length).entries.reverse();
     try {
@@ -304,10 +265,12 @@ export function LiveDesk(props: Props) {
   const memberHp = member ? hitPoints(member) : undefined;
   const brief = place ? placeBrief(place) : '';
   const others = here ? [...here.events, ...here.things] : [];
-  const columns = focus ? '0 0 1fr 0 0' : `${local.left}% 5px minmax(0,1fr) 5px ${local.right}%`;
+  // Die Seitenspalten werden nie so schmal, dass Mitschrift und Ort umbrechen – auch nicht neben dem Baum.
+  const shut = local.placeShut === true;
+  const columns = focus ? '0 0 1fr 0 0' : `${shut ? '0px 0px' : `max(190px, ${local.left}%) 5px`} minmax(0,1fr) 5px max(230px, ${local.right}%)`;
 
   return (
-    <div className={`ld${focus ? ' ld-focus' : ''}`} style={{ gridTemplateColumns: columns }}>
+    <div className={`ld${focus ? ' ld-focus' : ''}${shut ? ' ld-shut' : ''}`} style={{ gridTemplateColumns: columns }}>
       <aside className="ld-left" key={at}>
         {place ? (
           <>
@@ -316,11 +279,11 @@ export function LiveDesk(props: Props) {
               style={place.banner ? { backgroundImage: `linear-gradient(transparent 22%, var(--ld-shade)), url("${app.imageUrl(place.banner.file)}")`, backgroundPosition: `center ${place.banner.offsetY}%` } : undefined}
             >
               {mapTabOf(place) && (
-                <button type="button" className="ld-btn" onClick={() => go(target(place, mapTabOf(place)!.id))}>
+                <button type="button" className="ld-btn" title="Karte des Ortes ansehen" onClick={() => show(place, mapTabOf(place)!.id)}>
                   <MapIcon size={15} /> Karte
                 </button>
               )}
-              <button type="button" className="ld-name" title="Seite des Ortes öffnen" onClick={() => go(target(place))}>
+              <button type="button" className="ld-name" title="Seite des Ortes öffnen" onClick={() => show(place)}>
                 {get(place.parentId) && <small>{title(get(place.parentId)!)}</small>}
                 {title(place)}
               </button>
@@ -331,7 +294,7 @@ export function LiveDesk(props: Props) {
                 <>
                   <h4>Personen</h4>
                   {here.people.map((p) => (
-                    <button type="button" key={p.id} className="ld-item" onClick={() => go(target(p))}>
+                    <button type="button" key={p.id} className="ld-item" onClick={() => show(p)}>
                       <Avatar p={p} />
                       <span>{title(p)}</span>
                       <ChevronRight size={15} />
@@ -343,7 +306,7 @@ export function LiveDesk(props: Props) {
                 <>
                   <h4>Außerdem hier</h4>
                   {others.map((p) => (
-                    <button type="button" key={p.id} className="ld-item" onClick={() => go(target(p))}>
+                    <button type="button" key={p.id} className="ld-item" onClick={() => show(p)}>
                       <span>{title(p)}</span>
                       <ChevronRight size={15} />
                     </button>
@@ -354,10 +317,17 @@ export function LiveDesk(props: Props) {
                 <>
                   <h4>Szenen hier</h4>
                   {nearby.map((p) => (
-                    <button type="button" className="ld-item" key={p.id} onClick={() => go(target(p))}>
-                      <PlayMark state={p.playState} />
-                      <span>{title(p)}</span>
-                    </button>
+                    <div className={`ld-scene-row${p.id === scene?.id ? ' is-scene' : ''}`} key={p.id}>
+                      <button type="button" className="ld-item" title="Ansehen" aria-current={p.id === scene?.id ? 'true' : undefined} onClick={() => show(p)}>
+                        {p.id === scene?.id ? <Play size={13} className="ld-scene-mark" aria-label="Aktuelle Szene" /> : <PlayMark state={p.playState} />}
+                        <span>{title(p)}</span>
+                      </button>
+                      {p.id !== scene?.id && (
+                        <button type="button" className="ld-btn ld-play" title="Als aktuelle Szene spielen" onClick={() => play(p)}>
+                          <Play size={14} />
+                        </button>
+                      )}
+                    </div>
                   ))}
                 </>
               )}
@@ -383,66 +353,85 @@ export function LiveDesk(props: Props) {
           </button>
         </div>
       </aside>
-      <div className="ld-split" onPointerDown={(e) => drag(e, 'left')} onDoubleClick={() => patch({ left: DEFAULT_LEFT })} />
+      <div className="ld-split ld-split-left" onPointerDown={(e) => drag(e, 'left')} onDoubleClick={() => patch({ left: defaultSideWidths(window.innerWidth).left })} />
       <div className="ld-mid">
         <div className="ld-bar">
-          {history.length > 0 && (
-            <button type="button" className="ld-btn" title="Zurück" onClick={goBack}>
-              <ArrowLeft size={16} />
+          {shut && !focus && (
+            <button type="button" className="ld-btn ld-place-line" title="Spalte des Aufenthaltsorts wieder zeigen" onClick={() => patch({ placeShut: false })}>
+              <PanelLeftOpen size={16} />
+              {place && <span>{title(place)}</span>}
             </button>
           )}
-          <button type="button" className="ld-btn" onClick={() => open({ kind: 'story' })}>
-            <BookOpen size={16} /> Geschichte
-          </button>
+          <div className="ld-scene-anchor">
+            <button
+              type="button"
+              className="ld-scene"
+              aria-pressed={sceneShown}
+              title={scene ? 'Zurück zur aktuellen Szene' : 'Eine Szene der Geschichte spielen'}
+              onClick={() => (scene ? playScene(ws, scene.id) : open({ kind: 'story' }))}
+            >
+              <Play size={14} />
+              {scene ? (
+                <>
+                  <span className="ld-scene-label">Szene:</span> <span className="ld-scene-title">{title(scene)}</span>
+                </>
+              ) : (
+                'Szene wählen'
+              )}
+            </button>
+            {scene && (
+              <button type="button" className="ld-scene ld-scene-more" title="Andere Szene wählen" onClick={() => open({ kind: 'story' })}>
+                <ChevronDown size={14} />
+              </button>
+            )}
+          </div>
           {groupMap && (
             <button
               type="button"
               className="ld-btn"
               title="Karte, auf der die Gruppe steht"
-              aria-pressed={showingMap && view?.id === groupMap.pageId && view.tab === groupMap.tabId}
-              onClick={() => go({ id: groupMap.pageId, tab: groupMap.tabId })}
+              aria-pressed={groupMapShown}
+              onClick={() => {
+                const p = get(groupMap.pageId);
+                if (p) show(p, groupMap.tabId);
+              }}
             >
-              <MapIcon size={16} /> Karte der Gruppe
+              <MapIcon size={16} /> <span className="ld-wide-label">Karte der Gruppe</span>
             </button>
           )}
-          <span>{page && get(page.parentId) ? title(get(page.parentId)!) : ''}</span>
-          <button type="button" className="ld-btn" title={keyLabel('Seite suchen (Strg K)')} onClick={app.openSearch}>
+          <span className="ld-path">{frontPage && get(frontPage.parentId) ? title(get(frontPage.parentId)!) : ''}</span>
+          <button type="button" className="ld-btn" title={keyLabel('Seite suchen und auf den Tisch legen (Strg K)')} onClick={app.openSearch}>
             <Search size={16} />
           </button>
           <button
             type="button"
             className="ld-btn"
-            title={local.pin ? 'Die Seite bleibt bei einem Ortswechsel stehen' : 'Seite bei Ortswechsel festhalten'}
-            aria-pressed={local.pin}
-            onClick={() => patch({ pin: !local.pin })}
+            title="Aufstellungen: den Tisch, wie er jetzt steht, merken – oder einen gemerkten laden"
+            onClick={() => {
+              flushEditors();
+              setSetupsOpen(true);
+            }}
           >
-            <Pin size={16} />
+            <LayoutGrid size={16} />
           </button>
           <button type="button" className="ld-btn" title={focus ? 'Seitenspalten wieder zeigen' : 'Nur die Mitte zeigen'} onClick={() => setFocus(!focus)}>
             {focus ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
           </button>
         </div>
-        {keptMap && keptPage && (
-          <div className="ld-mapview" hidden={!showingMap}>
-            {keptPage.tabs.length > 0 && <PageTabs page={keptPage} current={keptMap.tab} onSelect={(t) => go(target(keptPage, t))} />}
-            <TableMap key={`${keptMap.id}:${keptMap.tab}`} pageId={keptMap.id} tabId={keptMap.tab!} hostId="desk" panel={null} oneView shown={showingMap} />
-          </div>
-        )}
-        <div className="ld-scroll" ref={scroll} hidden={showingMap}>
-          {page && !showingMap ? (
-            <DeskPage page={page} tab={tab} go={(to) => go(to)} onInn={() => activateInn(page)} />
-          ) : !page ? (
-            <div className="ld-page">
-              <h1>{ws.store.name}</h1>
-              <p>Wähle links den Ort der Gruppe oder öffne eine Szene.</p>
-              <button type="button" className="ld-btn" onClick={() => open({ kind: 'story' })}>
-                <BookOpen size={16} /> Geschichte öffnen
-              </button>
-            </div>
-          ) : null}
+        {props.setupOffer !== null && <SetupOffer setupId={props.setupOffer} onDone={props.onSetupOfferDone} />}
+        <div className="ld-table">
+          <PanelArea
+            empty={
+              <>
+                <p className="table-empty-title">Der Tisch ist leer.</p>
+                <p className="table-empty-text">Klick eine Seite im Baum an, such mit {keyLabel('Strg K')}, spiel eine Szene über „Szene wählen“ – oder zieh eine Seite aus dem Baum hierher.</p>
+                <SetupList />
+              </>
+            }
+          />
         </div>
       </div>
-      <div className="ld-split" onPointerDown={(e) => drag(e, 'right')} onDoubleClick={() => patch({ right: DEFAULT_RIGHT })} />
+      <div className="ld-split" onPointerDown={(e) => drag(e, 'right')} onDoubleClick={() => patch({ right: defaultSideWidths(window.innerWidth).right })} />
       <aside className="ld-right">
         <div className="ld-log">
           <TableLog copy={exportLog} />
@@ -530,11 +519,17 @@ export function LiveDesk(props: Props) {
         <button type="button" className="ld-btn" title={props.treeOpen ? 'Seitenbaum ausblenden' : 'Seitenbaum, Papierkorb und mehr zeigen'} aria-pressed={props.treeOpen} onClick={props.onToggleTree}>
           <ListTree size={17} />
         </button>
+        <button
+          type="button"
+          className="ld-btn"
+          title={shut ? 'Spalte des Aufenthaltsorts zeigen' : 'Spalte des Aufenthaltsorts einklappen – mehr Platz für den Tisch'}
+          aria-pressed={!shut}
+          onClick={() => patch({ placeShut: !shut })}
+        >
+          {shut ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+        </button>
         <button type="button" className="ld-btn" title={props.theme === 'dark' ? 'Helle Darstellung' : 'Dunkle Darstellung'} onClick={props.onToggleTheme}>
           {props.theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-        </button>
-        <button type="button" className="ld-btn" title="Zum klassischen Tisch (Flächen nebeneinander)" onClick={props.classic}>
-          <PanelsTopLeft size={17} />
         </button>
       </footer>
       <dialog className="ld-dialog" ref={modal} onCancel={() => setDialog(null)}>
@@ -588,7 +583,7 @@ export function LiveDesk(props: Props) {
                 </button>
               </form>
             )}
-            <button type="button" className="ld-btn" onClick={() => go(target(member))}>
+            <button type="button" className="ld-btn" onClick={() => show(member)}>
               Figur öffnen <ArrowRight size={15} />
             </button>
           </>
@@ -601,8 +596,9 @@ export function LiveDesk(props: Props) {
               {options
                 .filter((p) => title(p).toLowerCase().includes(query.toLowerCase()))
                 .map((p) => (
-                  <button type="button" className="ld-item" key={p.id} onClick={() => choose(p)}>
+                  <button type="button" className="ld-item" key={p.id} aria-current={dialog.kind === 'story' && p.id === scene?.id ? 'true' : undefined} onClick={() => choose(p)}>
                     {dialog.kind === 'party' && <input type="checkbox" readOnly tabIndex={-1} checked={desk.party.includes(p.id)} />}
+                    {dialog.kind === 'story' && (p.id === scene?.id ? <Play size={14} className="ld-scene-mark" aria-label="Läuft gerade" /> : <PlayMark state={p.playState} />)}
                     <span>
                       {title(p)}
                       <small>{get(p.parentId) ? title(get(p.parentId)!) : ''}</small>
@@ -613,59 +609,12 @@ export function LiveDesk(props: Props) {
           </>
         )}
       </dialog>
+      {setupsOpen && <SetupsDialog onClose={() => setSetupsOpen(false)} />}
     </div>
   );
 }
 
-/** Eine Seite in der Mitte: Titel, Reiter, Text, „Hier sind“ und Bausteine – wie im Wiki, auch beschreibbar. */
-function DeskPage({ page, tab, go, onInn }: { page: Page; tab: string | null; go: (to: DeskView) => void; onInn: () => void }) {
-  const ws = useWorkspace();
-  const app = useApp();
-  const next = nextScene(page, ws.all());
-  const innReady = tab === null && !page.story && innTableIndex(page.content) >= 0;
-  return (
-    <div className="ld-page">
-      <div className="ld-page-head">
-        <TitleInput page={page} compact />
-        {page.story && (
-          <div className="ld-controls">
-            {page.playState === 'played' ? (
-              <span className="ld-played">
-                <PlayMark state={page.playState} /> {playStateLabel(page.playState)}
-              </span>
-            ) : (
-              <button type="button" className="ld-btn" title="Spielstand: gespielt (mit Zurücknehmen)" onClick={() => changePlayState(app, page.id, 'played')}>
-                <Check size={14} /> Szene gespielt
-              </button>
-            )}
-            {next && (
-              <button type="button" className="ld-btn" onClick={() => go(target(next))}>
-                Nächste: {title(next)} <ArrowRight size={14} />
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-      {page.tabs.length > 0 && <PageTabs page={page} current={tab} onSelect={(t) => go(target(page, t))} />}
-      {innReady && (
-        <button type="button" className="ld-btn" title="Die erste passende Tabelle dieser Seite wird zu einem Block, in dem sich Zimmer buchen lassen" onClick={onInn}>
-          Tabelle als Unterkunft aktivieren
-        </button>
-      )}
-      <PageEditor key={`${page.id}:${tab ?? ''}`} page={page} tabId={tab} />
-      {tab === null && !page.story && <HereSection page={page} />}
-      {page.blocks.length > 0 && (
-        <div className="ld-blocks">
-          {page.blocks.map((b) => (
-            <Sidebar key={b.id} page={page} only={b.id} />
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** Uhren des Tisches (dieselben wie am klassischen Tisch) und neue Uhren. */
+/** Uhren des Tisches und neue Uhren. */
 function DeskClocks() {
   const ws = useWorkspace();
   const clocks = tableNow(ws).clocks;

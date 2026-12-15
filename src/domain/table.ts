@@ -8,8 +8,9 @@
  * Stapel von Flächen (Reiter), eine davon vorn. Leere Zellen und Spalten gibt es nicht – das Raster
  * rückt nach.
  */
+import { inlineBlock } from './blocks';
 import { symbolClick } from './meter';
-import { firstMapTab, isMapTab } from './map';
+import { firstMapTab, hasCanvas, isMapTab } from './map';
 import { displayTitle, MAIN_TAB_NAME } from './pages';
 import { stepLabel } from './scale';
 import { ancestors, type TreeIndex } from './tree';
@@ -108,6 +109,14 @@ export interface TableLayout {
   active: CellPos;
   /** Fläche, die gerade allein den ganzen Tisch füllt (nur Ansicht – alles andere bleibt stehen). */
   zoom: string | null;
+  /**
+   * Die „Vorschau“: höchstens eine Seitenfläche, die beim Blättern (Baum, Suche, Verweise) an Ort und Stelle die
+   * nächste Seite zeigt, statt dass der Tisch voller Flächen wird. Wird behalten, sobald sie gezogen, eingerastet,
+   * doppelt angeklickt oder zur Szene wird. Fehlt = keine. Aufstellungen merken sie sich nie.
+   */
+  peekId?: string | null;
+  /** Seiten, die die Vorschau vorher zeigte (älteste zuerst) – für „Zurück“. Gehört zur Vorschau und endet mit ihr. */
+  peekBack?: string[];
 }
 
 /** Zähler am Tisch, z. B. „Alarm, 4 Felder“. */
@@ -157,15 +166,20 @@ export interface DeskNote {
 }
 
 /**
- * Was der Tisch mit einer Ansicht (`LiveDesk`) in der Kampagne behält – so steht es auch am anderen Rechner und
- * nach dem Umzug des Ordners da: die Figuren der Gruppe (Seiten) und die Liste „Im Blick“.
+ * Was der Spieltisch (`LiveDesk`) in der Kampagne behält – so steht es auch am anderen Rechner und nach dem Umzug
+ * des Ordners da: die Figuren der Gruppe (Seiten), die Liste „Im Blick“ und die aktive Szene.
+ *
+ * Die aktive Szene ist unabhängig vom Ort der Gruppe (`World.placeId`) und von dem, was der Spielleiter gerade
+ * ansieht (die Flächen): nur „Szene spielen“ ändert sie.
  */
 export interface DeskData {
   party: string[];
   notes: DeskNote[];
+  /** Die Szene, die gerade gespielt wird (eine Seite); null = keine. */
+  scene: string | null;
 }
 
-export const EMPTY_DESK: DeskData = { party: [], notes: [] };
+export const EMPTY_DESK: DeskData = { party: [], notes: [], scene: null };
 
 /** Alles, was zum Tisch gehört und in der Kampagne gespeichert wird. */
 export interface Table extends TableLayout {
@@ -175,7 +189,7 @@ export interface Table extends TableLayout {
   desk: DeskData;
 }
 
-export const EMPTY_LAYOUT_TABLE: TableLayout = { columns: [], split: 0.5, active: { col: 0, row: 0 }, zoom: null };
+export const EMPTY_LAYOUT_TABLE: TableLayout = { columns: [], split: 0.5, active: { col: 0, row: 0 }, zoom: null, peekId: null };
 export const EMPTY_TABLE: Table = { ...EMPTY_LAYOUT_TABLE, clocks: [], setups: [], upcoming: UPCOMING_DEFAULT, desk: EMPTY_DESK };
 
 export const MAX_COLUMNS = 2;
@@ -286,7 +300,13 @@ function settle(d: TableLayout, focusId: string | null): TableLayout {
   return next;
 }
 
-const finish = <T extends TableLayout>(t: T, d: TableLayout, focusId: string | null): T => ({ ...t, ...settle(d, focusId) });
+/** Die Vorschau zeigt nur auf eine Fläche, die es gibt. */
+const checkPeek = <T extends TableLayout>(t: T): T => (t.peekId != null && !findPanel(t, t.peekId) ? { ...t, peekId: null, peekBack: [] } : t);
+/** Diese Fläche ist keine Vorschau mehr (gezogen, eingerastet, behalten). */
+const unpeek = <T extends TableLayout>(t: T, panelId: string): T => (t.peekId === panelId ? { ...t, peekId: null, peekBack: [] } : t);
+/** So viele Schritte merkt sich „Zurück“ in der Vorschau. */
+const PEEK_BACK_MAX = 20;
+const finish = <T extends TableLayout>(t: T, d: TableLayout, focusId: string | null): T => checkPeek({ ...t, ...settle(d, focusId) });
 const dropEmpty = (d: TableLayout): void => {
   for (const c of d.columns) c.cells = c.cells.filter((s) => s.panels.length > 0);
   d.columns = d.columns.filter((c) => c.cells.length > 0);
@@ -446,7 +466,7 @@ export function snapPanel<T extends TableLayout>(t: T, panelId: string, zone: Zo
   if (!place) return t;
   const d = draftOf(t);
   snapInto(d, place.panel, zone, false);
-  return finish(t, d, panelId);
+  return unpeek(finish(t, d, panelId), panelId);
 }
 
 /**
@@ -458,6 +478,11 @@ export function snapPanel<T extends TableLayout>(t: T, panelId: string, zone: Zo
  *   in der einzigen Zelle ihrer Spalte, bekommt sie die untere Zelle für sich.
  */
 export function movePanel<T extends TableLayout>(t: T, panelId: string, dir: MoveDirection): T {
+  const moved = moveOnce(t, panelId, dir);
+  return moved === t ? t : unpeek(moved, panelId);
+}
+
+function moveOnce<T extends TableLayout>(t: T, panelId: string, dir: MoveDirection): T {
   const place = findPanel(t, panelId);
   if (!place) return t;
   const col = t.columns[place.col] as Column;
@@ -535,7 +560,7 @@ export function reorderPanel<T extends TableLayout>(t: T, panelId: string, toInd
   if (to === place.index) return t;
   stack.panels.splice(place.index, 1);
   stack.panels.splice(to, 0, place.panel);
-  return finish(t, d, activePanel(t)?.id ?? null);
+  return unpeek(finish(t, d, activePanel(t)?.id ?? null), panelId);
 }
 
 // ── Teilungen ──────────────────────────────────────────────────────────────
@@ -649,9 +674,14 @@ function patchPanel<T extends TableLayout>(t: T, panelId: string, change: (p: Pa
   };
 }
 
-/** Reiter einer Seitenfläche wählen (null = der erste). */
-export const setPageTab = <T extends TableLayout>(t: T, panelId: string, tabId: string | null): T =>
-  patchPanel(t, panelId, (p) => (p.kind === 'page' && p.tabId !== tabId ? { ...p, tabId } : p));
+/**
+ * Reiter einer Seitenfläche wählen (null = der erste). `keep`: die Fläche wird dabei behalten (eine Karte in der Vorschau –
+ * sonst gingen Reise, Route und Messen beim nächsten Blättern verloren).
+ */
+export function setPageTab<T extends TableLayout>(t: T, panelId: string, tabId: string | null, opts: { keep?: boolean } = {}): T {
+  const next = patchPanel(t, panelId, (p) => (p.kind === 'page' && p.tabId !== tabId ? { ...p, tabId } : p));
+  return opts.keep ? unpeek(next, panelId) : next;
+}
 
 /** „kurz“: nur Titel und Bausteine. */
 export const setPageBrief = <T extends TableLayout>(t: T, panelId: string, brief: boolean): T =>
@@ -695,6 +725,137 @@ export function mapBack<T extends TableLayout>(t: T, panelId: string): T {
   return patchPanel(t, panelId, () => ({ ...p, pageId: last.pageId, tabId: last.tabId, back }));
 }
 
+/**
+ * Was eine Seite am Tisch öffnet: ein Kartenreiter mit Karte (Bild oder freie Fläche) wird eine Kartenfläche –
+ * so gehen „Zurück“ und der Wechsel in andere Karten, und dieselbe Karte liegt nie zweimal da. Alles andere
+ * (Hauptseite, Textreiter, Kartenreiter ohne Karte) wird eine Seitenfläche mit diesem Reiter.
+ */
+export function openRefFor(page: Pick<Page, 'id' | 'tabs'>, tabId: string | null): PanelRef {
+  const tab = tabId === null ? undefined : page.tabs.find((x) => x.id === tabId);
+  return tab && isMapTab(tab) && hasCanvas(tab.map) ? mapRef(page.id, tab.id) : pageRef(page.id, tabId);
+}
+
+/**
+ * Eine Fläche zeigt künftig etwas anderes – an ihrer Stelle, mit derselben Kennung (die Vorschau beim Blättern, die
+ * Fläche der Szene bei „Szene spielen“). Liegt das Neue schon auf dem Tisch, wird nur diese Fläche nach vorn geholt.
+ */
+export function retargetPanel<T extends TableLayout>(t: T, panelId: string, ref: PanelRef): T {
+  if (!findPanel(t, panelId)) return t;
+  const existing = findByRef(t, ref);
+  if (existing) return focusPanel(t, existing.panel.id);
+  return focusPanel(patchPanel(t, panelId, () => ({ ...ref, id: panelId }) as Panel), panelId);
+}
+
+/** Die Vorschau wird behalten (Doppelklick auf ihren Reiter, „Daneben öffnen“): sie ist dann eine Fläche wie jede andere. */
+export const keepPanel = <T extends TableLayout>(t: T, panelId: string): T => unpeek(t, panelId);
+
+/** Ist diese Fläche die Vorschau? */
+export const isPeek = (t: TableLayout, panelId: string): boolean => t.peekId === panelId && findPanel(t, panelId) !== null;
+
+/** Die Zelle, in der vorn die Seite `pageId` liegt – oder null. */
+function cellShowing(t: TableLayout, pageId: string | null): CellPos | null {
+  if (pageId === null) return null;
+  for (let col = 0; col < t.columns.length; col++) {
+    const cells = (t.columns[col] as Column).cells;
+    for (let row = 0; row < cells.length; row++) {
+      const front = frontPanel(cells[row] as Stack);
+      if (front.kind === 'page' && front.pageId === pageId) return { col, row };
+    }
+  }
+  return null;
+}
+
+/**
+ * Blättern am Tisch (Baum, Suche, Verweis, Vorschau, „Personen“ …): ansehen, ohne etwas anderes zu ändern.
+ * - Karten und alles, was keine Seite ist, kommen wie bei `openPanel` daneben oder nach vorn und werden nie Vorschau –
+ *   so überstehen Reise, Route und Messen das Blättern.
+ * - Liegt die Seite schon da, kommt sie nur nach vorn.
+ * - Gibt es eine Vorschau, zeigt sie an Ort und Stelle die neue Seite.
+ * - Sonst entsteht eine neue Vorschau: bei einer Zelle daneben, bei mehreren als Reiter in der aktiven Zelle – liegt dort
+ *   vorn die Szene (`protectPageId`), in der ersten anderen. Blättern legt nie eine dritte Zelle an.
+ * `id` ist die Kennung einer neuen Fläche; `opts.tab` (etwa „als Reiter, der Tisch ist zu schmal“) gilt nur für „daneben“.
+ * `opts.keep`: an dieselbe Stelle, aber behalten statt Vorschau (eine eben angelegte Seite) – die Vorschau bleibt, wie sie ist.
+ */
+export function browsePanel<T extends TableLayout>(
+  t: T,
+  id: string,
+  ref: PanelRef,
+  protectPageId: string | null,
+  opts: Pick<OpenOptions, 'tab'> & { keep?: boolean } = {},
+): T {
+  if (ref.kind !== 'page') return openPanel(t, id, ref, { activate: true });
+  const existing = findByRef(t, ref);
+  if (existing) return opts.keep ? unpeek(focusPanel(t, existing.panel.id), existing.panel.id) : focusPanel(t, existing.panel.id);
+  const peek = t.peekId != null ? findPanel(t, t.peekId) : null;
+  if (peek && peek.panel.kind === 'page' && !opts.keep) {
+    const back = [...(t.peekBack ?? []), peek.panel.pageId].slice(-PEEK_BACK_MAX);
+    const shown = focusPanel(patchPanel(t, peek.panel.id, () => ({ ...ref, id: peek.panel.id }) as Panel), peek.panel.id);
+    return { ...shown, peekBack: back };
+  }
+  if (findPanel(t, id)) return t;
+  let next: T;
+  if (cellCount(t) <= 1) next = openPanel(t, id, ref, { activate: true, tab: opts.tab === true });
+  else {
+    const guarded = cellShowing(t, protectPageId);
+    const active = guarded && guarded.col === t.active.col && guarded.row === t.active.row;
+    const cells = cellRects(t);
+    const other = cells.find((c) => !(c.col === t.active.col && c.row === t.active.row));
+    const cell = active && other ? { col: other.col, row: other.row } : t.active;
+    next = openPanel(t, id, ref, { zone: cell });
+  }
+  return opts.keep ? next : { ...next, peekId: id, peekBack: [] };
+}
+
+/** Kann die Vorschau einen Schritt zurück? */
+export const canPeekBack = (t: TableLayout, panelId: string): boolean => isPeek(t, panelId) && (t.peekBack ?? []).length > 0;
+
+/**
+ * „Zurück“ in der Vorschau: sie zeigt wieder die Seite davor (an Ort und Stelle). Liegt die schon anderswo auf dem
+ * Tisch, wird der Schritt übersprungen. Ort, Szene und alle anderen Flächen bleiben, wie sie sind.
+ */
+export function peekBackStep<T extends TableLayout>(t: T): T {
+  if (t.peekId == null) return t;
+  const peek = findPanel(t, t.peekId);
+  if (!peek || peek.panel.kind !== 'page') return t;
+  const back = [...(t.peekBack ?? [])];
+  while (back.length > 0) {
+    const pageId = back.pop() as string;
+    if (pageId === peek.panel.pageId || findByRef(t, pageRef(pageId))) continue;
+    const shown = focusPanel(patchPanel(t, peek.panel.id, () => ({ ...pageRef(pageId), id: peek.panel.id }) as Panel), peek.panel.id);
+    return { ...shown, peekBack: back };
+  }
+  return { ...t, peekBack: [] };
+}
+
+/**
+ * „Szene spielen“: die neue Szene kommt dorthin, wo die alte lag – die Fläche, die `oldSceneId` zeigt, zeigt an
+ * Ort und Stelle die neue. Sonst kommt eine schon offene Fläche der Szene nach vorn, sonst eine neue daneben. Die Fläche
+ * der Szene ist nie Vorschau. Ort der Gruppe und anderes auf dem Tisch bleiben, wie sie sind.
+ */
+export function showScene<T extends TableLayout>(t: T, sceneId: string, oldSceneId: string | null, id: string): T {
+  const ref = pageRef(sceneId);
+  const open = findByRef(t, ref);
+  const old = oldSceneId !== null && oldSceneId !== sceneId ? findByRef(t, pageRef(oldSceneId)) : null;
+  let next: T;
+  let panelId: string;
+  if (open && old) {
+    // Die neue Szene liegt schon da (etwa in der Vorschau): sie nimmt die Fläche der alten, die doppelte geht.
+    // So liegt immer nur eine Szene auf dem Tisch.
+    panelId = old.panel.id;
+    next = focusPanel(closePanel(patchPanel(t, old.panel.id, () => ({ ...open.panel, id: old.panel.id }) as Panel), open.panel.id), panelId);
+  } else if (open) {
+    next = focusPanel(t, open.panel.id);
+    panelId = open.panel.id;
+  } else if (old) {
+    next = retargetPanel(t, old.panel.id, ref);
+    panelId = old.panel.id;
+  } else {
+    next = openPanel(t, id, ref, { activate: true });
+    panelId = id;
+  }
+  return unpeek(next, panelId);
+}
+
 // ── Bezüge ─────────────────────────────────────────────────────────────────
 
 const alivePage = (get: Lookup, id: string): Page | undefined => {
@@ -717,8 +878,11 @@ function fixPanel(panel: Panel, get: Lookup, clockIds: ReadonlySet<string>): Pan
       if (!page) return null;
       return panel.tabId !== null && !page.tabs.some((t) => t.id === panel.tabId) ? { ...panel, tabId: null } : panel;
     }
-    case 'block':
-      return alivePage(get, panel.pageId)?.blocks.some((b) => b.id === panel.blockId) ? panel : null;
+    case 'block': {
+      // Ein Block der Seitenleiste oder einer im Text (Unterkunft, Meter, Skala …).
+      const page = alivePage(get, panel.pageId);
+      return page && (page.blocks.some((b) => b.id === panel.blockId) || inlineBlock(page, panel.blockId)) ? panel : null;
+    }
     case 'map': {
       const back = panel.back.filter((r) => mapAlive(get, r));
       if (mapAlive(get, panel)) return back.length === panel.back.length ? panel : { ...panel, back };
@@ -750,7 +914,7 @@ function pruneLayout(t: TableLayout, get: Lookup, clockIds: ReadonlySet<string>)
  */
 export function pruneTable<T extends Table>(t: T, get: Lookup): T {
   const next = pruneLayout(t, get, new Set(t.clocks.map((c) => c.id)));
-  return next ? { ...t, ...next } : t;
+  return next ? checkPeek({ ...t, ...next }) : t;
 }
 
 /** Karte des Ortes der Gruppe – oder des nächsten Vorfahren, der einen Kartenreiter hat. */
@@ -794,12 +958,14 @@ export function panelTitle(panel: PanelRef, get: Lookup, clocks: readonly Clock[
     }
     case 'block': {
       const page = get(panel.pageId);
-      const block = page?.blocks.find((b) => b.id === panel.blockId);
+      const block = page ? (page.blocks.find((b) => b.id === panel.blockId) ?? inlineBlock(page, panel.blockId)) : undefined;
       if (!page || !block) return 'Baustein';
       let label = '';
       if (block.kind === 'meter') label = block.label.trim() || 'Meter';
       else if (block.kind === 'scale') label = block.title.trim() || (block.value !== null ? stepLabel(block.steps, block.value) : 'Skala');
       else if (block.kind === 'fields') label = 'Felder';
+      else if (block.kind === 'inn') label = 'Unterkunft';
+      else if (block.kind === 'embed') label = 'Einbettung';
       else label = block.caption.trim() || 'Bild';
       return `${displayTitle(page)} · ${label}`;
     }
@@ -960,7 +1126,8 @@ export function loadSetup<T extends Table>(t: T, setupId: string, get: Lookup): 
   if (!setup) return t;
   const clockIds = new Set(t.clocks.map((c) => c.id));
   const layout = pruneLayout(setup.layout, get, clockIds) ?? settle(draftOf(setup.layout), frontOfActive(setup.layout));
-  return { ...t, ...layout };
+  // Eine geladene Aufstellung hat keine Vorschau: alles darauf ist behalten.
+  return { ...t, ...layout, peekId: null, peekBack: [] };
 }
 
 const frontOfActive = (l: TableLayout): string | null => activePanel(l)?.id ?? null;
@@ -1114,7 +1281,9 @@ export function reviveTable(raw: unknown): Table {
         }),
       )
     : [];
-  return { ...reviveLayout(raw), clocks, setups, upcoming: reviveUpcoming(raw.upcoming), desk: reviveDesk(raw.desk) };
+  const layout = reviveLayout(raw);
+  const peekId = text(raw.peekId);
+  return { ...layout, peekId: peekId !== null && findPanel(layout, peekId)?.panel.kind === 'page' ? peekId : null, clocks, setups, upcoming: reviveUpcoming(raw.upcoming), desk: reviveDesk(raw.desk) };
 }
 
 /** Gruppe und „Im Blick“ aus gespeicherten Daten; Beschädigtes fällt weg, Fehlendes ist leer. */
@@ -1124,5 +1293,5 @@ export function reviveDesk(raw: unknown): DeskData {
   const notes = Array.isArray(raw.notes)
     ? raw.notes.flatMap((n): DeskNote[] => (isRecord(n) && typeof n.text === 'string' && n.text.trim() !== '' ? [{ text: n.text, done: n.done === true }] : []))
     : [];
-  return { party, notes };
+  return { party, notes, scene: text(raw.scene) };
 }

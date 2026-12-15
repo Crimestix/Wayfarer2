@@ -35,10 +35,11 @@ export function SearchDialog({ recent, onClose }: { recent: string[]; onClose: (
     listRef.current?.querySelector('.active')?.scrollIntoView({ block: 'nearest' });
   }, [index]);
 
-  const choose = (e: Entry | undefined) => {
+  /** `beside` (Strg/⌘ oder mittlere Taste, nur am Tisch): als eigene Fläche daneben statt in die Vorschau. */
+  const choose = (e: Entry | undefined, beside = false) => {
     if (!e) return;
     onClose();
-    if (e.kind === 'page') app.openPage(e.page.id);
+    if (e.kind === 'page') app.openPage(e.page.id, beside && app.playing ? { beside: true } : undefined);
     else app.createPage({ parentId: null, section: 'world', title: e.title, open: true });
   };
 
@@ -65,7 +66,7 @@ export function SearchDialog({ recent, onClose }: { recent: string[]; onClose: (
               setIndex((i) => Math.max(0, i - 1));
             } else if (e.key === 'Enter') {
               e.preventDefault();
-              choose(entries[index]);
+              choose(entries[index], e.ctrlKey || e.metaKey);
             }
           }}
         />
@@ -79,7 +80,12 @@ export function SearchDialog({ recent, onClose }: { recent: string[]; onClose: (
             type="button"
             className={`search-row${i === index ? ' active' : ''}`}
             onMouseEnter={() => setIndex(i)}
-            onClick={() => choose(e)}
+            onClick={(ev) => choose(e, ev.ctrlKey || ev.metaKey)}
+            onAuxClick={(ev) => {
+              if (ev.button !== 1) return;
+              ev.preventDefault();
+              choose(e, true);
+            }}
           >
             {e.kind === 'page' ? (
               <>

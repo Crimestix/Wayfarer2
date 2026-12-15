@@ -4,11 +4,11 @@ import { newEvent } from '../domain/events';
 import { newPage } from '../domain/pages';
 import { EMPTY_LOG, type SessionLog } from '../domain/sessionLog';
 import { journeyRecord, startJourney, takeBackJourney } from '../domain/travel';
-import { allPanels, changeClock, clearTable, EMPTY_TABLE, findByRef, LOG_REF, pageRef, saveSetup, type Setup } from '../domain/table';
+import { activePanel, allPanels, changeClock, clearTable, EMPTY_TABLE, findByRef, layoutOf, LOG_REF, pageRef, saveSetup, type Setup } from '../domain/table';
 import type { Page } from '../domain/types';
 import type { CampaignStore } from '../storage/store';
 import { Workspace } from '../storage/workspace';
-import { addClockOnTable, changeTable, clickClockOnTable, openOnTable, passWorld, tableArea, tableNow, takeBackWorld, watchWorld } from './tableOps';
+import { addClockOnTable, browseOnTable, changeTable, clickClockOnTable, openOnTable, passWorld, playScene, tableArea, tableNow, takeBackWorld, viewOnTable, watchWorld } from './tableOps';
 
 // Erfundene Welt: Seiten heißen „Ort a“, „Ort b“.
 class MemoryStore implements CampaignStore {
@@ -279,6 +279,60 @@ describe('Ereignisse des Kalenders am Tisch', () => {
     ws.setWorld({ ...ws.world, calendar: null });
     ws.setWorld(advanceTo(ws.world, 2 * 1440));
     expect(ws.log.entries).toHaveLength(3);
+    stop();
+  });
+});
+
+describe('Ort, Szene und Ansicht sind unabhängig', () => {
+  const world = () => {
+    tableArea.width = 0;
+    tableArea.height = 0;
+    const scene = (id: string): Page => ({ ...page(id), story: true });
+    const t = setup([page('a'), page('b'), page('c'), scene('s1'), scene('s2')]);
+    t.ws.setWorld({ ...t.ws.world, placeId: 'a' });
+    return t;
+  };
+  const shownPages = (ws: Workspace) => allPanels(tableNow(ws)).map((p) => ('pageId' in p ? p.pageId : p.kind));
+
+  it('„Szene spielen“ ändert nie den Ort und legt die neue Szene an die Stelle der alten', () => {
+    const { ws } = world();
+    playScene(ws, 's1');
+    expect(tableNow(ws).desk.scene).toBe('s1');
+    const panel = activePanel(tableNow(ws))?.id;
+    playScene(ws, 's2');
+    expect(ws.world.placeId).toBe('a');
+    expect(tableNow(ws).desk.scene).toBe('s2');
+    expect(activePanel(tableNow(ws))?.id).toBe(panel);
+    expect(shownPages(ws)).toEqual(['s2']);
+  });
+
+  it('Ansehen ändert weder Ort noch Szene und füllt den Tisch nicht', () => {
+    const { ws } = world();
+    playScene(ws, 's1');
+    for (const id of ['b', 'c', 'a', 'b']) browseOnTable(ws, pageRef(id), tableNow(ws).desk.scene);
+    expect(ws.world.placeId).toBe('a');
+    expect(tableNow(ws).desk.scene).toBe('s1');
+    expect(shownPages(ws)).toEqual(['s1', 'b']);
+    // Ausdrücklich daneben: eine behaltene Fläche; die Vorschau bleibt die Vorschau.
+    const peek = tableNow(ws).peekId;
+    viewOnTable(ws, 'c', { beside: true });
+    expect(tableNow(ws).peekId).toBe(peek);
+    viewOnTable(ws, 'a');
+    expect(shownPages(ws).sort()).toEqual(['a', 'c', 's1']);
+    expect(ws.world.placeId).toBe('a');
+  });
+
+  it('ein Ortswechsel lässt Flächen und Szene, wie sie sind', () => {
+    const { ws } = world();
+    const stop = watchWorld(ws);
+    playScene(ws, 's1');
+    viewOnTable(ws, 'b');
+    const before = tableNow(ws);
+    ws.setWorld({ ...ws.world, placeId: 'c' });
+    passWorld(ws, { ...ws.world, now: ws.world.now + 30, placeId: 'b' });
+    expect(layoutOf(tableNow(ws))).toEqual(layoutOf(before));
+    expect(tableNow(ws).peekId).toBe(before.peekId);
+    expect(tableNow(ws).desk).toEqual(before.desk);
     stop();
   });
 });

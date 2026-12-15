@@ -9,8 +9,10 @@ import { flushEditors } from '../editor/flush';
 import { addClockFull, logWorldChange, realDateOf, removeEntry, type LogStamp, type Session, type StartedEvent } from '../domain/sessionLog';
 import { endSession, resumeSession, runningSession, startSession } from '../domain/sessions';
 import { isInside } from '../domain/tree';
+import { setDeskScene } from '../domain/desk';
 import {
-  addClock, clickClock, clockName, clockRef, isClockFull, justFilled, loadSetup, MIN_PANEL_PX, newClock, openPanel, pruneTable, setupOffer, tickClocks,
+  addClock, browsePanel, clickClock, clockName, clockRef, findByRef, isClockFull, justFilled, keepPanel, loadSetup, MIN_PANEL_PX, newClock, openPanel, openRefFor,
+  pruneTable, setPageTab, setupOffer, showScene, tickClocks,
   type OpenOptions, type PanelRef, type Setup, type Table,
 } from '../domain/table';
 import type { Workspace } from '../storage/workspace';
@@ -29,7 +31,7 @@ export function changeTable(ws: Workspace, change: (t: Table) => Table): void {
   if (after !== before || before !== ws.table) ws.setTable(after);
 }
 
-/** Größe des Tisches auf dem Bildschirm (von `TableView` gemessen) – damit „daneben“ nie zu eng wird. */
+/** Größe des Tisches auf dem Bildschirm (von `PanelArea` gemessen) – damit „daneben“ nie zu eng wird. */
 export const tableArea = { width: 0, height: 0 };
 
 /** Ist der Tisch für eine weitere Spalte oder Zeile zu klein, wird die neue Fläche ein Reiter. */
@@ -43,6 +45,53 @@ function fitOptions(t: Table, opts: OpenOptions): OpenOptions {
 /** Öffnet eine Fläche am Tisch (oder holt sie nach vorn, wenn sie schon offen ist). */
 export function openOnTable(ws: Workspace, ref: PanelRef, opts: OpenOptions = {}): void {
   changeTable(ws, (t) => openPanel(t, makeId(), ref, fitOptions(t, opts)));
+}
+
+/**
+ * Ansehen am Tisch (Baum, Suche, Verweis, Personen am Ort …): die Seite kommt in die Vorschau oder nach vorn
+ * (`browsePanel`). Ort der Gruppe und aktive Szene bleiben, wie sie sind; die Fläche der Szene (`protectPageId`)
+ * wird nicht zugedeckt. Vorher wird alles Geschriebene übernommen.
+ */
+export function browseOnTable(ws: Workspace, ref: PanelRef, protectPageId: string | null, keep = false): void {
+  flushEditors();
+  changeTable(ws, (t) => browsePanel(t, makeId(), ref, protectPageId, { ...fitOptions(t, {}), keep }));
+}
+
+/**
+ * `app.openPage` beim Leiten: eine Seite (oder ihre Karte) ansehen. Seiten kommen in die Vorschau oder nach vorn,
+ * Karten als eigene Fläche; `beside` legt sie ausdrücklich als behaltene Fläche daneben, `keep` (eine eben angelegte
+ * Seite) an dieselbe Stelle wie die Vorschau, aber behalten. Mit `tabId` zeigt die Fläche
+ * diesen Reiter, auch wenn die Seite schon offen lag. Ort der Gruppe und aktive Szene bleiben. false: keine solche Seite.
+ */
+export function viewOnTable(ws: Workspace, pageId: string, opts: { tabId?: string | null; beside?: boolean; keep?: boolean } = {}): boolean {
+  const page = ws.get(pageId);
+  if (!page) return false;
+  const tabId = opts.tabId ?? null;
+  const ref = openRefFor(page, tabId);
+  if (opts.beside) {
+    flushEditors();
+    changeTable(ws, (t) => {
+      const next = openPanel(t, makeId(), ref, fitOptions(t, { activate: true }));
+      const open = findByRef(next, ref);
+      return open ? keepPanel(next, open.panel.id) : next;
+    });
+  } else browseOnTable(ws, ref, tableNow(ws).desk.scene, opts.keep === true);
+  if (opts.tabId !== undefined && ref.kind === 'page') {
+    changeTable(ws, (t) => {
+      const open = findByRef(t, ref);
+      return open ? setPageTab(t, open.panel.id, tabId) : t;
+    });
+  }
+  return true;
+}
+
+/**
+ * „Szene spielen“: diese Seite ist ab jetzt die aktive Szene und kommt dorthin, wo die vorige lag (`showScene`).
+ * Der Ort der Gruppe bleibt, wie er ist.
+ */
+export function playScene(ws: Workspace, pageId: string): void {
+  flushEditors();
+  changeTable(ws, (t) => showScene({ ...t, desk: setDeskScene(t.desk, pageId) }, pageId, t.desk.scene, makeId()));
 }
 
 /** Legt eine gemerkte Aufstellung auf den Tisch; was es nicht mehr gibt, bleibt still weg. */

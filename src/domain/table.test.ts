@@ -6,7 +6,7 @@ import type { Page } from './types';
 import {
   activePanel, addClock, allPanels, EVENTS_REF, setUpcoming, UPCOMING_DEFAULT, UPCOMING_MAX_DAYS, blockRef, cellCount, cellRects, changeClock, clampSplit, clearTable, clickClock, clockFilledAt, clockNextIn, clockRef, closePanel,
   EMPTY_TABLE, enterMap, findByRef, findPanel, focusPanel, isClockFull, isShown, justFilled, loadSetup, LOG_REF, mapBack, mapRef, movePanel, newClock,
-  openPanel, overwriteSetup, pageRef, panelTitle, partyMap, pinTarget, previewRect, pruneTable, removeClock, removeSetup, renameSetup, reorderPanel,
+  browsePanel, canPeekBack, isPeek, keepPanel, peekBackStep, openPanel, openRefFor, overwriteSetup, showScene, pageRef, panelTitle, partyMap, pinTarget, previewRect, pruneTable, removeClock, removeSetup, renameSetup, reorderPanel, retargetPanel,
   resetClock, reviveTable, saveSetup, setBlocksOpen, setColumnSplit, setPageBrief, setPageTab, setRowSplit, setSetupPlace, setupForPlace, setupOffer,
   setupPanelCount, snapPanel, tickClocks, toggleZoom, zoneAt, type Clock, type Setup, type Table,
 } from './table';
@@ -706,5 +706,214 @@ describe('Anstehende Ereignisse', () => {
     expect(reviveTable({ ...panels, upcoming: { days: 'viel', elsewhere: 1 } }).upcoming).toEqual(UPCOMING_DEFAULT);
     expect(reviveTable({ ...panels, upcoming: 'kaputt' }).upcoming).toEqual(UPCOMING_DEFAULT);
     expect(reviveTable(JSON.parse(JSON.stringify(setUpcoming(old, { days: 2, elsewhere: true })))).upcoming).toEqual({ days: 2, elsewhere: true });
+  });
+});
+
+describe('Öffnen am Tisch mit Ort und Mitschrift', () => {
+  it('ein Kartenreiter mit Karte wird eine Kartenfläche, alles andere eine Seitenfläche', () => {
+    const p = withMap({ ...page('A'), tabs: [{ id: 'text', name: 'Notizen', content: { type: 'doc' } }] }, 'k');
+    expect(openRefFor(p, 'k')).toEqual(mapRef('A', 'k'));
+    expect(openRefFor(p, null)).toEqual(pageRef('A'));
+    expect(openRefFor(p, 'text')).toEqual(pageRef('A', 'text'));
+    expect(openRefFor(addMapTab(page('B'), 'leer', 'Karte'), 'leer')).toEqual(pageRef('B', 'leer'));
+    expect(openRefFor(p, 'gibt-es-nicht')).toEqual(pageRef('A', 'gibt-es-nicht'));
+  });
+
+  it('tauscht, was eine Fläche zeigt, an Ort und Stelle – oder holt eine schon offene nach vorn', () => {
+    const t = open(EMPTY_TABLE, 'A', 'B');
+    const swapped = retargetPanel(t, 'A', P('C'));
+    expect(show(swapped)).toBe('A | B');
+    const a = findPanel(swapped, 'A')?.panel;
+    expect(a?.kind === 'page' ? a.pageId : null).toBe('C');
+    expect(activePanel(swapped)?.id).toBe('A');
+
+    const fronted = retargetPanel(t, 'A', P('B'));
+    expect(activePanel(fronted)?.id).toBe('B');
+    expect(findPanel(fronted, 'A')?.panel).toEqual(findPanel(t, 'A')?.panel);
+
+    expect(retargetPanel(t, 'unbekannt', P('C'))).toBe(t);
+  });
+});
+
+describe('Blättern am Tisch (Vorschau)', () => {
+  const pageOf = (t: Table, id: string) => {
+    const p = findPanel(t, id)?.panel;
+    return p?.kind === 'page' ? p.pageId : null;
+  };
+
+  it('die erste Seite auf einem leeren Tisch wird die Vorschau, die nächste ersetzt sie an Ort und Stelle', () => {
+    let t = browsePanel(EMPTY_TABLE, 'v', P('A'), null);
+    expect(show(t)).toBe('v');
+    expect(t.peekId).toBe('v');
+    t = browsePanel(t, 'w', P('B'), null);
+    expect(show(t)).toBe('v');
+    expect(pageOf(t, 'v')).toBe('B');
+    expect(findPanel(t, 'w')).toBeNull();
+  });
+
+  it('neben einer festen Fläche: Vorschau daneben, danach immer dieselbe', () => {
+    let t = open(EMPTY_TABLE, 'S');
+    for (const [i, id] of ['A', 'B', 'C', 'D', 'E'].entries()) t = browsePanel(t, `n${i}`, P(id), 'S');
+    expect(show(t)).toBe('S | n0');
+    expect(pageOf(t, 'n0')).toBe('E');
+    expect(activePanel(t)?.id).toBe('n0');
+  });
+
+  it('holt eine schon offene Seite nur nach vorn – nichts doppelt', () => {
+    let t = browsePanel(open(EMPTY_TABLE, 'S'), 'v', P('A'), 'S');
+    t = browsePanel(t, 'x', P('S'), 'S');
+    expect(show(t)).toBe('S | v');
+    expect(activePanel(t)?.id).toBe('S');
+    expect(pageOf(t, 'v')).toBe('A');
+  });
+
+  it('eine Karte wird nie Vorschau – sie bleibt mit Reise und Route stehen', () => {
+    let t = browsePanel(open(EMPTY_TABLE, 'S'), 'K', mapRef('A', 'k'), 'S');
+    expect(t.peekId ?? null).toBeNull();
+    t = browsePanel(t, 'v', P('B'), 'S');
+    expect(findPanel(t, 'K')?.panel.kind).toBe('map');
+    expect(t.peekId).toBe('v');
+    t = browsePanel(t, 'w', P('C'), 'S');
+    expect(findPanel(t, 'K')?.panel.kind).toBe('map');
+    expect(pageOf(t, 'v')).toBe('C');
+  });
+
+  it('bei mehreren Zellen ein Reiter – nie über der Szene und nie eine dritte Zelle', () => {
+    let t = open(EMPTY_TABLE, 'S', 'K');
+    t = focusPanel(t, 'S');
+    t = browsePanel(t, 'v', P('A'), 'S');
+    expect(show(t)).toBe('S | K+v*');
+    expect(cellCount(t)).toBe(2);
+    // Ohne Szene in der aktiven Zelle kommt die Vorschau dorthin.
+    t = browsePanel(focusPanel(open(EMPTY_TABLE, 'X', 'K'), 'X'), 'v', P('A'), 'S');
+    expect(show(t)).toBe('X+v* | K');
+  });
+
+  it('behalten, einrasten, verschieben und schließen beenden die Vorschau', () => {
+    const t = browsePanel(open(EMPTY_TABLE, 'S'), 'v', P('A'), 'S');
+    expect(isPeek(t, 'v')).toBe(true);
+    expect(keepPanel(t, 'v').peekId).toBeNull();
+    expect(keepPanel(t, 'S')).toBe(t);
+    expect(snapPanel(t, 'v', 'left').peekId).toBeNull();
+    expect(movePanel(t, 'v', 'left').peekId).toBeNull();
+    expect(closePanel(t, 'v').peekId).toBeNull();
+    // Etwas anderes einrasten lässt die Vorschau, wie sie ist.
+    expect(snapPanel(t, 'S', 'right').peekId).toBe('v');
+    // Nach dem Behalten entsteht beim nächsten Blättern eine neue Vorschau.
+    const kept = browsePanel(keepPanel(t, 'v'), 'w', P('B'), 'S');
+    expect(pageOf(kept, 'v')).toBe('A');
+    expect(kept.peekId).toBe('w');
+  });
+
+  it('wird gespeichert, aber nie in einer Aufstellung; eine Vorschau ohne Fläche fällt weg', () => {
+    const t = browsePanel(open(EMPTY_TABLE, 'S'), 'v', P('A'), 'S');
+    expect(reviveTable(JSON.parse(JSON.stringify(t))).peekId).toBe('v');
+    expect(reviveTable({ ...JSON.parse(JSON.stringify(t)), peekId: 'weg' }).peekId).toBeNull();
+    const saved = saveSetup(t, { id: 's', name: 'Probe' });
+    expect('peekId' in (saved.setups[0] as Setup).layout).toBe(false);
+    expect(loadSetup(saved, 's', (id) => page(id)).peekId).toBeNull();
+    expect(pruneTable(t, (id) => (id === 'A' ? undefined : page(id))).peekId).toBeNull();
+  });
+});
+
+describe('Szene spielen', () => {
+  const pageOf = (t: Table, id: string) => {
+    const p = findPanel(t, id)?.panel;
+    return p?.kind === 'page' ? p.pageId : null;
+  };
+
+  it('die neue Szene kommt dorthin, wo die alte lag – dieselbe Fläche', () => {
+    let t = open(EMPTY_TABLE, 'S1', 'K');
+    t = showScene(t, 'S2', 'S1', 'neu');
+    expect(show(t)).toBe('S1 | K');
+    expect(pageOf(t, 'S1')).toBe('S2');
+    expect(activePanel(t)?.id).toBe('S1');
+  });
+
+  it('liegt die neue Szene schon da, nimmt sie die Fläche der alten – die doppelte geht; sonst eine neue Fläche daneben', () => {
+    let t = open(EMPTY_TABLE, 'S1', 'S2');
+    t = showScene(t, 'S2', 'S1', 'neu');
+    expect(show(t)).toBe('S1');
+    expect(pageOf(t, 'S1')).toBe('S2');
+    expect(activePanel(t)?.id).toBe('S1');
+    // Ohne alte Szene auf dem Tisch kommt die offene nur nach vorn.
+    t = showScene(open(EMPTY_TABLE, 'K', 'S2'), 'S2', 'S1', 'neu');
+    expect(show(t)).toBe('K | S2');
+    expect(activePanel(t)?.id).toBe('S2');
+    t = showScene(open(EMPTY_TABLE, 'A'), 'S', null, 'neu');
+    expect(show(t)).toBe('A | neu');
+    expect(activePanel(t)?.id).toBe('neu');
+  });
+
+  it('Vorschau B ansehen, dann B spielen: eine Szenenfläche, keine Vorschau, nichts bleibt liegen', () => {
+    let t = open(EMPTY_TABLE, 'A', 'K');
+    t = browsePanel(t, 'v', P('B'), 'A');
+    expect(t.peekId).toBe('v');
+    t = showScene(t, 'B', 'A', 'neu');
+    expect(findByRef(t, P('A'))).toBeNull();
+    expect(pageOf(t, 'A')).toBe('B');
+    expect(findPanel(t, 'v')).toBeNull();
+    expect(t.peekId).toBeNull();
+  });
+
+  it('eine Vorschau, die zur Szene wird, ist behalten', () => {
+    let t = browsePanel(open(EMPTY_TABLE, 'A'), 'v', P('S'), null);
+    t = showScene(t, 'S', null, 'neu');
+    expect(t.peekId).toBeNull();
+    expect(show(t)).toBe('A | v');
+  });
+});
+
+describe('Vorschau: zurück, behalten, Karte', () => {
+  const pageOf = (t: Table, id: string) => {
+    const p = findPanel(t, id)?.panel;
+    return p?.kind === 'page' ? p.pageId : null;
+  };
+
+  it('geht in der Vorschau Schritt für Schritt zurück, ohne andere Flächen zu ändern', () => {
+    let t = open(EMPTY_TABLE, 'S');
+    t = browsePanel(t, 'v', P('A'), 'S');
+    t = browsePanel(t, 'x', P('B'), 'S');
+    t = browsePanel(t, 'y', P('C'), 'S');
+    expect(pageOf(t, 'v')).toBe('C');
+    expect(canPeekBack(t, 'v')).toBe(true);
+    t = peekBackStep(t);
+    expect(pageOf(t, 'v')).toBe('B');
+    t = peekBackStep(t);
+    expect(pageOf(t, 'v')).toBe('A');
+    expect(canPeekBack(t, 'v')).toBe(false);
+    expect(peekBackStep(t)).toEqual({ ...t, peekBack: [] });
+    expect(pageOf(t, 'S')).toBe('S');
+  });
+
+  it('überspringt beim Zurück Seiten, die schon anderswo liegen, und vergisst den Verlauf mit der Vorschau', () => {
+    let t = open(EMPTY_TABLE, 'S');
+    t = browsePanel(t, 'v', P('A'), 'S');
+    t = browsePanel(t, 'x', P('S2'), 'S');
+    t = browsePanel(t, 'y', P('B'), 'S');
+    t = openPanel(t, 'S2b', P('S2'));
+    t = peekBackStep(t);
+    expect(pageOf(t, 'v')).toBe('A');
+    t = browsePanel(t, 'z', P('C'), 'S');
+    t = keepPanel(t, 'v');
+    expect(t.peekBack).toEqual([]);
+    expect(canPeekBack(t, 'v')).toBe(false);
+  });
+
+  it('eine eben angelegte Seite kommt behalten dazu – die Vorschau bleibt, wie sie ist', () => {
+    let t = browsePanel(open(EMPTY_TABLE, 'S'), 'v', P('A'), 'S');
+    t = browsePanel(t, 'n', P('Neu'), 'S', { keep: true });
+    expect(pageOf(t, 'v')).toBe('A');
+    expect(t.peekId).toBe('v');
+    expect(findByRef(t, P('Neu'))).not.toBeNull();
+    expect(isPeek(t, 'n')).toBe(false);
+  });
+
+  it('wer in der Vorschau den Kartenreiter wählt, behält sie', () => {
+    let t = browsePanel(open(EMPTY_TABLE, 'S'), 'v', P('A'), 'S');
+    t = setPageTab(t, 'v', 'karte', { keep: true });
+    expect(t.peekId).toBeNull();
+    t = browsePanel(t, 'w', P('B'), 'S');
+    expect(pageOf(t, 'v')).toBe('A');
   });
 });

@@ -333,8 +333,14 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
               </button>
             )}
           </div>
-          <button type="button" className={`icon-btn side-toggle${sideShown ? ' on' : ''}`} title={mapTab ? (sideShown ? 'Text ausblenden' : 'Text zeigen') : sideShown ? 'Seitenleiste ausblenden' : 'Seitenleiste zeigen'} onClick={toggleSide}>
+          <button
+            type="button"
+            className={`icon-btn side-toggle${sideShown ? ' on' : ''}`}
+            title={mapTab ? (sideShown ? 'Text ausblenden' : 'Text zeigen') : sideShown ? 'Seitenleiste ausblenden' : 'Seitenleiste zeigen – Bild, Felder, Meter, Skala'}
+            onClick={toggleSide}
+          >
             <PanelRight size={16} />
+            {!mapTab && !sideShown && page.blocks.length > 0 && <span className="side-count">{page.blocks.length}</span>}
           </button>
         </div>
         <div className="title-row">

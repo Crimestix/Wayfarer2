@@ -140,6 +140,14 @@ describe('Wer ist hier?', () => {
     expect(presentAt('Schänke', at(1, 13), pages).people.map((p) => p.id)).toEqual(['Wirtin']);
   });
 
+  it('die eigene Art des Pins gilt: eine Seite ohne Karte an einem Pin „Ort“ ist ein Ort, keine Sache', () => {
+    const m = mapWith([['tor', 'Nordtor']]);
+    const stadtMitTor = withMap(page('Furt'), 'karte', { ...m, pins: m.pins.map((p) => ({ ...p, kind: 'place' as const })) });
+    const here = presentAt('Furt', at(1, 9), [stadtMitTor, page('Nordtor')]);
+    expect(here.places.map((p) => p.id)).toEqual(['Nordtor']);
+    expect(here.things).toEqual([]);
+  });
+
   it('ein beweglicher Pin auf der Karte zählt nicht – nur der Tagesablauf', () => {
     expect(presentAt('Kesselbruck', at(1, 13), pages).people).toEqual([]);
     expect(presentAt('Kesselbruck', at(1, 13), pages).places.map((p) => p.id)).toEqual(['Schänke']);

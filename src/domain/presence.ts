@@ -19,7 +19,7 @@
  * Ereignissen im Kalender) und Sachen; je Gruppe nach Titel sortiert.
  */
 import { dayIndexOf, MINUTES_PER_DAY, weekdayOfDay, type CalendarDef, type World } from './calendar';
-import { isMapTab, pinNames, pinView, type MapPin, type PageMap } from './map';
+import { isMapTab, pinNames, pinView, type MapPin, type PageMap, type PinKind } from './map';
 import { displayTitle } from './pages';
 import { eventOwnPageIds, pageKind } from './pinKind';
 import { sectionOf } from './tree';
@@ -284,10 +284,15 @@ export function presentAt(
   if (!alive(place)) return out;
   const counts = (p: Page | undefined): p is Page => alive(p) && p.id !== placePageId && !p.isTemplate && sectionOf(p) !== 'story';
   const here = new Set<string>();
+  // Hat ein Pin auf der Karte des Ortes eine eigene Art (etwa „Ort“), gilt sie – sonst die Art der Seite.
+  const pinKinds = new Map<string, PinKind>();
   for (const t of mapTabsOf(place)) {
     for (const pin of t.map.pins) {
       const q = pin.pageId ? get(pin.pageId) : undefined;
-      if (counts(q) && q.presence?.mode !== 'moving') here.add(q.id);
+      if (counts(q) && q.presence?.mode !== 'moving') {
+        here.add(q.id);
+        if (pin.kind != null && !pinKinds.has(q.id)) pinKinds.set(q.id, pin.kind);
+      }
     }
   }
   for (const q of pages) {
@@ -302,7 +307,7 @@ export function presentAt(
   const group = { person: out.people, place: out.places, event: out.events, thing: out.things } as const;
   for (const id of here) {
     const q = get(id) as Page;
-    group[pageKind(q, eventPageIds)].push(q);
+    group[pinKinds.get(id) ?? pageKind(q, eventPageIds)].push(q);
   }
   for (const list of Object.values(group)) list.sort(byTitle);
   return out;

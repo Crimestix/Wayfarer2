@@ -1,22 +1,22 @@
 /**
- * Der Spieltisch: die Mitte beim Leiten. Höchstens zwei Spalten mit je zwei Zellen; in jeder Zelle
- * liegt ein Stapel von Flächen (Reiter). Flächen rasten ein wie Fenster – gezogen wird am Reiter im
- * Kopf: linker/rechter Rand = Hälfte, Ecke = Viertel, über den oberen Rand hinaus = Vollbild, Mitte
- * einer Zelle = dort Reiter. Gerechnet wird in `domain/table`; hier wird nur gezeigt und gezogen.
+ * Die Flächen des Spieltisches: die Mitte beim Leiten (in `LiveDesk` zwischen Ort und Mitschrift). Höchstens zwei
+ * Spalten mit je zwei Zellen; in jeder Zelle liegt ein Stapel von Flächen (Reiter). Flächen rasten ein wie Fenster –
+ * gezogen wird am Reiter im Kopf: linker/rechter Rand = Hälfte, Ecke = Viertel, über den oberen Rand hinaus =
+ * Vollbild, Mitte einer Zelle = dort Reiter. Auch die Reiter hinten bleiben stehen (nur ausgeblendet): eine Reise auf
+ * einer Karte, Messen und Route überstehen so eine Szene, die als Reiter davor kommt. Gerechnet wird in
+ * `domain/table`; hier wird nur gezeigt und gezogen.
  */
 import { Maximize2, Minimize2, X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { flushEditors } from '../editor/flush';
 import {
-  activePanel, cellCount, cellRects, clampSplit, closePanel, findPanel, focusPanel, frontPanel, isEmptyTable, movePanel, pageRef, panelTitle,
+  activePanel, canPeekBack, cellCount, cellRects, clampSplit, closePanel, findPanel, focusPanel, frontPanel, isEmptyTable, isPeek, keepPanel, movePanel, pageRef, panelTitle, peekBackStep,
   previewRect, reorderPanel, setColumnSplit, setRowSplit, snapPanel, stackAt, toggleZoom, zoneAt,
-  type CellPos, type MoveDirection, type Panel, type Rect, type Table, type Zone,
+  type CellPos, type MoveDirection, type Rect, type Table, type Zone,
 } from '../domain/table';
 import { useWorkspace } from './context';
 import { PAGE_DRAG_TYPE } from './Home';
 import { PanelBody, PanelIcon } from './TablePanels';
-import { SetupList } from './TableSetups';
-import { TableTools } from './TableTools';
 import { changeTable, openOnTable, tableArea, tableNow } from './tableOps';
 
 /** Ab so vielen Bildpunkten wird aus einem Klick auf einen Reiter ein Ziehen. */
@@ -43,7 +43,8 @@ interface DragPreview {
 
 type LiveSplit = { kind: 'col'; fraction: number } | { kind: 'row'; col: number; fraction: number };
 
-export function TableView() {
+/** `empty`: was der leere Tisch zeigt. */
+export function PanelArea({ empty }: { empty?: ReactNode }) {
   const ws = useWorkspace();
   const table = tableNow(ws);
   const root = useRef<HTMLDivElement>(null);
@@ -94,6 +95,16 @@ export function TableView() {
         setPreview(null);
         return;
       }
+      // Alt+← (außerhalb von Text): die Vorschau zeigt wieder die Seite davor.
+      if (e.key === 'ArrowLeft' && e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey && !inText(e.target)) {
+        const t = tableNow(ws);
+        if (t.peekId != null && canPeekBack(t, t.peekId)) {
+          e.preventDefault();
+          flushEditors();
+          changeTable(ws, peekBackStep);
+        }
+        return;
+      }
       const dir = ARROWS[e.key];
       if (!dir || !e.ctrlKey || !e.altKey || e.shiftKey || e.metaKey) return;
       const panel = activePanel(tableNow(ws));
@@ -105,6 +116,17 @@ export function TableView() {
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [ws]);
+
+  // Der vordere Reiter jeder Fläche bleibt sichtbar, auch wenn die Reiterzeile seitlich rollt.
+  useLayoutEffect(() => {
+    root.current?.querySelectorAll<HTMLElement>('.tp-tabs > .tp-tab.front').forEach((tab) => {
+      const row = tab.parentElement;
+      if (!row) return;
+      const left = tab.getBoundingClientRect().left - row.getBoundingClientRect().left + row.scrollLeft;
+      if (left < row.scrollLeft) row.scrollLeft = left;
+      else if (left + tab.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = left + tab.offsetWidth - row.clientWidth;
+    });
+  });
 
   // Ein abgebrochenes Ziehen aus dem Baum (Esc, außerhalb losgelassen) nimmt die Vorschau mit.
   useEffect(() => {
@@ -156,7 +178,8 @@ export function TableView() {
       // In der eigenen Zelle: auf einen anderen Reiter gezogen = dorthin umsortieren, sonst bleibt alles.
       const over = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-tab]')?.dataset['tab'];
       const to = over && over !== id ? findPanel(view, over) : null;
-      act((t) => focusPanel(to && to.col === place.col && to.row === place.row ? reorderPanel(t, id, to.index) : t, id));
+      // Gezogen ist gezogen: eine Vorschau wird damit behalten.
+      act((t) => keepPanel(focusPanel(to && to.col === place.col && to.row === place.row ? reorderPanel(t, id, to.index) : t, id), id));
       return;
     }
     act((t) => snapPanel(t, id, zone));
@@ -176,13 +199,17 @@ export function TableView() {
   const many = cellCount(view) > 1;
   const get = (id: string) => ws.get(id);
 
-  /** Vorn liegende Flächen aller Zellen, in fester Reihenfolge – so bleibt ein Editor beim Umräumen derselbe. */
+  /**
+   * Alle Flächen aller Zellen, in fester Reihenfolge – so bleibt ein Editor beim Umräumen derselbe, und eine Fläche
+   * hinten im Stapel bleibt stehen (nur ausgeblendet).
+   */
   const shown = cells
-    .map((r) => {
+    .flatMap((r) => {
       const stack = stackAt(view, r);
-      return stack ? { panel: frontPanel(stack), cell: r } : null;
+      if (!stack) return [];
+      const front = frontPanel(stack).id;
+      return stack.panels.map((panel) => ({ panel, cell: r, front: panel.id === front }));
     })
-    .filter((x): x is { panel: Panel; cell: (typeof cells)[number] } => x !== null)
     .sort((a, b) => (a.panel.id < b.panel.id ? -1 : 1));
 
   const hiddenByZoom = (cell: CellPos) => zoomed !== null && (zoomed.col !== cell.col || zoomed.row !== cell.row);
@@ -228,14 +255,7 @@ export function TableView() {
         openOnTable(ws, pageRef(page.id), { zone });
       }}
     >
-      {isEmptyTable(view) && (
-        <div className="table-empty">
-          <p className="table-empty-title">Der Tisch ist leer.</p>
-          <p className="table-empty-text">Zieh eine Seite aus dem Baum hierher, klick sie dort an – oder leg etwas auf den Tisch:</p>
-          <TableTools />
-          <SetupList />
-        </div>
-      )}
+      {isEmptyTable(view) && empty !== undefined && <div className="table-empty">{empty}</div>}
 
       {cells.map((cell) => {
         const stack = stackAt(view, cell);
@@ -252,18 +272,25 @@ export function TableView() {
             hidden={hiddenByZoom(cell)}
             role="tablist"
           >
-            <div className="tp-tabs">
+            <div
+              className="tp-tabs"
+              onWheel={(e) => {
+                // Mausrad nach unten rollt die Reiter seitlich.
+                if (e.deltaX === 0 && e.deltaY !== 0) e.currentTarget.scrollLeft += e.deltaY;
+              }}
+            >
               {stack.panels.map((p) => {
                 const title = panelTitle(p, get, view.clocks);
                 const isFront = p.id === front.id;
+                const peek = isPeek(view, p.id);
                 return (
                   <div
                     key={p.id}
                     data-tab={p.id}
                     role="tab"
                     aria-selected={isFront}
-                    className={`tp-tab${isFront ? ' front' : ''}`}
-                    title={`${title} – ziehen zum Einrasten, Doppelklick für Vollbild`}
+                    className={`tp-tab${isFront ? ' front' : ''}${peek ? ' peek' : ''}`}
+                    title={peek ? `${title} – Vorschau: die nächste geöffnete Seite ersetzt sie. Doppelklick: behalten` : `${title} – ziehen zum Einrasten, Doppelklick für Vollbild`}
                     onPointerDown={(e) => {
                       if (e.button !== 0 || (e.target as HTMLElement).closest('.tp-tab-close')) return;
                       e.currentTarget.setPointerCapture(e.pointerId);
@@ -288,7 +315,9 @@ export function TableView() {
                     }}
                     onPointerCancel={endDrag}
                     onDoubleClick={(e) => {
-                      if (!(e.target as HTMLElement).closest('.tp-tab-close')) act((t) => toggleZoom(t, p.id));
+                      if ((e.target as HTMLElement).closest('.tp-tab-close')) return;
+                      // Die Vorschau wird mit einem Doppelklick behalten; sonst Vollbild an oder aus.
+                      act((t) => (isPeek(t, p.id) ? keepPanel(t, p.id) : toggleZoom(t, p.id)));
                     }}
                     onAuxClick={(e) => {
                       // Mittelklick schließt, wie bei Reitern üblich.
@@ -326,19 +355,20 @@ export function TableView() {
         );
       })}
 
-      {shown.map(({ panel, cell }) => {
+      {shown.map(({ panel, cell, front }) => {
         const r = rectOf(cell);
+        const visible = front && !hiddenByZoom(cell);
         return (
           <div
             key={panel.id}
             className={`tp-body kind-${panel.kind}${edgeClass(cell)}`}
             style={{ left: pct(r.x), top: `calc(${pct(r.y)} + var(--tp-head))`, width: pct(r.w), height: `calc(${pct(r.h)} - var(--tp-head))` }}
-            hidden={hiddenByZoom(cell)}
+            hidden={!visible}
             role="tabpanel"
             onPointerDownCapture={() => act((t) => focusPanel(t, panel.id))}
             onFocusCapture={() => act((t) => focusPanel(t, panel.id))}
           >
-            <PanelBody panel={panel} />
+            <PanelBody panel={panel} shown={visible} />
           </div>
         );
       })}
@@ -447,4 +477,9 @@ function Splitter({
       }}
     />
   );
+}
+
+/** Steht die Schreibmarke in Text (Editor oder Eingabefeld)? Dort gehören Pfeiltasten dem Text. */
+function inText(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select'));
 }

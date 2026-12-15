@@ -1,11 +1,25 @@
 /** Skala: Rauten von links nach rechts, eine gewählt – z. B. „Haltung zur Gruppe“. */
 import { Pencil } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { resizeScale, SCALE_MAX_STEPS, SCALE_MIN_STEPS, stepColor, stepLabel, type ScaleData } from '../domain/scale';
 
 export function ScaleView({ data, onChange, wide = false, editable = true }: { data: ScaleData; onChange: (d: ScaleData) => void; wide?: boolean; editable?: boolean }) {
   // Eine frisch eingefügte Skala öffnet gleich zum Einrichten.
   const [editing, setEditing] = useState(() => editable && data.title === '' && data.steps.every((s) => s.trim() === ''));
+  const titleRef = useRef<HTMLInputElement>(null);
+  // Erst fokussieren, wenn der Editor nach dem Einfügen fertig ist (er holt sich den Fokus ein Bild später zurück).
+  // Sonst sieht das Feld fokussiert aus, die Tasten gehen aber in den Text.
+  useEffect(() => {
+    if (!editing) return;
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => titleRef.current?.focus({ preventScroll: true }));
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+  }, [editing]);
   const n = data.steps.length;
   const color = (i: number) => stepColor(data.from, data.to, i, n);
   const chosen = data.value;
@@ -51,7 +65,7 @@ export function ScaleView({ data, onChange, wide = false, editable = true }: { d
               className="input"
               placeholder="z. B. Haltung zur Gruppe"
               value={data.title}
-              autoFocus
+              ref={titleRef}
               onChange={(e) => onChange({ ...data, title: e.target.value })}
             />
           </label>

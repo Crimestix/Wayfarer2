@@ -1,8 +1,9 @@
 import {
-  ArrowUpRight, ChevronRight, ChevronsDownUp, ChevronsUpDown, Copy, Ellipsis, EyeOff, Eye, FolderInput, House, LayoutTemplate, ListChecks, Pencil, Pin, PinOff, Plus, Shapes, Tags, Trash, Unlink,
+  ArrowUpRight, ChevronRight, Columns2, ChevronsDownUp, ChevronsUpDown, Copy, Ellipsis, EyeOff, Eye, FolderInput, House, LayoutTemplate, ListChecks, Pencil, Pin, PinOff, Plus, Shapes, Tags, Trash, Unlink,
 } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { toggleQuickLink } from '../domain/home';
+import { keyLabel } from '../domain/keys';
 import { displayTitle, MAIN_TAB_NAME, makeId } from '../domain/pages';
 import { dropSlot, movePlacement, placementLabel, placementTab, placementTabName, renamePlacement } from '../domain/placements';
 import { ancestors, applyMove, duplicate, isInside, planMove, rowKey, sectionChangeText, sectionOf, subtree, undoMove, visibleRows, type VisibleRow } from '../domain/tree';
@@ -103,16 +104,20 @@ export function Tree({ section, expanded, setExpanded, rootId = null, showCurren
   };
 
   /** Öffnet, was die Zeile zeigt; ein Verweis-Eintrag lässt den Baum dabei stehen, wie er ist. */
-  const openRow = (row: RowRef) => {
+  /** `beside` (nur am Tisch): als eigene, behaltene Fläche daneben statt in die Vorschau. */
+  const openRow = (row: RowRef, beside = false) => {
     setCursor(rowKey(row));
+    const side = beside && app.playing ? { beside: true } : {};
     if (row.placement) {
       setActiveRef(rowKey(row));
-      app.openPage(row.page.id, { tabId: placementTab(row.page, row.placement), reveal: false });
+      app.openPage(row.page.id, { tabId: placementTab(row.page, row.placement), reveal: false, ...side });
     } else {
       setActiveRef(null);
-      app.openPage(row.page.id);
+      app.openPage(row.page.id, side);
     }
   };
+  const besideEntry = (row: RowRef): MenuEntry[] =>
+    app.playing ? [{ label: 'Daneben öffnen', icon: <Columns2 size={15} />, hint: keyLabel('Strg+Klick'), onSelect: () => openRow(row, true) }, 'separator'] : [];
 
   const newChild = (page: Page, at: Point) => {
     toggle(page.id, true);
@@ -125,6 +130,7 @@ export function Tree({ section, expanded, setExpanded, rootId = null, showCurren
     const at = menu?.at ?? { x: 0, y: 0 };
     const kind = storyKindOf(page);
     return [
+      ...besideEntry({ page }),
       ...(section === 'story' ? [...storyMenuEntries(app, page, tree.children(page.id, section).length > 0), 'separator' as const] : []),
       { label: section === 'story' ? 'Unterseite anlegen …' : 'Unterseite anlegen', icon: <Plus size={15} />, onSelect: () => newChild(page, at) },
       ...(section === 'story'
@@ -375,7 +381,16 @@ export function Tree({ section, expanded, setExpanded, rootId = null, showCurren
               e.stopPropagation();
               onDrop(row, positionFor(e, e.currentTarget, placement !== undefined));
             }}
-            onClick={() => openRow(row)}
+            onClick={(e) => openRow(row, e.ctrlKey || e.metaKey)}
+            onMouseDown={(e) => {
+              // Mittlere Taste: kein Rollen, sondern „daneben öffnen“.
+              if (e.button === 1 && app.playing) e.preventDefault();
+            }}
+            onAuxClick={(e) => {
+              if (e.button !== 1 || !app.playing) return;
+              e.preventDefault();
+              openRow(row, true);
+            }}
             onDoubleClick={() => setRenaming(key)}
             onContextMenu={(e) => {
               e.preventDefault();

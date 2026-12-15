@@ -43,13 +43,19 @@ export interface AppApi {
   ws: Workspace;
   /** Wird gerade geleitet (an einem der beiden Tische)? Dann schreiben etwa Buchungen in die Mitschrift. */
   playing?: boolean;
+  /** Am Tisch: einen Block (Seitenleiste oder Text) als eigene Fläche öffnen bzw. nach vorn holen. */
+  openBlockPanel?: (pageId: string, blockId: string) => void;
   currentId: string | null;
   /**
    * `tabId`: gleich diesen Reiter zeigen (Verweis-Eintrag mit Zielreiter); `null` heißt ausdrücklich die
    * Hauptseite, weggelassen heißt „kein Wunsch“. `reveal: false` lässt den
    * Baum, wie er ist – sonst klappt er bis zum Zuhause der Seite auf.
+   *
+   * Beim Leiten heißt Öffnen nur *ansehen*: die Seite kommt in die Vorschau des Tisches oder nach vorn; Ort der
+   * Gruppe und aktive Szene bleiben. `beside`: ausdrücklich als eigene, behaltene Fläche daneben;
+   * `keep`: dorthin, wo die Vorschau läge, aber behalten (eine eben angelegte Seite).
    */
-  openPage(id: string | null, opts?: { tabId?: string | null; reveal?: boolean }): void;
+  openPage(id: string | null, opts?: { tabId?: string | null; reveal?: boolean; beside?: boolean; keep?: boolean }): void;
   /** Reiter, den die gerade geöffnete Seite zeigen soll (nur beim Vorbereiten); `n` zählt die Aufrufe. */
   tabRequest: TabRequest | null;
   /** Öffnet die Chronik (beim Vorbereiten); mit `entryId` gleich an dieser Zeile der Mitschrift. */

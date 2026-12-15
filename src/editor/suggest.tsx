@@ -1,5 +1,5 @@
 import type { SuggestionKeyDownProps, SuggestionProps } from '@tiptap/suggestion';
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Fragment, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 export interface SuggestState<T> {
@@ -28,8 +28,8 @@ export class SuggestStore<T> {
     for (const fn of this.listeners) fn();
   }
 
-  /** Die render-Funktion für @tiptap/suggestion. */
-  renderer() {
+  /** Die render-Funktion für @tiptap/suggestion. `onClose`: das Menü ging zu (Escape oder Schreibmarke weg). */
+  renderer(onClose?: () => void) {
     const fromProps = (p: SuggestionProps<T, T>) => ({
       open: true,
       items: p.items,
@@ -44,6 +44,7 @@ export class SuggestStore<T> {
         const { items, index, select } = this.state;
         if (event.key === 'Escape') {
           this.set({ open: false });
+          onClose?.();
           return true;
         }
         if (items.length === 0) return false;
@@ -62,7 +63,10 @@ export class SuggestStore<T> {
         }
         return false;
       },
-      onExit: () => this.set({ open: false, select: null }),
+      onExit: () => {
+        this.set({ open: false, select: null });
+        onClose?.();
+      },
     });
   }
 }
@@ -71,11 +75,14 @@ export function SuggestPopup<T>({
   store,
   render,
   empty,
+  sections,
   className = '',
 }: {
   store: SuggestStore<T>;
   render: (item: T, active: boolean) => ReactNode;
   empty?: string;
+  /** Überschriften vor einzelnen Einträgen (nicht wählbar; Index und Tastatur bleiben bei den Einträgen). */
+  sections?: (query: string) => { start: number; label: string }[];
   className?: string;
 }) {
   const s = useSyncExternalStore(store.subscribe, store.snapshot);
@@ -96,18 +103,21 @@ export function SuggestPopup<T>({
   }, [s.index]);
 
   if (!s.open) return null;
+  const headings = new Map((sections?.(s.query) ?? []).map((h) => [h.start, h.label]));
   return createPortal(
     <div ref={ref} className={`suggest ${className}`} style={{ left: pos.x, top: pos.y }} onMouseDown={(e) => e.preventDefault()}>
       {s.items.length === 0 && empty && <div className="suggest-empty">{empty}</div>}
       {s.items.map((item, i) => (
-        <div
-          key={i}
-          className={`suggest-item${i === s.index ? ' active' : ''}`}
-          onMouseEnter={() => store.set({ index: i })}
-          onClick={() => s.select?.(item)}
-        >
-          {render(item, i === s.index)}
-        </div>
+        <Fragment key={i}>
+          {headings.has(i) && <div className="suggest-heading">{headings.get(i)}</div>}
+          <div
+            className={`suggest-item${i === s.index ? ' active' : ''}`}
+            onMouseEnter={() => store.set({ index: i })}
+            onClick={() => s.select?.(item)}
+          >
+            {render(item, i === s.index)}
+          </div>
+        </Fragment>
       ))}
     </div>,
     document.body,

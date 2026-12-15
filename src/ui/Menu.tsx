@@ -9,6 +9,8 @@ export type MenuEntry =
       label: string;
       icon?: ReactNode;
       hint?: string;
+      /** Kurze Erklärung als zweite Zeile unter dem Namen. */
+      note?: string;
       danger?: boolean;
       disabled?: boolean;
       /** Zum Ankreuzen: zeigt links ein Häkchen (oder den freien Platz dafür). */
@@ -91,7 +93,7 @@ export function Menu({ at, entries, onClose, align = 'left' }: { at: Point; entr
           <button
             key={i}
             type="button"
-            className={`menu-item${e.danger ? ' danger' : ''}${idx === active ? ' active' : ''}`}
+            className={`menu-item${e.note ? ' with-note' : ''}${e.danger ? ' danger' : ''}${idx === active ? ' active' : ''}`}
             disabled={e.disabled}
             onMouseEnter={() => setActive(idx)}
             role={e.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
@@ -104,7 +106,14 @@ export function Menu({ at, entries, onClose, align = 'left' }: { at: Point; entr
           >
             {e.checked !== undefined && <span className="menu-check">{e.checked && <Check size={14} />}</span>}
             <span className="menu-icon">{e.icon}</span>
-            <span className="menu-label">{e.label}</span>
+            {e.note ? (
+              <span className="menu-label menu-text">
+                {e.label}
+                <span className="menu-note">{e.note}</span>
+              </span>
+            ) : (
+              <span className="menu-label">{e.label}</span>
+            )}
             {e.hint && <span className="menu-hint">{keyLabel(e.hint)}</span>}
           </button>
         );

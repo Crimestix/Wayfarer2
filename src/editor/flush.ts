@@ -1,3 +1,5 @@
+import type { BlockData } from '../domain/blocks';
+
 /** Offene Editoren melden sich hier an, damit vor jedem Seitenwechsel alles übernommen wird. */
 const flushers = new Set<() => void>();
 
@@ -24,4 +26,22 @@ export function registerReloader(fn: (pageId: string) => void): () => void {
  */
 export function reloadEditors(pageId: string): void {
   for (const fn of reloaders) fn(pageId);
+}
+
+/** Offene Editoren, die einen Block in ihrem Text selbst ändern können (Fläche „Als eigene Fläche“ am Tisch). */
+const blockWriters = new Set<(pageId: string, blockId: string, data: BlockData) => boolean>();
+
+export function registerBlockWriter(fn: (pageId: string, blockId: string, data: BlockData) => boolean): () => void {
+  blockWriters.add(fn);
+  return () => blockWriters.delete(fn);
+}
+
+/**
+ * Ändert einen Block in den offenen Editoren dieser Seite – Schreibmarke und Rollstand bleiben. true, wenn mindestens
+ * ein Editor ihn hatte (er speichert dann selbst); sonst muss der Aufrufer die Seite ändern.
+ */
+export function writeBlockInEditors(pageId: string, blockId: string, data: BlockData): boolean {
+  let hit = false;
+  for (const fn of blockWriters) if (fn(pageId, blockId, data)) hit = true;
+  return hit;
 }

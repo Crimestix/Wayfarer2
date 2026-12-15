@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addDeskNote, destinations, followsPlace, hitPoints, linkedPlaces, mergeLegacyDesk, nextScene, pinOfPlace, placeBrief, pushHistory, recentPlaces,
-  removeDeskNote, scenesHere, suggestionAt, toggleDeskNote, toggleMember,
+  activeScene, addDeskNote, defaultSideWidths, destinations, hitPoints, linkedPlaces, mergeLegacyDesk, nextScene, pinOfPlace, placeBrief, recentPlaces,
+  removeDeskNote, scenesHere, setDeskScene, suggestionAt, toggleDeskNote, storedDeskView, toggleMember,
 } from './desk';
 import { newPage } from './pages';
 import { EMPTY_DESK, reviveDesk, reviveTable } from './table';
@@ -25,25 +25,43 @@ const mapWith = (pins: { id: string; pageId: string | null }[], links: [string, 
     partyPinId,
   }) as unknown as PageMap;
 
-describe('Ortswechsel am Tisch', () => {
-  it('folgt nur, wenn die Mitte dem alten Ort folgte', () => {
-    const base = { pinned: false, oldPlaceId: 'alt', oldSuggestionId: 'szene' };
-    expect(followsPlace({ ...base, view: null })).toBe(true);
-    expect(followsPlace({ ...base, view: { id: 'alt', tab: null } })).toBe(true);
-    expect(followsPlace({ ...base, view: { id: 'szene', tab: null } })).toBe(true);
-    // Die Karte des alten Ortes, eine Person, eine festgehaltene Ansicht: bleiben stehen.
-    expect(followsPlace({ ...base, view: { id: 'alt', tab: 'karte' } })).toBe(false);
-    expect(followsPlace({ ...base, view: { id: 'wirtin', tab: null } })).toBe(false);
-    expect(followsPlace({ ...base, pinned: true, view: { id: 'alt', tab: null } })).toBe(false);
+describe('Aktive Szene', () => {
+  it('wird gesetzt und gelöst – sonst ändert sich nichts', () => {
+    const d = { ...EMPTY_DESK, party: ['held'] };
+    const playing = setDeskScene(d, 'tor');
+    expect(playing).toEqual({ party: ['held'], notes: [], scene: 'tor' });
+    expect(setDeskScene(playing, 'tor')).toBe(playing);
+    expect(setDeskScene(playing, null).scene).toBeNull();
   });
 
-  it('merkt sich Schritte für „Zurück“, ohne Doppeltes', () => {
-    const a = { id: 'a', tab: null };
-    const b = { id: 'b', tab: null };
-    expect(pushHistory([], a, b)).toEqual([a]);
-    expect(pushHistory([a], b, b)).toEqual([a]);
-    expect(pushHistory([], null, b)).toEqual([]);
-    expect(pushHistory(Array.from({ length: 30 }, (_, i) => ({ id: String(i), tab: null })), a, b)).toHaveLength(30);
+  it('zählt nicht, wenn die Seite im Papierkorb liegt, eine Vorlage ist oder fehlt', () => {
+    const pages = new Map([page('tor', { story: true }), page('weg', { story: true, deletedAt: 5 }), page('muster', { isTemplate: true })].map((p) => [p.id, p]));
+    const get = (id: string) => pages.get(id);
+    expect(activeScene({ scene: 'tor' }, get)?.id).toBe('tor');
+    expect(activeScene({ scene: 'weg' }, get)).toBeUndefined();
+    expect(activeScene({ scene: 'muster' }, get)).toBeUndefined();
+    expect(activeScene({ scene: 'nirgends' }, get)).toBeUndefined();
+    expect(activeScene({ scene: null }, get)).toBeUndefined();
+  });
+
+  it('liest Gespeichertes; Unbrauchbares heißt: keine Szene', () => {
+    expect(reviveDesk({ scene: 'tor' }).scene).toBe('tor');
+    for (const scene of [undefined, null, '', 3, {}]) expect(reviveDesk({ scene }).scene).toBeNull();
+    expect(mergeLegacyDesk({ ...EMPTY_DESK, scene: 'tor' }, { party: ['a'] }).scene).toBe('tor');
+  });
+});
+
+describe('Tisch beim Öffnen', () => {
+  it('liest die zuletzt gezeigte Ansicht aus 0.1.9', () => {
+    expect(storedDeskView({ id: 'a', tab: 'k' })).toEqual({ id: 'a', tab: 'k' });
+    expect(storedDeskView({ id: 'a' })).toEqual({ id: 'a', tab: null });
+    expect(storedDeskView(null)).toBeNull();
+    expect(storedDeskView({ id: 3 })).toBeNull();
+  });
+
+  it('lässt der Mitte in schmalen Fenstern mehr Platz', () => {
+    expect(defaultSideWidths(1280)).toEqual({ left: 20, right: 20 });
+    expect(defaultSideWidths(1440)).toEqual({ left: 22, right: 22 });
   });
 
   it('merkt die zuletzt besuchten Orte, ohne den jetzigen', () => {
@@ -116,13 +134,13 @@ describe('Gruppe und „Im Blick“ in der Kampagne', () => {
 
   it('wird mit dem Tisch gespeichert und wieder gelesen; Beschädigtes fällt weg', () => {
     expect(reviveTable({}).desk).toEqual(EMPTY_DESK);
-    expect(reviveDesk({ party: ['a', 'a', 3, ''], notes: [{ text: 'x', done: true }, { text: '' }, 'kaputt'] })).toEqual({ party: ['a'], notes: [{ text: 'x', done: true }] });
+    expect(reviveDesk({ party: ['a', 'a', 3, ''], notes: [{ text: 'x', done: true }, { text: '' }, 'kaputt'] })).toEqual({ party: ['a'], notes: [{ text: 'x', done: true }], scene: null });
   });
 
   it('übernimmt einmal, was 0.1.9 nur auf dem Rechner hielt – ohne Doppeltes', () => {
     const legacy = { party: ['a', 'b'], tasks: [{ text: 'Fackel', done: false }, { text: 'Tor', done: true }], steps: {} };
-    const once = mergeLegacyDesk({ party: ['b'], notes: [{ text: 'Fackel', done: true }] }, legacy);
-    expect(once).toEqual({ party: ['b', 'a'], notes: [{ text: 'Fackel', done: true }, { text: 'Tor', done: true }] });
+    const once = mergeLegacyDesk({ party: ['b'], notes: [{ text: 'Fackel', done: true }], scene: null }, legacy);
+    expect(once).toEqual({ party: ['b', 'a'], notes: [{ text: 'Fackel', done: true }, { text: 'Tor', done: true }], scene: null });
     expect(mergeLegacyDesk(once, legacy)).toEqual(once);
     expect(mergeLegacyDesk(EMPTY_DESK, 'kaputt')).toBe(EMPTY_DESK);
   });

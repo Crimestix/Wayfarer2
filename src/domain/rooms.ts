@@ -3,6 +3,7 @@
  * lassen. Die Originaltabelle bleibt im Block erhalten. Mit Kalender werden Buchungen nach ihren Nächten wieder frei,
  * ohne Kalender erst, wenn man sie aufhebt.
  */
+import { normalize } from './search';
 import type { DocNode } from './types';
 import type { ScaleData } from './scale';
 
@@ -64,6 +65,39 @@ export function parseInn(table: DocNode): Inn | null {
   return { original: table, rooms, stays: [] };
 }
 
+const HEAD_WORDS: readonly (readonly string[])[] = [
+  ['raum', 'raume', 'zimmer'],
+  ['bestand', 'anzahl'],
+  ['kosten', 'preis', 'preise'],
+];
+
+/** Hat die Tabelle die Kopfzeile einer Unterkunft (Raum/Zimmer · Bestand/Anzahl · Kosten/Preis)? Die Zimmer darunter zählen hier nicht. */
+export function looksLikeInnHead(table: DocNode): boolean {
+  const first = table.type === 'table' ? table.content?.[0] : undefined;
+  const head = first ? cellTexts(first) : null;
+  return !!head && head.texts.every((t, i) => HEAD_WORDS[i]?.includes(normalize(t).replace(/[^a-z]/g, '')) ?? false);
+}
+
+/** Warum die Tabelle (noch) keine Unterkunft ergibt – kurz und deutsch. null, wenn sie passt. */
+export function innProblem(table: DocNode): string | null {
+  if (parseInn(table)) return null;
+  if (table.type !== 'table' || !table.content?.length) return 'Das ist keine Tabelle.';
+  const rows = table.content.map(cellTexts);
+  const bad = rows.findIndex((r) => r === null);
+  if (bad >= 0) return `Zeile ${bad + 1}: Es braucht genau drei einfache Spalten (Raum, Bestand, Kosten).`;
+  const head = rows[0]!;
+  if (!head.header && looksLikeRoom(head.texts)) return 'Es fehlt die Kopfzeile (Raum, Bestand, Kosten).';
+  if (rows.length < 2) return 'Es fehlt noch ein Zimmer.';
+  for (const [i, r] of rows.entries()) {
+    if (i === 0 || !r) continue;
+    const [name, stock, cost] = r.texts;
+    if (!name) return `Zeile ${i + 1}: Der Raum braucht einen Namen.`;
+    if (!/^\d{1,5}$/.test(stock ?? '')) return `Zeile ${i + 1}: Bestand muss eine ganze Zahl sein.`;
+    if (!parseCost(cost ?? '')) return `Zeile ${i + 1}: Kosten wie „2 SM“ angeben (ganze Zahl, eine Münze).`;
+  }
+  return 'Die Tabelle passt nicht zu einer Unterkunft.';
+}
+
 /** Stelle der ersten Tabelle im Text, die sich als Unterkunft eignet – sonst -1. */
 export function innTableIndex(doc: DocNode): number {
   return doc.content?.findIndex((n) => parseInn(n) !== null) ?? -1;
@@ -113,6 +147,37 @@ export function editRoom(inn: Inn, row: number, change: Partial<Pick<Room, 'name
   if (next.name.trim() === '' || !Number.isInteger(next.stock) || next.stock < 0 || !Number.isInteger(next.price) || next.price < 0 || next.unit.trim() === '') return inn;
   const rooms = inn.rooms.map((r, i) => (i === row ? next : r));
   return { ...inn, rooms, original: tableWith(inn.original, row + 1, [next.name, String(next.stock), `${next.price} ${next.unit}${next.suffix}`]) };
+}
+
+const cellOf = (type: 'tableHeader' | 'tableCell', text: string): DocNode => ({ type, content: [{ type: 'paragraph', content: text === '' ? [] : [{ type: 'text', text }] }] });
+
+/** Neue Unterkunft ohne Zimmer: die Originaltabelle hat nur die Kopfzeile „Raum | Bestand | Kosten“. */
+export function emptyInn(): Inn {
+  return {
+    original: { type: 'table', content: [{ type: 'tableRow', content: ['Raum', 'Bestand', 'Kosten'].map((t) => cellOf('tableHeader', t)) }] },
+    rooms: [],
+    stays: [],
+  };
+}
+
+/** Ein Zimmer anhängen – samt passender Zeile in der Originaltabelle. Unbrauchbare Angaben: null. */
+export function addRoom(inn: Inn, room: Pick<Room, 'name' | 'stock' | 'price' | 'unit' | 'suffix'> & { seats?: number }): Inn | null {
+  const name = room.name.trim();
+  const unit = room.unit.trim();
+  if (name === '' || unit === '' || !Number.isInteger(room.stock) || room.stock < 0 || !Number.isInteger(room.price) || room.price < 0) return null;
+  const seats = room.seats ?? (/doppelzimmer/i.test(name) ? 2 : 1);
+  const next: Room = { name, stock: room.stock, price: room.price, unit, suffix: room.suffix, seats };
+  const row: DocNode = { type: 'tableRow', content: [name, String(next.stock), `${next.price} ${unit}${next.suffix}`].map((t) => cellOf('tableCell', t)) };
+  return { ...inn, rooms: [...inn.rooms, next], original: { ...inn.original, content: [...(inn.original.content ?? []), row] } };
+}
+
+/** Eingaben für ein neues Zimmer prüfen (wie eine Tabellenzeile): das Zimmer oder kurz, was fehlt. */
+export function parseNewRoom(name: string, stock: string, cost: string): { room: Pick<Room, 'name' | 'stock' | 'price' | 'unit' | 'suffix'> } | { problem: string } {
+  if (name.trim() === '') return { problem: 'Der Raum braucht einen Namen.' };
+  if (!/^\d{1,5}$/.test(stock.trim())) return { problem: 'Bestand als ganze Zahl angeben.' };
+  const c = parseCost(cost);
+  if (!c) return { problem: 'Kosten wie „2 SM“ angeben (ganze Zahl, eine Münze).' };
+  return { room: { name: name.trim(), stock: Number(stock.trim()), ...c } };
 }
 
 function tableWith(table: DocNode, rowIndex: number, texts: string[]): DocNode {
