@@ -1,5 +1,6 @@
 import { DEFAULT_PIN_COLOR, FULL_ZOOM, normalizeZoom, type LabelVisibility, type MapPin, type MapShape, type PageMap, type ZoomRange } from '../domain/map';
 import { newPage } from '../domain/pages';
+import { cleanItem, DEFAULT_TIMELINE_COLOR, type PageTimeline, type TimelineItem, type TimelineLane } from '../domain/timelineTab';
 import { EMPTY_DOC, type DocNode, type FieldRow, type MeterStyle, type Page, type PageTab, type SidebarBlock } from '../domain/types';
 
 /*
@@ -21,6 +22,8 @@ export interface LkDocument {
   id: string;
   map: unknown;
   presentation: unknown;
+  /** Daten einer Zeitleiste (Spuren und Ereignisse), wo immer sie im Reiter stehen; sonst null. */
+  timeline: Json | null;
 }
 
 interface LkProperty {
@@ -50,7 +53,7 @@ export interface LkExport {
 export interface ImportReport {
   pages: number;
   images: number;
-  /** Karten, Zeitleisten, Tafeln – gibt es in Weltwerk noch nicht. */
+  /** Reiter, die nicht übernommen werden konnten (Tafeln; Karten ohne Bild; Zeitleisten ohne lesbare Daten). */
   skippedTabs: { page: string; tab: string; kind: string }[];
 }
 
@@ -65,6 +68,20 @@ const isObj = (v: unknown): v is Json => typeof v === 'object' && v !== null && 
 const str = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback);
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const LK_ASSET = /^https:\/\/[a-z0-9.-]*legendkeeper\.com\//i;
+
+/**
+ * LegendKeeper speichert eine Zeitleiste als `{ events, lanes, … }` (so auch sein freier Zeitleisten-Baukasten).
+ * In der Sicherung kann das im Inhalt des Reiters oder daneben stehen – gesucht wird an allen bekannten Stellen.
+ */
+function findTimelineData(d: Json): Json | null {
+  const spots = [d['content'], d['timeline'], d['time'], d['data'], d['presentation'], d];
+  for (const spot of spots) {
+    if (!isObj(spot)) continue;
+    if (Array.isArray(spot['events'])) return spot;
+    for (const inner of Object.values(spot)) if (isObj(inner) && Array.isArray(inner['events'])) return inner;
+  }
+  return null;
+}
 
 /** Prüft das gelesene JSON und nimmt nur, was gebraucht wird. Wirft bei fremden Dateien. */
 export function parseLkExport(raw: unknown): LkExport {
@@ -102,6 +119,7 @@ export function parseLkExport(raw: unknown): LkExport {
         id: str(d['id']),
         map: d['map'],
         presentation: d['presentation'],
+        timeline: str(d['type']) === 'time' ? findTimelineData(d) : null,
       })),
     });
   }
@@ -451,7 +469,9 @@ export function convertLkExport(exp: LkExport, opts: { now: number; makeId: () =
     for (const d of docs) {
       if (d.type !== 'page') {
         const map = d.type === 'map' ? convertLkMap(d, ids, opts.makeId) : null;
+        const timeline = d.type === 'time' ? convertLkTimeline(d, ids, opts.makeId) : null;
         if (map) tabs.push({ id: opts.makeId(), name: d.name || 'Karte', content: EMPTY_DOC, map });
+        else if (timeline) tabs.push({ id: opts.makeId(), name: d.name || 'Zeitleiste', content: EMPTY_DOC, timeline });
         else if (d.type === 'map' || d.type === 'time' || d.type === 'board') skippedTabs.push({ page: r.name, tab: d.name, kind: d.type });
         continue;
       }
@@ -833,7 +853,7 @@ export function repairLkTabs(current: Page[], exp: LkExport, opts: { now: number
   let count = 0;
   for (const r of exp.resources) {
     const page = byId.get(r.id);
-    if (!page || page.tabs.some((t) => !t.map)) continue;
+    if (!page || page.tabs.some((t) => !t.map && !t.timeline)) continue;
     const ordered = [...r.documents].sort((a, b) => (a.isFirst === b.isFirst ? byPos(a, b) : a.isFirst ? -1 : 1));
     const docs = ordered.filter((d) => d.type === 'page');
     const extra = docs.slice(1);
@@ -876,10 +896,130 @@ export function repairLkTabs(current: Page[], exp: LkExport, opts: { now: number
       const text = tabOf.get(d);
       if (text) merged.push(text);
       else if (d.type === 'map') merged.push(...page.tabs.filter((t) => t.map?.sourceId === d.id && !merged.includes(t)));
+      else if (d.type === 'time') merged.push(...page.tabs.filter((t) => t.timeline?.sourceId === d.id && !merged.includes(t)));
     }
     merged.push(...page.tabs.filter((t) => !merged.includes(t)));
     changed.push({ ...page, content: rest.length ? { type: 'doc', content: rest } : EMPTY_DOC, tabs: merged, updatedAt: opts.now });
     count += tabs.length;
   }
   return { pages: changed, tabs: count };
+}
+
+// ---------------------------------------------------------------- Zeitleisten
+
+/**
+ * Zeitleistenreiter aus LegendKeeper. Dort zählt die Zeit in Minuten seit Beginn des Jahres 1 – wie die Weltzeit
+ * in Weltwerk; die Zahlen kommen deshalb unverändert an. Spuren behalten ihre Kennung, Ereignisse merken sich ihre
+ * Herkunft. Bilder auf Ereignissen bleiben weg (keine Bilder als Schmuck). Ohne lesbare Daten: null.
+ */
+export function convertLkTimeline(d: LkDocument, ids: ReadonlySet<string>, makeId: () => string): PageTimeline | null {
+  const data = d.timeline;
+  if (!data) return null;
+  const lanes: TimelineLane[] = [];
+  const laneIds = new Set<string>();
+  const rawLanes = arr(data['lanes']).filter(isObj).map((l, i) => ({ l, pos: str(l['rank'], String(i).padStart(6, '0')) })).sort(byPos);
+  for (const { l } of rawLanes) {
+    const id = str(l['id']);
+    if (id === '' || laneIds.has(id)) continue;
+    laneIds.add(id);
+    lanes.push({ id, name: str(l['name']) });
+  }
+  if (lanes.length === 0) {
+    const id = makeId();
+    laneIds.add(id);
+    lanes.push({ id, name: '' });
+  }
+  const items: TimelineItem[] = [];
+  for (const e of arr(data['events'])) {
+    const item = lkTimelineItem(e, ids, laneIds, makeId);
+    if (item) items.push(item);
+  }
+  return { lanes, items, sourceId: d.id || null, showSessions: false };
+}
+
+function lkTimelineItem(e: unknown, ids: ReadonlySet<string>, laneIds: ReadonlySet<string>, makeId: () => string): TimelineItem | null {
+  if (!isObj(e)) return null;
+  const start = typeof e['start'] === 'number' && Number.isFinite(e['start']) ? e['start'] : null;
+  if (start === null) return null;
+  const end = typeof e['end'] === 'number' && Number.isFinite(e['end']) && e['end'] > start ? e['end'] : null;
+  const lane = str(e['laneId']);
+  const color = str(e['color']);
+  return cleanItem({
+    id: makeId(),
+    title: str(e['name']).trim(),
+    start,
+    end,
+    laneId: laneIds.has(lane) ? lane : null,
+    color: HEX.test(color) ? color.toLowerCase() : DEFAULT_TIMELINE_COLOR,
+    pageId: lkLinkTarget(e['sourceUri'], ids) ?? lkLinkTarget(e['uri'], ids),
+    note: '',
+    era: false,
+    sourceId: str(e['id']) || null,
+  });
+}
+
+/** Stammt das Projekt aus LegendKeeper und hat noch keine übernommene Zeitleiste? */
+export function lacksLkTimelines(pages: Page[]): boolean {
+  if (!pages.some((p) => /^[a-z0-9]{8}$/.test(p.id))) return false;
+  return !pages.some((p) => p.tabs.some((t) => typeof t.timeline?.sourceId === 'string'));
+}
+
+export interface TimelineCatchUp {
+  /** Geänderte Seiten. */
+  pages: Page[];
+  /** Neue Zeitleistenreiter. */
+  timelines: number;
+  /** Neue Ereignisse (auf neuen und schon vorhandenen Zeitleisten). */
+  events: number;
+}
+
+/**
+ * Zeitleisten nachholen: hängt an schon übernommene Seiten die Zeitleisten aus der Sicherung an. Ist eine
+ * Zeitleiste schon da (gleiche Herkunft), kommen nur Ereignisse und Spuren dazu, die ihr fehlen – was dort steht,
+ * auch selbst Geändertes, bleibt unberührt. Ein zweiter Lauf mit derselben Sicherung ändert nichts.
+ */
+export function addLkTimelines(current: Page[], exp: LkExport, opts: { now: number; makeId: () => string }): TimelineCatchUp {
+  const byId = new Map(current.map((p) => [p.id, p]));
+  const ids = new Set(current.filter((p) => p.deletedAt === null).map((p) => p.id));
+  const changed: Page[] = [];
+  let timelines = 0;
+  let events = 0;
+  for (const r of exp.resources) {
+    const page = byId.get(r.id);
+    if (!page) continue;
+    let tabs = page.tabs;
+    let touched = false;
+    for (const d of [...r.documents].sort(byPos)) {
+      if (d.type !== 'time') continue;
+      const fresh = convertLkTimeline(d, ids, opts.makeId);
+      if (!fresh) continue;
+      const at = d.id ? tabs.findIndex((t) => t.timeline?.sourceId === d.id) : -1;
+      if (at < 0) {
+        tabs = [...tabs, { id: opts.makeId(), name: d.name || 'Zeitleiste', content: EMPTY_DOC, timeline: fresh }];
+        timelines++;
+        events += fresh.items.length;
+        touched = true;
+        continue;
+      }
+      const tab = tabs[at];
+      const have = tab?.timeline;
+      if (!tab || !have) continue;
+      const knownItems = new Set(have.items.map((i) => i.sourceId).filter((x): x is string => x !== null));
+      const knownLanes = new Set(have.lanes.map((l) => l.id));
+      const newLanes = fresh.lanes.filter((l) => !knownLanes.has(l.id) && fresh.items.some((i) => i.laneId === l.id && i.sourceId !== null && !knownItems.has(i.sourceId)));
+      const newItems = fresh.items.filter((i) => i.sourceId !== null && !knownItems.has(i.sourceId));
+      if (newItems.length === 0 && newLanes.length === 0) continue;
+      const lanesAfter = new Set([...knownLanes, ...newLanes.map((l) => l.id)]);
+      const timeline: PageTimeline = {
+        ...have,
+        lanes: [...have.lanes, ...newLanes],
+        items: [...have.items, ...newItems.map((i) => (i.laneId !== null && !lanesAfter.has(i.laneId) ? { ...i, laneId: null } : i))],
+      };
+      tabs = tabs.map((t, i) => (i === at ? { ...t, timeline } : t));
+      events += newItems.length;
+      touched = true;
+    }
+    if (touched) changed.push({ ...page, tabs, updatedAt: opts.now });
+  }
+  return { pages: changed, timelines, events };
 }

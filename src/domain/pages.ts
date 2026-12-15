@@ -98,7 +98,7 @@ export function templatePresence(template: Pick<Page, 'presence'>): Page['presen
 }
 
 export function cloneTabs(tabs: PageTab[], makeIdFn: IdMaker): PageTab[] {
-  return tabs.map((t) => ({ id: makeIdFn(), name: t.name, content: cloneJson<DocNode>(t.content), ...(t.map ? { map: cloneJson(t.map) } : {}) }));
+  return tabs.map((t) => ({ id: makeIdFn(), name: t.name, content: cloneJson<DocNode>(t.content), ...(t.map ? { map: cloneJson(t.map) } : {}), ...(t.timeline ? { timeline: cloneJson(t.timeline) } : {}) }));
 }
 
 // ---------------------------------------------------------------- Reiter

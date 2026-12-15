@@ -237,7 +237,7 @@ export function pathToLink(m: PageMap, pathId: string, tolerance: number, linkId
  * Karte zu ihr gehört.
  */
 export function canTakeBackPage(page: Page, hasChildren: boolean): boolean {
-  return !hasChildren && isBlankPage(page) && page.tabs.every((t) => t.map === undefined);
+  return !hasChildren && isBlankPage(page) && page.tabs.every((t) => t.map === undefined && t.timeline === undefined);
 }
 
 /**

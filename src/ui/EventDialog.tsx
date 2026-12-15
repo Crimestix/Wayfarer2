@@ -251,7 +251,7 @@ function NumberField({ value, min, max, title, wide = false, onCommit }: { value
 }
 
 /** Eine Seite wählen, zeigen und wieder lösen. */
-function PagePick({ pageId, placeholder, onPick, onOpen }: { pageId: string | null; placeholder: string; onPick: (id: string | null) => void; onOpen: (id: string) => void }) {
+export function PagePick({ pageId, placeholder, onPick, onOpen }: { pageId: string | null; placeholder: string; onPick: (id: string | null) => void; onOpen: (id: string) => void }) {
   const ws = useWorkspace();
   if (pageId === null) return <PageSearch placeholder={placeholder} onPick={(p) => onPick(p.id)} />;
   const page = ws.get(pageId);

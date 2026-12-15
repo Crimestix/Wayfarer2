@@ -1,5 +1,6 @@
 import { isShelfArea } from '../domain/areas';
 import { reviveMap } from '../domain/map';
+import { reviveTimeline } from '../domain/timelineTab';
 import { cleanAliases } from '../domain/pages';
 import { revivePinRef, revivePresence, reviveWindow } from '../domain/presence';
 import type { Page, PageOrigin, Placement } from '../domain/types';
@@ -111,6 +112,7 @@ export function revivePage(raw: unknown): Page | null {
           name: typeof t.name === 'string' ? t.name : 'Reiter',
           content: t.content,
           ...(t.map !== undefined ? { map: reviveMap(t.map) } : {}),
+          ...(t.timeline !== undefined ? { timeline: reviveTimeline(t.timeline) } : {}),
         }))
       : [],
     kindIds: reviveKindIds(raw as Record<string, unknown>),

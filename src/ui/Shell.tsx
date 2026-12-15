@@ -22,10 +22,11 @@ import { ChronicleView } from './ChronicleView';
 import { HomeView, QuickTiles } from './Home';
 import { LkTabRepair } from './LkTabRepair';
 import { LkMapCatchUp } from './LkMapCatchUp';
+import { LkTimelineCatchUp } from './LkTimelineCatchUp';
 import { WayfarerImportDialog } from './WayfarerImport';
 import { SrdImportDialog } from './SrdImport';
-import { lacksLkMaps } from '../import/legendkeeper';
-import { Map as MapIcon } from 'lucide-react';
+import { lacksLkMaps, lacksLkTimelines } from '../import/legendkeeper';
+import { GanttChart, Map as MapIcon } from 'lucide-react';
 import { PageView } from './PageView';
 import { PlayBar } from './PlayBar';
 import { QuestionsDialog } from './QuestionsDialog';
@@ -405,6 +406,7 @@ function ShellBody(props: {
   const [srdImport, setSrdImport] = useState(false);
   const [questionsOpen, setQuestionsOpen] = useState(false);
   const [mapCatchUp, setMapCatchUp] = useState<false | 'menu' | 'auto'>(false);
+  const [timelineCatchUp, setTimelineCatchUp] = useState<false | 'menu' | 'auto'>(false);
   const exporting = useRef(false);
   /** Ganzes Projekt in eine Datei. Erst alles speichern; die offene Kampagne bleibt unverändert. */
   const exportNow = async () => {
@@ -436,6 +438,18 @@ function ShellBody(props: {
     void ws.store.loadSetting('lk-maps-asked').then((v) => {
       // „Später“ gilt für den Tag, „Nie mehr fragen“ für immer.
       if (alive && v !== 'never' && v !== `later:${localDay()}`) setMapCatchUp((cur) => cur || 'auto');
+    }).catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ws]);
+  // Aus LegendKeeper übernommen, aber noch ohne Zeitleisten: ebenso einmal anbieten – nach den Karten, nie zugleich.
+  useEffect(() => {
+    let alive = true;
+    if (lacksLkMaps(ws.all()) || !lacksLkTimelines(ws.all())) return;
+    void ws.store.loadSetting('lk-timelines-asked').then((v) => {
+      if (alive && v !== 'never' && v !== `later:${localDay()}`) setTimelineCatchUp((cur) => cur || 'auto');
     }).catch(() => undefined);
     return () => {
       alive = false;
@@ -633,6 +647,7 @@ ${ws.store.location}`} onClick={props.onLeave}>
           onClose={() => setMoreAt(null)}
           entries={[
             { label: 'Karten aus LegendKeeper nachholen …', icon: <MapIcon size={15} />, onSelect: () => setMapCatchUp('menu') },
+            { label: 'Zeitleisten aus LegendKeeper nachholen …', icon: <GanttChart size={15} />, onSelect: () => setTimelineCatchUp('menu') },
             { label: 'Reiter aus LegendKeeper nachholen …', icon: <FileInput size={15} />, onSelect: () => setRepairing(true) },
             { label: 'Mitschrift aus Wayfarer übernehmen …', icon: <History size={15} />, onSelect: () => setW1Import(true) },
             { label: 'Regelwerk übernehmen … (SRD 5.2.1, 5E-kompatibel)', icon: <Library size={15} />, onSelect: () => setSrdImport(true) },
@@ -662,6 +677,19 @@ ${ws.store.location}`} onClick={props.onLeave}>
           onNever={() => {
             void ws.store.saveSetting('lk-maps-asked', 'never');
             setMapCatchUp(false);
+          }}
+        />
+      )}
+      {timelineCatchUp && !(timelineCatchUp === 'auto' && (props.mode === 'play' || mapCatchUp !== false)) && (
+        <LkTimelineCatchUp
+          auto={timelineCatchUp === 'auto'}
+          onClose={() => {
+            if (timelineCatchUp === 'auto') void ws.store.saveSetting('lk-timelines-asked', `later:${localDay()}`);
+            setTimelineCatchUp(false);
+          }}
+          onNever={() => {
+            void ws.store.saveSetting('lk-timelines-asked', 'never');
+            setTimelineCatchUp(false);
           }}
         />
       )}
