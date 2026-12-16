@@ -668,3 +668,45 @@ alles und geht später hinaus.
 Aufstieg nach Freigabe (Entscheidung 3, Ablauf wie Phase 5 oben, Datenmodell steht), Mehrfachklasse (nur erste Klasse
 gibt Rettungswürfe und Ausrüstung – schon so festgelegt), Zauber-Reiter mit Plätzen, Angriffe, Rasten, Initiative-Boni
 (heute Hinweis), Grenzfall: dasselbe Talent zweimal auf derselben Stufe aus zwei Quellen teilt sich seine Wahlen.
+
+## Bogen wie D&D Beyond (Wunsch 16. 12. 2026: „Unserer sollte genauso gut sein“)
+
+Nachgesehen in seinem Konto an zwei Figuren (Barbar 3, Druide 3), nur angesehen; eigene Worte, keine Texte übernommen.
+Was der Bogen dort zeigt und kann:
+
+- **Kopf:** Bild, Name, „Geschlecht Spezies Klasse Stufe“, Knöpfe Kurze Rast und Lange Rast (je ein Seitenfenster:
+  Kurze Rast mit Trefferwürfeln je Klasse zum Ausgeben (Kästchen, „W12+3 · gesamt 3“), Heilung automatisch;
+  Lange Rast setzt TP, Trefferwürfel (Hälfte), Plätze und Nutzungen zurück).
+- **Oberste Zeile:** sechs Attribute (Mod groß, Wert klein; Antippen würfelt), Übungsbonus, Bewegung (Gehen, weitere
+  Arten), Heldische Inspiration (Schalter), TP-Kasten (Heilen/Schaden mit Zahlfeld, Aktuell / Höchst, Temporär;
+  Antippen öffnet ein Fenster mit Aktuell, Höchst, Temporär, Heilung „+“, Schaden „−“, neue TP als Vorschau,
+  Höchst-TP-Anpassung und Höchst-TP überschreiben). Bei 0 TP stehen dort stattdessen die Todesrettungswürfe
+  (3 Erfolge, 3 Fehlschläge).
+- **Links:** Rettungswürfe (2×3, Punkt für Übung, Bonus) mit Zusatzhinweisen aus Merkmalen („Vorteil auf GES gegen
+  Wirkungen, die du siehst …“); Sinne (passive Wahrnehmung, Nachforschungen, Motiv erkennen, weitere Sinne wie
+  Dunkelsicht); Übungen und Training (Rüstung, Waffen, Werkzeuge, Sprachen).
+- **Mitte:** Fertigkeiten mit Spalten Übung (leer/halb/voll/Expertise) · Attribut · Name · Bonus.
+- **Rechts oben:** Initiative, Rüstungsklasse (Schild-Form), Verteidigungen (Resistenzen, Immunitäten, Anfälligkeiten,
+  mit Herkunft) und Zustände (Fenster mit allen 14 Zuständen als Schalter + Erschöpfung Stufe 0–6, jeweils aufklappbar
+  mit Regeltext).
+- **Reiter rechts:**
+  - **Aktionen:** Filter Alle/Angriff/Aktion/Bonusaktion/Reaktion/Andere/Begrenzt; „Angriffe je Aktion: n“;
+    Angriffstabelle (Waffe/Angriff, Art, Reichweite (normal/weit), Treffer oder SG, Schaden mit Art-Symbol, Hinweise =
+    Eigenschaften und Meisterschaft); waffenlose Schläge und natürliche Waffen; Liste „Aktionen im Kampf“ (Angriff,
+    Spurt, Rückzug, Ausweichen, Ringen, Helfen, Verstecken, …) zum Nachlesen; darunter Aktionen aus Merkmalen je Art
+    (Bonusaktion: z. B. Kampfrausch mit Text und Nutzungen „□□ / Lange Rast“; Reaktion: Gelegenheitsangriff).
+    Antippen einer Waffe öffnet ein Seitenfenster (Art, angelegt, geübt, Angriffsart, Reichweite, Schaden, Schadensart,
+    Gewicht, Kosten, Eigenschaften, Regeltext, Anlegen/Ablegen, Verschieben, Löschen).
+  - **Zauber:** Kopf Zauberattribut-Mod, Zauberangriff, Zauber-SG; Suche; Filter nach Grad; je Grad eine Tabelle
+    (Zeit, Reichweite, Treffer/SG, Wirkung, Hinweise wie Dauer, Komponenten, Konzentration), Zauberplätze als Kästchen je
+    Grad, „Wirken“-Knopf, Zauber aus Merkmalen mit eigenen Nutzungen („1 Mal / Lange Rast“). Antippen öffnet das
+    Zauberfenster (Grad, Schule, Wirken mit Gradwahl, Zeit, Reichweite, Komponenten, Dauer, Text, höhere Grade).
+  - **Inventar:** „Mein Inventar“ (und Gruppeninventar), getragenes Gewicht/Belastung, Münzen (5 Arten), Suche, Filter
+    Alle/Ausrüstung/Rucksack/Einstimmung/Sonstiges; Tabelle Aktiv (angelegt) · Name+Art · Gewicht · Menge · Kosten ·
+    Hinweise; Behälter mit eigener Liste; Einstimmung (höchstens 3).
+  - **Merkmale:** Filter Klassenmerkmale/Spezies/Talente; je Merkmal Name, Herkunft, Text, getroffene Wahlen, Nutzungen
+    mit Kästchen und Rast.
+  - **Hintergrund:** Hintergrund mit Merkmal; Eigenschaften (Gesinnung, Geschlecht, Augen, Größe, Körpergröße, Glaube,
+    Haare, Haut, Alter, Gewicht); Persönlichkeit, Ideale, Bindungen, Makel; Aussehen.
+  - **Notizen:** Organisationen, Verbündete, Feinde, Hintergrundgeschichte, Sonstiges.
+  - **Extras:** Begleiter, Vertraute, Tiergestalten (eigene Werteblöcke).
