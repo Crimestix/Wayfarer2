@@ -1,0 +1,13 @@
+{
+  "name": "Weltwerk",
+  "short_name": "Weltwerk",
+  "lang": "de",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#16171a",
+  "theme_color": "#16171a",
+  "icons": [
+    { "src": "/symbol-256.png", "sizes": "256x256", "type": "image/png" },
+    { "src": "/symbol-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

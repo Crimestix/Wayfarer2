@@ -10,3 +10,5 @@ src-tauri/target/
 pakete/
 src-tauri/gen/
 coverage/
+dienst/public/
+.wrangler/

@@ -1,0 +1,264 @@
+/* Spieler-App – dieselbe ruhige Gestaltung wie Weltwerk: dunkel, Inter, feine Linien, Gold nur für Gewähltes. */
+
+:root {
+  color-scheme: dark;
+  --bg: #16171a;
+  --surface: #222328;
+  --line: rgba(255, 255, 255, 0.075);
+  --line-strong: rgba(255, 255, 255, 0.13);
+  --text: #e7e4dd;
+  --text-2: #a7a399;
+  --text-3: #6e6b64;
+  --gold: #cba862;
+  --gold-line: rgba(203, 168, 98, 0.45);
+  --red: #d4634f;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Inter Variable', system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+h1 {
+  font-size: 22px;
+  font-weight: 700;
+  margin: 0 0 8px;
+}
+
+.center {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 32px max(24px, env(safe-area-inset-left));
+  max-width: 460px;
+  margin: 0 auto;
+}
+
+.lead {
+  color: var(--text-2);
+  margin: 0;
+}
+
+.name-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.name-form label {
+  color: var(--text-2);
+}
+
+.name-form input {
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 12px 14px;
+  font-size: 17px;
+  outline: none;
+}
+
+.name-form input:focus {
+  border-color: var(--gold-line);
+}
+
+.main-btn {
+  background: var(--gold);
+  color: #1a1710;
+  border: 0;
+  border-radius: 6px;
+  padding: 12px 14px;
+  font-weight: 600;
+}
+
+.main-btn:disabled {
+  opacity: 0.4;
+}
+
+.text-btn {
+  background: none;
+  border: 0;
+  padding: 6px 4px;
+  color: var(--text-2);
+}
+
+.table {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: calc(8px + env(safe-area-inset-top)) 16px 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.bar-status {
+  color: var(--text-3);
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-3);
+  flex: none;
+}
+
+.dot.online {
+  background: var(--gold);
+}
+
+.stage {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  min-height: 55dvh;
+}
+
+.quiet {
+  color: var(--text-3);
+  margin: 0;
+}
+
+.picture {
+  margin: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.picture img {
+  max-width: 100%;
+  max-height: 72dvh;
+  object-fit: contain;
+  border-radius: 4px;
+  animation: in 240ms ease-out;
+}
+
+.picture img.big {
+  position: fixed;
+  inset: 0;
+  max-height: none;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  border-radius: 0;
+  z-index: 10;
+}
+
+.picture .no-image {
+  height: 0;
+}
+
+.picture figcaption {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 24px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.picture figcaption .text-btn {
+  font-size: 14px;
+  font-weight: 400;
+}
+
+@keyframes in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.past {
+  border-top: 1px solid var(--line);
+  padding: 14px 16px 20px;
+}
+
+.past h2 {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+  margin: 0 0 10px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 10px;
+}
+
+.tile {
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  font-size: 13px;
+  color: var(--text-2);
+  overflow: hidden;
+}
+
+.tile.on {
+  border-color: var(--gold-line);
+}
+
+.tile img,
+.tile-empty {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 5px;
+  background: var(--surface);
+  display: block;
+}
+
+.tile span {
+  padding: 0 2px 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

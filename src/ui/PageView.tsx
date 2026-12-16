@@ -23,6 +23,7 @@ import { PageEvents } from './PageEvents';
 import { PageLog } from './ChronicleView';
 import { linesOfPage } from '../domain/sessionLog';
 import { Menu, type MenuEntry } from './Menu';
+import { ShowButton } from './Players';
 import { PageTabs } from './PageTabs';
 import { PlacesDialog } from './PlacesDialog';
 import { Sidebar } from './Sidebar';
@@ -335,6 +336,7 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
               </button>
             )}
           </div>
+          {!page.isTemplate && <ShowButton page={page} />}
           <button
             type="button"
             className={`icon-btn side-toggle${sideShown ? ' on' : ''}`}

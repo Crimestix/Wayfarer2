@@ -17,6 +17,7 @@ import { useApp, useWorkspace } from './context';
 import { PageIcon } from './icons';
 import { PageTabs } from './PageTabs';
 import { TitleInput } from './PageView';
+import { ShowButton } from './Players';
 import { HereSection } from './WhereWhen';
 import { Sidebar } from './Sidebar';
 import { TableClock } from './TableClock';
@@ -108,6 +109,7 @@ function PagePanelView({ panel, shown }: { panel: PagePanel; shown: boolean }) {
           </button>
         )}
         <TitleInput page={page} compact />
+        <ShowButton page={page} />
         <button
           type="button"
           className={`ghost-btn tp-toggle${panel.brief ? ' on' : ''}`}

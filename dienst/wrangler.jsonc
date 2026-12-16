@@ -1,0 +1,20 @@
+// Dienst für die Spieler-App: liefert die App aus (Ordner public, gebaut aus ../spieler) und hält je Kampagne einen
+// „Tisch“ (ein Durable Object mit eigener kleiner Datenbank). Läuft in der kostenlosen Stufe von Cloudflare.
+// Hier stehen keine Schlüssel – die erzeugt jeder Tisch selbst beim Anlegen.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "weltwerk-spieler",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "TISCH", "class_name": "Tisch" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Tisch"] }],
+  "observability": { "enabled": false }
+}

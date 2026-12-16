@@ -8,7 +8,9 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "spieler:dev": "vite --config spieler/vite.config.ts",
+    "spieler:build": "vite build --config spieler/vite.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",

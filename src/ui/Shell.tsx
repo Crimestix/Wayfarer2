@@ -1,5 +1,5 @@
 import { keyLabel } from '../domain/keys';
-import { BookOpen, ChevronRight, Download, Ellipsis, FileInput, History, LayoutGrid, Library, Moon, Plus, Search, Sun, Swords, Trash, X } from 'lucide-react';
+import { BookOpen, Cast, ChevronRight, Download, Ellipsis, FileInput, History, LayoutGrid, Library, Moon, Plus, Search, Sun, Swords, Trash, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { flushEditors } from '../editor/flush';
 import { clampLeftWidth, LEFT_WIDTH } from '../domain/layout';
@@ -25,6 +25,8 @@ import { LkMapCatchUp } from './LkMapCatchUp';
 import { LkTimelineCatchUp } from './LkTimelineCatchUp';
 import { WayfarerImportDialog } from './WayfarerImport';
 import { SrdImportDialog } from './SrdImport';
+import { PlayersDialog } from './Players';
+import { useKeepPlayerLink } from './playerLink';
 import { lacksLkMaps, lacksLkTimelines } from '../import/legendkeeper';
 import { GanttChart, Map as MapIcon } from 'lucide-react';
 import { PageView } from './PageView';
@@ -409,6 +411,8 @@ function ShellBody(props: {
   const [repairing, setRepairing] = useState(false);
   const [w1Import, setW1Import] = useState(false);
   const [srdImport, setSrdImport] = useState(false);
+  const [playersOpen, setPlayersOpen] = useState(false);
+  useKeepPlayerLink(ws);
   const [questionsOpen, setQuestionsOpen] = useState(false);
   const [mapCatchUp, setMapCatchUp] = useState<false | 'menu' | 'auto'>(false);
   const [timelineCatchUp, setTimelineCatchUp] = useState<false | 'menu' | 'auto'>(false);
@@ -651,6 +655,8 @@ ${ws.store.location}`} onClick={props.onLeave}>
           at={moreAt}
           onClose={() => setMoreAt(null)}
           entries={[
+            { label: 'Spieler einladen …', note: 'Handys und Tablets am Tisch', icon: <Cast size={15} />, onSelect: () => setPlayersOpen(true) },
+            'separator',
             { label: 'Karten aus LegendKeeper nachholen …', icon: <MapIcon size={15} />, onSelect: () => setMapCatchUp('menu') },
             { label: 'Zeitleisten aus LegendKeeper nachholen …', icon: <GanttChart size={15} />, onSelect: () => setTimelineCatchUp('menu') },
             { label: 'Reiter aus LegendKeeper nachholen …', icon: <FileInput size={15} />, onSelect: () => setRepairing(true) },
@@ -670,6 +676,7 @@ ${ws.store.location}`} onClick={props.onLeave}>
       {repairing && <LkTabRepair onClose={() => setRepairing(false)} />}
       {w1Import && <WayfarerImportDialog onClose={() => setW1Import(false)} />}
       {srdImport && <SrdImportDialog onClose={() => setSrdImport(false)} />}
+      {playersOpen && <PlayersDialog onClose={() => setPlayersOpen(false)} />}
       {questionsOpen && <QuestionsDialog onClose={() => setQuestionsOpen(false)} />}
       {/* Von selbst nie über den laufenden Tisch – das Angebot wartet bis zum Vorbereiten. */}
       {mapCatchUp && !(mapCatchUp === 'auto' && props.mode === 'play') && (
