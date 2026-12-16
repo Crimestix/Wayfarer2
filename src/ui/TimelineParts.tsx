@@ -12,21 +12,36 @@ import {
   dateAt, formatHistoryDate, formatItemWhen, TIMELINE_OPACITIES, TIMELINE_PALETTE, timeAtDate,
   type PageTimeline, type TimelineItem, type TimelinePrecision,
 } from '../domain/timelineTab';
-import { calendarMonth, durationText, monthTitle, parseHistoryDate, readableOn, shiftCalendarMonth, weekdayNames } from '../domain/timelineViews';
+import { calendarMonth, CARD_TEXT, cardFill, durationText, monthTitle, parseHistoryDate, shiftCalendarMonth, weekdayNames } from '../domain/timelineViews';
 import type { Page } from '../domain/types';
 import { useApp, useWorkspace, type Point } from './context';
 import { PageIcon } from './icons';
 
 export const PRECISION_LABELS: Record<TimelinePrecision, string> = { year: 'Jahr', month: 'Monat', day: 'Tag', time: 'Uhrzeit' };
 
-/** CSS-Variablen einer Karte: Farbe, Deckkraft und Schrift. */
+/**
+ * CSS-Variablen einer Karte: Farbe (für Kante und Rand), Füllung für die dunkle und die helle Fassung, Deckkraft und
+ * Schrift. Die Schrift ist immer hell wie in LegendKeeper; die Füllung wird dafür nötigenfalls dunkler (cardFill).
+ */
 export function cardVars(item: Pick<TimelineItem, 'color' | 'opacity'>): CSSProperties {
-  const tone = readableOn(item.color, item.opacity);
+  const fill = cardFill(item.color, item.opacity);
   return {
     ['--ev' as string]: item.color,
+    ['--ev-fill' as string]: fill.dark,
+    ['--ev-shown' as string]: fill.shown,
+    ['--ev-solid' as string]: fill.light,
     ['--ev-p' as string]: `${Math.round(item.opacity * 100)}%`,
-    ['--ev-text' as string]: tone === 'dark' ? '#18181b' : tone === 'light' ? '#fafafa' : 'var(--text)',
+    ['--ev-text' as string]: CARD_TEXT,
   };
+}
+
+/**
+ * Ein Farbfeld (Farbwahl, Deckkraft, Raute in der Liste) zeigt die Füllung, die die Karte wirklich bekommt – im
+ * Dunkeln wie im Hellen –, nicht die gespeicherte Farbe.
+ */
+export function swatchVars(color: string, opacity: number): CSSProperties {
+  const fill = cardFill(color, opacity);
+  return { ['--sw-dark' as string]: fill.shown, ['--sw-light' as string]: fill.light, ['--sw-edge' as string]: color };
 }
 
 /** Titel eines Ereignisses; ohne eigenen Titel der der verknüpften Seite. */
@@ -54,7 +69,7 @@ export function imageStyle(url: string | null, fit: 'cover' | 'tile' = 'cover'):
   return fit === 'tile' ? { backgroundImage: `url("${url}")`, backgroundSize: '96px', backgroundRepeat: 'repeat' } : { backgroundImage: `url("${url}")`, backgroundSize: 'cover', backgroundPosition: 'center' };
 }
 
-/** Symbol, fetter Titel und Datumszeile – der Inhalt jeder Karte. */
+/** Symbol, fetter Titel und Datumszeile – der Inhalt jeder Karte. Wo sie stehen, sagt cardTextLeft. */
 export function CardText({ icon, title, when, iconSize = 20 }: { icon: string; title: string; when: string; iconSize?: number }) {
   return (
     <>
@@ -135,8 +150,8 @@ export function HoverCard({ cal, item, rect, title }: { cal: CalendarDef; item: 
 
 // ── Rechtsklick-Menü ───────────────────────────────────────────────────────
 
-/** Die sechs Farben der Schnellwahl: Weiß, Türkis, Blau, Violett, Pink und das ruhige Blau der Vorgabe. */
-const QUICK_COLORS = ['#ffffff', TIMELINE_PALETTE[1]?.[2], TIMELINE_PALETTE[1]?.[3], TIMELINE_PALETTE[1]?.[4], TIMELINE_PALETTE[1]?.[5], '#6f8fae'].filter((c): c is string => typeof c === 'string');
+/** Die sechs Farben der Schnellwahl wie in LegendKeeper (Hell, Türkis, Blau, Violett, Rosé, Lehm) – gedämpft. */
+const QUICK_COLORS = [TIMELINE_PALETTE[0]?.[0], TIMELINE_PALETTE[1]?.[3], TIMELINE_PALETTE[1]?.[4], TIMELINE_PALETTE[1]?.[5], TIMELINE_PALETTE[1]?.[6], TIMELINE_PALETTE[1]?.[7]].filter((c): c is string => typeof c === 'string');
 
 export interface EventMenuActions {
   onColor: (color: string) => void;
@@ -194,7 +209,7 @@ export function EventMenu({ at, item, timeline, laneId, actions, onClose }: { at
     >
       <div className="tl-menu-colors">
         {QUICK_COLORS.map((c) => (
-          <button key={c} type="button" className={`tl-swatch${item.color.toLowerCase() === c ? ' active' : ''}`} style={{ background: c }} title={c} onClick={run(() => actions.onColor(c))} />
+          <button key={c} type="button" className={`tl-swatch fill${item.color.toLowerCase() === c ? ' active' : ''}`} style={swatchVars(c, 1)} title={c} onClick={run(() => actions.onColor(c))} />
         ))}
         <button type="button" className="tl-swatch tl-swatch-more" title="Weitere Farben" onClick={run(actions.onEdit)}>
           <Plus size={13} />
@@ -208,7 +223,7 @@ export function EventMenu({ at, item, timeline, laneId, actions, onClose }: { at
             type="button"
             className={`tl-opacity${item.opacity === o ? ' active' : ''}`}
             title={`${Math.round(o * 100)} %`}
-            style={{ ['--ev' as string]: item.color, ['--ev-p' as string]: `${o * 100}%` }}
+            style={swatchVars(item.color, o)}
             onClick={run(() => actions.onOpacity(o))}
           />
         ))}

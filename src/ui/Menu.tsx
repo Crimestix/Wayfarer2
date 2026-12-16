@@ -28,11 +28,22 @@ export type MenuEntry =
  * Schwebendes Menü an einer Bildschirmstelle (Rechtsklick, „…“, Auswahl). `align: 'right'`: `at.x` ist die rechte
  * Kante des Menüs – für Knöpfe am rechten Rand, damit das Menü bündig unter ihnen aufgeht.
  */
-export function Menu({ at, entries, onClose, align = 'left' }: { at: Point; entries: MenuEntry[]; onClose: () => void; align?: 'left' | 'right' }) {
+export function Menu({
+  at, entries, onClose, align = 'left', className, initialActive = -1,
+}: {
+  at: Point;
+  entries: MenuEntry[];
+  onClose: () => void;
+  align?: 'left' | 'right';
+  /** Zusätzliche Klasse (etwa für eine schmale Auswahl). */
+  className?: string;
+  /** Eintrag, auf dem die Pfeiltasten beginnen (etwa die aktuelle Wahl). */
+  initialActive?: number;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState(at);
   const items = entries.filter((e): e is Extract<MenuEntry, { onSelect: () => void }> => typeof e === 'object' && 'onSelect' in e);
-  const [active, setActive] = useState(-1);
+  const [active, setActive] = useState(initialActive);
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -83,7 +94,7 @@ export function Menu({ at, entries, onClose, align = 'left' }: { at: Point; entr
 
   let itemIndex = -1;
   return createPortal(
-    <div ref={ref} className="menu" style={{ left: pos.x, top: pos.y }} tabIndex={-1} onKeyDown={onKey} role="menu" onContextMenu={(e) => e.preventDefault()}>
+    <div ref={ref} className={`menu${className ? ` ${className}` : ''}`} style={{ left: pos.x, top: pos.y }} tabIndex={-1} onKeyDown={onKey} role="menu" onContextMenu={(e) => e.preventDefault()}>
       {entries.map((e, i) => {
         if (e === 'separator') return <div key={i} className="menu-sep" />;
         if ('heading' in e) return <div key={i} className="menu-heading">{e.heading}</div>;

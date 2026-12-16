@@ -5,9 +5,9 @@
  * Gerechnet wird in domain/timelineViews.
  */
 import { useMemo } from 'react';
-import { MINUTES_PER_DAY, type CalendarDef } from '../domain/calendar';
+import type { CalendarDef, MoonDef } from '../domain/calendar';
 import type { TimelineItem } from '../domain/timelineTab';
-import { calendarMonth, erasInMonth, monthTitle, weekdayNames } from '../domain/timelineViews';
+import { calendarMonth, erasInMonth, monthTitle, moonMarksOnDay, quietMoonTone, weekdayNames } from '../domain/timelineViews';
 import type { Point } from './context';
 import { MoonGlyph } from './MoonGlyph';
 import { cardVars } from './TimelineParts';
@@ -19,6 +19,8 @@ const HEAD = 32;
 
 interface Props {
   cal: CalendarDef;
+  /** Monde des Weltkalenders (ohne Kalender der Welt: der echte Mond); leer = keine Mondphasen. */
+  moons: MoonDef[];
   year: number;
   month: number;
   /** Ereignisse ohne Zeitalter. */
@@ -42,7 +44,6 @@ export function TimelineCalendar(p: Props) {
   const weeks = useMemo(() => calendarMonth(cal, p.year, p.month, p.items), [cal, p.year, p.month, p.items]);
   const byId = useMemo(() => new Map(p.items.map((i) => [i.id, i])), [p.items]);
   const cols = weeks[0]?.days.length ?? 7;
-  const moon = cal.moons[0];
   const eras = useMemo(() => erasInMonth(cal, p.year, p.month, p.eras), [cal, p.year, p.month, p.eras]);
   const bar = (item: TimelineItem) => ({
     tabIndex: 0,
@@ -95,7 +96,7 @@ export function TimelineCalendar(p: Props) {
                   title={p.addTool ? 'Ereignis an diesem Tag anlegen' : undefined}
                 >
                   <span className={`tl-cal-day${d.dayIndex === p.today ? ' today' : ''}`}>{d.day}</span>
-                  {moon && <span className="tl-cal-moon"><MoonGlyph moon={moon} time={d.dayIndex * MINUTES_PER_DAY + 720} size={14} /></span>}
+                  <MoonMarks moons={p.moons} dayIndex={d.dayIndex} />
                 </div>
               ))}
             </div>
@@ -125,5 +126,23 @@ export function TimelineCalendar(p: Props) {
         ))}
       </div>
     </div>
+  );
+}
+
+/** Mondphase oben rechts in der Zelle wie in LegendKeeper – nur an dem Tag, an dem ein Abschnitt eintritt. */
+function MoonMarks({ moons, dayIndex }: { moons: MoonDef[]; dayIndex: number }) {
+  const marks = moonMarksOnDay(moons, dayIndex);
+  if (marks.length === 0) return null;
+  // Die eigene Farbe des Mondes, halb mit dem ruhigen Grau gemischt (nie Rot oder Gold – dann nur das Grau).
+  const toneOf = (m: MoonDef) => {
+    const own = quietMoonTone(m.color);
+    return own ? `color-mix(in srgb, ${own} 55%, var(--text-3))` : 'var(--text-3)';
+  };
+  return (
+    <span className="tl-cal-moon">
+      {marks.map((m) => (
+        <MoonGlyph key={m.moon.id} moon={m.moon} time={m.time} phase={m.phase} size={14} tone={toneOf(m.moon)} />
+      ))}
+    </span>
   );
 }

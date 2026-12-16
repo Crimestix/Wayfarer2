@@ -12,7 +12,7 @@ import { createPortal } from 'react-dom';
 import { keyLabel } from '../domain/keys';
 import type { CalendarDef } from '../domain/calendar';
 import {
-  formatHistoryDate, formatItemWhen, laneOf, TIMELINE_COLORS, TIMELINE_OPACITIES, TIMELINE_PALETTE,
+  formatHistoryDate, formatItemWhen, laneOf, TIMELINE_OPACITIES, TIMELINE_PALETTE,
   type PageTimeline, type TimelineItem, type TimelinePrecision,
 } from '../domain/timelineTab';
 import { parseHistoryDate } from '../domain/timelineViews';
@@ -20,7 +20,7 @@ import { useApp, useWorkspace, type Point } from './context';
 import { PagePick } from './EventDialog';
 import { IconPicker } from './IconPicker';
 import { PageIcon } from './icons';
-import { cardVars, CardText, DatePopover, imageStyle, PRECISION_LABELS, useImageOf } from './TimelineParts';
+import { cardVars, CardText, DatePopover, imageStyle, PRECISION_LABELS, swatchVars, useImageOf } from './TimelineParts';
 
 interface Props {
   cal: CalendarDef;
@@ -156,7 +156,7 @@ export function TimelineEventDialog(p: Props) {
 
             <label>Stil</label>
             <button type="button" className={`tl-dialog-field${styleOpen ? ' open' : ''}`} onClick={() => setStyleOpen(styleOpen ? null : 'color')}>
-              <span className="tl-style-chip" style={url ? imageStyle(url) : { background: `color-mix(in srgb, ${item.color} ${Math.round(item.opacity * 100)}%, transparent)`, borderColor: item.color }} />
+              <span className={`tl-style-chip${url ? '' : ' fill'}`} style={url ? imageStyle(url) : swatchVars(item.color, item.opacity)} />
               {url ? 'Bild' : 'Farbe'}
               <span className="muted"> · {Math.round(item.opacity * 100)} %</span>
             </button>
@@ -173,13 +173,13 @@ export function TimelineEventDialog(p: Props) {
                 {styleOpen === 'color' ? (
                   <>
                     <div className="tl-palette">
-                      {[...TIMELINE_PALETTE, TIMELINE_COLORS].flatMap((row, r) =>
+                      {TIMELINE_PALETTE.flatMap((row, r) =>
                         row.map((c) => (
                           <button
                             key={`${r}${c}`}
                             type="button"
-                            className={`tl-swatch big${item.color.toLowerCase() === c ? ' active' : ''}`}
-                            style={{ background: c }}
+                            className={`tl-swatch big fill${item.color.toLowerCase() === c ? ' active' : ''}`}
+                            style={swatchVars(c, 1)}
                             title={c}
                             onClick={() => p.onChange({ color: c })}
                           />

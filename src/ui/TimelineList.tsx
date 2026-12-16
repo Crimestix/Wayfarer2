@@ -84,7 +84,11 @@ export function TimelineList(p: Props) {
         return (
           <div key={item.id} className="tl-entry" data-entry={item.id}>
             <div className="tl-entry-date">
-              {date && <span className="tl-entry-day">{date}</span>}
+              {date && (
+                <span className="tl-entry-day" title={date}>
+                  {date}
+                </span>
+              )}
               {gap && <span className="tl-entry-gap">{gap}</span>}
             </div>
             <div className="tl-entry-rail" style={cardVars(item)}>

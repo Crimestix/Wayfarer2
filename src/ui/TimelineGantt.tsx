@@ -15,7 +15,7 @@ import {
   changeLane, formatHistoryDate, formatItemWhen, itemEnd, laneOf, moveItem, panView, resizeItem, zoomView,
   type PageTimeline, type SessionBar, type TimelineItem, type TimelineLane, type TimelinePrecision, type TimeView,
 } from '../domain/timelineTab';
-import { CARD, cardBox, draggedStart, laneHeight, laneRows, LANE_PAD_TOP, POINT_SLACK, precisionOfUnit, rowPitch, rulerTiers, snapTime } from '../domain/timelineViews';
+import { CARD, cardBox, cardFootprint, cardTextLeft, draggedStart, laneHeight, laneRows, LANE_PAD_TOP, POINT_SLACK, precisionOfUnit, rowPitch, rulerTiers, snapTime } from '../domain/timelineViews';
 import type { Point } from './context';
 import { Menu, type MenuEntry } from './Menu';
 import { cardVars, CardText, imageStyle } from './TimelineParts';
@@ -130,12 +130,17 @@ export function TimelineGantt(p: Props) {
   const eras = useMemo(() => itemsShown.filter((i) => i.era), [itemsShown]);
   const events = useMemo(() => itemsShown.filter((i) => !i.era), [itemsShown]);
 
-  const labelWidth = (i: TimelineItem) => 44 + Math.max(textWidth(p.titleOf(i), TITLE_FONT), textWidth(formatItemWhen(cal, i), DATE_FONT));
+  const textOf = (i: TimelineItem) => Math.max(textWidth(p.titleOf(i), TITLE_FONT), textWidth(formatItemWhen(cal, i), DATE_FONT));
+  const labelWidth = (i: TimelineItem) => 44 + textOf(i);
+  const sessionWhen = (s: SessionBar) => formatItemWhen(cal, { ...s, precision: 'time' });
+  const sessionTextOf = (s: SessionBar) => Math.max(textWidth(s.title, TITLE_FONT), textWidth(sessionWhen(s), DATE_FONT));
+  /** Belegte Breite ab der linken Kante: daneben stehender Text zählt mit (cardTextLeft). */
+  const packWidth = (i: TimelineItem, left: number, right: number) => (i.end === null ? labelWidth(i) : cardFootprint(left, right, width, textOf(i)));
 
   const lanes = useMemo(() => {
     return p.lanes.map((lane) => {
       const mine = events.filter((i) => laneOf(timeline, i) === lane.id);
-      const { rows, count } = laneRows(mine.map((i) => ({ id: i.id, left: x(i.start), right: x(itemEnd(i)), labelWidth: labelWidth(i) })), 8, width);
+      const { rows, count } = laneRows(mine.map((i) => ({ id: i.id, left: x(i.start), right: x(itemEnd(i)), labelWidth: packWidth(i, x(i.start), x(itemEnd(i))) })), 8, width);
       return { lane, items: mine, rows, height: laneHeight(count, lane.size, lane.collapsed) };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -148,7 +153,7 @@ export function TimelineGantt(p: Props) {
   }, [eras, view, width]);
 
   const sessionLayout = useMemo(() => {
-    const { rows, count } = laneRows(p.sessions.map((s) => ({ id: s.id, left: x(s.start), right: x(s.end), labelWidth: 44 + textWidth(s.title, TITLE_FONT) })), 8, width);
+    const { rows, count } = laneRows(p.sessions.map((s) => ({ id: s.id, left: x(s.start), right: x(s.end), labelWidth: cardFootprint(x(s.start), x(s.end), width, sessionTextOf(s)) })), 8, width);
     return { rows, height: laneHeight(count, 'small', false) + 14 };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.sessions, view, width]);
@@ -343,13 +348,14 @@ export function TimelineGantt(p: Props) {
       );
     }
     const box = cardBox(left, right, width);
+    const text = cardTextLeft(box, textOf(i));
     const url = p.imageOf(i);
     const style: CSSProperties = { left: box.left, top, width: box.width, height, ...cardVars(i) };
     return (
-      <div key={i.id} className={`tl-card range${cls}${box.fadeRight ? ' fade' : ''}${url && large ? ' has-image' : ''}${box.stick + labelWidth(i) > box.width ? ' spills' : ''}`} style={style} {...common}>
+      <div key={i.id} className={`tl-card range${cls}${box.fadeRight ? ' fade' : ''}${url && large ? ' has-image' : ''}${text.outside ? ' spills' : ''}${text.clipped ? ' clipped' : ''}`} style={style} {...common}>
         <span className="tl-card-fill" />
         {url && large && <span className="tl-card-image" style={imageStyle(url, i.image?.source === 'file' ? i.image.fit : 'cover')} />}
-        <span className="tl-card-body" style={{ paddingLeft: 10 + box.stick }}>
+        <span className="tl-card-body" style={{ paddingLeft: text.iconLeft }}>
           <CardText icon={i.icon} title={title} when={when} />
         </span>
         {p.tool === 'select' && box.width >= 24 && box.stick === 0 && <span className="tl-edge tl-edge-start" onPointerDown={(e) => onCardPointerDown(e, i, 'start')} />}
@@ -579,16 +585,17 @@ export function TimelineGantt(p: Props) {
                 const row = sessionLayout.rows.get(s.id);
                 if (row === undefined || left > width + 40) return null;
                 const box = cardBox(left, right, width);
+                const text = cardTextLeft(box, sessionTextOf(s));
                 return (
                   <div
                     key={s.id}
-                    className="tl-card range session"
+                    className={`tl-card range session${box.fadeRight ? ' fade' : ''}${text.outside ? ' spills' : ''}${text.clipped ? ' clipped' : ''}`}
                     style={{ left: box.left, width: box.width, top: LANE_PAD_TOP + row * rowPitch('small'), height: CARD.small }}
                     title={`${s.title} · ${formatItemWhen(cal, s)}`}
                   >
                     <span className="tl-card-fill" />
-                    <span className="tl-card-body" style={{ paddingLeft: 10 + box.stick }}>
-                      <CardText icon="dice" title={s.title} when={formatItemWhen(cal, { ...s, precision: 'time' })} />
+                    <span className="tl-card-body" style={{ paddingLeft: text.iconLeft }}>
+                      <CardText icon="dice" title={s.title} when={sessionWhen(s)} />
                     </span>
                   </div>
                 );

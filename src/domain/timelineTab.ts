@@ -7,7 +7,7 @@
  * Kalender darf sie hier negativ sein: Geschichte reicht weit vor das Jahr 1 zurück. LegendKeeper zählt genauso,
  * deshalb kommen übernommene Zeitpunkte unverändert an.
  */
-import { daysBeforeYear, MINUTES_PER_DAY, monthLength, primaryEra, weekdayOfDay, yearLength, type CalendarDef } from './calendar';
+import { daysBeforeYear, MINUTES_PER_DAY, monthLength, primaryEra, weekdayOfDay, yearLength, type CalendarDef, type MoonDef } from './calendar';
 import type { SessionLog } from './sessionLog';
 import { sessionLabel, sessionSpans } from './sessions';
 import type { Page } from './types';
@@ -78,17 +78,18 @@ export interface PageTimeline {
   lkFieldsFilled?: boolean;
 }
 
-/** Ruhige Farben; Rot bleibt der Gefahr vorbehalten, Gold dem Gewählten. */
+/** Ruhige Farben früherer Fassungen; sie stehen alle auch in der Farbtafel, damit alte Ereignisse ihre Farbe behalten. */
 export const TIMELINE_COLORS = ['#6f8fae', '#7d9a78', '#a88a6e', '#9480ad', '#8d9298', '#5f9e9a'] as const;
 export const DEFAULT_TIMELINE_COLOR = TIMELINE_COLORS[0];
 /**
- * Farbtafel wie in LegendKeeper (je Farbe hell, mittel, dunkel) – ohne Rot und Bernstein, die gehören der Gefahr
- * und dem Gewählten. Spalten: Weiß, Grau, Türkis, Blau, Violett, Pink.
+ * Farbtafel im Sinn von LegendKeeper: 8 Farben in je drei Stufen (hell, mittel, dunkel), aber gedämpft. Ohne reines
+ * Rot und ohne Gold – die gehören der Gefahr und dem Gewählten. Spalten: Hell, Grau, Salbei, Türkis, Blau, Violett,
+ * Rosé, Lehm. Gespeichert wird immer der Hex-Wert; jede andere gespeicherte Farbe bleibt gültig.
  */
 export const TIMELINE_PALETTE: readonly (readonly string[])[] = [
-  ['#ffffff', '#a1a1aa', '#5eead4', '#93c5fd', '#c4b5fd', '#f9a8d4'],
-  ['#d4d4d8', '#71717a', '#14b8a6', '#3b82f6', '#8b5cf6', '#ec4899'],
-  ['#a1a1aa', '#27272a', '#134e4a', '#1e3a8a', '#4c1d95', '#831843'],
+  ['#f2f1ed', '#b9bcc1', '#a9c2a0', '#9cc7c1', '#a5bcd6', '#bfb1d6', '#d8aebf', '#cdb49c'],
+  ['#c9c7c0', '#8d9298', '#7d9a78', '#5f9e9a', '#6f8fae', '#9480ad', '#b07a90', '#a88a6e'],
+  ['#8a877f', '#4a4b52', '#45573f', '#2f5452', '#3a4f69', '#4f4366', '#62404f', '#5e4a39'],
 ];
 export const TIMELINE_OPACITIES = [1, 0.5, 0.25] as const;
 export const DEFAULT_OPACITY = 0.5;
@@ -344,6 +345,24 @@ export const FALLBACK_CALENDAR: CalendarDef = {
 
 export const timelineCalendar = (cal: CalendarDef | null): CalendarDef => (cal && cal.months.length > 0 ? cal : FALLBACK_CALENDAR);
 
+/**
+ * Der echte Erdmond für den gregorianischen Ersatzkalender: mittlerer synodischer Monat (29,530588853 Tage), Neumond
+ * am 6. Januar 2000, 18:14 Uhr (Weltzeit). Er gehört zum Ersatzkalender, nie zu einer Welt.
+ */
+export const EARTH_MOON: MoonDef = {
+  id: 'erdmond',
+  name: 'Mond',
+  period: 29.530588853 * MINUTES_PER_DAY,
+  anchor: (daysBeforeYear(FALLBACK_CALENDAR, 2000) + 5) * MINUTES_PER_DAY + 18 * 60 + 14,
+  color: '',
+};
+
+/**
+ * Monde, die die Zeitleiste zeigt: die des Kalenders der Welt (keine, wenn er keine hat – nichts wird erfunden);
+ * ohne Kalender der Welt rechnet sie gregorianisch und zeigt den echten Mond.
+ */
+export const timelineMoons = (cal: CalendarDef | null): MoonDef[] => (cal && cal.months.length > 0 ? cal.moons : [EARTH_MOON]);
+
 export interface HistoryDate {
   /** Absolutes Jahr (darf 0 oder negativ sein). */
   year: number;
@@ -396,10 +415,29 @@ export function addYears(cal: CalendarDef, time: number, years: number): number 
   return timeAtDate(cal, { year, month: d.month, day }, d.hour * 60 + d.minute) ?? time;
 }
 
-/** Angezeigtes Jahr in der Hauptzeitrechnung: „-340 NZ“. */
+/**
+ * Angezeigtes Jahr in der Hauptzeitrechnung: „−340 NZ“. Hat der Kalender kein Kürzel, steht „Jahr“ davor („Jahr 1“) –
+ * so ist eine Zahl hinter einem Monat nie mit einem Tag zu verwechseln.
+ */
 export function shownYear(cal: CalendarDef, year: number): string {
   const era = primaryEra(cal);
-  return `${groupedYear(year - era.offset)}${era.label ? ` ${era.label}` : ''}`;
+  const n = groupedYear(year - era.offset);
+  return era.label ? `${n} ${era.label}` : `Jahr ${n}`;
+}
+
+/**
+ * Ein Datumskopf („3. Februar“, „Februar“) mit Jahr. Mit Kürzel der Zeitrechnung immer „Februar 1 NZ“. Ohne Kürzel:
+ * mit Tag wie im Weltkalender und in der Uhr „3. Februar 1205“ (der Tag steht vorn, die Zahl dahinter ist eindeutig
+ * das Jahr), ohne Tag „Februar im Jahr 1“ (wie die Überschrift des Weltkalenders), nur das Jahr „Jahr 1“.
+ * Eine Regel für alle Genauigkeiten und Ansichten.
+ */
+export function withYear(cal: CalendarDef, head: string, year: number): string {
+  const h = head.replace(/\s+/g, ' ').trim();
+  if (h === '') return shownYear(cal, year);
+  const era = primaryEra(cal);
+  const n = groupedYear(year - era.offset);
+  if (era.label) return `${h} ${n} ${era.label}`;
+  return /^\d+\./.test(h) ? `${h} ${n}` : `${h} im Jahr ${n}`;
 }
 
 /**
@@ -416,13 +454,16 @@ export type DatePrecision = 'year' | 'month' | 'day';
 
 const two = (n: number) => String(n).padStart(2, '0');
 
-/** „12. Tauwind 701 NZ“, „Tauwind 701 NZ“, „701 NZ“ oder mit Uhrzeit „12. Tauwind 701 NZ, 08:30“. */
+/**
+ * „12. Tauwind 701 NZ“, „Tauwind 701 NZ“, „701 NZ“ oder mit Uhrzeit „12. Tauwind 701 NZ, 08:30“. Ohne Kürzel der
+ * Zeitrechnung: „12. Tauwind 701“, „Tauwind im Jahr 701“, „Jahr 701“.
+ */
 export function formatHistoryDate(cal: CalendarDef, time: number, precision: TimelinePrecision = 'day'): string {
   const d = dateAt(cal, time);
   const month = cal.months[d.month]?.name ?? '';
   if (precision === 'year') return shownYear(cal, d.year);
-  if (precision === 'month') return `${month} ${shownYear(cal, d.year)}`.trim();
-  const day = `${d.day}. ${month} ${shownYear(cal, d.year)}`.replace(/\s+/g, ' ').trim();
+  if (precision === 'month') return withYear(cal, month, d.year);
+  const day = withYear(cal, `${d.day}. ${month}`, d.year);
   return precision === 'time' ? `${day}, ${two(d.hour)}:${two(d.minute)}` : day;
 }
 

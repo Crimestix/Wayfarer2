@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { MINUTES_PER_DAY, newCalendar, type CalendarDef } from './calendar';
-import { EMPTY_TIMELINE, FALLBACK_CALENDAR, newItem, newLane, timeAtDate } from './timelineTab';
+import { formatYearAfterMonth, MINUTES_PER_DAY, newCalendar, type CalendarDef, type MoonDef } from './calendar';
+import { EARTH_MOON, EMPTY_TIMELINE, FALLBACK_CALENDAR, formatHistoryDate, formatItemWhen, newItem, newLane, TIMELINE_COLORS, TIMELINE_PALETTE, timeAtDate, timelineMoons } from './timelineTab';
 import {
-  calendarMonth, cardBox, draggedStart, durationText, erasInMonth, gapText, shiftByUnits, jumpView, laneHeight, laneRows, listEntries, monthTitle, visibleItems, parseHistoryDate, readableOn, rulerTiers, sameAtPrecision,
+  calendarMonth, cardBox, cardFill, contentTimes, quietMoonTone, shortMonth, cardFootprint, cardTextLeft, draggedStart, earthPhaseTime, initialView, luminance, moonMarksOnDay, durationText, erasInMonth, gapText, shiftByUnits, jumpView, laneHeight, laneRows, listEntries, monthTitle, visibleItems, parseHistoryDate, rulerTiers, sameAtPrecision,
   scaleOfView, shiftCalendarMonth, snapTime, spanText, viewForScale, TIMELINE_SCALES,
 } from './timelineViews';
 
@@ -26,7 +26,7 @@ describe('Lineal in zwei Stufen', () => {
   it('zeigt Jahre oben und Quartale oder Monate unten', () => {
     const q = rulerTiers(G, { from: g(1205, 0, 1), to: g(1208, 0, 1) }, 1200);
     expect(q.scale).toBe('months');
-    expect(q.upper[0]?.label).toBe('1205');
+    expect(q.upper[0]?.label).toBe('Jahr 1205');
     expect(q.lower.slice(0, 4).map((t) => t.label)).toEqual(['Jan – Apr', 'Apr – Jul', 'Jul – Okt', 'Okt – Dez']);
     const m = rulerTiers(G, { from: g(1206, 5, 1), to: g(1206, 11, 1) }, 1200);
     expect(m.lower.slice(0, 2).map((t) => t.label)).toEqual(['Juni', 'Juli']);
@@ -35,7 +35,7 @@ describe('Lineal in zwei Stufen', () => {
   it('zeigt Monate oben und Tagesspannen unten; die erste obere Beschriftung liegt links vom Rand', () => {
     const r = rulerTiers(G, { from: g(1206, 9, 20), to: g(1206, 11, 31) }, 1200);
     expect(r.scale).toBe('days');
-    expect(r.upper[0]?.label).toBe('Oktober 1206');
+    expect(r.upper[0]?.label).toBe('Oktober im Jahr 1206');
     expect(r.upper[0]?.time).toBeLessThanOrEqual(g(1206, 9, 20));
     expect(r.lower.some((t) => /^\d+ – \d+$/.test(t.label))).toBe(true);
     // Tagesspannen fangen in jedem Monat neu an.
@@ -133,10 +133,224 @@ describe('Karten', () => {
     expect(cardBox(100, 300, 800)).toEqual({ left: 100, width: 200, stick: 0, fadeRight: false });
   });
 
-  it('wählt die Schrift nach Farbe und Deckkraft', () => {
-    expect(readableOn('#f9a8d4', 1)).toBe('dark');
-    expect(readableOn('#1e3a8a', 1)).toBe('light');
-    expect(readableOn('#f9a8d4', 0.5)).toBe('theme');
+  it('lässt den Text nie halb in der Farbfläche stehen', () => {
+    // Kurze Karte (54px), langer Text (150): rechts daneben.
+    // Kurz: Symbol und Text stehen ganz rechts neben der Fläche (8px Abstand, dann Symbol, dann Text).
+    expect(cardTextLeft(cardBox(100, 154, 800), 150)).toEqual({ left: 92, iconLeft: 62, outside: true, clipped: false });
+    // Sehr kurz (25px, wie „Belagerung“ an drei Tagen): auch das Symbol liegt nicht mehr halb in der Fläche.
+    const tiny = cardTextLeft(cardBox(100, 125, 800), 150);
+    expect(tiny.iconLeft).toBeGreaterThanOrEqual(25 + 8);
+    expect(tiny.left).toBe(tiny.iconLeft + 30);
+    // Ein 4px-Strich: nie links vom üblichen Platz.
+    expect(cardTextLeft(cardBox(100, 100, 800), 150).left).toBeGreaterThanOrEqual(40);
+    // Passt der Text hinein, bleibt er an seinem Platz.
+    expect(cardTextLeft(cardBox(100, 400, 800), 150)).toEqual({ left: 40, iconLeft: 10, outside: false, clipped: false });
+    // Fast breit genug: daneben, ganz lesbar – gekürzt wird nur, wenn daneben kein Platz ist.
+    expect(cardTextLeft(cardBox(100, 260, 800), 150)).toEqual({ left: 198, iconLeft: 168, outside: true, clipped: false });
+    // Lange Karte, noch längerer Text: daneben.
+    expect(cardTextLeft(cardBox(100, 300, 800), 400)).toEqual({ left: 238, iconLeft: 208, outside: true, clipped: false });
+    // Links angeschnitten: der Text klebt am Rand.
+    expect(cardTextLeft(cardBox(-500, 600, 800), 100).left).toBe(100);
+    // Läuft rechts aus dem Bild: gekürzt in der Fläche, nie unsichtbar daneben.
+    expect(cardTextLeft(cardBox(700, 5000, 800), 150)).toEqual({ left: 40, iconLeft: 10, outside: false, clipped: true });
+    // Platz in der Zeile: daneben stehender Text zählt mit, gekürzter nicht.
+    expect(cardFootprint(100, 154, 800, 150)).toBe(92 + 150 + 4);
+    expect(cardFootprint(100, 260, 800, 150)).toBe(198 + 150 + 4);
+    expect(cardFootprint(700, 5000, 800, 150)).toBe(100);
+  });
+});
+
+describe('Farben', () => {
+  it('bietet 24 ruhige Farben ohne reines Rot und ohne Gold; die alten bleiben darin', () => {
+    const all = TIMELINE_PALETTE.flat();
+    expect(all).toHaveLength(24);
+    expect(new Set(all).size).toBe(24);
+    for (const c of TIMELINE_COLORS) expect(all).toContain(c);
+    for (const c of all) {
+      const [r, gr, b] = [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16)) as [number, number, number];
+      const max = Math.max(r, gr, b);
+      const min = Math.min(r, gr, b);
+      // gedämpft: keine kräftige Sättigung
+      expect((max - min) / Math.max(1, max)).toBeLessThan(0.45);
+      // kein Rot (Rot weit vor Grün und Blau) und kein Gold (Rot und Grün weit vor Blau)
+      expect(r - Math.max(gr, b) < 60).toBe(true);
+      expect(Math.min(r, gr) - b < 60).toBe(true);
+    }
+  });
+
+  it('dunkelt Füllungen nur so weit ab, dass helle Schrift trägt – im Dunkeln wie im Hellen', () => {
+    for (const color of [...TIMELINE_PALETTE.flat(), '#ffffff', '#ef4444', '#fbbf24', '#000000']) {
+      for (const o of [1, 0.5, 0.25]) {
+        const f = cardFill(color, o);
+        // Hell: deckend, dunkel genug für Weiß
+        expect(luminance(f.light)).toBeLessThanOrEqual(0.305);
+        // Dunkel: durchscheinend über dem Hintergrund, zusammen dunkel genug – `shown` ist genau diese Mischung
+        const bg = [22, 23, 26];
+        const c = [1, 3, 5].map((k) => parseInt(f.dark.slice(k, k + 2), 16));
+        const mixed = `#${c.map((v, i) => Math.round(v * o + (bg[i] as number) * (1 - o)).toString(16).padStart(2, '0')).join('')}`;
+        expect(luminance(mixed)).toBeLessThanOrEqual(0.305);
+        expect(Math.abs(luminance(f.shown) - luminance(mixed))).toBeLessThan(0.01);
+      }
+    }
+    // Dunkle Farben bleiben, wie sie sind.
+    expect(cardFill('#3a4f69', 0.5).dark).toBe('#3a4f69');
+    expect(cardFill('#3a4f69', 1).light).toBe('#3a4f69');
+    // Unlesbares wird nicht zum Fehler
+    expect(cardFill('rot', 0.5).dark).toMatch(/^#[0-9a-f]{6}$/);
+  });
+
+  it('hält helle, mittlere und dunkle Farben auch als Füllung auseinander', () => {
+    for (const col of [0, 1, 2, 3, 4, 5, 6, 7]) {
+      const [hi, mid, lo] = TIMELINE_PALETTE.map((row) => cardFill(row[col] as string, 1));
+      for (const k of ['shown', 'light'] as const) {
+        const l = [hi, mid, lo].map((f) => luminance((f as { shown: string; light: string })[k]));
+        expect(l[0] as number).toBeGreaterThan((l[1] as number) + 0.03);
+        expect(l[1] as number).toBeGreaterThan((l[2] as number) + 0.02);
+      }
+    }
+  });
+
+  it('zeigt jede Deckkraft anders – im Hellen wird weniger Deckkraft blasser, nie tiefer', () => {
+    for (const color of TIMELINE_PALETTE.flat()) {
+      const shown = [1, 0.5, 0.25].map((o) => cardFill(color, o).shown);
+      const light = [1, 0.5, 0.25].map((o) => cardFill(color, o).light);
+      expect(new Set(shown).size).toBe(3);
+      expect(new Set(light).size).toBe(3);
+    }
+    // Dunkle Farben: 25 % ist im Hellen heller als 100 %, nicht die schwerste Karte.
+    for (const color of TIMELINE_PALETTE[2] as readonly string[]) {
+      if (color === '#8a877f') continue;
+      expect(luminance(cardFill(color, 0.25).light)).toBeGreaterThan(luminance(cardFill(color, 0.5).light));
+      expect(luminance(cardFill(color, 0.5).light)).toBeGreaterThan(luminance(cardFill(color, 1).light));
+    }
+  });
+});
+
+describe('Mondphasen im Kalender', () => {
+  const dayOf = (year: number, month: number, day: number) => Math.floor(g(year, month, day) / DAY);
+  const phaseOn = (year: number, month: number, day: number) => moonMarksOnDay([EARTH_MOON], dayOf(year, month, day)).map((m) => m.phase);
+
+  it('rechnet ohne Kalender der Welt den echten Mond', () => {
+    expect(timelineMoons(null)).toEqual([EARTH_MOON]);
+    // Vollmond 25. Januar 2024, Neumond 11. Januar 2024, Vollmond 24. Juni 2021 – Tageszeichen wie in LegendKeeper.
+    expect(phaseOn(2024, 0, 25)).toEqual([4]);
+    expect(phaseOn(2024, 0, 11)).toEqual([0]);
+    expect(phaseOn(2021, 5, 24)).toEqual([4]);
+    // Auf Minuten genau: Vollmond am 25. Januar 2024 um 17:54 Uhr (Weltzeit), erstes Viertel am 18. Januar um 3:53 Uhr.
+    const k = Math.round((g(2024, 0, 25) / DAY + 1721425.5 - 2451550.09766) / 29.530588861 * 2) / 2;
+    expect(Math.abs(earthPhaseTime(k) - (g(2024, 0, 25) + 17 * 60 + 54))).toBeLessThan(10);
+    expect(Math.abs(earthPhaseTime(k - 0.25) - (g(2024, 0, 18) + 3 * 60 + 53))).toBeLessThan(10);
+    // Nicht an jedem Tag ein Zeichen, aber jeder der acht Abschnitte einmal im Umlauf.
+    let marks = 0;
+    const seen = new Set<number>();
+    for (let d = 0; d < 30; d++) {
+      const m = moonMarksOnDay([EARTH_MOON], dayOf(2024, 0, 1) + d);
+      marks += m.length;
+      for (const x of m) seen.add(x.phase);
+    }
+    expect(marks).toBeGreaterThanOrEqual(8);
+    expect(marks).toBeLessThanOrEqual(9);
+    expect(seen.size).toBe(8);
+  });
+
+  it('nimmt die Monde des Weltkalenders und erfindet keinen', () => {
+    expect(timelineMoons(cal)).toEqual([]);
+    const moon: MoonDef = { id: 'm', name: 'Silbermond', period: 8 * DAY, anchor: 0, color: '#ccc' };
+    expect(timelineMoons({ ...cal, moons: [moon] })).toEqual([moon]);
+    // Umlauf 8 Tage: jeden Tag ein neuer Abschnitt, Tag 0 Neumond, Tag 4 Vollmond.
+    expect(moonMarksOnDay([moon], 0).map((m) => m.phase)).toEqual([0]);
+    expect(moonMarksOnDay([moon], 4).map((m) => m.phase)).toEqual([4]);
+    expect(moonMarksOnDay([], 4)).toEqual([]);
+  });
+
+  it('zeigt einen Mond in seiner eigenen Farbe – nur nie in Rot oder Gold', () => {
+    expect(quietMoonTone('#8fa8c8')).toBe('#8fa8c8');
+    expect(quietMoonTone('#d8d2c4')).toBe('#d8d2c4');
+    expect(quietMoonTone('#9cc7c1')).toBe('#9cc7c1');
+    expect(quietMoonTone('#c9a24a')).toBeNull();
+    expect(quietMoonTone('#d4af37')).toBeNull();
+    expect(quietMoonTone('#c0392b')).toBeNull();
+    expect(quietMoonTone('#ef4444')).toBeNull();
+    expect(quietMoonTone('')).toBeNull();
+  });
+});
+
+describe('Datum ohne Verwechslung', () => {
+  it('zeigt das Jahr mit Kürzel der Zeitrechnung oder mit „Jahr“ – in jeder Genauigkeit', () => {
+    const t = g(1, 1, 3) + 8 * 60 + 5;
+    expect(formatHistoryDate(G, t, 'year')).toBe('Jahr 1');
+    expect(formatHistoryDate(G, t, 'month')).toBe('Februar im Jahr 1');
+    expect(formatHistoryDate(G, t, 'day')).toBe('3. Februar 1');
+    expect(formatHistoryDate(G, t, 'time')).toBe('3. Februar 1, 08:05');
+    expect(formatItemWhen(G, { start: t, end: g(3, 4, 1), precision: 'month' })).toBe('Februar im Jahr 1 → Mai im Jahr 3');
+    expect(formatHistoryDate(cal, 0, 'month')).toBe('Saat 1 NZ');
+    expect(monthTitle(G, 1205, 5)).toBe('Juni im Jahr 1205');
+    expect(formatHistoryDate(G, g(-340, 0, 1), 'year')).toBe('Jahr \u2212340');
+  });
+
+  it('schreibt einen Tag wie Weltkalender und Uhr, einen Monat ohne Tag mit „im Jahr“ wie die Überschrift des Weltkalenders', () => {
+    const plain = newCalendar();
+    expect(formatHistoryDate(plain, timeAtDate(plain, { year: 1205, month: 1, day: 8 }) ?? NaN, 'day')).toBe('8. Monat 2 1205');
+    expect(formatHistoryDate(plain, timeAtDate(plain, { year: 1205, month: 1, day: 8 }) ?? NaN, 'month')).toBe(`Monat 2 ${formatYearAfterMonth(plain, 1205)}`);
+    expect(formatYearAfterMonth(plain, 1)).toBe('im Jahr 1');
+    expect(formatYearAfterMonth(cal, 1)).toBe('1 NZ');
+    // Mit Kürzel bleibt alles wie gehabt.
+    expect(formatHistoryDate(cal, 0, 'day')).toBe('1. Saat 1 NZ');
+  });
+
+  it('kürzt Monatsnamen, ohne dass zwei Monate gleich heißen', () => {
+    const names = newCalendar().months.map((m) => m.name);
+    expect(shortMonth('Januar')).toBe('Jan');
+    expect(shortMonth('Monat 9', names)).toBe('Mon 9');
+    expect(new Set(names.map((n) => shortMonth(n, names))).size).toBe(12);
+    expect(shortMonth('Tauwind', ['Tauwind', 'Taunacht'])).toBe('Tauwind');
+    expect(shortMonth('Juni', ['Juni', 'Juli'])).toBe('Jun');
+    // Im Lineal eines neuen Weltkalenders: „Mon 1 – Mon 3“ statt „Mon – Mon“.
+    const plain = newCalendar();
+    const r = rulerTiers(plain, { from: 0, to: 3 * 360 * DAY }, 1200);
+    expect(r.scale).toBe('months');
+    const lower = r.lower.map((t) => t.label).filter((l) => l.includes('–'));
+    for (const l of lower) expect(l).toMatch(/^Mon \d+ – Mon \d+$/);
+  });
+
+  it('liest zurück, was es anzeigt', () => {
+    const t = g(1205, 1, 3);
+    for (const p of ['year', 'month', 'day', 'time'] as const) {
+      const shown = formatHistoryDate(G, t, p);
+      expect(parseHistoryDate(G, shown)).toEqual({ time: p === 'year' ? g(1205, 0, 1) : p === 'month' ? g(1205, 1, 1) : t, precision: p });
+    }
+    expect(parseHistoryDate(G, 'Jahr \u2212340')?.time).toBe(g(-340, 0, 1));
+  });
+
+  it('beschriftet auch das Lineal eindeutig', () => {
+    const r = rulerTiers(G, { from: g(1205, 0, 1), to: g(1205, 2, 1) }, 1200);
+    expect(r.upper[0]?.label).toMatch(/im Jahr 1205$/);
+  });
+});
+
+describe('Erster Ausschnitt', () => {
+  it('beginnt beim ersten Ereignis, sonst beim Heute der Welt, sonst am Beginn des Jahres 1', () => {
+    const a = g(1205, 3, 30);
+    const v = initialView(G, [a, g(1206, 0, 1)], null);
+    expect(v.from).toBeLessThanOrEqual(a);
+    expect(v.to).toBeGreaterThan(g(1206, 0, 1));
+    const now = g(812, 6, 14) + 600;
+    expect(initialView(G, [], now).from).toBe(g(812, 6, 1));
+    expect(initialView(G, [], null).from).toBe(0);
+    expect(formatHistoryDate(G, initialView(G, [], null).from, 'month')).toBe('Januar im Jahr 1');
+    expect(initialView(G, [], null).to).toBeGreaterThan(g(1, 11, 1));
+  });
+
+  it('passt ein einzelnes Jahres-Ereignis auf sein Jahr ein, nicht auf einen Tag', () => {
+    const year = newItem('y', g(-50, 0, 1), { precision: 'year' });
+    const times = contentTimes(G, [year]);
+    expect(times).toEqual([g(-50, 0, 1), g(-49, 0, 1)]);
+    const v = initialView(G, times, null);
+    expect(['years', 'months']).toContain(scaleOfView(G, v, 1200));
+    // Ein Monat belegt seinen Monat, ein Zeitpunkt mit Uhrzeit nur sich selbst.
+    expect(contentTimes(G, [newItem('m', g(1201, 2, 1), { precision: 'month' })])).toEqual([g(1201, 2, 1), g(1201, 3, 1)]);
+    const t = g(1201, 2, 4) + 600;
+    expect(contentTimes(G, [newItem('t', t, { precision: 'time' })])).toEqual([t, t]);
   });
 });
 
@@ -162,7 +376,7 @@ describe('Liste', () => {
     ];
     expect(listEntries(G, items).map((e) => [e.item.id, e.date, e.gap])).toEqual([
       ['a', '3. März 1201', ''],
-      ['b', 'Juni 1205', '1 Jahr später'],
+      ['b', 'Juni im Jahr 1205', '1 Jahr später'],
       ['c', null, '17 Tage später'],
     ]);
   });

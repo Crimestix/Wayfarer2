@@ -8,6 +8,7 @@ import {
   formatClock,
   formatLongDate,
   formatYear,
+  formatYearAfterMonth,
   fromDayIndex,
   monthGrid,
   moonEventOnDay,
@@ -131,7 +132,7 @@ function CalendarMonth({ cal }: { cal: CalendarDef }) {
             </button>
           </div>
           <h1 className="cal-title">
-            {cal.months[month]?.name} <span className="cal-title-year">{formatYear(cal, view.year)}</span>
+            {cal.months[month]?.name} <span className="cal-title-year">{formatYearAfterMonth(cal, view.year)}</span>
             {cal.eras.slice(1).map((era) => (
               <span key={era.id} className="cal-title-era">
                 {formatYear(cal, view.year, era)}

@@ -11,14 +11,19 @@ function litPath(fraction: number, r: number): string {
   return `M 0 ${-r} A ${r} ${r} 0 0 ${limb} 0 ${r} A ${rx} ${r} 0 0 ${terminator} 0 ${-r} Z`;
 }
 
-/** Ein Mond in seiner Phase zum Zeitpunkt `time`. */
-export function MoonGlyph({ moon, time, size = 22 }: { moon: MoonDef; time: number; size?: number }) {
-  const label = `${moon.name}: ${MOON_PHASES[moonPhaseIndex(moon, time)]}`;
+/**
+ * Ein Mond in seiner Phase zum Zeitpunkt `time`. `phase` (0–7) zeichnet statt dessen genau diesen Abschnitt;
+ * `tone` färbt ihn ruhig statt in der Farbe des Mondes.
+ */
+export function MoonGlyph({ moon, time, size = 22, phase, tone }: { moon: MoonDef; time: number; size?: number; phase?: number; tone?: string }) {
+  const index = phase ?? moonPhaseIndex(moon, time);
+  const label = `${moon.name}: ${MOON_PHASES[index] ?? ''}`;
+  const color = tone ?? moon.color;
   return (
     <svg width={size} height={size} viewBox="-12 -12 24 24" role="img" aria-label={label}>
       <title>{label}</title>
-      <circle r="10" fill="var(--bg)" stroke={moon.color} strokeOpacity="0.45" strokeWidth="1" />
-      <path d={litPath(moonFraction(moon, time), 10)} fill={moon.color} />
+      <circle r="10" fill="var(--bg)" stroke={color} strokeOpacity="0.45" strokeWidth="1" />
+      <path d={litPath(phase !== undefined ? phase / 8 : moonFraction(moon, time), 10)} fill={color} />
     </svg>
   );
 }

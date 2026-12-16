@@ -158,6 +158,14 @@ export function formatYear(cal: CalendarDef, year: number, era: EraDef = primary
   return `${shown}${era.label ? ` ${era.label}` : ''}`;
 }
 
+/**
+ * Das Jahr hinter einem Monatsnamen ohne Tag („Tauwind 701 AD“). Ohne Kürzel der Zeitrechnung „im Jahr 701“ – sonst
+ * stünde „Monat 1 1“ da, und man wüsste nicht, ob die Zahl ein Tag oder ein Jahr ist (dieselbe Regel wie in der Zeitleiste).
+ */
+export function formatYearAfterMonth(cal: CalendarDef, year: number, era: EraDef = primaryEra(cal)): string {
+  return era.label ? formatYear(cal, year, era) : `im Jahr ${formatYear(cal, year, era)}`;
+}
+
 /** „17. Tauwind 701 AD“ */
 export function formatDate(cal: CalendarDef, d: DateParts, era?: EraDef): string {
   return `${d.day}. ${cal.months[d.month]?.name ?? ''} ${formatYear(cal, d.year, era)}`;

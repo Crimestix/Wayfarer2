@@ -11,11 +11,11 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { makeId } from '../domain/pages';
 import {
-  addItem, addLane, changeItem, dateAt, duplicateItem, fitView, formatHistoryDate, itemEnd, laneOf, moveLane, newItem, newLane, removeItem, removeLane, restoreLane,
-  sessionBars, setViews, timeAtDate, timelineCalendar, updateTimeline, zoomView,
+  addItem, addLane, changeItem, dateAt, duplicateItem, formatHistoryDate, laneOf, moveLane, newItem, newLane, removeItem, removeLane, restoreLane,
+  sessionBars, setViews, timeAtDate, timelineCalendar, timelineMoons, updateTimeline, zoomView,
   type PageTimeline, type TimelineItem, type TimelineMode, type TimeView,
 } from '../domain/timelineTab';
-import { jumpView, scaleOfView, shiftCalendarMonth, TIMELINE_SCALES, viewForScale, visibleItems, type TimelineScale } from '../domain/timelineViews';
+import { contentTimes, initialView, jumpView, scaleOfView, shiftCalendarMonth, TIMELINE_SCALES, viewForScale, visibleItems, type TimelineScale } from '../domain/timelineViews';
 import type { CalendarDef } from '../domain/calendar';
 import type { Page } from '../domain/types';
 import { useApp, useWorkspace, type Point } from './context';
@@ -42,6 +42,7 @@ export function TimelineView({ page, tabId, timeline }: { page: Page; tabId: str
   const cal = timelineCalendar(ws.world.calendar);
   const hasClock = ws.world.calendar !== null;
   const now = ws.world.now;
+  const moons = useMemo(() => timelineMoons(ws.world.calendar), [ws.world.calendar]);
   const titleOf = useTitleOf();
   const imageOf = useImageOf();
   const hover = useHoverPreview();
@@ -53,6 +54,12 @@ export function TimelineView({ page, tabId, timeline }: { page: Page; tabId: str
   const setMode = (m: TimelineMode) => {
     modes.set(tabId, m);
     setModeState(m);
+    // Ohne Kalender der Welt und ohne gemerkten Monat folgt der Kalender dem Ausschnitt der Zeitleiste – nicht dem
+    // Stand beim Öffnen des Reiters (sonst stünde er nach den ersten Ereignissen noch im Jahr 1).
+    if (m === 'calendar' && !hasClock && !months.has(tabId)) {
+      const d = dateAt(cal, (view.from + view.to) / 2);
+      setMonthState({ year: d.year, month: d.month });
+    }
     hover.leave();
     setGroupsOpen(false);
     if (m !== 'timeline' && tool === 'hand') setTool('select');
@@ -62,12 +69,16 @@ export function TimelineView({ page, tabId, timeline }: { page: Page; tabId: str
   const [dialog, setDialog] = useState<{ id: string; fresh: boolean } | null>(null);
   const [menu, setMenu] = useState<{ id: string; at: Point } | null>(null);
   const [viewMenu, setViewMenu] = useState<Point | null>(null);
+  const [scaleMenu, setScaleMenu] = useState<Point | null>(null);
+  const scaleBtn = useRef<HTMLButtonElement>(null);
+  /** Ein Klick auf den Knopf bei offenem Menü schließt es nur (das Menü schließt schon beim Drücken). */
+  const scaleClosedAt = useRef(0);
   const [jumpAt, setJumpAt] = useState<Point | null>(null);
   const [groupsOpen, setGroupsOpen] = useState(false);
   const [dragLane, setDragLane] = useState<string | null>(null);
 
-  const allTimes = () => [...timeline.items.flatMap((i) => [i.start, itemEnd(i)]), ...sessions.flatMap((s) => [s.start, s.end])];
-  const [view, setViewState] = useState<TimeView>(() => views.get(tabId) ?? fitView(timeline.items.flatMap((i) => [i.start, itemEnd(i)]), now));
+  const allTimes = () => [...contentTimes(cal, timeline.items), ...sessions.flatMap((s) => [s.start, s.end])];
+  const [view, setViewState] = useState<TimeView>(() => views.get(tabId) ?? initialView(cal, contentTimes(cal, timeline.items), hasClock ? now : null));
   const setView = (v: TimeView) => {
     views.set(tabId, v);
     setViewState(v);
@@ -163,7 +174,7 @@ export function TimelineView({ page, tabId, timeline }: { page: Page; tabId: str
     });
   };
 
-  const fit = () => setView(fitView(allTimes(), now));
+  const fit = () => setView(initialView(cal, allTimes(), hasClock ? now : null));
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     // Fenster, Menüs und Datumswahl hängen als Portale an document.body; ihre Tasten gehören ihnen, nicht der
@@ -234,16 +245,27 @@ export function TimelineView({ page, tabId, timeline }: { page: Page; tabId: str
         <span className="tl-grow" />
         {mode === 'timeline' && (
           <>
-            <label className="tl-scale" title="Maßstab">
-              <select value={scale} onChange={(e) => setView(viewForScale(cal, view, e.target.value as TimelineScale, ganttWidth))}>
-                {TIMELINE_SCALES.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown size={14} />
-            </label>
+            <button
+              ref={scaleBtn}
+              type="button"
+              className={`tl-scale${scaleMenu ? ' open' : ''}`}
+              title="Maßstab"
+              aria-haspopup="menu"
+              aria-expanded={scaleMenu !== null}
+              onClick={(e) => {
+                if (Date.now() - scaleClosedAt.current < 300) return;
+                const r = e.currentTarget.getBoundingClientRect();
+                setScaleMenu({ x: r.right, y: r.bottom + 4 });
+              }}
+              onKeyDown={(e) => {
+                if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+                e.preventDefault();
+                const r = e.currentTarget.getBoundingClientRect();
+                setScaleMenu({ x: r.right, y: r.bottom + 4 });
+              }}
+            >
+              {TIMELINE_SCALES.find((s) => s.id === scale)?.label} <ChevronDown size={14} />
+            </button>
             <button
               type="button"
               className="tl-head-btn tl-jump"
@@ -324,6 +346,7 @@ export function TimelineView({ page, tabId, timeline }: { page: Page; tabId: str
         {mode === 'calendar' && (
           <TimelineCalendar
             cal={cal}
+            moons={moons}
             year={month.year}
             month={month.month}
             items={calendarItems}
@@ -449,12 +472,26 @@ export function TimelineView({ page, tabId, timeline }: { page: Page; tabId: str
           )}
         </div>
 
-        {timeline.items.length === 0 && mode !== 'list' && (
+        {timeline.items.length === 0 && mode === 'timeline' && (
           <div className="tl-empty">Noch keine Ereignisse. Mit dem Werkzeug <DiamondPlus size={13} /> unten klicken für einen Zeitpunkt oder ziehen für einen Zeitraum – oder doppelt in eine Gruppe klicken.</div>
         )}
       </div>
 
       {viewMenu && <Menu at={viewMenu} entries={viewEntries} onClose={() => setViewMenu(null)} />}
+      {scaleMenu && (
+        <Menu
+          at={scaleMenu}
+          align="right"
+          className="tl-scale-menu"
+          initialActive={Math.max(0, TIMELINE_SCALES.findIndex((s) => s.id === scale))}
+          entries={TIMELINE_SCALES.map((s) => ({ label: s.label, checked: s.id === scale, onSelect: () => setView(viewForScale(cal, view, s.id, ganttWidth)) }))}
+          onClose={() => {
+            scaleClosedAt.current = Date.now();
+            setScaleMenu(null);
+            scaleBtn.current?.focus();
+          }}
+        />
+      )}
       {jumpAt && (
         <DatePopover
           cal={cal}

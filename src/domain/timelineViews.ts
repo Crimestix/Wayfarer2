@@ -3,9 +3,9 @@
  * Karten in Zeilen), Liste (Abstände „50 Jahre später“, Dauer) und Kalender (Monatsraster mit Leisten über mehrere
  * Tage). Reine Funktionen; die Komponenten zeichnen nur.
  */
-import { MINUTES_PER_DAY, monthLength, primaryEra, weekdayOfDay, yearLength, type CalendarDef } from './calendar';
+import { MINUTES_PER_DAY, moonFraction, monthLength, primaryEra, weekdayOfDay, yearLength, type CalendarDef, type MoonDef } from './calendar';
 import {
-  addYears, dateAt, formatHistoryDate, itemEnd, laneOf, packRows, shownYear, sortedItems, timeAtDate,
+  addYears, dateAt, EARTH_MOON, fitView, formatHistoryDate, itemEnd, laneOf, packRows, shownYear, sortedItems, timeAtDate, withYear,
   type HistoryDate, type LaneSize, type PageTimeline, type TimelineItem, type TimelinePrecision, type TimeView,
 } from './timelineTab';
 
@@ -19,9 +19,26 @@ const two = (n: number) => String(n).padStart(2, '0');
 const averageYearDays = (cal: CalendarDef) =>
   Math.max(1, yearLength(cal, 1) + (cal.leapRule === 'gregorian' ? (yearLength(cal, 4) - yearLength(cal, 1)) * 0.2425 : 0));
 
-/** Kurzform eines Monatsnamens („Januar“ → „Jan“). */
-export function shortMonth(name: string): string {
-  return name.length <= 3 ? name : name.slice(0, 3);
+const abbreviate = (name: string): string => {
+  const n = name.replace(/\s+/g, ' ').trim();
+  // Eine Zahl am Ende bleibt („Monat 9“ → „Mon 9“) – sonst hießen alle zwölf Monate eines neuen Kalenders „Mon“.
+  const numbered = /^(.*\D)\s*(\d+)$/.exec(n);
+  if (numbered) {
+    const head = (numbered[1] as string).trim();
+    return `${head.length <= 3 ? head : head.slice(0, 3)} ${numbered[2] as string}`;
+  }
+  return n.length <= 3 ? n : n.slice(0, 3);
+};
+
+/**
+ * Kurzform eines Monatsnamens („Januar“ → „Jan“, „Monat 9“ → „Mon 9“). Mit `all` (allen Monatsnamen des Kalenders)
+ * bleibt ein Name ganz, wenn seine Kurzform mit der eines anderen Monats zusammenfiele („Juni“/„Juli“ → „Jun“/„Jul“
+ * bleibt, „Tauwind“/„Taunacht“ → beide ganz).
+ */
+export function shortMonth(name: string, all: readonly string[] = []): string {
+  const short = abbreviate(name);
+  const clash = all.some((other) => other !== name && abbreviate(other) === short);
+  return clash ? name.replace(/\s+/g, ' ').trim() : short;
 }
 
 // ── Lineal ─────────────────────────────────────────────────────────────────
@@ -157,22 +174,24 @@ function nextOf(cal: CalendarDef, time: number, u: RulerUnit): number {
 function tickLabel(cal: CalendarDef, time: number, end: number, u: RulerUnit, tier: 'upper' | 'lower'): string {
   const d = dateAt(cal, time);
   const month = cal.months[d.month]?.name ?? '';
+  const names = cal.months.map((m) => m.name);
+  const short = (name: string) => shortMonth(name, names);
   if (u.kind === 'year') return shownYear(cal, d.year);
   if (u.kind === 'month') {
-    if (tier === 'upper') return `${month} ${shownYear(cal, d.year)}`;
+    if (tier === 'upper') return withYear(cal, month, d.year);
     if (u.n === 1) return month;
     // Wie LegendKeeper: der letzte Abschnitt eines Jahres endet mit dem letzten Monat („Okt – Dez“), nicht mit Januar.
     const endMonth = dateAt(cal, end).month;
     const next = (endMonth > d.month ? cal.months[endMonth] : cal.months[cal.months.length - 1])?.name ?? '';
-    return `${shortMonth(month)} – ${shortMonth(next)}`;
+    return `${short(month)} – ${short(next)}`;
   }
   if (u.kind === 'day') {
-    if (tier === 'upper') return `${d.day}. ${month} ${shownYear(cal, d.year)}`;
+    if (tier === 'upper') return withYear(cal, `${d.day}. ${month}`, d.year);
     if (u.n === 1) return String(d.day);
     const last = dateAt(cal, end - MINUTES_PER_DAY).day;
     return last === d.day ? String(d.day) : `${d.day} – ${last}`;
   }
-  if (tier === 'upper') return `${d.day}. ${shortMonth(month)} ${shownYear(cal, d.year)}, ${two(d.hour)}:00`;
+  if (tier === 'upper') return `${withYear(cal, `${d.day}. ${short(month)}`, d.year)}, ${two(d.hour)}:00`;
   return `${two(d.hour)}:${two(d.minute)}`;
 }
 
@@ -247,6 +266,35 @@ export function viewForScale(cal: CalendarDef, v: TimeView, scale: TimelineScale
     span *= got < wanted ? 0.9 : 1 / 0.9;
   }
   return around(span);
+}
+
+/**
+ * Ausschnitt beim ersten Öffnen und bei „An Inhalt anpassen“: alle Ereignisse; ohne Ereignisse ein Jahr ab dem Monat
+ * des Heute der Welt (wenn sie eine Uhr hat), sonst ab dem Beginn des Jahres 1 – nie „Juli 0“.
+ */
+export function initialView(cal: CalendarDef, times: readonly number[], now: number | null): TimeView {
+  const finite = times.filter((t) => Number.isFinite(t));
+  if (finite.length > 0) return fitView(finite, now ?? 0);
+  const anchor = now ?? 0;
+  const d = dateAt(cal, anchor);
+  const from = timeAtDate(cal, { year: d.year, month: d.month, day: 1 }) ?? anchor;
+  return { from, to: from + averageYearDays(cal) * MINUTES_PER_DAY };
+}
+
+/**
+ * Die Zeitpunkte, die ein Ereignis beim Einpassen belegt: Beginn und Ende, jeweils bis zum Ende seiner Genauigkeit
+ * („Jahr −50“ belegt das ganze Jahr, „März 1201“ den ganzen März). So zeigt „An Inhalt anpassen“ ein einzelnes
+ * Jahres-Ereignis im Maßstab Monate statt Stunden.
+ */
+export function contentTimes(cal: CalendarDef, items: readonly (Pick<TimelineItem, 'start' | 'end'> & { precision?: TimelinePrecision })[]): number[] {
+  const unit: Record<TimelinePrecision, RulerKind | null> = { year: 'year', month: 'month', day: 'day', time: null };
+  return items.flatMap((i) => {
+    const last = itemEnd(i);
+    const kind = unit[i.precision ?? 'day'];
+    if (!kind) return [i.start, last];
+    const u: RulerUnit = { kind, n: 1 };
+    return [floorTo(cal, i.start, u), Math.max(last, nextOf(cal, floorTo(cal, last, u), u))];
+  });
 }
 
 /** Springt zu einem Datum: es wird der linke Rand, der Zoom bleibt. */
@@ -354,17 +402,99 @@ export function cardBox(left: number, right: number, viewWidth: number): CardBox
   return { left: l, width: Math.max(4, r - l), stick: left < 0 ? -l : 0, fadeRight: right > viewWidth };
 }
 
-/** Textfarbe auf einer Karte: bei voller Deckkraft heller Farben dunkel, sonst die Schrift des Themas. */
-export function readableOn(color: string, opacity: number): 'dark' | 'light' | 'theme' {
-  if (opacity < 1) return 'theme';
-  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color);
-  if (!m) return 'theme';
-  const lin = (h: string) => {
-    const c = parseInt(h, 16) / 255;
-    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+/** Text einer Karte beginnt 40px nach ihrem Rand (Symbol bei 10, 20 breit, 10 Abstand). */
+export const CARD_TEXT_INSET = 40;
+/** So weit steht das Symbol vor dem Text (20 breit, 10 Abstand). */
+export const CARD_ICON_SPAN = 30;
+/**
+ * Wo Symbol und Text einer Zeitraum-Karte stehen – nie halb in der Farbfläche und halb daneben, in kleinen wie in
+ * großen Gruppen gleich. `left`: Beginn des Textes ab der linken Kante von `box`; das Symbol steht `CARD_ICON_SPAN`
+ * davor (`iconLeft`). `outside`: Symbol und Text stehen rechts neben der Fläche (sie ist schmaler als Symbol und
+ * Text). `clipped`: der Text steht in der Fläche und wird mit „…“ gekürzt – nur, wenn die Karte rechts aus dem Bild
+ * läuft und daneben kein Platz bliebe.
+ */
+export function cardTextLeft(box: CardBox, textWidth: number): { left: number; iconLeft: number; outside: boolean; clipped: boolean } {
+  const inside = box.stick + CARD_TEXT_INSET;
+  if (inside + textWidth + 4 <= box.width) return { left: inside, iconLeft: inside - CARD_ICON_SPAN, outside: false, clipped: false };
+  if (box.fadeRight) return { left: inside, iconLeft: inside - CARD_ICON_SPAN, outside: false, clipped: true };
+  const left = Math.max(inside, box.width + 8 + CARD_ICON_SPAN);
+  return { left, iconLeft: left - CARD_ICON_SPAN, outside: true, clipped: false };
+}
+
+/** Wie weit eine Zeitraum-Karte samt Text ab `max(left, 0)` Platz in ihrer Zeile belegt (für `laneRows`). */
+export function cardFootprint(left: number, right: number, viewWidth: number, textWidth: number): number {
+  const box = cardBox(left, right, viewWidth);
+  const t = cardTextLeft(box, textWidth);
+  return box.left + (t.outside ? t.left + textWidth + 4 : box.width) - Math.max(left, 0);
+}
+
+/** Schrift auf farbigen Karten: immer hell wie in LegendKeeper – die Füllung wird dafür nötigenfalls dunkler. */
+export const CARD_TEXT = '#fafafa';
+/**
+ * Hellste Füllung (relative Leuchtdichte); dazu hat die helle Schrift gut 3 : 1 Kontrast, mit dem leichten Schatten
+ * der Schrift gut lesbar. Darunter bleibt eine Farbe, wie sie ist; darüber wird sie gestaucht, nicht abgeschnitten –
+ * so bleiben Weiß, Hellgrau und Mittelgrau auch als Füllung unterscheidbar.
+ */
+const MAX_FILL_LUMINANCE = 0.3;
+const FILL_KNEE = 0.1;
+/** Im Hellen nähert sich eine Karte mit weniger Deckkraft diesem ruhigen Grau (Leuchtdichte 0,21) – blasser, nie tiefer. */
+const LIGHT_NEUTRAL: Rgb = [124, 127, 133];
+
+type Rgb = [number, number, number];
+const rgbOf = (hex: string): Rgb | null => {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  return m ? [parseInt(m[1] as string, 16), parseInt(m[2] as string, 16), parseInt(m[3] as string, 16)] : null;
+};
+const hexOf = (c: Rgb) => `#${c.map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0')).join('')}`;
+const mixRgb = (a: Rgb, b: Rgb, p: number): Rgb => [a[0] * p + b[0] * (1 - p), a[1] * p + b[1] * (1 - p), a[2] * p + b[2] * (1 - p)];
+const scaleRgb = (c: Rgb, k: number): Rgb => [c[0] * k, c[1] * k, c[2] * k];
+
+/** Relative Leuchtdichte einer Farbe (0 = schwarz, 1 = weiß). */
+export function luminance(hex: string): number {
+  const c = rgbOf(hex);
+  if (!c) return 0;
+  const lin = (v: number) => {
+    const x = v / 255;
+    return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
   };
-  const lum = 0.2126 * lin(m[1] as string) + 0.7152 * lin(m[2] as string) + 0.0722 * lin(m[3] as string);
-  return lum > 0.4 ? 'dark' : 'light';
+  return 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+}
+
+/** Staucht eine Leuchtdichte unter die Grenze, ohne die Reihenfolge zu ändern (dunkle Farben bleiben unverändert). */
+const compressed = (l: number) => (l <= FILL_KNEE ? l : FILL_KNEE + ((Math.min(1, l) - FILL_KNEE) * (MAX_FILL_LUMINANCE - FILL_KNEE)) / (1 - FILL_KNEE));
+
+/** Die Farbe so weit abgedunkelt, dass sie – mit Deckkraft `opacity` über `base` gelegt – die gestauchte Helligkeit hat. */
+function darkenedFor(c: Rgb, opacity: number, base: Rgb): Rgb {
+  const shown = (k: number) => luminance(hexOf(mixRgb(scaleRgb(c, k), base, opacity)));
+  const target = compressed(shown(1));
+  if (shown(1) <= target + 1e-6) return c;
+  let lo = 0;
+  let hi = 1;
+  for (let n = 0; n < 24; n++) {
+    const mid = (lo + hi) / 2;
+    if (shown(mid) <= target) lo = mid;
+    else hi = mid;
+  }
+  return scaleRgb(c, lo);
+}
+
+/**
+ * Füllfarben einer Karte für beide Fassungen; die gespeicherte Farbe bleibt, wie sie ist. `dark`: die Farbe, die im
+ * Dunkeln mit der Deckkraft durchscheinend über dem Hintergrund liegt. `shown`: wie diese Füllung über dem
+ * Hintergrund tatsächlich aussieht (für Farbfelder und Rauten, die nicht durchscheinen). `light`: im Hellen eine
+ * deckende Füllung – weniger Deckkraft heißt dort blasser (näher an einem ruhigen Grau), damit die helle Schrift auch
+ * auf hellem Grund trägt. Helle Farben werden in beiden Fassungen nur so weit dunkler, wie die Schrift es braucht,
+ * und bleiben untereinander unterscheidbar.
+ */
+export function cardFill(color: string, opacity: number, darkBg = '#16171a'): { dark: string; shown: string; light: string } {
+  const c: Rgb = rgbOf(color) ?? [111, 143, 174];
+  const bg: Rgb = rgbOf(darkBg) ?? [22, 23, 26];
+  const p = Math.min(1, Math.max(0, opacity));
+  const dark = darkenedFor(c, p, bg);
+  const own = darkenedFor(c, 1, [0, 0, 0]);
+  // Beide Enden tragen helle Schrift, also auch jede Mischung dazwischen.
+  const light = mixRgb(own, LIGHT_NEUTRAL, p);
+  return { dark: hexOf(dark), shown: hexOf(mixRgb(dark, bg, p)), light: hexOf(light) };
 }
 
 // ── Liste ──────────────────────────────────────────────────────────────────
@@ -528,9 +658,107 @@ export function shiftCalendarMonth(cal: CalendarDef, year: number, month: number
   return { year: Math.floor(total / n), month: ((total % n) + n) % n };
 }
 
-/** „Juni 1205 NZ“ */
+/** „Juni 1205 NZ“, ohne Kürzel „Juni im Jahr 1205“. */
 export function monthTitle(cal: CalendarDef, year: number, month: number): string {
-  return `${cal.months[month]?.name ?? ''} ${shownYear(cal, year)}`.trim();
+  return withYear(cal, cal.months[month]?.name ?? '', year);
+}
+
+/** Julianisches Datum des 1. Januar 1 um 0 Uhr (gregorianisch) – Beginn der Weltzeit im Ersatzkalender. */
+const JD_YEAR_ONE = 1721425.5;
+const rad = (deg: number) => (deg * Math.PI) / 180;
+
+/**
+ * Wann ein Hauptabschnitt des Erdmonds genau eintritt (Neumond, erstes Viertel, Vollmond, letztes Viertel), nach den
+ * Hauptgliedern der Rechnung von Jean Meeus („Astronomical Algorithms“, Kap. 49) – auf wenige Minuten genau.
+ * `k`: Umläufe seit dem Neumond vom 6. Januar 2000, in Vierteln (…, 0, 0,25, 0,5, …). Ergebnis in Weltzeit.
+ */
+export function earthPhaseTime(k: number): number {
+  const quarter = ((Math.round(k * 4) % 4) + 4) % 4;
+  const m = rad(2.5534 + 29.1053567 * k);
+  const mp = rad(201.5643 + 385.81693528 * k);
+  const f = rad(160.7108 + 390.67050284 * k);
+  let jde = 2451550.09766 + 29.530588861 * k;
+  if (quarter === 0 || quarter === 2) {
+    const full = quarter === 2;
+    jde += (full ? -0.40614 : -0.4072) * Math.sin(mp) + (full ? 0.17302 : 0.17241) * Math.sin(m) + (full ? 0.01614 : 0.01608) * Math.sin(2 * mp)
+      + (full ? 0.01043 : 0.01039) * Math.sin(2 * f) + (full ? 0.00734 : 0.00739) * Math.sin(mp - m) - (full ? 0.00515 : 0.00514) * Math.sin(mp + m);
+  } else {
+    jde += -0.62801 * Math.sin(mp) + 0.17172 * Math.sin(m) - 0.01183 * Math.sin(mp + m) + 0.00862 * Math.sin(2 * mp) + 0.00804 * Math.sin(2 * f) + 0.00454 * Math.sin(mp - m);
+    const w = 0.00306 - 0.00038 * Math.cos(m) + 0.00026 * Math.cos(mp) - 0.00002 * Math.cos(mp - m) + 0.00002 * Math.cos(mp + m) + 0.00002 * Math.cos(2 * f);
+    jde += quarter === 1 ? w : -w;
+  }
+  return (jde - JD_YEAR_ONE) * MINUTES_PER_DAY;
+}
+
+/** Die acht Abschnitte des Erdmonds rund um einen Zeitpunkt; Sicheln und Dreiviertel liegen zwischen den Hauptabschnitten. */
+function earthPhases(time: number): { phase: number; time: number }[] {
+  const k = Math.floor((time / MINUTES_PER_DAY + JD_YEAR_ONE - 2451550.09766) / 29.530588861);
+  const main: { phase: number; time: number }[] = [];
+  for (let q = (k - 1) * 4; q <= (k + 2) * 4; q++) main.push({ phase: (((q % 4) + 4) % 4) * 2, time: earthPhaseTime(q / 4) });
+  const out: { phase: number; time: number }[] = [];
+  main.forEach((x, i) => {
+    out.push(x);
+    const next = main[i + 1];
+    if (next) out.push({ phase: x.phase + 1, time: (x.time + next.time) / 2 });
+  });
+  return out;
+}
+
+/**
+ * Farbe eines Mondes im Kalender der Zeitleiste: die Farbe, die der Spielleiter ihm gegeben hat (die Ansicht mischt
+ * sie ruhig mit dem Grau der Schrift) – so sind zwei Monde unterscheidbar. Rote und goldene Töne (Rot heißt Gefahr, Gold heißt gewählt) und
+ * Unlesbares ergeben null: dann zeichnet die Ansicht den Mond im ruhigen Grau der Schrift.
+ */
+export function quietMoonTone(color: string): string | null {
+  const c = rgbOf(color);
+  if (!c) return null;
+  const [r, g, b] = c.map((v) => v / 255) as Rgb;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const sat = max === 0 ? 0 : (max - min) / max;
+  if (sat > 0.25 && max - min > 0.08) {
+    const d = max - min;
+    const hue = max === r ? (((g - b) / d) % 6) * 60 : max === g ? ((b - r) / d + 2) * 60 : ((r - g) / d + 4) * 60;
+    const h = (hue + 360) % 360;
+    // Rot, Orange, Gold und Gelb: nicht für Monde.
+    if (h < 70 || h > 330) return null;
+  }
+  return hexOf(c);
+}
+
+export interface MoonMark {
+  moon: MoonDef;
+  /** Phase 0–7 (0 = Neumond, 4 = Vollmond), die an diesem Tag eintritt. */
+  phase: number;
+  /** Zeitpunkt, an dem sie genau eintritt (für das Bild). */
+  time: number;
+}
+
+/**
+ * Mondphasen eines Kalendertags wie in LegendKeeper: ein Zeichen an dem Tag, an dem einer der acht Abschnitte
+ * (Neumond, zunehmende Sichel, erstes Viertel …) genau eintritt – nicht an jedem Tag. Ohne Monde nichts.
+ */
+export function moonMarksOnDay(moons: readonly MoonDef[], dayIndex: number): MoonMark[] {
+  const start = dayIndex * MINUTES_PER_DAY;
+  const out: MoonMark[] = [];
+  for (const moon of moons) {
+    if (moon === EARTH_MOON) {
+      const hit = earthPhases(start).find((x) => x.time >= start && x.time < start + MINUTES_PER_DAY);
+      if (hit) out.push({ moon, ...hit });
+      continue;
+    }
+    if (!(moon.period > 0)) continue;
+    const f0 = moonFraction(moon, start);
+    const span = MINUTES_PER_DAY / moon.period;
+    for (let phase = 0; phase < 8; phase++) {
+      const ahead = (((phase / 8 - f0) % 1) + 1) % 1;
+      if (ahead < span) {
+        out.push({ moon, phase, time: start + ahead * moon.period });
+        break;
+      }
+    }
+  }
+  return out;
 }
 
 // ── Datum eintippen ────────────────────────────────────────────────────────
@@ -572,6 +800,8 @@ export function parseHistoryDate(cal: CalendarDef, input: string): { time: numbe
   }
   const era = primaryEra(cal).label.trim();
   if (era) text = text.replace(new RegExp(`\\s*${escapeRe(era)}$`, 'i'), '').trim();
+  // So, wie es ohne Kürzel angezeigt wird: „Jahr 1205“, „Februar im Jahr 1205“.
+  text = text.replace(/,?\s+im\s+Jahr\s+(?=-?\d)/i, ' ').replace(/^Jahr\s+(?=-?\d)/i, '').trim();
   const offset = primaryEra(cal).offset;
   const at = (d: Pick<HistoryDate, 'year' | 'month' | 'day'>, precision: TimelinePrecision) => {
     const time = timeAtDate(cal, { year: d.year + offset, month: d.month, day: d.day }, minuteOfDay ?? 0);
