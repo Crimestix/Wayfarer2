@@ -41,6 +41,21 @@ von einem Richter. **Entscheidungen des Spielleiters gehen allem Folgenden vor:*
      Zusatzbonus, „Anderer Modifikator“ und „Wert überschreiben“.
    - **Ausrüstung**, **Was nun** (Zusammenfassung, offene Wahlen, „Zum Bogen“).
    - Alles aus seinem Regelwerk (Entscheidung 1); was sich nicht lesen lässt, bleibt freie Eingabe.
+   - **Nachgesehen am 16. 12. in seinem Konto (nur angesehen, nichts geändert):**
+     - Bogen breit: Kopf (Bild, Name, „Spezies Klasse Stufe“, Kurze Rast, Lange Rast), darunter eine Zeile
+       sechs Attribute (Modifikator groß, Wert klein) · Übungsbonus · Bewegung · Heldische Inspiration · TP-Kasten
+       (Heilen/Schaden mit Zahlfeld, Aktuell / Höchst, Temporär). Links Rettungswürfe (2 Spalten), Sinne (drei
+       passive Werte), Übungen (Rüstung, Waffen, Werkzeuge, Sprachen); Mitte Fertigkeiten (Übung · Attribut ·
+       Name · Bonus); rechts Initiative, RK-Schild, Verteidigung/Zustände und die Reiter **Aktionen, Zauber,
+       Inventar, Merkmale, Hintergrund, Notizen, Extras** (Aktionen mit Filtern Alle/Angriff/Aktion/Bonusaktion/
+       Reaktion/Andere/Begrenzt; Angriffstabelle Name, Reichweite, Treffer, Schaden, Hinweise).
+     - Bauassistent bei bestehender Figur: dieselben Schritte; Klasse zeigt Unterklasse über dem Klassennamen,
+       Stufenauswahl je Klasse (= Aufstieg), Merkmale je Stufe als Karten.
+     - Attribute mit Punktekauf: „Verbleibende Punkte 0 / 27“, je Attribut ein Auswahlfeld, darunter „Gesamt“; Karte
+       „Attributserhöhung (Spezies/Hintergrund)“; dann die Rechentafeln.
+     - Ausrüstung: „Startausrüstung“ (aufklappbar) und „Aktuelles Inventar (n)“ mit Gesamtgewicht; Zeilen mit Name,
+       Art, Menge, angelegt/benutzt.
+     - Was nun: „Zum Bogen“, Hinweis auf die Gruppe.
 
 ## Erste Phase (Abnahme)
 
