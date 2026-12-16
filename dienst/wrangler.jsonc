@@ -16,5 +16,7 @@
     "bindings": [{ "name": "TISCH", "class_name": "Tisch" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Tisch"] }],
+  // Bremse beim Anlegen neuer Tische: höchstens 5 je Internetanschluss und Minute (kostenlos).
+  "ratelimits": [{ "name": "ANLEGEN", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } }],
   "observability": { "enabled": false }
 }

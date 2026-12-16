@@ -10934,7 +10934,7 @@ path.map-plain {
 }
 
 .pl-dot.is-online {
-  background: var(--gold);
+  background: #7fa47a;
 }
 
 .pl-dot.is-refused {

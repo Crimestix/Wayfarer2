@@ -72,6 +72,10 @@ der Spielleiter es ausdrücklich will – Stück für Stück.
 - **Spielstand in einer Datenbank-Datei** (Entscheidung 9. 12.): eine Datei je Kampagne im
   Kampagnenordner (SQLite über die Rust-Seite), Bilder daneben.
 - Fachlogik als reine Funktionen mit Tests; Komponenten rechnen nicht selbst.
+- **Spieler-App** (ab 16. 12.): Dienst in `dienst/` (Cloudflare Worker, kostenlose Stufe, ein Durable Object je
+  Tisch; `npx wrangler deploy` im Ordner dienst, vorher `npm run spieler:build`), Web-App in `spieler/`, gemeinsame
+  Sprache in `src/domain/playerProtocol.ts`. Adresse: https://weltwerk-spieler.weltwerk-dienst.workers.dev. Es geht
+  nur hinaus, was der Spielleiter ausdrücklich zeigt (Titel, Bild) – nie Seitentext, nie Geheimnisse.
 - Keine Abhängigkeiten ohne guten Grund.
 
 ## Gestaltung: ruhig

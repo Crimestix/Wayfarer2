@@ -40,6 +40,25 @@ export function shareImages(page: Pick<Page, 'blocks' | 'banner' | 'content' | '
   return all.filter((i) => (seen.has(i.file) ? false : (seen.add(i.file), true)));
 }
 
+const SOURCE_LABEL: Record<ShareImage['source'], string> = { side: 'Bild der Seitenleiste', banner: 'Banner', text: 'Bild im Text' };
+
+/**
+ * Beschriftung jedes Bildes in der Auswahl: die Bildunterschrift, sonst die Herkunft – bei mehreren gleicher Herkunft
+ * mit eigener Nummer je Herkunft („Bild im Text 2“).
+ */
+export function shareImageLabels(images: ShareImage[]): string[] {
+  const total = new Map<ShareImage['source'], number>();
+  for (const i of images) total.set(i.source, (total.get(i.source) ?? 0) + 1);
+  const seen = new Map<ShareImage['source'], number>();
+  return images.map((i) => {
+    const n = (seen.get(i.source) ?? 0) + 1;
+    seen.set(i.source, n);
+    const caption = i.caption.trim();
+    if (caption) return caption;
+    return (total.get(i.source) ?? 0) > 1 ? `${SOURCE_LABEL[i.source]} ${n}` : SOURCE_LABEL[i.source];
+  });
+}
+
 /** Verbindung einer Kampagne zu ihrem Tisch beim Dienst. Liegt nur in der Kampagnendatei, nie im Repository. */
 export interface PlayerLinkConfig {
   /** Adresse des Dienstes, ohne „/“ am Ende. */
@@ -51,11 +70,27 @@ export interface PlayerLinkConfig {
   code: string;
 }
 
+/** Was Weltwerk zuletzt gezeigt hat: Seite und Kennung des Zeigens (für „Wird gezeigt“, auch nach einem Neustart). */
+export interface ShownFor {
+  page: string;
+  id: string;
+}
+
+export function reviveShownFor(raw: unknown): ShownFor | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  return typeof r['page'] === 'string' && typeof r['id'] === 'string' ? { page: r['page'], id: r['id'] } : null;
+}
+
+/** Rechner, auf denen der Dienst zum Ausprobieren läuft – nur dort ist eine unverschlüsselte Adresse erlaubt. */
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/** Adresse des Dienstes aufräumen. Nur https (sonst ginge der Schlüssel offen durchs Netz), außer auf diesem Rechner. */
 export function normalizeServiceUrl(raw: string): string | null {
   const t = raw.trim().replace(/\/+$/, '');
   try {
     const u = new URL(t);
-    if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+    if (u.protocol !== 'https:' && !(u.protocol === 'http:' && LOCAL_HOSTS.has(u.hostname))) return null;
     return `${u.protocol}//${u.host}`;
   } catch {
     return null;

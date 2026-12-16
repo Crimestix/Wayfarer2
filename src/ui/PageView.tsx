@@ -336,7 +336,7 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
               </button>
             )}
           </div>
-          {!page.isTemplate && <ShowButton page={page} />}
+          <ShowButton page={page} />
           <button
             type="button"
             className={`icon-btn side-toggle${sideShown ? ' on' : ''}`}

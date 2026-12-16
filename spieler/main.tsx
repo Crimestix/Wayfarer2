@@ -6,7 +6,7 @@ import './styles.css';
 import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { parseServerMessage, type ShownItem } from '../src/domain/playerProtocol';
-import { closeIsFinal, parseInvite, playerImageUrl, reconnectDelay, socketUrl, type PlayerSession } from '../src/domain/playerSession';
+import { finalCloseText, parseInvite, parseInviteLink, playerImageUrl, reconnectDelay, SILENCE_MS, socketUrl, type PlayerSession } from '../src/domain/playerSession';
 
 const SESSION_KEY = 'weltwerk.spieler.tisch';
 const NAME_KEY = 'weltwerk.spieler.name';
@@ -29,20 +29,27 @@ function write(key: string, value: unknown): void {
   }
 }
 
+let device: string | null = null;
+
+/** Kennung dieses Geräts: einmal erzeugt, gemerkt und für jeden Verbindungsversuch dieselbe. */
 function deviceId(): string {
+  if (device) return device;
   const known = read<string>(DEVICE_KEY);
-  if (known) return known;
-  const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
-  write(DEVICE_KEY, id);
-  return id;
+  device = known ?? Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+  if (!known) write(DEVICE_KEY, device);
+  return device;
 }
 
-/** Einladung aus dem Link lesen, merken und den Code aus der Adresszeile nehmen. */
+/**
+ * Einladung aus dem Link lesen und merken. Der Code bleibt in der Adresse: Auf dem iPhone hat eine App auf dem
+ * Startbildschirm einen eigenen Speicher und kennt nur die Adresse, unter der sie angelegt wurde.
+ */
 function startSession(): PlayerSession | null {
   const s = parseInvite(location.pathname, location.hash, read<PlayerSession>(SESSION_KEY));
   if (s) {
     write(SESSION_KEY, s);
-    if (location.hash || location.pathname !== `/t/${s.table}`) history.replaceState(null, '', `/t/${s.table}`);
+    const want = `/t/${s.table}#${s.code}`;
+    if (`${location.pathname}${location.hash}` !== want) history.replaceState(null, '', want);
   }
   return s;
 }
@@ -60,21 +67,51 @@ function useTable(session: PlayerSession, name: string) {
     let attempt = 0;
     let timer = 0;
     let ping = 0;
+    let lastPong = 0;
     let stopped = false;
 
     const open = () => {
+      if (stopped) return;
       setStatus('connecting');
-      const s = new WebSocket(socketUrl(location.origin, session, deviceId(), name));
+      let s: WebSocket;
+      try {
+        s = new WebSocket(socketUrl(location.origin, session, deviceId(), name));
+      } catch {
+        timer = window.setTimeout(open, reconnectDelay(attempt++));
+        return;
+      }
       socket = s;
       s.onopen = () => {
         attempt = 0;
+        lastPong = Date.now();
         setStatus('online');
-        ping = window.setInterval(() => s.readyState === WebSocket.OPEN && s.send('ping'), 25_000);
+        ping = window.setInterval(() => {
+          // Keine Antwort mehr (Sperrbildschirm, Funkloch): tot – neu verbinden.
+          if (Date.now() - lastPong > SILENCE_MS) {
+            restart();
+            return;
+          }
+          if (s.readyState === WebSocket.OPEN) s.send('ping');
+        }, 15_000);
       };
       s.onmessage = (e) => {
+        lastPong = Date.now();
         if (typeof e.data !== 'string' || e.data === 'pong') return;
         const m = parseServerMessage(e.data);
         if (!m || m.t === 'players') return;
+        if (m.t === 'bye') {
+          const final = finalCloseText(m.code);
+          if (final) {
+            stopped = true;
+            socket = null;
+            s.onclose = null;
+            window.clearInterval(ping);
+            s.close();
+            setStatus('refused');
+            setRefusal(final);
+          }
+          return;
+        }
         setShown((prev) => {
           if (m.shown && m.shown.id !== prev?.id && m.t === 'shown') navigator.vibrate?.(40);
           return m.shown;
@@ -83,10 +120,12 @@ function useTable(session: PlayerSession, name: string) {
       };
       s.onclose = (e) => {
         window.clearInterval(ping);
-        if (stopped) return;
-        if (closeIsFinal(e.code)) {
+        if (stopped || socket !== s) return;
+        socket = null;
+        const final = finalCloseText(e.code);
+        if (final) {
           setStatus('refused');
-          setRefusal(e.reason || 'Der Spielleiter hat dieses Gerät vom Tisch genommen.');
+          setRefusal(final);
           return;
         }
         setStatus('offline');
@@ -94,29 +133,44 @@ function useTable(session: PlayerSession, name: string) {
       };
     };
 
+    const restart = () => {
+      window.clearTimeout(timer);
+      window.clearInterval(ping);
+      const old = socket;
+      socket = null;
+      if (old) {
+        old.onclose = null;
+        old.close();
+      }
+      attempt = 0;
+      open();
+    };
+
     // Ein abgewiesener Link zeigt sich nicht als Schließgrund: vorher kurz nachfragen.
-    void fetch(`/api/t/${session.table}/pruefen?k=${encodeURIComponent(session.code)}`).then((r) => {
-      if (stopped) return;
-      if (r.status === 403) {
-        setStatus('refused');
-        setRefusal('Der Einladungslink stimmt nicht (mehr). Bitte den Spielleiter um einen neuen.');
-      } else if (r.status === 404) {
-        setStatus('refused');
-        setRefusal('Diesen Tisch gibt es nicht mehr. Bitte den Spielleiter um einen neuen Link.');
-      } else open();
-    }, open);
+    void fetch(`/api/t/${session.table}/pruefen?k=${encodeURIComponent(session.code)}`).then(
+      (r) => {
+        if (stopped) return;
+        if (r.status === 403) {
+          setStatus('refused');
+          setRefusal('Der Einladungslink stimmt nicht (mehr). Bitte den Spielleiter um einen neuen.');
+        } else if (r.status === 404) {
+          setStatus('refused');
+          setRefusal('Diesen Tisch gibt es nicht mehr. Bitte den Spielleiter um einen neuen Link.');
+        } else open();
+      },
+      () => open(),
+    );
 
     const wake = () => {
-      if (document.visibilityState === 'visible' && socket && socket.readyState === WebSocket.CLOSED && !stopped) {
-        window.clearTimeout(timer);
-        attempt = 0;
-        open();
-      }
+      if (document.visibilityState !== 'visible' || stopped) return;
+      if (!socket || socket.readyState !== WebSocket.OPEN || Date.now() - lastPong > SILENCE_MS) restart();
     };
     document.addEventListener('visibilitychange', wake);
+    window.addEventListener('online', wake);
     return () => {
       stopped = true;
       document.removeEventListener('visibilitychange', wake);
+      window.removeEventListener('online', wake);
       window.clearTimeout(timer);
       window.clearInterval(ping);
       socket?.close();
@@ -167,6 +221,9 @@ function Table({ session, name, onRename }: { session: PlayerSession; name: stri
     return (
       <main className="center">
         <p className="lead">{refusal}</p>
+        <button type="button" className="main-btn again" onClick={() => location.reload()}>
+          Noch einmal versuchen
+        </button>
       </main>
     );
   }
@@ -230,19 +287,40 @@ function NameForm({ initial, onDone }: { initial: string; onDone: (name: string)
   );
 }
 
+/** Ohne Einladung: den Link vom Spielleiter einfügen (etwa wenn die App vom Startbildschirm ohne Link startet). */
+function PasteInvite({ onJoin }: { onJoin: (s: PlayerSession) => void }) {
+  const [value, setValue] = useState('');
+  const parsed = parseInviteLink(value);
+  return (
+    <main className="center">
+      <form
+        className="name-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!parsed) return;
+          write(SESSION_KEY, parsed);
+          history.replaceState(null, '', `/t/${parsed.table}#${parsed.code}`);
+          onJoin(parsed);
+        }}
+      >
+        <h1>Weltwerk</h1>
+        <label htmlFor="invite">Öffne den Einladungslink deines Spielleiters – oder füge ihn hier ein:</label>
+        <input id="invite" autoComplete="off" placeholder="https://…" value={value} onChange={(e) => setValue(e.target.value)} />
+        {value.trim() !== '' && !parsed && <p className="lead">Das ist kein vollständiger Einladungslink.</p>}
+        <button type="submit" className="main-btn" disabled={!parsed}>
+          An den Tisch
+        </button>
+      </form>
+    </main>
+  );
+}
+
 function App() {
-  const [session] = useState(startSession);
+  const [session, setSession] = useState(startSession);
   const [name, setName] = useState<string | null>(() => read<string>(NAME_KEY));
   const [renaming, setRenaming] = useState(false);
 
-  if (!session) {
-    return (
-      <main className="center">
-        <h1>Weltwerk</h1>
-        <p className="lead">Öffne den Einladungslink deines Spielleiters, um an den Tisch zu kommen.</p>
-      </main>
-    );
-  }
+  if (!session) return <PasteInvite onJoin={setSession} />;
   if (!name || renaming) {
     return (
       <NameForm

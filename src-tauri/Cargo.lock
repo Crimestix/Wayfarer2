@@ -4095,7 +4095,7 @@ dependencies = [
 
 [[package]]
 name = "wayfarer2"
-version = "0.1.15"
+version = "0.1.17"
 dependencies = [
  "rusqlite",
  "serde",

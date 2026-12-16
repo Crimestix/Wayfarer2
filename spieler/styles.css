@@ -138,7 +138,7 @@ h1 {
 }
 
 .dot.online {
-  background: var(--gold);
+  background: #7fa47a;
 }
 
 .stage {
@@ -261,4 +261,9 @@ h1 {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.again {
+  margin-top: 20px;
+  align-self: flex-start;
 }

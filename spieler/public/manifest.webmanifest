@@ -2,7 +2,6 @@
   "name": "Weltwerk",
   "short_name": "Weltwerk",
   "lang": "de",
-  "start_url": "/",
   "display": "standalone",
   "background_color": "#16171a",
   "theme_color": "#16171a",

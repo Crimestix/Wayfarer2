@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseInvite, playerImageUrl, reconnectDelay, socketUrl } from './playerSession';
+import { finalCloseText, parseInvite, parseInviteLink, playerImageUrl, reconnectDelay, socketUrl } from './playerSession';
 
 describe('Einladungslink', () => {
   it('liest Tisch und Code', () => {
@@ -31,5 +31,18 @@ describe('Adressen', () => {
   });
   it('wartet immer länger, aber nie ewig', () => {
     expect([0, 1, 2, 10].map(reconnectDelay)).toEqual([1000, 2000, 4000, 20000]);
+  });
+});
+
+describe('Eingefügter Link und Abschiede', () => {
+  it('liest einen ganzen Einladungslink', () => {
+    expect(parseInviteLink(' https://spiel.example.org/t/tisch123#code456 ')).toEqual({ table: 'tisch123', code: 'code456' });
+    expect(parseInviteLink('https://spiel.example.org/t/tisch123')).toBeNull();
+    expect(parseInviteLink('Hallo')).toBeNull();
+  });
+  it('kennt die endgültigen Schließgründe', () => {
+    expect(finalCloseText(4003)).toContain('getrennt');
+    expect(finalCloseText(4004)).toContain('nicht mehr');
+    expect(finalCloseText(1006)).toBeNull();
   });
 });

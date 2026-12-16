@@ -1,7 +1,7 @@
 /**
  * Spieler-App: Einladungslink lesen und Adressen beim Dienst bilden. Rein, ohne Browser – die App (spieler/) ruft das.
  */
-import { isToken } from './playerProtocol';
+import { CLOSE_DISSOLVED, CLOSE_REMOVED, isToken } from './playerProtocol';
 
 export interface PlayerSession {
   table: string;
@@ -35,7 +35,22 @@ export function reconnectDelay(attempt: number): number {
   return Math.min(20_000, 1000 * 2 ** Math.max(0, attempt));
 }
 
-/** Schließgründe des Dienstes, bei denen ein neuer Versuch nichts bringt. */
-export function closeIsFinal(code: number): boolean {
-  return code === 4003 || code === 1008;
+/** Ein eingefügter Einladungslink (ganze Adresse, wie der Spielleiter sie schickt). */
+export function parseInviteLink(text: string): PlayerSession | null {
+  try {
+    const u = new URL(text.trim());
+    return parseInvite(u.pathname, u.hash, null);
+  } catch {
+    return null;
+  }
 }
+
+/** Schließgründe des Dienstes, bei denen ein neuer Versuch nichts bringt – mit dem Satz für den Spieler. */
+export function finalCloseText(code: number): string | null {
+  if (code === CLOSE_REMOVED) return 'Der Spielleiter hat die Verbindung getrennt oder einen neuen Einladungslink verschickt.';
+  if (code === CLOSE_DISSOLVED) return 'Diesen Tisch gibt es nicht mehr. Bitte den Spielleiter um einen neuen Link.';
+  return null;
+}
+
+/** Ohne Antwort auf „ping“ nach so langer Zeit gilt eine Verbindung als tot (Sperrbildschirm, Funkloch). */
+export const SILENCE_MS = 45_000;

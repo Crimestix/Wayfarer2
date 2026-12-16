@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newPage } from './pages';
 import { HISTORY_LIMIT, isImageHash, isToken, parseServerMessage, pushHistory, type ShownItem } from './playerProtocol';
-import { fitWithin, inviteLink, normalizeServiceUrl, revivePlayerLink, shareImages } from './playerShare';
+import { fitWithin, inviteLink, normalizeServiceUrl, reviveShownFor, revivePlayerLink, shareImageLabels, shareImages } from './playerShare';
 import type { DocNode, Page } from './types';
 
 const img = (file: string): DocNode => ({ type: 'image', attrs: { file, alt: '' } });
@@ -41,6 +41,19 @@ describe('Bilder zum Zeigen', () => {
   });
 });
 
+describe('Beschriftung der Bilder', () => {
+  it('nummeriert je Herkunft und nimmt sonst die Bildunterschrift', () => {
+    const labels = shareImageLabels([
+      { file: 'a', source: 'side', caption: '' },
+      { file: 'b', source: 'banner', caption: '' },
+      { file: 'c', source: 'text', caption: '' },
+      { file: 'd', source: 'text', caption: 'Karte des Hafens' },
+      { file: 'e', source: 'text', caption: '' },
+    ]);
+    expect(labels).toEqual(['Bild der Seitenleiste', 'Banner', 'Bild im Text 1', 'Karte des Hafens', 'Bild im Text 3']);
+  });
+});
+
 describe('Verbindung zum Tisch', () => {
   it('nimmt nur vollständige Angaben an', () => {
     expect(revivePlayerLink({ url: 'https://spiel.example.org/', table: 'abc', key: 'k', code: 'c' })).toEqual({ url: 'https://spiel.example.org', table: 'abc', key: 'k', code: 'c' });
@@ -56,6 +69,17 @@ describe('Verbindung zum Tisch', () => {
   it('räumt die Adresse des Dienstes auf', () => {
     expect(normalizeServiceUrl(' https://spiel.example.org/pfad/ ')).toBe('https://spiel.example.org');
     expect(normalizeServiceUrl('kein Link')).toBeNull();
+  });
+
+  it('erlaubt unverschlüsselt nur diesen Rechner', () => {
+    expect(normalizeServiceUrl('http://spiel.example.org')).toBeNull();
+    expect(normalizeServiceUrl('http://127.0.0.1:8787')).toBe('http://127.0.0.1:8787');
+    expect(normalizeServiceUrl('http://localhost:8787/')).toBe('http://localhost:8787');
+  });
+
+  it('merkt sich, was gezeigt wurde', () => {
+    expect(reviveShownFor({ page: 'p', id: 'x' })).toEqual({ page: 'p', id: 'x' });
+    expect(reviveShownFor({ page: 'p' })).toBeNull();
   });
 });
 

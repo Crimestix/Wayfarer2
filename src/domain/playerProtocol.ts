@@ -37,10 +37,27 @@ export interface NewTable {
 export type ServerMessage =
   | { t: 'hello'; name: string; shown: ShownItem | null; history: ShownItem[] }
   | { t: 'shown'; shown: ShownItem | null; history: ShownItem[] }
-  | { t: 'players'; players: PlayerDevice[] };
+  | { t: 'players'; players: PlayerDevice[] }
+  /** Abschied vor dem Trennen (CLOSE_REMOVED, CLOSE_DISSOLVED) – kommt sicher an, auch wenn das Schließen hakt. */
+  | { t: 'bye'; code: number };
 
 /** Höchstens so viele Einträge merkt sich „Bisher gezeigt“. */
 export const HISTORY_LIMIT = 40;
+
+/** Höchstens so viele Geräte kennt ein Tisch; das am längsten nicht gesehene, nicht verbundene macht Platz. */
+export const DEVICE_LIMIT = 30;
+
+/** Höchstens so viele Bilder hält ein Tisch (gezeigte und gerade hochgeladene). */
+export const IMAGE_COUNT_LIMIT = 60;
+
+/** Schließgründe des Dienstes: Gerät getrennt bzw. neuer Einladungscode (4003), Tisch aufgelöst (4004). */
+export const CLOSE_REMOVED = 4003;
+export const CLOSE_DISSOLVED = 4004;
+
+/** Antwort auf „Neuer Einladungscode“. */
+export interface NewCode {
+  code: string;
+}
 
 /** Größtes Bild, das der Dienst annimmt (Bytes). Weltwerk verkleinert vorher. */
 export const IMAGE_LIMIT = 1_800_000;
@@ -61,7 +78,7 @@ export function parseServerMessage(raw: string): ServerMessage | null {
     const m = JSON.parse(raw) as unknown;
     if (!m || typeof m !== 'object') return null;
     const t = (m as { t?: unknown }).t;
-    if (t === 'hello' || t === 'shown' || t === 'players') return m as ServerMessage;
+    if (t === 'hello' || t === 'shown' || t === 'players' || t === 'bye') return m as ServerMessage;
     return null;
   } catch {
     return null;
