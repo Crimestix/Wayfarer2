@@ -14,7 +14,7 @@ import { exportProject, isTauri } from '../storage/tauriStore';
 import type { Workspace } from '../storage/workspace';
 import { AssignDialog, NoticeBar } from './AssignDialog';
 import { withOwnQuestions } from './questionOps';
-import { AppContext, readLocal, useApp, useWorkspace, writeLocal, type AppApi, type AssignTarget, type NewPageRequest, type Notice, type Point, type TabRequest } from './context';
+import { AppContext, readLocal, useApp, useWorkspace, writeLocal, type AppApi, type AssignTarget, type NewPageRequest, type Notice, type PasteImportRequest, type Point, type TabRequest } from './context';
 import { PageIcon } from './icons';
 import { Menu, type MenuEntry } from './Menu';
 import { CalendarView } from './CalendarView';
@@ -28,7 +28,8 @@ import { SrdImportDialog } from './SrdImport';
 import { PlayersDialog } from './Players';
 import { useKeepPlayerLink } from './playerLink';
 import { lacksLkMaps, lacksLkTimelines } from '../import/legendkeeper';
-import { GanttChart, Map as MapIcon } from 'lucide-react';
+import { ClipboardPaste, GanttChart, Map as MapIcon } from 'lucide-react';
+import { PasteImportDialog } from './PasteImport';
 import { PageView } from './PageView';
 import { PlayBar } from './PlayBar';
 import { QuestionsDialog } from './QuestionsDialog';
@@ -114,6 +115,9 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [newMenu, setNewMenu] = useState<{ at: Point; entries: MenuEntry[] } | null>(null);
   const [kindNamesOpen, setKindNamesOpen] = useState(false);
+  /** „Aus Text übernehmen …“: offen mit Ziel-Vorschlag und schon Eingefügtem; danach ggf. „Spieler am Tisch“. */
+  const [pasteImport, setPasteImport] = useState<PasteImportRequest | null>(null);
+  const [pastePlayers, setPastePlayers] = useState(false);
   const focusTitleFor = useRef<string | null>(null);
 
   useEffect(() => {
@@ -290,7 +294,11 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
         flushEditors();
         setAssignTarget(target);
       },
-      notify: setNotice,
+      notify: (next) => setNotice((cur) => (next.soft && cur && !cur.soft && (cur.undo || cur.action) ? cur : next)),
+      openPasteImport: (req) => {
+        flushEditors();
+        setPasteImport(req ?? {});
+      },
       openStoryKindNames: () => {
         flushEditors();
         setKindNamesOpen(true);
@@ -356,6 +364,15 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
       {notice && <NoticeBar notice={notice} onClose={() => setNotice(null)} />}
       {newMenu && <Menu at={newMenu.at} entries={newMenu.entries} onClose={() => setNewMenu(null)} />}
       {kindNamesOpen && <StoryKindNamesDialog onClose={() => setKindNamesOpen(false)} />}
+      {pasteImport && (
+        <PasteImportDialog
+          onClose={() => setPasteImport(null)}
+          {...(pasteImport.near ? { near: pasteImport.near } : {})}
+          {...(pasteImport.initial ? { initial: pasteImport.initial } : {})}
+          onOpenPlayers={() => setPastePlayers(true)}
+        />
+      )}
+      {pastePlayers && <PlayersDialog onClose={() => setPastePlayers(false)} />}
     </AppContext.Provider>
   );
 }
@@ -662,6 +679,7 @@ ${ws.store.location}`} onClick={props.onLeave}>
             { label: 'Reiter aus LegendKeeper nachholen …', icon: <FileInput size={15} />, onSelect: () => setRepairing(true) },
             { label: 'Mitschrift aus Wayfarer übernehmen …', icon: <History size={15} />, onSelect: () => setW1Import(true) },
             { label: 'Regelwerk übernehmen … (SRD 5.2.1, 5E-kompatibel)', icon: <Library size={15} />, onSelect: () => setSrdImport(true) },
+            { label: 'Aus Text übernehmen …', note: 'Kopierten Regeltext als neue Seiten anlegen', icon: <ClipboardPaste size={15} />, onSelect: () => app.openPasteImport?.() },
             { label: 'Projekt exportieren …', icon: <Download size={15} />, onSelect: () => void exportNow() },
           ]}
         />

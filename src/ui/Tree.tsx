@@ -1,10 +1,11 @@
 import {
-  ArrowUpRight, ChevronRight, Columns2, ChevronsDownUp, ChevronsUpDown, Copy, Ellipsis, EyeOff, Eye, FolderInput, House, LayoutTemplate, ListChecks, Pencil, Pin, PinOff, Plus, Shapes, Tags, Trash, Unlink, UserRound, UserRoundX,
+  ArrowUpRight, ChevronRight, ClipboardPaste, Columns2, ChevronsDownUp, ChevronsUpDown, Copy, Ellipsis, EyeOff, Eye, FolderInput, House, LayoutTemplate, ListChecks, Pencil, Pin, PinOff, Plus, Shapes, Tags, Trash, Unlink, UserRound, UserRoundX,
 } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { AREA_INFO } from '../domain/areas';
 import { RULES_AREAS } from '../domain/rulesPackage';
 import { toggleQuickLink } from '../domain/home';
+import { pasteNearOf } from '../domain/pasteView';
 import { keyLabel } from '../domain/keys';
 import { displayTitle, MAIN_TAB_NAME, makeId } from '../domain/pages';
 import { dropSlot, movePlacement, placementLabel, placementTab, placementTabName, renamePlacement } from '../domain/placements';
@@ -208,10 +209,12 @@ export function Tree({ section, expanded, setExpanded, rootId = null, showCurren
   const menuEntries = (page: Page): MenuEntry[] => {
     const at = menu?.at ?? { x: 0, y: 0 };
     const kind = storyKindOf(page);
+    const near = section === 'templates' ? null : pasteNearOf(page);
     return [
       ...besideEntry({ page }),
       ...(section === 'story' ? [...storyMenuEntries(app, page, tree.children(page.id, section).length > 0), 'separator' as const] : []),
       { label: section === 'story' ? 'Unterseite anlegen …' : 'Unterseite anlegen', icon: <Plus size={15} />, onSelect: () => newChild(page, at) },
+      ...(near && app.openPasteImport ? [{ label: 'Aus Text übernehmen …', icon: <ClipboardPaste size={15} />, onSelect: () => app.openPasteImport?.({ near }) }] : []),
       ...(section === 'story'
         ? [{ label: 'Art …', icon: <Shapes size={15} />, hint: kind ? kindName(ws.story.kindNames, kind) : 'keine', onSelect: () => setSubMenu({ at, entries: kindChoiceEntries(app, page) }) }]
         : []),

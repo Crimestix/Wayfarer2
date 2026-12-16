@@ -321,13 +321,26 @@ export function NoticeBar({ notice, onClose }: { notice: Notice; onClose: () => 
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
-    if (notice.undo) return undefined;
+    if (notice.undo || notice.action) return undefined;
     const t = window.setTimeout(() => close.current(), 4000);
     return () => window.clearTimeout(t);
   }, [notice]);
   return (
     <div className="notice" role="status">
       <span>{notice.text}</span>
+      {notice.action && (
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            notice.action?.run();
+            // Mit „Zurücknehmen“ bleibt die Meldung stehen – die Wahl soll nicht verloren gehen.
+            if (!notice.undo) onClose();
+          }}
+        >
+          {notice.action.label}
+        </button>
+      )}
       {notice.undo && (
         <button
           type="button"

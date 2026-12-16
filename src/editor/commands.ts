@@ -1,6 +1,6 @@
 import type { Editor, JSONContent, Range } from '@tiptap/core';
 import {
-  AtSign, BedDouble, BookOpenText, ChevronRight, CircleQuestionMark, ClipboardList, Columns2, Diamond, Code, EyeOff, Gauge, Heading1, Heading2, Heading3, Image, Info, Link2, List, ListOrdered, ListPlus, ListTodo, Minus, Pilcrow, Quote,
+  AtSign, BedDouble, BookOpenText, ChevronRight, CircleQuestionMark, ClipboardList, ClipboardPaste, Columns2, Diamond, Code, EyeOff, Gauge, Heading1, Heading2, Heading3, Image, Info, Link2, List, ListOrdered, ListPlus, ListTodo, Minus, Pilcrow, Quote,
   Award, Dna, GitBranch, ScrollText, ShieldHalf, Sparkles, Swords, Table, TableProperties,
   type LucideIcon,
 } from 'lucide-react';
@@ -123,12 +123,14 @@ export function pickImageFile(): Promise<File | null> {
 /**
  * `newStats`: Daten eines neuen Werte-Blocks – der Editor kennt die Feldsätze der Kampagne und weiß, ob die Seite im
  * Regelwerk steht. `layoutFor`: die Anordnung als Wertekasten zu diesen Werten (aus ihrer Feldliste), sonst null.
+ * `pasteImport`: öffnet „Aus Text übernehmen …“ (nur auf Seiten in Regelwerk, Zauber, Gegenstände); fügt nichts ein.
  */
 export function slashItems(
   saveImage: (f: File) => Promise<string>,
   newStats: () => Stats = () => emptyStats([], false),
   layoutFor: (stats: Stats) => StatLayout | null = () => null,
   newStatblock: () => Stats = newStats,
+  pasteImport?: () => void,
 ): SlashItem[] {
   /** Ein Block kommt an die Stelle, dahinter eine leere Zeile mit der Schreibmarke – weitergeschrieben wird darunter. */
   const insertBlock = (e: Editor, r: Range, node: JSONContent) => e.chain().focus().deleteRange(r).insertContent([node, { type: 'paragraph' }]).run();
@@ -284,6 +286,21 @@ export function slashItems(
       },
     },
     { title: 'Verweis auf Seite', group: 'insert', hint: '@', keywords: 'link mention seite', icon: AtSign, run: (e, r) => e.chain().focus().deleteRange(r).insertContent('@').run() },
+    ...(pasteImport
+      ? [
+          {
+            title: 'Aus Text übernehmen …',
+            group: 'insert' as const,
+            description: 'Kopierten Regeltext als neue Seiten anlegen',
+            keywords: 'import einfügen kopieren regeltext pdf klasse unterklasse zauber talent hintergrund spezies gegenstand',
+            icon: ClipboardPaste,
+            run: (e: Editor, r: Range) => {
+              e.chain().focus().deleteRange(r).run();
+              pasteImport();
+            },
+          },
+        ]
+      : []),
   ];
   // Gruppen in fester Reihenfolge, innerhalb einer Gruppe wie oben aufgeführt.
   return GROUP_ORDER.flatMap((g) => items.filter((i) => i.group === g));

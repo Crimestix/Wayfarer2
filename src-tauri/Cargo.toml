@@ -1,6 +1,6 @@
 [package]
 name = "wayfarer2"
-version = "0.1.21"
+version = "0.1.22"
 description = "Wayfarer – Werkzeug des Spielleiters"
 edition = "2021"
 

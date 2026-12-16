@@ -1,0 +1,521 @@
+# Einfüge-Import „Aus Text übernehmen …“ – Vertrag
+
+Stand 16. 12. 2026, mit dem Spielleiter vereinbart. Er besitzt die Bücher, markiert und kopiert **selbst** Text (D&D
+Beyond oder PDF) und fügt ihn in Weltwerk ein. Weltwerk macht daraus fertige Seiten wie beim SRD-Import – Gliederung,
+Werte-Block, Regelbausteine – und zeigt vorher alles in einer Vorschau.
+
+**Grundsätze (gelten für jede Datei unten):**
+
+- Nur **neue** Seiten. Nie wird eine vorhandene Seite geändert, überschrieben, verschoben oder gelöscht.
+- Nie Daten verlieren: Jeder eingefügte Satz landet auf einer Seite (als Text, als Wert oder beides). Was als Wert
+  erkannt und deshalb aus dem Text genommen wird, ist ausdrücklich in `consumed` aufgeführt; alles andere bleibt Text.
+- Nie einschränken: Unsicheres ist ein Hinweis (`PasteHint`), nie ein Hindernis. Art, Ziel, Titel und Doppel-Wahl sind
+  vor dem Anlegen änderbar. Nichts ist Pflicht.
+- Nichts erfinden: Eine Regel-Wirkung entsteht nur aus einem gedruckten Satz. Nicht Gefundenes bleibt auf der Vorgabe
+  von `emptyRule` mit Hinweis `field-missing`.
+- Der Text bleibt in seiner Sprache (Englisch bleibt Englisch). Übersetzt wird nichts; nur die Regel-**Kennungen**
+  (Fertigkeit `stealth`, Schaden `cold` …) sind sprachunabhängig.
+- Öffentliches Repository: Tests nur mit erfundenen Texten (`src/domain/__fixtures__/pasteSamples.ts`) oder SRD 5.2.1
+  aus `content/srd-5.2.1`. Nie Text aus Spielerhandbuch, Xanathar, Tasha … eintippen oder nachahmen. Kein Zugriff auf
+  D&D Beyond, kein Abgrasen, kein Herunterladen.
+- Fachlogik rein in `src/domain/paste*.ts` mit vitest; die Komponente rechnet nicht. TypeScript strikt, keine `any`.
+
+## 0. Kette und Dateien
+
+```
+Zwischenablage (text/html, text/plain)
+  └─ UI: DOMParser → htmlTreeFromDom(doc.body)            → PasteHtmlNode | null
+pasteParse(html, text)                                     → PasteDoc          KERN-A
+pasteEntries(doc)                                          → PasteEntry[]      KERN-A
+  (retypeEntry, joinWithPrevious – Änderungen des Spielleiters)
+buildPasteContext(pages, makeId, now, near?)               → PasteContext      KERN-B
+inferRules(entry)                                          → PasteInference    KERN-B (von entryToPages gerufen)
+entryToPages(entry, ctx)                                   → PasteDraftSet     KERN-B
+planPasteImport(sets, choices, pages, now)                 → PastePlan         KERN-B
+  └─ UI: ws.put(plan.pages, { immediate: true })  · Zurücknehmen: ws.put(undoPasteImport(plan.created, get, now))
+```
+
+Alle Typen: `src/domain/pasteTypes.ts` (gehört dem Vertrag). Stubs liegen an (leere Ergebnisse, `tsc` grün).
+
+### Entscheidung: HTML-Bereinigung ohne DOM im Kern
+
+Der Kern bekommt einen **schlichten Baum** (`PasteHtmlNode`), kein DOM. Gründe:
+
+1. vitest läuft mit `environment: 'node'` (vite.config.ts); dort gibt es kein `DOMParser`. Der Kern bleibt damit in jedem
+   Test ohne Umgebungswechsel prüfbar, Tests können Bäume auch von Hand bauen.
+2. Einen eigenen HTML-Zerleger zu schreiben wäre fehleranfällig (D&D Beyond liefert verschachtelte `span`/`div`,
+   Entitäten, Windows-Fragmentkopf `<!--StartFragment-->`). Der Browser bzw. die Webview von Tauri zerlegt das
+   zuverlässig – also macht das das UI mit `new DOMParser().parseFromString(html, 'text/html')`.
+3. Keine neue Abhängigkeit. `htmlTreeFromDom` (KERN-A, `pasteHtml.ts`) liest nur die Schnittstelle des übergebenen
+   Knotens (`DomLike`: nodeType, nodeName, nodeValue, childNodes, getAttribute) – keine globalen DOM-Namen. Tests von
+   `htmlTreeFromDom` nutzen jsdom (schon Entwicklungs-Abhängigkeit, siehe `src/editor/*.test.ts`) mit der Kopfzeile
+   `// @vitest-environment jsdom`; alle anderen Tests bleiben in `node`.
+
+## 1. Gliederung: `pasteParse(html, text) → PasteDoc` (KERN-A)
+
+`html !== null` (und der Baum hat Text) → HTML-Weg (`htmlToBlocks`), sonst Klartext-Weg (`healPdfLines` +
+`plainToBlocks`). `doc.lang` aus `detectLanguage` über den ganzen Text.
+
+### 1.1 HTML (`pasteHtml.ts`)
+
+- `htmlTreeFromDom`: Kommentare, `script`, `style`, `head`, `meta`, `link`, `button`, `svg`, `img` fallen weg, ebenso
+  unsichtbare Elemente samt Inhalt (Attribut `hidden`, `aria-hidden="true"`, `display:none`, `visibility:hidden`). Tags
+  klein. Attribute nur `style`, `class`, `colspan`, `rowspan`. Text unverändert (Entitäten sind schon aufgelöst).
+- `htmlToBlocks`:
+  - `h1`–`h6` → `h` mit Ebene. `p`, `div` mit Text, `blockquote` → `p`. `<br><br>` trennt Absätze; ein einzelnes `<br>`
+    wird ein Leerzeichen – außer vor einem fetten „Etikett:“ (`<br><strong>Range:</strong> …`), dort trennt es auch.
+  - `ul`/`ol` > `li` → Liste (verschachtelt erlaubt).
+  - `table` → `table`: `caption` oder fetter Absatz direkt davor (wenn er auf „Spells“/„Zauber“/„Table“/„Tabelle“
+    endet) → `caption`; erste Zeile aus `th` oder in `thead` → `head`; `colspan` wird mit leeren Zellen aufgefüllt;
+    alle Zeilen gleich breit.
+  - Marken: `strong`, `b`, `font-weight ≥ 600`/`bold` → `b`; `em`, `i`, `font-style: italic` → `i`. Nachbarn mit
+    gleichen Marken verschmelzen; Leerraum geglättet (keine doppelten, keine am Rand eines Absatzes).
+  - Links (`a`): nur der Text bleibt. Leere Absätze und reine Leerzeichen fallen weg.
+- Klartext im HTML (`pasteParse`): steht aller Text in `<pre>`, oder ergibt das HTML nur einen Absatz ohne jede
+  Struktur, während der Klartext ≥ 3 Zeilen hat, gilt der Klartext-Weg (1.2) – so bleiben Zeilen und Spalten erhalten.
+
+### 1.2 Klartext / PDF (`pastePlain.ts`)
+
+- `healPdfLines(text, lang)`:
+  - Zeilenenden vereinheitlichen. Eine kurze Zeile (≤ 60 Zeichen, ohne Satzzeichen am Ende), die **mindestens zweimal
+    gleich** vorkommt (auch mit angehängter Seitenzahl „Elaris Compendium 41“), ist Kopf-/Fußzeile und fällt weg →
+    Hinweis `pdf-cleaned` (mit der Zeile im Text) – aber nur, wenn sie **mindestens einmal an einem Seitenwechsel**
+    steht: trägt eine Seitenzahl, steht neben einer Seitenzahl, einem Seitenvorschub (`\f`), am Anfang/Ende des Texts
+    oder neben einer solchen Kopf-/Fußzeile. **Nie** Kopf-/Fußzeile sind Zeilen, die Daten tragen: bekannte Kopfzeilen
+    („Range: 60 feet“, „Zeitaufwand: Aktion“, „Größe: Klein“), Grad-, Art- und Kategorie-Zeilen, Merkmal-Überschriften.
+  - Seitenzahlen: „Seite 4“, „– 5 –“ immer; eine Zeile **nur mit einer Zahl** nur neben einer Leerzeile, dem Rand des
+    Texts oder einer Kopf-/Fußzeile – und nie, wenn daneben eine kurze Zelle ohne Satzende oder eine weitere Zahl steht
+    (Tabellen aus dem PDF: „Charges⏎3⏎Weight⏎2“ bleibt).
+  - Trennstrich am Zeilenende: `Buchstabe-⏎kleinbuchstabe` → zusammen ohne Strich („verbor-⏎genen“ → „verborgenen“).
+    **Bleibt** mit Strich, wenn das nächste Wort ein Bindewort ist (de: und, oder, bis, sowie; en: and, or, to) →
+    „Feuer- und“; oder groß beginnt („Nord-⏎Süd“ → „Nord-Süd“, „Kerzen-⏎stummel“ → „Kerzenstummel“).
+- `plainToBlocks(lines, lang)`:
+  - Leerzeile = Absatzgrenze. Sonst gehören Folgezeilen zum Absatz, außer die Zeile endet mit `.`, `:`, `!`, `?` und die
+    nächste beginnt groß **und** ist kurz genug, um eine Überschrift oder Kopfzeile zu sein (siehe unten).
+  - Kopfzeilen der Art `Wort(e): Wert` (Casting Time, Range, Zeitaufwand, Reichweite, Weight, Gewicht …) bleiben eigene
+    Absätze; der Teil bis `:` wird `b` (damit KERN-B dasselbe sieht wie bei HTML).
+  - Grad-Zeile eines Zaubers („Erkenntnismagie des 2. Grades (…)“, „Level 2 Divination (…)“) und Art-Zeile eines
+    Gegenstands („Wundersamer Gegenstand, ungewöhnlich (…)“) bleiben eigene Absätze.
+  - Merkmal-Überschriften `Level 3: Name` / `Stufe 3: Name` / `3rd-Level Feature` sind eigene Zeilen → `h` Ebene 3.
+  - Titel: die erste nicht leere Zeile → `h` Ebene 1, wenn sie kurz ist (≤ 60 Zeichen) und nicht mit Satzzeichen endet.
+    Weitere geratene Überschriften (kurz, ohne Satzende, gefolgt von einem Absatz) → `h` Ebene 2 + Hinweis
+    `heading-unsure`. Steht davor nur ein Satzende (keine Leerzeile, kein Titel, keine Tabelle, keine Kopfzeile), muss
+    die Zeile wie eine Überschrift gebaut sein: jedes Wort groß außer kleinen Bindewörtern, das letzte kein Artikel und
+    keine Präposition („Die Fischer“ ja, „Die Kreatur muss dann einen erfolgreichen“ nein).
+  - Listen: Zeilen mit `•`, `-`, `–`, `1.`/`1)` am Anfang.
+  - Tabellen: ≥ 2 Folgezeilen, die sich an Läufen von ≥ 2 Leerzeichen (oder Tab) in gleich viele (≥ 2) Spalten teilen.
+    Erste Zeile ist `head`, wenn sie keine Zahl in Spalte 1 hat. Immer Hinweis `table-unsure`. Teilt es sich nicht
+    sauber (PDF hat Spalten zu einfachen Leerzeichen gemacht): Absätze + Hinweis `table-unsure` („Tabelle nicht
+    erkannt – als Text übernommen“).
+  - Satzende-Leerraum glätten. Nie ein Wort ändern.
+
+### 1.3 Sprache
+
+`detectLanguage(text)`: Zählen von Kennwörtern. en: the, you, your, of, and, Level, Casting Time, Range, Duration,
+Proficiency, Rest, Action, feet. de: der, die, das, und, du, dein, Stufe, Zeitaufwand, Reichweite, Wirkungsdauer, Übung,
+Rast, Aktion, Meter, Umlaute/ß zählen doppelt. Mehrheit mit Vorsprung ≥ 30 % → `sure`; sonst Mehrheit (Gleichstand:
+`de`) `unsure` + Hinweis `lang-unsure` im Doc. Jeder Eintrag bekommt seine eigene Sprache (gemischte Einfügungen).
+
+### 1.4 Hinweis beim Einfügen
+
+`looksStructured(html, text)`: geprüft werden höchstens die ersten 20 000 Zeichen Klartext (ein ganzes Kapitel friert
+das Einfügen nicht ein; `plainToBlocks` rechnet ohnehin linear); ≥ 600 Zeichen **und** (≥ 2 Stufen-Überschriften `Level n:`/`Stufe n:` **oder** eine
+Zauber-Grad-Zeile mit ≥ 2 Kopfzeilen **oder** Titel + ≥ 3 Überschriften). Nur für den Hinweis im Editor.
+
+## 2. Einträge: `pasteEntries(doc) → PasteEntry[]` (KERN-A)
+
+### 2.1 Aufteilen
+
+- Kandidaten-Titel: die oberste Überschriftsebene im Dokument. Kommt sie genau einmal vor, ist sie der Titel eines
+  einzigen Eintrags; die Ebenen darunter sind Teile.
+- Kommt die oberste Ebene mehrfach vor (mehrere Zauber, Talente, Gegenstände hintereinander) → je Überschrift ein
+  Eintrag.
+- Zauber-Folgen ohne Überschriften (PDF): eine kurze Zeile, der unmittelbar eine Grad-Zeile folgt, beginnt einen
+  Eintrag.
+- Text vor dem ersten Titel → eigener Eintrag `page` mit Titel aus dem ersten Satz (≤ 60 Zeichen) und Hinweis
+  `loose-text`. „Mit vorherigem zusammenlegen“ am nächsten Eintrag: der **hintere** bleibt Grundlage (Titel, Art,
+  Sicherheit, Schlüssel und Wahl), der lose Text steht vorn als Einleitung. Zwei echte Einträge: der vordere bleibt,
+  der Titel des hinteren wird `h` Ebene 2. Ohne jede Überschrift: ein Eintrag, Titel = erste Zeile.
+- `key` = `e<Index>`; `title` = Text der Überschrift ohne Marken, Leerraum geglättet; `blocks` = alles danach bis zum
+  nächsten Eintrag.
+
+### 2.2 Art erkennen (erste passende Regel gewinnt; `sure`, wenn das Muster eindeutig ist)
+
+| Art | Muster (en / de), meist in den ersten 3 Bausteinen |
+|---|---|
+| `spell` | Grad-Zeile: `Level n <Schule>`, `<Schule> Cantrip` / `<Schule> des n. Grades`, `<Schule>-Zaubertrick`, `Zaubertrick der <Schule>`, `n. Grad, <Schule>`; dazu ≥ 2 von Casting Time/Range/Components/Duration bzw. Zeitaufwand/Reichweite/Komponenten/Wirkungsdauer |
+| `subclass` | Zeile `<Klasse> Subclass` / `<Klasse>-Unterklasse` / `Unterklasse des/der <Klasse>` **oder** Titel `Path of / Circle of / College of / Oath of / Domain …` mit Teilen `Level n:`/`Stufe n:` und kleinste Stufe ≥ 2 |
+| `class` | `Core <Name> Traits` / `Hit Point Die` / `Trefferpunktwürfel` / Stufentabelle mit Spalte `Class Features`/`Klassenmerkmale`, Teile ab `Level 1:` |
+| `feat` | Zeile `Origin Feat`, `General Feat`, `Fighting Style Feat`, `Epic Boon Feat` / `Herkunftstalent`, `Allgemeines Talent`, `Kampfstil-Talent`, `Epische Gabe`; optional `(Prerequisite: …)` / `(Voraussetzung: …)` |
+| `background` | ≥ 2 Kopfzeilen von Ability Scores, Feat, Skill Proficiencies, Tool Proficiency, Equipment / Attributswerte, Talent, Fertigkeitsübungen, Werkzeugübung, Ausrüstung |
+| `species` | ≥ 2 Kopfzeilen von Creature Type, Size, Speed / Kreaturtyp, Größe, Bewegungsrate |
+| `item` | Zeile `<Art>, <Seltenheit>` mit Art Wondrous Item, Armor, Weapon, Ring, Potion, Rod, Scroll, Staff, Wand / Wundersamer Gegenstand, Rüstung, Waffe, Ring, Trank, Zepter, Schriftrolle, Stab, Zauberstab und Seltenheit Common…Artifact / gewöhnlich…Artefakt; optional `(Requires Attunement …)` / `(erfordert Einstimmung …)` |
+| `page` | sonst; `kindSure: 'unsure'` + Hinweis `kind-unsure`, wenn ein schwaches Muster da war (z. B. nur `Level 3:`-Teile) |
+
+### 2.3 Teile, Einleitung, Elternname
+
+- Klasse, Unterklasse: Teile = Überschriften unter dem Titel (`style: 'heading'`), `level` aus `Level n:` / `Stufe n:`
+  / `n. Stufe:` / `nth-Level` (Name ohne diesen Vorsatz). Unterklasse ohne Überschriften (PDF): Absätze, die mit
+  `Level n: Name` beginnen.
+- Spezies, Talent: Teile = Absätze, die mit einem fetten (oder fett-kursiven) Lauf enden auf `.` oder `:` beginnen
+  (`style: 'lead'`); im PDF: `Name. Satz…` mit ≤ 5 Wörtern vor dem Punkt, nur wenn ≥ 2 solche Absätze folgen.
+- `intro` = alles vor dem ersten Teil.
+- `parentName` (nur Unterklasse) = gedruckter Klassenname aus der Unterklassen-Zeile.
+- `retypeEntry(entry, kind)` rechnet Teile/`parentName` für die neue Art neu; `joinWithPrevious` legt zwei Einträge
+  zusammen (zweiter Titel wird `h` Ebene 2).
+
+## 3. Abbildung: `entryToPages(entry, ctx) → PasteDraftSet` (KERN-B)
+
+### 3.1 Kontext
+
+`buildPasteContext(pages, makeId, now, near?)` sucht in lebenden Seiten (nicht im Papierkorb) Feldlisten des SRD:
+Werte-Blöcke mit `stats.define` und Kennung `srd521-fs-<key>` für `spell`, `item`, `feature`, `species`,
+`background`, `feat`, `class` (über `blockSources`). `fieldSets[key] = { ref: {page: <Seite>, key: <Block-Kennung>},
+fields: <Kopie der Felder> }`. Vorlagen des SRD: lebende Seiten `srd521-template-<art>` (spell, item, class,
+subclass, feature, species, background, feat) → `kindIds` und Symbol.
+
+### 3.2 Seiten je Art
+
+Gemeinsam (wie srdImport, FORMAT.md § 5): `content = docOf([...])` – Werte-Block ganz oben (`{type:'wwBlock',
+attrs:{data:{id:'<id>-stats', kind:'stats', stats:{title:'', def: fieldSet.ref, fields: fieldSet.fields, values}}}}`,
+Werte über `srdFieldId(key)`, leere weg, `dropDerived` wie srdImport), dann Regelbaustein(e) (`ruleBlockNode`,
+Kennung `<id>-rule`), dann Stufen-Block (`<id>-levels`), dann Text (`pasteBlocksToDoc` der nicht verbrauchten
+Bausteine), am Ende ein leerer Absatz. `pasteBlocksToDoc`: Abbildung wie `srdBlocksToDoc` (FORMAT.md § 3), `b`+`i`
+→ beide Marken, Überschrift Ebene 1 → 2, Ebene 5/6 → 4, Tabellen gleich breit mit `colspan/rowspan/colwidth`.
+**Fehlt die Feldliste**: kein Werte-Block, stattdessen Seitenleisten-Block `fields` (Zeilen „Name: Wert“ mit deutschen
+Feldnamen) + Hinweis `fieldset-missing`. Kein `origin`. `aliases` leer (Titel wie gedruckt).
+
+| Art | Oberste Seite | Unterseiten |
+|---|---|---|
+| `spell` | Werte (Feldliste spell: Grad, Schule, Zeitaufwand, Reichweite, Komponenten, Wirkungsdauer, Konzentration „Ja/Nein“, Ritual „Ja/Nein“); Verweiszeile **„Klassen: “** (fett) mit `pageLink` je Klassenname, der eindeutig eine lebende Seite im Regelwerk ist (Titel oder Zweitname, ohne Groß/klein), sonst schlichter Text; Text ohne `spell.consumed` (Absatz „Using a Higher-Level Spell Slot“/„Auf höheren Graden“ bleibt Text) | – |
+| `item` | Werte (Feldliste item: Kategorie, Seltenheit, Einstimmung, Gewicht, Preis); Text ohne die verbrauchte Kopfzeile | – |
+| `class` | Werte (Feldliste class), Baustein `class`, Stufen-Block aus der Stufentabelle (s. u.), Einleitung | je Teil eine Seite: Werte (Feldliste feature: „Stufe“), Baustein `feature` (falls erkannt), Text; Ordnung = Stufe·100 + Index |
+| `subclass` | Baustein `subclass`, Einleitung (Tabelle immer vorbereiteter Zauber bleibt auch als Text) | je Teil eine Seite wie bei `class` |
+| `species` | Werte (Feldliste species), Baustein `species`, Einleitung, `h2` „Merkmale“ (de) / „Traits“ (en), je Teil ein Absatz `**Name:** Rest` (fett, wie SRD-Spezies) und direkt danach – wenn erkannt – Baustein `feature` mit Kennung `<id>-rule-<srdNameSlug(name)>` | – |
+| `background` | Werte (Feldliste background), Baustein `background`, Verweiszeile „Talent: “ mit Link, wenn das Talent eindeutig eine Seite ist; Text ohne verbrauchte Kopfzeilen | – |
+| `feat` | Werte (Feldliste feat: Kategorie, Voraussetzung, Wiederholbar), Baustein `feat` mit den Wirkungen/Wahlen der Teile; Text vollständig | – |
+| `page` | nur Text | – |
+
+**Stufentabelle → Stufen-Block** (`Levels`): Tabelle, deren erste Spalte Stufen 1–20 zeigt (`1`, `1st`, `1.`).
+Spalten-Kennung `paste-c-<srdNameSlug(Kopf)>`; Spalte „Level/Stufe“ fällt weg; „Proficiency Bonus/Übungsbonus“ →
+Zahl mit `sign`; „Class Features/Klassenmerkmale“ → Verweis-Zellen (`LevelLink`) auf die Entwürfe der Teile mit
+gleichem Namen, unbekannte Namen als Text; ganz numerische Spalten → Zahl, sonst Text; „—“ leer. Die Tabelle bleibt
+**nicht** zusätzlich als Text (sie ist im Block); bei Zweifel (Spalten ungleich) bleibt sie Text + Hinweis
+`table-unsure`.
+
+### 3.3 Ziel-Vorschlag (`target`, `targetOptions`)
+
+Gesucht nur unter lebenden Seiten des Bereichs; „Seite mit Titel X“ = Titel **oder** Zweitname, ohne Groß/klein und
+Leerraum am Rand (SRD-Seiten tragen den englischen Namen als Zweitnamen – „Barbarian“ findet „Barbar“). Bevorzugt
+die SRD-Gruppe (`srd521-group-…`), wenn sie lebt.
+
+| Art | Bereich | Elternseite (erste, die es gibt) |
+|---|---|---|
+| `spell` | spells | „Zaubertricks“ (Grad 0) / „n. Grad“ → sonst oben |
+| `item` | items | Untergruppe nach Art unter „Magische Gegenstände“ (Wondrous/Wundersam → „Wundersame Gegenstände“, Ring → „Ringe“, Potion/Trank → „Tränke“, Armor → „Rüstungen“, Weapon → „Waffen“, Wand → „Zauberstäbe“, Staff → „Stäbe“, Rod → „Zepter“, Scroll → „Schriftrollen“) → „Magische Gegenstände“ → oben |
+| `class` | rules | „Klassen“ → oben |
+| `subclass` | rules | Seite der Klasse `parentName` mit Baustein `class` (sonst irgendeine mit dem Titel) → „Klassen“ + Hinweis `parent-missing` → oben |
+| `species` | rules | „Spezies“ |
+| `background` | rules | „Hintergründe“ |
+| `feat` | rules | Kategorie-Gruppe („Herkunftstalente“, „Allgemeine Talente“, „Kampfstil-Talente“, „Epische-Gabe-Talente“) → „Talente“ |
+| `page` | `near.area` oder rules | `near.parentId` oder oben |
+
+`near` (Rechtsklick): passt `near.area` zum Bereich der Art (oder Art `page`), ist `near` der Vorschlag (`sure`);
+sonst die zweite Möglichkeit. `targetOptions` = Vorschlag, `near`, „oben im Bereich“ – ohne Doppel. `label` =
+Pfad („Regelwerk › Klassen › Barbar“). `sure: 'unsure'`, wenn eine Stufe der Kette fehlte.
+
+### 3.4 Doppel
+
+`duplicate` = erste lebende Seite **im Zielbereich** mit gleichem Titel/Zweitnamen wie `entry.title` (gleiche Regel wie
+oben) + Hinweis `duplicate` („Gibt es schon: Regelwerk › … – überspringen oder als neue Seite anlegen“). Nie
+überschreiben, nie zusammenführen. Mit eigener Wahl gilt `duplicateFor(set, choice, pages)`: neu gesucht mit eigenem
+Titel und im Bereich des eigenen Ziels (umbenannt → oft kein Doppel mehr; anderer Bereich → vielleicht eins). Liste,
+Kopf rechts und `planPasteImport` nutzen sie. Gleicher Titel zweimal im selben Einfügen (gleicher Bereich, beide
+angelegt) → nur ein Hinweis beim zweiten (`pasteTwins`), angelegt werden beide.
+
+## 4. Regel-Erkennung: `inferRules(entry) → PasteInference` (KERN-B)
+
+Jedes gesetzte Feld kommt mit `InferredField { path, label, sure, quote }`. Nicht Gefundenes: Vorgabe aus
+`emptyRule(variant)` + Hinweis `field-missing` (z. B. „Größe nicht gefunden – Vorgabe Mittelgroß“). Ein Satz, der
+eindeutig eine Regel ist, aber nicht passt → Wirkung `{t:'note', text: <Satz gekürzt>}` + Hinweis `field-unsure`.
+Längen: Fuß → Meter mit `ft / 5 × 1,5` (30 ft → 9 m, 60 ft → 18 m); deutsche Meter wie gedruckt. Alle Bausteine
+müssen `reviveRuleBlock` **unverändert** überstehen (nichts in `rest`), Kennungen der Wahlen je Seite eindeutig
+(`duplicateChoiceIds` leer) – genau wie `validateSrdRules` es für das SRD prüft.
+
+### 4.1 Satzmuster (Auszug, englisch / deutsch)
+
+| Wirkung (ruleBlocks.ts) | en | de |
+|---|---|---|
+| `uses` count 1, rest long | once per Long Rest; can't … again until you finish a Long Rest | einmal pro Langer Rast; erst wieder nach einer Langen Rast |
+| rest short | … Short or Long Rest | … Kurzen oder Langen Rast |
+| count `{pb:true}` | a number of times equal to your Proficiency Bonus | so oft wie dein Übungsbonus; Anzahl gleich deinem Übungsbonus |
+| count `{ability}` | equal to your Wisdom modifier (minimum of once) | gleich deinem Weisheitsmodifikator (mindestens einmal) |
+| count n | twice / three times / n times | zweimal / dreimal / n-mal |
+| unsicher | „until the next dawn“, „per day“ → rest long + `uses-unsure` | „einmal pro Tag“, „bis zum nächsten Morgengrauen“ → rest long + `uses-unsure` |
+| `action` | as a Bonus Action → bonus; take a Reaction / as a Reaction → reaction; take a Magic action / as an action → action | als Bonusaktion → bonus; als Reaktion → reaction; als (Magie-)Aktion → action |
+| `prof` skill | proficiency in the X skill; proficiency in X and Y | Übung in der Fertigkeit X; Übung in X und Y |
+| `prof` language | speak, read, and write X | X sprechen, lesen und schreiben |
+| `prof` tool / armor / weapon | proficiency with X / training with Light armor / Simple weapons | Übung mit X / Umgang mit leichter Rüstung / einfache Waffen |
+| `resist` | Resistance to X damage | Resistenz gegen X-schaden / Xschaden |
+| `sense` | Darkvision with a range of N feet | Dunkelsicht mit einer Reichweite von N Metern |
+| `speed` add | Your Speed increases by N feet | Deine Bewegungsrate steigt um N Meter |
+| `saveNote` | Advantage on saving throws against … | Vorteil bei Rettungswürfen gegen … |
+| `spell` prepared, `level` | Tabelle „… Spells“ / „Zauber des …“ (Stufe, Zauber): je Zauber, der eindeutig eine Seite im Bereich Zauber ist (Titel/Zweitname) | dasselbe |
+| Wahl abilities | Increase your X or Y score by 1, to a maximum of 20 | Erhöhe deinen X- oder Y-Wert um 1, höchstens auf 20 |
+
+Namen → Kennungen: Fertigkeiten (`SKILLS`, plus englische Namen als Tabelle in pasteRules.ts), Attribute,
+Schadensarten (`DAMAGE_TYPES` + englisch), Sinne, Sprachen (`LANGUAGES` + englisch; Unbekanntes wie geschrieben),
+Werkzeuge (`TOOLS` + englisch; Unbekanntes wie geschrieben). Zauber in der Unterklassen-Tabelle ohne Seite →
+Wirkung `note` („Immer vorbereitet ab Stufe 3: Light“) + Hinweis.
+
+### 4.2 Kopf-Bausteine
+
+- `class`: Angaben aus Kopfzeilen **oder** aus einer zweispaltigen Tabelle „Core … Traits“ / „Grundmerkmale …“
+  (PDF macht daraus eine Tabelle). `hitDie` (Hit Point Die D8 / Trefferpunktwürfel W8), `primary`, Rettungswürfe (`prof save`), Rüstung,
+  Waffen, Werkzeuge, Fertigkeitswahl (Kennung `skills`, count + only), `spellcasting` (Spellcasting Ability /
+  Zauberattribut), `subclassLevel` (Zeile der Stufentabelle oder Teil mit „Subclass/Unterklasse“, sonst 3 + Hinweis).
+  Startausrüstung bleibt Text (`equipment: []` + Hinweis `field-missing`).
+- `subclass`: Wirkungen nur aus der Zaubertabelle; alles Weitere in den Teilen.
+- `species`: `size` (Small/Medium/Klein/Mittelgroß; „Small or Medium“ → beide), `speed` (Meter), `creatureType` wie
+  gedruckt; Dunkelsicht etc. in den Teilen.
+- `background`: `abilities` (drei Attribute), `feat` (Seite, wenn eindeutig, sonst null + Hinweis), Fertigkeiten,
+  Werkzeug als `prof`; `equipment: []` + Hinweis (Text bleibt). Die Verweiszeile „Talent: …“ nimmt den Wert der
+  Kopfzeile (auch bei „**Feat**: Alert“ oder schlicht „Feat: Alert“).
+- `feat`: `category` aus der Kategorie-Zeile, `prerequisite` wie gedruckt, `minLevel` aus „Level 4+“/„Stufe 4+“,
+  `repeatable` nur aus einem eindeutigen Satz: eigene Zeile oder fetter Anfang „Repeatable.“/„Wiederholbar.“ oder
+  „You can take this feat more than once“ / „Du kannst dieses Talent mehrmals wählen“ (Zitat = dieser Satz; ein „not
+  more than once per turn“ in einer Wirkung zählt nicht); Wirkungen und Wahlen der Teile direkt im Baustein.
+- Verbraucht (`consumed`, fällt aus dem Text, Wert steht in der Seitenleiste): ein Absatz „Etikett: Wert“; eine
+  Tabelle nur, wenn **jede** Zeile ein erkanntes Etikett hat (zwei Spalten, ohne Beschriftung; die Kopfzeile zählt
+  dann mit). Sonst werden die erkannten Zeilen übernommen, die Tabelle bleibt im Text, und eine Kopfzeile („Cost |
+  Seed“ über einer Würfeltabelle) wird nie als Wert gelesen. Die Grad-Zeile eines Zaubers fällt nur weg, wenn der
+  Absatz nur aus ihr besteht (`spellLevelLine(...).whole`).
+- Längen: „m“ nur direkt nach Ziffern („18 m“); Zahlwörter fest aufgezählt und nur als ganzes Wort vor
+  „Meter/Metern“ („neun Meter“) – „mit einem Radius von 18 Metern“ ergibt 18, nie 1.
+- Teile (`parts`): `variant: 'feature'`, `levels: [Stufe]` (falls gedruckt), Wirkungen nach 4.1; `uses`-Kennung
+  `u<Teil-Index>`, `action.uses` verweist darauf. Ein Teil ohne Stufe und ohne Wirkung bekommt keinen Baustein.
+
+### 4.3 Werte (`values`)
+
+Zauber: `spell-level` Zahl (Zaubertrick 0), `school` wie gedruckt, `casting-time` (ohne „or Ritual“), `range`,
+`components`, `duration`, `concentration` „Ja/Nein“ (Dauer beginnt mit Concentration/Konzentration), `ritual` „Ja/Nein“.
+Gegenstand: `item-category`, `rarity`, `attunement` (Text in Klammern oder „Ja“/„Nein“), `weight`, `price`.
+Spezies/Hintergrund/Talent/Klasse: die Kopfzeilen wie gedruckt. Merkmal: `feature-levels`.
+
+## 5. Anlegen: `planPasteImport(sets, choices, pages, now) → PastePlan` (KERN-B)
+
+- Je Eintrag: `include === false` → übersprungen. `duplicateFor(set, choice, pages) && onDuplicate !== 'new'` →
+  übersprungen (Vorgabe; Doppel nach eigenem Titel und Ziel, siehe 3.4).
+- Oberste Seite: `newPage({ id, parentId: target.parentId, order: orderAfterLast(Geschwister), area: target.area,
+  title: choice.title ?? draft.title, icon, now })` + `content`, `blocks`, `kindIds` (nur lebende Vorlagen), `aliases`.
+  Ein Ziel, das es nicht (mehr) gibt oder im Papierkorb liegt → oben im Bereich.
+- Unterseiten: `parentId` = Kennung des Entwurfs-Elternteils, gleicher Bereich, `order` aus dem Entwurf.
+- Nur neue Seiten im Ergebnis – ein Test prüft, dass keine Kennung aus `pages` vorkommt.
+- `touchesRelease` = irgendeine Seite in `rules`, `spells` oder `items`.
+- `undoPasteImport(created, get, now)` → dieselben Seiten mit `deletedAt: now`; `deletedRoot: true` genau für die,
+  deren Elternseite nicht selbst unter `created` ist. Fehlende/schon gelöschte Seiten fallen weg. Nie endgültig löschen.
+- `pasteResultText(plan)` → „3 Seiten angelegt (1 Unterklasse mit 5 Merkmalen, 2 Zauber), 1 übersprungen“.
+
+## 6. UI (Dialog, Zugänge, Vorschau)
+
+- **Dialog** `src/ui/PasteImport.tsx` (`PasteImportDialog`, Stub liegt an): Fenster wie SrdImport (`Dialog` aus
+  `Menu.tsx`). Phase 1: großes Einfügefeld „Hier einfügen (Strg+V)“ – `onPaste` liest `text/html` und `text/plain`,
+  baut `htmlTreeFromDom(new DOMParser().parseFromString(html,'text/html').body)`; kein Speichern, kein Netz.
+  Phase 2: links Liste der Einträge (Titel änderbar, Art als Auswahl `PASTE_KIND_NAMES` → `retypeEntry` und neu
+  `entryToPages`, Ziel als Auswahl `targetOptions` + „Andere Stelle …“ (MoveDialog-Muster), Häkchen „anlegen“,
+  bei Doppel Wahl „Überspringen / Als neue Seite“, Hinweise ruhig darunter, „Mit vorherigem zusammenlegen“);
+  rechts die Seite, wie sie wird (`StaticDoc` der Entwürfe, Unterseiten als Liste darunter). Unten: „Anlegen“
+  (Anzahl), „Abbrechen“. Nach „Anlegen“: `flushEditors()`, **ein** `ws.put(plan.pages, {immediate:true})`,
+  `app.notify({ text: pasteResultText(plan), undo })`, und wenn `plan.touchesRelease` und das Regelwerk schon
+  freigegeben war: Hinweis „Regelwerk neu freigeben, damit die Spieler den neuen Stand sehen“ mit Knopf zum
+  Spielerfenster. Gestaltung ruhig (Flächen, feine Linien, Gold nur für Gewähltes).
+- **Zugänge**: Menü „Mehr“ (Shell.tsx, nach „Regelwerk übernehmen …“): „Aus Text übernehmen …“. Rechtsklick auf eine
+  Seite in Regelwerk/Zauber/Gegenstände (Tree.tsx `menuEntries`): „Aus Text übernehmen …“ mit `near = {area,
+  parentId: page.id}`. /-Menü (commands.ts): Eintrag „Aus Text übernehmen …“ in Gruppe `insert` über einen neuen
+  optionalen Parameter von `slashItems` (öffnet den Dialog mit `near` der aktuellen Seite; fügt nichts in den Text
+  ein). Beim Einfügen in eine **leere** neue Seite (Editor.tsx `handlePaste`, `isBlankPage`): wenn
+  `looksStructured(...)`, wird **normal eingefügt** und zusätzlich ein Hinweis gezeigt „Sieht nach einem Regeltext aus
+  – als Seiten übernehmen?“ mit Knopf, der den Dialog mit `initial` öffnet. Nie automatisch. Ohne `near` (in der Seite
+  steht jetzt der Rohtext; die Vorschläge nach Art gelten); im Dialog steht ruhig, dass der eingefügte Text auf der
+  Seite bleibt. Der Hinweis ist `soft`: er verdrängt keine stehende Meldung mit „Zurücknehmen“ oder eigenem Knopf.
+- **Nichts still verwerfen:** Das Fenster gilt als „dirty“, sobald ins Feld getippt ist oder Einträge erkannt sind
+  (Esc/Klick daneben fragen „Eingaben verwerfen?“). „Anderen Text einfügen“ fragt nach, sobald es eigene Wahlen gibt
+  oder zusammengelegt bzw. die Art umgestellt wurde.
+- **Tastatur:** Nach dem Erkennen hat die Liste der Einträge den Fokus (Pfeil hoch/runter wählt, Leertaste schaltet das
+  Häkchen der gewählten Zeile); die Häkchen selbst liegen nicht in der Tab-Reihenfolge.
+
+## 7. Datei-Besitz
+
+Jede Datei hat genau einen Besitzer; andere lesen nur. Ändern am Vertrag (`pasteTypes.ts`, dieses Dokument) nur über
+den Koordinator. `src/domain/__fixtures__/pasteSamples.ts`: alle dürfen **anhängen**, niemand ändert Vorhandenes.
+
+| Besitzer | Dateien |
+|---|---|
+| Vertrag (Koordinator) | `src/domain/pasteTypes.ts`, `docs/einfuege-import.md`, `src/domain/__fixtures__/pasteSamples.ts` (nur anhängen), Ende-zu-Ende-Test `src/domain/pasteFlow.test.ts` (bei der Zusammenführung) |
+| **KERN-A** (Gliederung) | `src/domain/pasteHtml.ts`, `pastePlain.ts`, `pasteParse.ts`, `pasteEntries.ts` + `pasteHtml.test.ts` (jsdom), `pastePlain.test.ts`, `pasteParse.test.ts`, `pasteEntries.test.ts` |
+| **KERN-B** (Regeln, Seiten, Anlegen) | `src/domain/pasteRules.ts`, `pastePages.ts`, `pastePlan.ts` + `pasteRules.test.ts`, `pastePages.test.ts`, `pastePlan.test.ts` |
+| **UI** | `src/ui/PasteImport.tsx`, Einträge in `src/ui/Shell.tsx` (Menü „Mehr“, Zustand des Dialogs), `src/ui/Tree.tsx` (Rechtsklick), `src/editor/commands.ts` (/-Eintrag, neuer optionaler Parameter), `src/editor/Editor.tsx` (Hinweis beim Einfügen), `src/ui/context.ts` (nur falls `Notice` einen Knopf braucht), Abschnitt `.paste-import` in `src/styles.css` |
+| Nur lesen (alle) | `srdImport.ts`, `srdFormat.ts`, `srdRules.ts`, `ruleBlocks.ts`, `ruleForm.ts`, `blocks.ts`, `types.ts`, `pages.ts`, `tree.ts`, `stats.ts`, `levels.ts`, `storage/*`, `scripts/srd/*`, `content/srd-5.2.1/*` |
+
+KERN-B baut seine Testeingaben (`PasteEntry`) **von Hand** in den eigenen Tests, damit es nicht auf KERN-A wartet;
+die Kette als Ganzes prüft `pasteFlow.test.ts` bei der Zusammenführung. Das UI arbeitet gegen die Stubs (leere
+Ergebnisse) und darf keine Fachlogik in die Komponente ziehen.
+
+Prüfen: `npx tsc --noEmit` (Wurzel und `dienst`), `npx vitest run`.
+
+## 8. Testfälle
+
+Beispieltexte (erfunden) in `src/domain/__fixtures__/pasteSamples.ts`; Kürzel in Klammern.
+
+### KERN-A – Gliederung
+
+- A1 `htmlTreeFromDom` (jsdom): `<!--StartFragment--><h1>X</h1><script>…</script><p style="font-weight:700">Y</p>`
+  → Kommentar und script weg, `p` behält `style`, Tags klein.
+- A2 `htmlToBlocks(EN_HTML_SUBCLASS)`: `h1` „Path of the Ember Heart“, `p` kursiv „Barbarian Subclass“, 5 × `h3`
+  „Level n: …“, Tabelle mit `caption` „Ember Heart Spells“, `head` [Barbarian Level, Spells], 2 Zeilen.
+- A3 Marken: `<p><strong><em>Using a Higher-Level Spell Slot.</em></strong> The range…</p>` → erstes Stück `b`+`i`,
+  Rest schlicht; `<span style="font-style:italic">` → `i`; Nachbarn gleicher Marken verschmolzen; keine doppelten
+  Leerzeichen; `<p>&nbsp;</p>` fällt weg.
+- A4 `<br>`: `a<br>b` → ein Absatz „a b“; `a<br><br>b` → zwei Absätze.
+- A5 Tabelle mit `colspan="2"` → Zeile aufgefüllt, alle Zeilen gleich breit.
+- A6 `healPdfLines(DE_PDF_SPELL)`: „verbor-⏎genen“ → „verborgenen“; „Kerzen-⏎stummel“ → „Kerzenstummel“; „Feuer- und
+  Eis-⏎farben“ → „Feuer- und Eisfarben“; Zeile „Elaris-Kompendium 213“ kommt nur einmal vor → **bleibt** (nie Text
+  verlieren, nur Wiederholtes gilt als Fußzeile).
+- A7 `healPdfLines(EN_PDF_CLASS)`: „Elaris Compendium 41/42“ (gleich bis auf Seitenzahl, 2 ×) weg + Hinweis
+  `pdf-cleaned`; „a number of⏎times“ → ein Absatz.
+- A8 `healPdfLines(DE_PDF_ITEM)`: „Elaris-Kompendium“ (2 × gleich) weg; „Heimlich-⏎keit“ → „Heimlichkeit“.
+- A9 `plainToBlocks` Tabelle: Stufentabelle aus `EN_PDF_CLASS` → `table` mit `head` [Level, Proficiency Bonus, Class
+  Features, Glimmers], 3 Zeilen, Hinweis `table-unsure`; dieselben Zeilen mit einfachen Leerzeichen → Absätze + Hinweis.
+- A10 `plainToBlocks` Kopfzeilen: „Zeitaufwand: Aktion oder Ritual“ → eigener Absatz, „Zeitaufwand:“ fett.
+- A11 `plainToBlocks` Merkmale: „Level 1: Wick Sense“ → `h` Ebene 3; Titel „Lanternkeeper“ → `h` Ebene 1.
+- A12 `detectLanguage`: EN-Proben → en/sure; DE-Proben → de/sure; „Level 3“ allein → unsicher.
+- A13 `pasteParse(null, DE_PLAIN_LORE)` → `h` Ebene 1 „Die Brückenwächter von Varn“ + **ein** Absatz „Seit … Steinbrücke.
+  Niemand weiß, wer sie bezahlt.“ (Folgezeile endet selbst mit Satzzeichen → keine Überschrift → zusammengefügt).
+- A14 `pasteParse(html, text)`: HTML hat Vorrang; leeres HTML (nur Leerraum) → Klartext-Weg.
+- A15 `pasteEntries(EN_HTML_SPELLS)` → 2 Einträge `spell`/sure, Titel „Lantern of Quiet Paths“, „Thistle Spark“.
+- A16 `pasteEntries(EN_HTML_SUBCLASS)` → 1 Eintrag `subclass`/sure, `parentName` „Barbarian“, 5 Teile mit Stufen
+  3, 3, 6, 10, 14, Namen ohne „Level n:“; die Tabelle nach dem letzten Teil gehört zu diesem letzten Teil (ein Teil
+  reicht bis zur nächsten Überschrift gleicher oder höherer Ebene).
+- A17 `pasteEntries(DE_HTML_SUBCLASS)` → `subclass`, `parentName` „Barbar“, lang de, 4 Teile.
+- A18 `pasteEntries(DE_HTML_FEAT)` → `feat`, 2 Teile `lead` „Glutsprache“, „Warme Hände“ (Name ohne Punkt), erster
+  Absatz jedes Teils ohne den Namen.
+- A19 `EN_HTML_FEAT_GENERAL` → `feat`; `EN_HTML_BACKGROUND` → `background`; `DE_HTML_SPECIES` → `species` mit 3 Teilen;
+  `EN_HTML_ITEM` → `item`; `DE_PDF_ITEM` → `item`; `DE_PDF_SPELL` → `spell`; `EN_PDF_CLASS` → `class` mit 2 Teilen.
+- A20 `EN_HTML_LOOSE_THEN_SPELL` → 2 Einträge: `page` mit Hinweis `loose-text`, dann `spell`.
+- A21 `DE_PLAIN_LORE` → 1 Eintrag `page`, kein Hinweis `kind-unsure`.
+- A22 `retypeEntry(spellEntry, 'page')` → Teile leer, `kindSure` sure; `joinWithPrevious(list, 1)` → ein Eintrag, zweiter
+  Titel als `h` Ebene 2 in `blocks`.
+- A23 Determinismus: zweimal dieselbe Eingabe → gleiches Ergebnis (`toEqual`).
+
+### KERN-B – Regeln, Seiten, Anlegen
+
+- B1 `parseUses`: „a number of times equal to your Proficiency Bonus … Long Rest“ → `{pb:true}`, long, sure;
+  „once per Long Rest“ → 1, long; „until you finish a Short or Long Rest“ → 1, short; „Wisdom modifier (minimum of
+  once)“ → `{ability:'wis'}`; „until the next dawn“ → long, unsure; de: „so oft nutzen, wie dein Übungsbonus beträgt …
+  Langen Rast“ → pb/long; „Einmal pro Langer Rast“ → 1/long; „Kurzen oder Langen Rast“ → short; „einmal pro Tag“ →
+  long/unsure; „Du erhältst 1W4 temporäre Trefferpunkte“ → null.
+- B2 `parseActivation`: „As a Bonus Action“ → bonus; „take a Reaction“ → reaction; „take a Magic action“ → action;
+  „Als Bonusaktion“ → bonus; „Als Reaktion“ → reaction; „Als Aktion“ → action; „Bonus“ allein → null.
+- B3 `inferRules` Unterklasse EN (Eintrag von Hand nach `EN_HTML_SUBCLASS`): head `subclass`; Teil „Kindled Fury“
+  levels [3], uses pb/long; „Ashen Tongue“ prof skill `intimidation` + prof language Primordial; „Hearthward“ levels [6],
+  resist cold, action reaction, uses 1/short; „Smoke Stride“ speed walk add 3, sense darkvision 18; „Heart of the Pyre“
+  action bonus, uses 1/long. Jeder Baustein übersteht `reviveRuleBlock` unverändert; keine doppelten Wahl-Kennungen.
+- B4 dasselbe deutsch (`DE_HTML_SUBCLASS`): resist cold, speed add 3 (Meter wie gedruckt), Dunkelsicht 18.
+- B5 Zaubertabelle der Unterklasse: mit Zauberseiten „Light“ und „Burning Hands“ (Zweitnamen) im Kontext →
+  `spell`-Wirkungen prepared mit level 3; „Heat Metal“ fehlt → Wirkung `note` + Hinweis.
+- B6 `inferRules` Zauber EN „Lantern of Quiet Paths“: spell-level 2, school „Divination“, casting-time „Action“,
+  ritual „Ja“, range „Self“, components „V, S, M (a candle stub)“, duration „Concentration, up to 1 hour“,
+  concentration „Ja“, classes [Bard, Wizard], `higherAt` = Index des Absatzes, `consumed` = Grad-Zeile + 4 Kopfzeilen.
+  „Thistle Spark“: spell-level 0, school „Evocation“, ritual „Nein“, concentration „Nein“.
+- B7 Zauber DE (PDF-Gliederung von Hand): „Erkenntnismagie des 2. Grades (Barde, Magier)“ → Grad 2, Schule
+  „Erkenntnismagie“, Klassen [Barde, Magier]; Zeitaufwand „Aktion“, ritual „Ja“.
+- B8 Talent DE: category origin, prerequisite „“, Wirkungen prof skill `nature`, uses 1/long + action action am Teil
+  „Warme Hände“. Talent EN „Moss Walker“: category general, prerequisite „Level 4+“, minLevel 4, Wahl abilities only
+  [str, con] amount 1 max 20; „Soft Tread“ → keine Wirkung, kein Baustein, kein Fehler.
+- B9 Hintergrund EN: abilities [dex, wis, cha], prof skill [perception, stealth], prof tool (Tinker's Tools → Schlüssel
+  aus TOOLS oder wie geschrieben), feat null + Hinweis wenn „Alert“ keine Seite ist, sonst Seite (Zweitname „Alert“).
+- B10 Spezies DE: size ['small'], speed 9, creatureType „Humanoide“; Teil „Dunkelsicht“ sense 18; „Waldruhe“ saveNote;
+  „Sporenwolke“ action bonus + uses pb/long.
+- B11 Gegenstand EN: item-category „Wondrous Item“, rarity „Rare“, attunement „Requires Attunement by a Bard or Cleric“,
+  weight „2 lb.“; „until the next dawn“ → keine Regel, nur Text (Gegenstände haben keinen Baustein).
+- B12 Nichts erfinden: `page`-Eintrag → head null, parts [], values []; Klasse ohne Trefferwürfel-Zeile → hitDie 8 +
+  Hinweis `field-missing`.
+- B13 `buildPasteContext` mit erfundener Mini-Kampagne (Feldlisten-Seite mit `srd521-fs-spell` define, Vorlage
+  `srd521-template-spell`) → `fieldSets.spell.ref` zeigt auf diese Seite; Feldliste im Papierkorb zählt nicht.
+- B14 `entryToPages` Zauber mit Feldliste: erster Knoten `wwBlock` stats gebunden (`def`), Werte über `srdFieldId`;
+  Verweiszeile „Klassen: “ mit `pageLink` auf die Seite „Magier“ (Zweitname „Wizard“) und Text „Bard“, wenn keine
+  Seite; Text ohne verbrauchte Zeilen; letzter Knoten leerer Absatz; `kindIds` [srd521-template-spell]; Ziel
+  spells › „2. Grad“.
+- B15 `entryToPages` Zauber ohne Feldliste: Seitenleiste `fields` mit deutschen Namen, Hinweis `fieldset-missing`.
+- B16 `entryToPages` Unterklasse: Ziel = Seite „Barbar“ (Zweitname „Barbarian“, Baustein `class`); 1 + 5 Entwürfe,
+  Merkmale mit `parentDraft` = Unterklasse, Ordnung nach Stufe; ohne Klassen-Seite → „Klassen“ + `parent-missing`;
+  ganz ohne → oben im Regelwerk, `sure: 'unsure'`.
+- B17 `entryToPages` Klasse: Stufen-Block mit Spalten pb (sign), Glimmers (Zahl), Class Features als Verweise auf die
+  Entwürfe „Wick Sense“, unbekanntes „Spellcasting“ als Text; Tabelle nicht doppelt im Text.
+- B18 `entryToPages` Spezies: Absatz „**Dunkelsicht:** Du hast …“ und direkt danach Baustein `<id>-rule-dunkelsicht`.
+- B19 Doppel: Seite „Thistle Spark“ im Bereich Zauber vorhanden → `duplicate` gesetzt, Hinweis; gleiche Seite nur im
+  Papierkorb → kein Doppel; gleiche Seite in anderem Bereich → kein Doppel.
+- B20 `near`: Rechtsklick auf „Eigene Zauber“ (spells) + Zauber → Vorschlag `near`; + Unterklasse → Vorschlag Klasse,
+  `near` als zweite Möglichkeit.
+- B21 `planPasteImport`: nur neue Seiten (keine vorhandene Kennung), oberste Seite hinter den Geschwistern, Unterseiten
+  unter ihrem Entwurf, `area` überall gleich, `kindIds` nur lebende Vorlagen, kein `origin`; Doppel ohne Wahl
+  übersprungen, mit `onDuplicate:'new'` angelegt; `include:false` übersprungen; eigener Titel übernommen; Ziel im
+  Papierkorb → oben; `touchesRelease` true bei Zauber, false bei `page` in der Welt.
+- B22 `undoPasteImport`: alle angelegten im Papierkorb, `deletedRoot` nur an den obersten; zweimal → beim zweiten Mal
+  leer (schon gelöscht); fremde Seiten unberührt.
+- B23 `pasteResultText`: „1 Seite angelegt“, „6 Seiten angelegt (1 Unterklasse mit 5 Merkmalen)“, „… , 1 übersprungen“.
+
+### Zusammenführung (Koordinator, `pasteFlow.test.ts`)
+
+- F1 Jedes Beispiel aus `pasteSamples.ts` durch die ganze Kette (HTML über jsdom): erwartete Arten, keine Ausnahme,
+  jeder Baustein übersteht `reviveRuleBlock` unverändert, jeder Text-Satz des Beispiels steht in einer Seite (Text oder
+  Wert) – nichts verloren.
+- F2 Ein Plan mit allen Beispielen in einer erfundenen Mini-Kampagne mit SRD-Gruppen ändert keine vorhandene Seite
+  (Vergleich mit `canonical`).
+
+### UI (von Hand, in der App)
+
+- U1 Menü „Mehr“ → „Aus Text übernehmen …“ öffnet den Dialog; Einfügen von HTML und von Klartext.
+- U2 Art umstellen, Ziel umstellen, Titel ändern, Doppel „Als neue Seite“ – Vorschau folgt sofort.
+- U3 „Anlegen“: ein Schritt, Meldung mit „Zurücknehmen“ (Seiten im Papierkorb); Hinweis „Regelwerk neu freigeben“.
+- U4 Rechtsklick auf eine Seite im Regelwerk → Ziel-Vorschlag dort; /-Menü-Eintrag öffnet den Dialog.
+- U5 Einfügen eines langen Regeltexts in eine leere neue Seite: Text steht normal da, Hinweis mit Knopf erscheint.
+- U6 Dunkel und hell, 1280×800 und 1440×900: ruhig, nichts abgeschnitten.
+
+## 9. Zusammenführung (16. 12. 2026)
+
+Beim echten Durchlauf (Vorschau-Kampagne mit SRD, lokaler Dienst) ergänzt:
+
+- **Aufteilen:** Mehrere Abschnitte in einer Kopie (z. B. Unterklasse als `h1`, danach Talent, Hintergrund, Spezies,
+  Gegenstand als `h2`) werden eigene Einträge, wenn der Überschrift eine Art-Zeile folgt (Talent-Kategorie,
+  Unterklasse, Gegenstand) oder gleich Kopfzeilen eines Hintergrunds/einer Spezies (mindestens zwei).
+- **Elternname:** „Druiden-Unterklasse“ → „Druide“ (Plural/Genitiv wie bei „Unterklasse des …“).
+- **Sprache:** Der Hinweis „Sprache nicht eindeutig“ des ganzen Texts hängt nicht mehr am ersten Eintrag; jeder
+  Eintrag bestimmt seine Sprache selbst.
+- **Werte wie im deutschen SRD:** Schule („Abjuration“ → „Bannmagie“), einfacher Zeitaufwand („Action“ → „Aktion“,
+  „1 minute“ → „1 Minute“; mit Zusatz bleibt er, wie er gedruckt ist), Art-Zeile eines Gegenstands
+  („Wondrous Item, Uncommon (Requires Attunement)“ → „Wundersamer Gegenstand“, „Ungewöhnlich“, „Ja“). Der Seitentext
+  bleibt unverändert.
+- **RK-Bonus:** Als Reaktion oder nur „against that attack“ wird er keine feste Wirkung.
+- **Anlegen:** Elternseiten werden samt ihren Vorfahren im Baum aufgeklappt.
+- **Meldung:** richtet ihre Breite nach dem Inhalt (vorher bei langen Texten eng umbrochen).
+- Tests: `pasteFlow.test.ts` (F1, F2 und die Kopie mehrerer Abschnitte).
+
+## 10. Prüfung (16. 12. 2026)
+
+Nachgeprüft und behoben (alle mit Tests, erfundene Texte):
+
+- PDF: Kopfzeilen der Einträge („Range: 60 feet“, „1. Grad, Hervorrufung“, „Größe: Klein“) galten bei mehreren
+  Einträgen als Fußzeilen und fielen weg; Zahlen in Tabellenzellen galten als Seitenzahlen. Jetzt nur noch am
+  Seitenwechsel (1.2).
+- PDF: Satzanfänge nach einem Satzende wurden Überschriften („Die Kreatur muss dann einen erfolgreichen“) – jetzt
+  nur Zeilen, die wie eine Überschrift gebaut sind (1.2).
+- `plainToBlocks` rechnete quadratisch (40 000 Zeilen ≈ 2 s) – jetzt linear (100 000 Zeilen ≈ 0,5 s); der Hinweis
+  beim Einfügen prüft höchstens 20 000 Zeichen.
+- „einem Radius von 18 Metern“ ergab 1 Meter (4.2). Tabellen fielen ganz aus dem Text, sobald eine Zeile ein Etikett
+  hatte, und die Kopfzeile wurde als Wert gelesen (4.2); „Rüstungsausbildung“ fehlte bei der Klasse.
+- Grad-Zeile mit weiterem Text im selben Absatz verschwand samt Text; `<br>` vor fettem „Etikett:“ trennt jetzt (1.1).
+- Zusammenlegen nach losem Text nahm Titel und Art des losen Texts (2.1). Talent „wiederholbar“ wegen „not more than
+  once per turn“ (4.2). „Talent: : Alert“ (4.2). `<pre>` und unsichtbare Elemente (1.1).
+- Doppel nach eigenem Titel/Ziel, Doppel im selben Einfügen (3.4). Hinweis beim Einfügen: kein Ziel unter der
+  Rohtext-Seite, verdrängt kein „Zurücknehmen“; Rückfragen und Tastatur im Fenster (6).

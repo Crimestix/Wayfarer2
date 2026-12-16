@@ -3763,12 +3763,18 @@ body.resizing {
   display: flex;
   align-items: center;
   gap: 12px;
-  max-width: calc(100vw - 48px);
+  /* Breite nach dem Inhalt: sonst begrenzt left: 50% die Meldung auf die halbe Fensterbreite (lange Texte brechen eng um). */
+  width: max-content;
+  max-width: min(720px, calc(100vw - 48px));
   padding: 8px 8px 8px 14px;
   border-radius: 8px;
   background: var(--surface);
   box-shadow: var(--shadow);
   font-size: 13px;
+}
+
+.notice > button {
+  flex-shrink: 0;
 }
 
 .cat-assign {
@@ -11267,4 +11273,399 @@ path.map-plain {
 }
 .pl-rules-hints summary {
   cursor: pointer;
+}
+
+/* ---------- Aus Text übernehmen (Einfüge-Import) ---------- */
+
+.dialog-backdrop:has(.paste-import.is-review) {
+  padding-top: 5vh;
+}
+
+.dialog:has(.paste-import.is-review) {
+  height: 84vh;
+  max-height: 84vh;
+}
+
+.paste-import {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.paste-import.is-review {
+  flex: 1;
+}
+
+.paste-import-field {
+  min-height: 220px;
+  resize: vertical;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.paste-import-empty {
+  margin: 8px 0 0;
+}
+
+.paste-import-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(240px, 30%) 1fr;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.paste-import-list {
+  overflow-y: auto;
+  padding: 8px 8px 8px 0;
+  border-right: 1px solid var(--line);
+  outline: none;
+}
+
+.paste-import-list-head {
+  font-size: 12px;
+  padding: 0 8px 6px;
+}
+
+.paste-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.paste-row:hover {
+  background: var(--hover);
+}
+
+.paste-row.active {
+  background: var(--gold-soft);
+}
+
+.paste-row.off .paste-row-title,
+.paste-row.off svg {
+  color: var(--text-3);
+}
+
+.paste-row input {
+  margin: 3px 0 0;
+  flex: none;
+}
+
+.paste-row > svg {
+  margin-top: 2px;
+  flex: none;
+  color: var(--text-3);
+}
+
+.paste-row-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.paste-row-title {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paste-row-meta,
+.paste-row-hint {
+  font-size: 12px;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paste-row-hint {
+  color: var(--text-2);
+}
+
+.paste-import-detail {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.paste-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.paste-edit-grid {
+  display: grid;
+  grid-template-columns: 2fr minmax(130px, 1fr) 2fr;
+  gap: 8px;
+}
+
+.paste-edit-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.paste-edit-field .input {
+  font-size: 13px;
+}
+
+.paste-dup {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.paste-seg {
+  display: inline-flex;
+  flex: none;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.paste-seg button {
+  padding: 4px 10px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.paste-seg button + button {
+  border-left: 1px solid var(--line-strong);
+}
+
+.paste-seg button.on {
+  background: var(--gold-soft);
+  color: var(--gold);
+}
+
+.paste-hints {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--text-2);
+  max-height: 96px;
+  overflow-y: auto;
+}
+
+.paste-hints li {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.paste-hints svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-3);
+}
+
+.paste-join {
+  align-self: flex-start;
+}
+
+.paste-picker {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+}
+
+.paste-picker-head {
+  display: flex;
+  gap: 8px;
+}
+
+.paste-preview {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 18px 18px;
+}
+
+.paste-preview-label {
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+
+.paste-preview-label .section-text-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 0;
+}
+
+.paste-page {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+}
+
+.paste-page-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.paste-page-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.paste-page-title svg {
+  color: var(--text-3);
+  flex: none;
+}
+
+.prose.paste-prose {
+  min-height: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.prose.paste-prose h2 {
+  font-size: 18px;
+  margin-top: 8px;
+}
+
+.prose.paste-prose h3 {
+  font-size: 15px;
+  margin-top: 6px;
+}
+
+.prose.paste-prose ul,
+.prose.paste-prose ol {
+  margin: 0;
+  padding-left: 22px;
+}
+
+.paste-block {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+}
+
+.paste-unsure {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-2);
+  font-size: 12px;
+  padding-left: 2px;
+}
+
+.paste-unsure svg {
+  color: var(--text-3);
+  flex: none;
+}
+
+.paste-table {
+  border-collapse: collapse;
+  font-size: 13px;
+  width: 100%;
+}
+
+.paste-table th,
+.paste-table td {
+  border: 1px solid var(--line);
+  padding: 3px 8px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.paste-table th {
+  font-weight: 600;
+  background: var(--hover);
+}
+
+.paste-table p {
+  margin: 0;
+}
+
+.paste-subs {
+  margin-top: 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.paste-subs-head {
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+
+.paste-page-side {
+  width: 220px;
+  flex: none;
+  font-size: 13px;
+  padding: 8px 10px;
+  background: var(--hover);
+  border-radius: 6px;
+}
+
+.paste-page-side dl {
+  margin: 6px 0 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 10px;
+}
+
+.paste-page-side dt {
+  color: var(--text-3);
+}
+
+.paste-page-side dd {
+  margin: 0;
+}
+
+.paste-import-actions {
+  align-items: center;
+}
+
+.paste-import-again {
+  margin-right: auto;
+}
+
+.paste-import-count {
+  font-size: 12px;
+}
+
+/* Rückfrage vor „Anderen Text einfügen“: links der Satz, rechts die Knöpfe. */
+.paste-import-ask {
+  margin-right: auto;
+  font-size: 13px;
+}
+
+/* Hinweis aus dem Einfügen in eine leere Seite: der Rohtext bleibt dort stehen. */
+.paste-import-note {
+  margin: 0 0 8px;
+  font-size: 12px;
 }

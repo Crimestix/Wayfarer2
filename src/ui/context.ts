@@ -1,5 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
-import type { Page, Section, StoryKind } from '../domain/types';
+import type { Page, Section, ShelfArea, StoryKind } from '../domain/types';
 import type { Workspace } from '../storage/workspace';
 
 export interface Point {
@@ -29,6 +29,19 @@ export interface Notice {
   undo?: () => void;
   /** Meldung nach dem Zurücknehmen (etwa, wenn nur ein Teil zurückgenommen wurde); fehlt sie: „Zurückgenommen.“ */
   undone?: () => string;
+  /** Ein weiterer Knopf (etwa „Spieler am Tisch …“); mit ihm bleibt die Meldung ebenfalls stehen. */
+  action?: { label: string; run: () => void };
+  /**
+   * Nur ein Angebot (Hinweis beim Einfügen): verdrängt keine stehende Meldung mit „Zurücknehmen“ oder eigenem Knopf –
+   * sonst wäre deren Knopf weg.
+   */
+  soft?: boolean;
+}
+
+/** Wie „Aus Text übernehmen …“ geöffnet wird: Ziel-Vorschlag (Rechtsklick, /-Menü) und schon eingefügter Inhalt. */
+export interface PasteImportRequest {
+  near?: { area: ShelfArea; parentId: string | null };
+  initial?: { html: string | null; text: string };
 }
 
 export interface TabRequest {
@@ -75,6 +88,8 @@ export interface AppApi {
   /** Öffnet „Seiten zuweisen …“ für eine Art oder eine Kategorie. */
   assignPages(target: AssignTarget): void;
   notify(notice: Notice): void;
+  /** Öffnet „Aus Text übernehmen …“ (Einfüge-Import); fehlt in Teil-Ansichten ohne dieses Fenster. */
+  openPasteImport?: (req?: PasteImportRequest) => void;
   /** Öffnet das kleine Fenster, in dem die Arten der Geschichte (Akt, Kapitel, Szene) umbenannt werden. */
   openStoryKindNames(): void;
   /** Wird nach dem Öffnen einer neuen Seite gesetzt, damit der Titel den Fokus bekommt. */

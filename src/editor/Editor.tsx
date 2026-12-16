@@ -13,7 +13,9 @@ import {
   ArrowDownToLine, ArrowRightToLine, BedDouble, Columns3, Plus, Rows3, Trash,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
-import { displayTitle, setTabDoc, tabDoc } from '../domain/pages';
+import { displayTitle, isBlankPage, setTabDoc, tabDoc } from '../domain/pages';
+import { pasteNearOf } from '../domain/pasteView';
+import { pasteLooksStructured, readClipboard } from '../ui/pasteClipboard';
 import { searchPages } from '../domain/search';
 import type { DocNode, Page } from '../domain/types';
 import { innProblem, looksLikeInnHead } from '../domain/rooms';
@@ -82,6 +84,26 @@ export function PageEditor({ page, tabId, addButton = true, onEdit }: { page: Pa
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const editorRef = useRef<TiptapEditor | null>(null);
 
+  /**
+   * Langer Regeltext in eine leere Seite eingefügt: er steht ganz normal da, dazu nur ein Hinweis mit Knopf, der ihn
+   * als Seiten übernehmen lässt. Geprüft wird nach dem Einfügen, damit das Einfügen nicht wartet.
+   */
+  const offerPasteImport = (data: DataTransfer | null) => {
+    const app0 = appRef.current;
+    const cur = app0.ws.get(page.id);
+    if (!app0.openPasteImport || !cur || !isBlankPage(cur) || !editorRef.current?.isEmpty) return;
+    const clip = readClipboard(data);
+    window.setTimeout(() => {
+      if (!pasteLooksStructured(clip)) return;
+      // Kein Ziel „unter dieser Seite“: in ihr steht jetzt der Rohtext. Die Vorschläge nach Art gelten (Klassen, Talente …).
+      appRef.current.notify({
+        text: 'Sieht nach einem Regeltext aus – als Seiten übernehmen?',
+        action: { label: 'Als Seiten übernehmen …', run: () => appRef.current.openPasteImport?.({ initial: clip }) },
+        soft: true,
+      });
+    }, 0);
+  };
+
   /** Anordnung als Wertekasten zu einem Werte-Block – aus seiner Feldliste. */
   const layoutFor = (stats: Stats) => layoutOf(stats, boundDef(stats, fieldSetsOf(appRef.current.ws)));
 
@@ -105,6 +127,13 @@ export function PageEditor({ page, tabId, addButton = true, onEdit }: { page: Pa
         const usual = usualFieldSet(sets, ws.all(), section);
         return statblockStats(sets, usual, () => emptyStats(sets, section === 'rules', usual));
       },
+      // „/Aus Text übernehmen …“ nur auf Seiten in Regelwerk, Zauber, Gegenstände – Ziel-Vorschlag: unter dieser Seite.
+      pasteNearOf(page) && appRef.current.openPasteImport
+        ? () => {
+            const near = pasteNearOf(appRef.current.ws.get(page.id) ?? page);
+            appRef.current.openPasteImport?.(near ? { near } : {});
+          }
+        : undefined,
     );
     const SlashMenu = Extension.create({
       name: 'slashMenu',
@@ -255,7 +284,10 @@ export function PageEditor({ page, tabId, addButton = true, onEdit }: { page: Pa
       attributes: { class: 'prose', spellcheck: 'true', lang: 'de' },
       handlePaste: (_view, event) => {
         const files = imageFiles(event.clipboardData?.files);
-        if (files.length === 0) return false;
+        if (files.length === 0) {
+          offerPasteImport(event.clipboardData);
+          return false;
+        }
         event.preventDefault();
         insertImages(files);
         return true;
