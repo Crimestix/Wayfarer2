@@ -44,7 +44,7 @@ export interface PushResult {
   ack?: AckMessage;
   /** An den Spielleiter und die Geräte des Besitzers (auch an das sendende – es ignoriert, was es schon hat). */
   broadcast?: CharMessage;
-  /** An das sendende Gerät, wenn nichts angenommen wurde. */
+  /** An das sendende Gerät: nichts angenommen – oder (Grund 'level') nur ein Teil, dann zusammen mit dem ack. */
   refused?: RefusedMessage;
   /** Nur an den Spielleiter: Werte eines Spieler-push, die gegen einen späteren verloren haben (für den Verlauf). */
   lost?: LostMessage;
@@ -55,6 +55,44 @@ const refuse = (stored: CharDoc | null, push: PushMessage, reason: RefusedMessag
   write: false,
   refused: { t: 'refused', char: push.char, paths: Object.keys(push.e).sort(), reason },
 });
+
+/** Wie build.B.release und build.GM_PREFIX (hier ohne Abhängigkeit, damit der Dienst klein bleibt; ein Test prüft
+ * die Gleichheit). */
+export const RELEASE_PATH = 'gm/lvl';
+export const GM_PATHS = 'gm/';
+
+/**
+ * Freigabe des Aufstiegs beim Dienst (Vertrag „Aufstieg, Klassenkombination, Zauber“, 1): aus dem push eines **Spielers**
+ * fallen `gm/*` (schreibt nur der Spielleiter) und `lvl/<n>` mit Wert für n > max(1, gespeichertes `gm/lvl`, höchste
+ * lückenlos vorhandene Stufe) heraus – Grabsteine (Stufe zurücknehmen) gehen immer; beim Neuanlegen gilt keine Grenze
+ * für `lvl/*`. `keep` wird angenommen, `refused` mit Grund 'level' gemeldet. Der
+ * Spielleiter wird nie gefiltert (acceptPush ruft das nur für Spieler).
+ */
+export function levelGuard(stored: CharEntries | null, push: CharEntries): { keep: CharEntries; refused: string[] } {
+  const v = stored?.[RELEASE_PATH]?.v;
+  const released = typeof v === 'number' && Number.isFinite(v) && v >= 1 ? Math.max(1, Math.min(20, Math.floor(v))) : 1;
+  // Vorhandene Stufen darf der Spieler immer ändern (TP-Wurf nachtragen, Klasse einer offenen Stufe tauschen); nur neue
+  // brauchen die Freigabe. Neu angelegt (stored === null, auch das Wiederhochladen nach 'missing'): keine Grenze für
+  // `lvl/*` – die Stufen waren schon bestätigt, und die Freigabe ist ohnehin nur ein Hinweis.
+  let have = 0;
+  while (have < 20 && stored?.[`lvl/${have + 1}`]?.v !== undefined && stored[`lvl/${have + 1}`]?.v !== null) have++;
+  const limit = stored === null ? Infinity : Math.max(released, have);
+  const keep: CharEntries = {};
+  const refused: string[] = [];
+  for (const [path, entry] of Object.entries(push)) {
+    if (path.startsWith(GM_PATHS)) {
+      refused.push(path);
+      continue;
+    }
+    const m = /^lvl\/([1-9][0-9]{0,2})$/.exec(path);
+    if (m && entry.v !== null && Number(m[1]) > limit) {
+      refused.push(path);
+      continue;
+    }
+    keep[path] = entry;
+  }
+  return { keep, refused: refused.sort() };
+}
 
 /** Der größere von zwei Stempeln. */
 const later = (a: Stamp, b: Stamp): Stamp => (compareStamp(a, b) >= 0 ? a : b);
@@ -85,6 +123,16 @@ export function acceptPush(stored: CharDoc | null, push: PushMessage, who: Who, 
     if (who.role === 'player' && stored.owner !== who.id) return refuse(stored, push, 'owner');
     base = stored;
   }
+  // Aufstieg nur nach Freigabe: was ein Spieler darüber hinaus schickt, fällt heraus und wird gemeldet.
+  let refusedLevel: string[] = [];
+  if (who.role === 'player') {
+    const g = levelGuard(stored ? stored.e : null, push.e);
+    if (g.refused.length) {
+      if (Object.keys(g.keep).length === 0) return refuse(stored, push, 'level');
+      refusedLevel = g.refused;
+      push = { ...push, e: g.keep };
+    }
+  }
   const incoming = clampEntries(push.e, now);
   const { merged, changed, lost } = mergeEntries(base.e, incoming);
   const created = !stored;
@@ -97,6 +145,7 @@ export function acceptPush(stored: CharDoc | null, push: PushMessage, who: Who, 
     acked[path] = kept ? later(entry.s, kept.s) : entry.s;
   }
   const result: PushResult = { stored: next, write: grows, ack: { t: 'ack', char: next.id, rev: next.rev, acked } };
+  if (refusedLevel.length) result.refused = { t: 'refused', char: push.char, paths: refusedLevel, reason: 'level' };
   if (changed.length > 0 || created) {
     const e: CharEntries = {};
     for (const path of changed) {

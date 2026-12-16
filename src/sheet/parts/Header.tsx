@@ -1,14 +1,19 @@
 /**
  * Kopf des Bogens (Vorbild): Bild, Name, Zeile „Geschlecht · Spezies · Klasse“ (Geschlecht aus den Eigenschaften im
- * Reiter Hintergrund), Stufe und EP, Charakterbau (offene Wahlen), Kurze Rast und Lange Rast (je ein Seitenfenster).
+ * Reiter Hintergrund), Stufe und EP, Charakterbau (offene Wahlen), „Aufstieg auf Stufe N“ (nach Freigabe), Kurze Rast und
+ * Lange Rast (je ein Seitenfenster).
+ *
+ * Stufe: Hat die Figur Regeln (Klassen aus dem Charakterbau), steht sie als Anzeige mit allen Klassen („Magier 3 ·
+ * Kämpfer 1“); eintragen von Hand geht über „eigener Wert“ (dann „Regel: 4“ daneben, Antippen = wieder nach Regel).
+ * Ohne Regeln bleibt das freie Feld.
  */
 import './Header.css';
-import { Coffee, Moon } from 'lucide-react';
-import { Fragment } from 'react';
+import { ArrowUpCircle, Coffee, Moon } from 'lucide-react';
+import { Fragment, useState } from 'react';
 import { IDENTITY, nameChanges, textChanges, type TextKey } from '../../domain/sheet';
 import { PLAY } from '../../domain/sheetPlay';
 import { SheetInput } from '../SheetInput';
-import { Portrait } from './common';
+import { Portrait, RuleNote } from './common';
 import type { PartProps } from './types';
 
 export function Header({ s }: PartProps) {
@@ -41,12 +46,7 @@ export function Header({ s }: PartProps) {
           ))}
         </div>
         <div className="cs-head-sub">
-          {singles.level && (
-            <label className="cs-level">
-              <span>Stufe</span>
-              <SheetInput className="cs-field cs-num" value={singles.level.input} label="Stufe" inputMode="numeric" readOnly={readOnly} onCommit={(raw) => s.setValue(singles.level!.field, raw)} />
-            </label>
-          )}
+          <LevelCell s={s} />
           {singles.xp && (
             <label className="cs-level">
               <span>EP</span>
@@ -66,6 +66,12 @@ export function Header({ s }: PartProps) {
               Charakter bearbeiten
             </button>
           )}
+          {s.onLevelUp && s.levelUpTo !== undefined && !readOnly && (
+            <button type="button" className="cs-chip cs-levelup" onClick={s.onLevelUp}>
+              <ArrowUpCircle size={15} aria-hidden />
+              Aufstieg auf Stufe {s.levelUpTo}
+            </button>
+          )}
         </div>
       </div>
       {!readOnly && (
@@ -81,5 +87,46 @@ export function Header({ s }: PartProps) {
         </div>
       )}
     </header>
+  );
+}
+
+/** Stufe im Kopf: mit Regeln Anzeige mit allen Klassen, sonst (oder als eigener Wert) das freie Feld. */
+function LevelCell({ s }: PartProps) {
+  const { m, readOnly } = s;
+  const cell = m.singles.level;
+  const d = m.derived;
+  const classes = d?.play?.classes ?? [];
+  const [own, setOwn] = useState(false);
+  const classText = classes.map((c) => `${c.title} ${c.level}`).join(' · ');
+  // Steht die Klasse schon in der Zeile darüber („Zwerg · Magier 2 / Kämpfer 1“), nicht noch einmal neben der Stufe.
+  const classShown = (m.texts.class ?? '').trim() !== '';
+  const mismatch = d?.hints.find((h) => h.startsWith('Stufe im Bogen')) ?? null;
+  const hasOwn = cell?.rule !== undefined;
+  if (classes.length > 0 && !hasOwn && !own) {
+    return (
+      <span className="cs-level cs-level-rule">
+        <span>Stufe</span>
+        <strong className="cs-level-n">{cell?.text || d?.play?.level || ''}</strong>
+        {!classShown && <span className="cs-level-classes">{classText}</span>}
+        {cell && !readOnly && (
+          <button type="button" className="cs-level-own" onClick={() => setOwn(true)} title="Stufe von Hand eintragen (der Charakterbau rechnet weiter mit den Klassen)">
+            eigener Wert
+          </button>
+        )}
+        {mismatch && <span className="cs-level-hint">{mismatch}</span>}
+      </span>
+    );
+  }
+  if (!cell) return classText ? <span className="cs-level cs-level-rule"><span className="cs-level-classes">{classText}</span></span> : null;
+  return (
+    <span className="cs-level cs-level-rule">
+      <label className="cs-level">
+        <span>Stufe</span>
+        <SheetInput className="cs-field cs-num" value={cell.input} label="Stufe" inputMode="numeric" readOnly={readOnly} onCommit={(raw) => { s.setValue(cell.field, raw); setOwn(false); }} />
+      </label>
+      <RuleNote cell={cell} toRule={s.toRule} />
+      {classText && <span className="cs-level-classes">{classText}</span>}
+      {mismatch && <span className="cs-level-hint">{mismatch}</span>}
+    </span>
   );
 }

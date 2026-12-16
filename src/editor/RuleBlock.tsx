@@ -16,10 +16,10 @@ import {
   nextEquipId, parseLevelList, parseMeters, parseWhole, PROF_KIND_NAMES, profOptions, retypeEffect, ruleHints, ruleSummary, setHeadProf, setSkillsChoice, skillsChoice, type TitleOf,
 } from '../domain/ruleForm';
 import {
-  ACTIVATIONS, ARMOR_TRAINING, CHOICE_SOURCE_NAMES, CONDITION_TYPES, DAMAGE_TYPES, RESTS, EFFECT_NAMES, FEAT_CATEGORIES, LANGUAGES, RULE_VARIANT_NAMES, reviveRuleBlockData, SENSES, SIZES, SPEED_MODES, TOOLS, WEAPON_CATEGORIES,
+  ACTIVATIONS, ARMOR_TRAINING, CHOICE_SOURCE_NAMES, CONDITION_TYPES, DAMAGE_TYPES, RESTS, EFFECT_NAMES, emptyMulticlass, FEAT_CATEGORIES, LANGUAGES, RULE_VARIANT_NAMES, reviveRuleBlockData, SENSES, SIZES, SPEED_MODES, TOOLS, WEAPON_CATEGORIES,
   isHeadVariant,
   type AbilityKey, type Choice, type ChoiceFrom, type ChoiceOption, type ChoiceSource, type Effect, type EffectType, type EquipOption, type FeatCategory, type ProfKind, type RuleBlock, type RuleBlockData,
-  type RuleVariant, type SizeKey, type UsesCount,
+  type MulticlassRule, type RuleVariant, type SizeKey, type UsesCount,
 } from '../domain/ruleBlocks';
 import { isPlayerVisible, pageRules as playerPageRules } from '../domain/rulesPackage';
 import { searchPages } from '../domain/search';
@@ -340,9 +340,49 @@ function RuleForm({ rule, set, title, columns }: { rule: Rule; set: (r: RuleBloc
       />
       <div className="rb-section">Wirkungen</div>
       <EffectList effects={rule.effects} indices={effectIdx} set={(effects) => set({ ...rule, effects })} columns={columns} />
+      {rule.variant === 'class' && <MulticlassForm rule={rule} set={set} title={title} columns={columns} />}
       <small className="stats-note">Was sich hier nicht fassen lässt, bleibt einfach Text auf der Seite – oder wird eine Wirkung „Hinweis“ zum Selbsteintragen.</small>
     </div>
   );
+}
+
+/** „Bei Klassenkombination“: was die Klasse gibt, wenn sie nicht die erste ist (Voraussetzung nur als Hinweis). */
+function MulticlassForm({ rule, set, title, columns }: { rule: Extract<RuleBlock, { variant: 'class' }>; set: (r: RuleBlock) => void; title: TitleOf; columns: { id: string; name: string }[] }) {
+  const mc = rule.multiclass;
+  if (!mc)
+    return (
+      <>
+        <div className="rb-section">Bei Klassenkombination</div>
+        <button type="button" className="ww-ghost" onClick={() => set({ ...rule, multiclass: emptyMulticlass() })}>
+          <Plus size={13} /> Angaben zur Klassenkombination (Voraussetzung, Übungen)
+        </button>
+      </>
+    );
+  const put = (m: Partial<MulticlassRule>) => set({ ...rule, multiclass: { ...mc, ...m } });
+  return (
+    <>
+      <div className="rb-section">Bei Klassenkombination</div>
+      <Row label="Voraussetzung" hint="Nur ein Hinweis, nie gesperrt. Keine gewählt = Hauptattribut">
+        <Chips label="Attribute der Voraussetzung" options={ABILITY_OPTIONS} value={mc.requires} onChange={(v) => put({ requires: v as AbilityKey[] })} />
+        <span className="rb-label">mindestens</span>
+        <NumIn label="Mindestwert" value={mc.minimum} min={1} max={30} width={40} onCommit={(n) => n && put({ minimum: n })} />
+      </Row>
+      <Row label="Eines reicht">
+        <input type="checkbox" aria-label="Eines der Attribute reicht" checked={mc.requiresAny} onChange={(e) => put({ requiresAny: e.target.checked })} />
+      </Row>
+      <small className="stats-note">Übungen und Wahlen, die die Klasse als weitere Klasse gibt (statt Rettungswürfen, Fertigkeiten und Startausrüstung der ersten Klasse).</small>
+      <ChoiceList choices={mc.choices} set={(choices) => put({ choices })} columns={columns} title={title} depth={0} addLabel="Wahl hinzufügen (z. B. „1 Fertigkeit“)" />
+      <EffectList effects={mc.effects} set={(effects) => put({ effects })} columns={columns} />
+      <button type="button" className="ww-ghost" onClick={() => set(withoutMulticlass(rule))}>
+        <X size={13} /> Angaben zur Klassenkombination entfernen
+      </button>
+    </>
+  );
+}
+
+function withoutMulticlass<R extends { multiclass?: MulticlassRule }>(r: R): R {
+  const { multiclass: _gone, ...rest } = r;
+  return rest as R;
 }
 
 /** Kopf je Sorte. */

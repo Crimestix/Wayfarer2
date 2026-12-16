@@ -8,7 +8,7 @@
  *
  * 5E-Regeln (fest, Entscheidung 4) und wo sie stehen: docs/charakterbau.md („Vertrag Charakterbau“, 4).
  */
-import { abilityMethodOf, B, BASE_SOURCE, BUILTIN_CHOICES, buildView, classLevels, instanceTag, equipItemId, equipItemPrefix, POINT_BUY_BUDGET, POINT_BUY_COST, STANDARD_ARRAY, type AbilityMethod, type BuildView, type EquipPick } from './build';
+import { abilityMethodOf, B, parseBuildPath, BASE_SOURCE, BUILTIN_CHOICES, buildView, classLevels, instanceTag, equipItemId, equipItemPrefix, POINT_BUY_BUDGET, POINT_BUY_COST, STANDARD_ARRAY, type AbilityMethod, type BuildView, type EquipPick } from './build';
 import { isCharPath, P, viewOf, type CharEntries, type Json } from './charDoc';
 import { formatNumber } from './formula';
 import { cellOf as levelCell, cellLinks, type Levels } from './levels';
@@ -114,6 +114,8 @@ export interface ChoiceState {
   options: ChoiceOptionView[];
   /** Wie viele noch fehlen (0 = beantwortet). „!“ auf der Karte, wenn > 0 und nicht optional. */
   missing: number;
+  /** Klasse, in deren Stufen die Wahl zählt (Klasse, Unterklasse und dort Gewährtes); null außerhalb von Klassen. */
+  classPage: string | null;
 }
 
 /** Eine gewährte Fähigkeit als Karte (Klassenmerkmal, Merkmal der Spezies, Talent …). */
@@ -133,7 +135,19 @@ export interface GrantedFeature {
   notes: string[];
   /** Mal einer gewährten Seite (B.choice); fehlt bei Klasse, Spezies, Hintergrund und ihren Fähigkeiten. */
   inst?: string;
+  /** Klasse, in deren Stufen `level` zählt; null außerhalb von Klassen (Spezies, Hintergrund, Herkunftstalent). */
+  classPage: string | null;
 }
+
+/** Herkunft einer Übung (für „schon vorhanden (Hintergrund)“, domain/duplicates). `path` = Pfad der Wahl, aus der sie
+ * kommt; fehlt bei festen Übungen (Wirkung `prof`, Gemeinsprache). */
+export interface GrantSource {
+  title: string;
+  path?: string;
+}
+
+/** Was eine Figur woher hat: Art → Kennung → Quellen (Fertigkeit, Rettungswurf, Rüstung, Waffe, Werkzeug, Sprache, Expertise). */
+export type GrantIndex = Record<ProfKind | 'expertise', Record<string, GrantSource[]>>;
 
 export interface DerivedClass {
   page: string;
@@ -161,8 +175,9 @@ export interface Derived {
   speed: Partial<Record<SpeedMode, number>>;
   senses: { sense: SenseKey; meters: number }[];
   resist: { damage: DamageType; immune: boolean }[];
-  /** `always`: immer vorbereitet aus einer Wirkung bzw. Verweis-Spalte (nicht gewählt); `usesId`: eigene Nutzung. */
-  spells: { page: string; mode: 'prepared' | 'known'; ability: AbilityKey | null; source: string; always?: true; usesId?: string }[];
+  /** `always`: immer vorbereitet aus einer Wirkung bzw. Verweis-Spalte (nicht gewählt); `usesId`: eigene Nutzung;
+   * `path`: Pfad der Wahl, wenn gewählt (für „schon bekannt“ ohne sich selbst, domain/duplicates). */
+  spells: { page: string; mode: 'prepared' | 'known'; ability: AbilityKey | null; source: string; always?: true; usesId?: string; path?: string }[];
   masteries: string[];
   /** Für das Spielen (domain/sheetPlay: derivePlay): Nutzungen, Aktionen, Angriffe, Hinweise, Verteidigung mit Herkunft. */
   play: DerivedExtras;
@@ -177,6 +192,8 @@ export interface Derived {
   orphaned: { path: string; picked: string[] }[];
   /** Ruhige Hinweise (fehlende Angaben, Obergrenzen, Voraussetzungen, Rüstung ohne Übung …). */
   hints: string[];
+  /** Übungen und Expertise mit Herkunft (je Kennung alle Quellen) – für Doppelwahlen (domain/duplicates). */
+  granted: GrantIndex;
 }
 
 
@@ -245,7 +262,7 @@ interface ProfSource {
   path?: string;
 }
 
-interface Pending extends Omit<ChoiceState, 'options' | 'missing'> {
+interface Pending extends Omit<ChoiceState, 'options' | 'missing' | 'classPage'> {
   ctx: Ctx;
 }
 
@@ -264,7 +281,10 @@ class Acc {
   resist = new Map<DamageType, boolean>();
   spells: Derived['spells'] = [];
   masteries: string[] = [];
+  /** TP je Charakterstufe (Spezies, Talente …). */
   hpPerLevel = 0;
+  /** TP je Klassenstufe, schon ausgerechnet (Merkmale von Klasse und Unterklasse, z. B. Drakonische Widerstandskraft). */
+  hpFromClass = 0;
   features: GrantedFeature[] = [];
   upcoming: GrantedFeature[] = [];
   pending: Pending[] = [];
@@ -284,6 +304,9 @@ class Acc {
 }
 
 const MAX_DEPTH = 8;
+
+/** Kennung der Wahl „Zauberbuch“ (Magier): ihre Zauber stehen im Buch, nicht unter den Zaubern der Figur. */
+export const SPELLBOOK_CHOICE = 'spellbook';
 
 class Deriver {
   readonly acc = new Acc();
@@ -313,21 +336,20 @@ class Deriver {
 
   // ------------------------------------------------ Wirkungen
 
-  effects(list: readonly Effect[], ctx: Ctx, start: number, card: GrantedFeature, opts: { classHead?: boolean; firstClass?: boolean } = {}): void {
+  effects(list: readonly Effect[], ctx: Ctx, start: number, card: GrantedFeature): void {
     for (const eff of list) {
       const at = Math.max(eff.level ?? start, start);
       if (at > ctx.level) continue;
-      this.effect(eff, ctx, at, card, opts);
+      this.effect(eff, ctx, at, card);
     }
   }
 
-  effect(eff: Effect, ctx: Ctx, at: number, card: GrantedFeature, opts: { classHead?: boolean; firstClass?: boolean }): void {
+  effect(eff: Effect, ctx: Ctx, at: number, card: GrantedFeature): void {
     const a = this.acc;
     const src: ProfSource = { title: card.title };
     switch (eff.t) {
       case 'prof':
-        // Rettungswürfe der Klasse nur von der ersten Klasse (Mehrfachklasse später).
-        if (eff.what === 'save' && opts.classHead && !opts.firstClass) return;
+        // Weitere Klassen (Klassenkombination) bringen ihre Kopf-Übungen nie mit – siehe source().
         for (const id of eff.ids) a.prof(eff.what, id, src);
         return;
       case 'expertise':
@@ -388,9 +410,14 @@ class Deriver {
       case 'extraAttack':
         a.attacksPerAction = Math.max(a.attacksPerAction, eff.count);
         return;
-      case 'hpPerLevel':
-        a.hpPerLevel += eff.amount;
+      case 'hpPerLevel': {
+        // Aus Klasse oder Unterklasse zählt die Klassenstufe (ctx.level), sonst die Charakterstufe (Schritt 6).
+        const head = headRule(this.rules.page(ctx.source));
+        const perClass = ctx.classPage !== null && (head?.rule.variant === 'class' || head?.rule.variant === 'subclass');
+        if (perClass) a.hpFromClass += eff.amount * ctx.level;
+        else a.hpPerLevel += eff.amount;
         return;
+      }
       case 'mastery':
         a.masteries.push(...eff.weapons);
         return;
@@ -398,6 +425,8 @@ class Deriver {
         this.grant(eff.page, ctx, at, eff.param, `${ctx.inst ?? ''}|${card.page}|${card.block ?? ''}|${eff.param ?? ''}`);
         return;
       case 'note':
+        // „Zauberliste: Druide, Kleriker oder Magier“ erübrigt sich, wenn die Gewährung die Liste schon nennt (param).
+        if (ctx.param && /^Zauberliste:/i.test(eff.text.trim())) return;
         if (eff.text.trim() !== '') {
           card.notes.push(eff.text.trim());
           a.hints.push(`${card.title}: ${eff.text.trim()}`);
@@ -509,8 +538,10 @@ class Deriver {
         return;
       }
       case 'spells': {
+        // Zauberbuch (Wahl `spellbook`, Magier): nur aufgeschrieben, nicht gewirkt – vorbereitet wird aus dem Buch.
+        if (c.id === SPELLBOOK_CHOICE) return;
         const ability = from.ability ?? this.spellcastingOf(from.classPage ?? ctx.param ?? ctx.classPage);
-        for (const id of new Set(picked)) a.spells.push({ page: id, mode: from.mode, ability, source: ctx.source });
+        for (const id of new Set(picked)) a.spells.push({ page: id, mode: from.mode, ability, source: ctx.source, path });
         return;
       }
     }
@@ -519,7 +550,7 @@ class Deriver {
   // ------------------------------------------------ Quellen und Fähigkeiten
 
   card(page: string, block: string | null, title: string, ctx: Ctx, level: number): GrantedFeature {
-    const c: GrantedFeature = { page, block, title, source: ctx.source, step: ctx.step, level, choices: [], notes: [] };
+    const c: GrantedFeature = { page, block, title, source: ctx.source, step: ctx.step, level, choices: [], notes: [], classPage: ctx.classPage };
     if (ctx.inst) c.inst = ctx.inst;
     return c;
   }
@@ -570,8 +601,18 @@ class Deriver {
     const rule = head.rule;
     const card = this.card(p.id, null, p.title, ctx, ctx.first);
     const at = this.acc.features.length;
-    this.effects(rule.effects, ctx, ctx.first, card, { classHead: rule.variant === 'class', firstClass: opts.firstClass === true });
-    this.choices(rule.choices, p.id, head.id, ctx, [ctx.first], card);
+    if (rule.variant === 'class' && opts.firstClass === false) {
+      // Klassenkombination (5E 2024): eine weitere Klasse gibt keine Übungen und Wahlen ihres Kopfes (Rettungswürfe,
+      // Fertigkeiten, Rüstung …), sondern nur, was „Bei Klassenkombination“ nennt – auf ihrer Klassenstufe 1.
+      const mc = rule.multiclass;
+      if (!mc) this.acc.hints.push(`${p.title}: Übungen bei Klassenkombination fehlen im Regelbaustein – bitte selbst eintragen.`);
+      // Hinweise des Kopfes (Waffen, Werkzeuge, Startausrüstung …) gehören zu diesen Übungen und fallen mit ihnen weg.
+      this.effects([...rule.effects.filter((x) => x.t !== 'prof' && x.t !== 'note'), ...(mc?.effects ?? [])], ctx, ctx.first, card);
+      this.choices(mc?.choices ?? [], p.id, head.id, ctx, [ctx.first], card);
+    } else {
+      this.effects(rule.effects, ctx, ctx.first, card);
+      this.choices(rule.choices, p.id, head.id, ctx, [ctx.first], card);
+    }
     // Karte der Quelle selbst (vor dem, was sie gewährt) nur, wenn sie etwas zeigt – Talent und Unterklasse immer.
     if (rule.variant === 'feat' || rule.variant === 'subclass' || card.choices.length || card.notes.length) this.acc.features.splice(at, 0, card);
 
@@ -781,7 +822,7 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
     const choice: Choice = { id: BUILTIN_CHOICES.languages, label: 'Sprachen', count: 2, from: { from: 'languages' } };
     const path = B.choice(BASE_SOURCE, choice.id, 1);
     const picked = view.choices[path] ?? [];
-    acc.prof('language', 'common', { title: 'Grundlage' });
+    acc.prof('language', 'common', { title: 'alle Figuren' });
     d.builtin(path, choice, ctx, 1, 2, BASE_SOURCE, picked);
     d.picks(choice, picked, ctx, BASE_SOURCE, null, 1, d.card(BASE_SOURCE, null, 'Sprachen', ctx, 1), path);
   }
@@ -798,6 +839,13 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
     if (total !== null && total > max) acc.hints.push(`${abilityLabel(k)} ${total} liegt über der Obergrenze ${max}.`);
   }
   const mod = (k: AbilityKey): number => abilities[k].mod ?? 0;
+  // Voraussetzung der Klassenkombination (nur Hinweis): jede Klasse braucht ihr Attribut mit mindestens 13.
+  if (classes.length > 1) acc.hints.push(...multiclassRequirementHints(rules, classes.map((c) => c.page), (k) => abilities[k].total));
+  // Stufe im Bogen (eigener Wert) gegen die Summe der Klassenstufen.
+  if (level > 0) {
+    const own = ownNumber(e[P.value(LEVEL_FIELD)]?.v);
+    if (own !== null && own !== level) acc.hints.push(levelMismatchHint(own, level));
+  }
 
   // 6. Trefferpunkte (Stufe 1: Höchstes des Würfels der ersten Klasse; danach gewürfelt, Entscheidung 7).
   const perLevel: Derived['hp']['perLevel'] = [];
@@ -808,7 +856,7 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
     else if (l.hp === null) acc.hints.push(`Stufe ${i + 1}: TP-Wurf fehlt.`);
     else perLevel.push({ level: i + 1, amount: Math.max(1, l.hp + mod('con')), rolled: true });
   });
-  const hpMax = perLevel.length ? perLevel.reduce((s, x) => s + x.amount, 0) + acc.hpPerLevel * level : 0;
+  const hpMax = perLevel.length ? perLevel.reduce((s, x) => s + x.amount, 0) + acc.hpPerLevel * level + acc.hpFromClass : 0;
   const hitDice = classes.map((c) => `${c.level}W${c.hitDie}`).join(' + ');
 
   // 7. Übungen.
@@ -900,9 +948,8 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
         acc.hints.push(`Wahl „${p.choice.label || p.choice.id}“: im freigegebenen Regelwerk gibt es nichts zur Auswahl.${why}`);
       }
       const { ctx, ...rest } = p;
-      void ctx;
       const valid = p.picked.length - p.picked.filter((k) => stalePicks(p.choice, [k]).length).length;
-      return { ...rest, options, missing: Math.max(0, p.count - valid) };
+      return { ...rest, options, missing: Math.max(0, p.count - valid), classPage: ctx.classPage };
     })
     .sort((x, y) => order.indexOf(x.step) - order.indexOf(y.step));
   const active = new Set(choices.map((c) => c.path));
@@ -955,7 +1002,18 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
     equipment,
     orphaned,
     hints: [...new Set(acc.hints)],
+    granted: grantIndex(acc),
   };
+}
+
+/** Übungen mit Herkunft aus dem Sammler (Kopien, damit Derived unveränderlich bleibt). */
+function grantIndex(acc: Acc): GrantIndex {
+  const of = (m: Map<string, ProfSource[]>): Record<string, GrantSource[]> => {
+    const out: Record<string, GrantSource[]> = {};
+    for (const [id, list] of m) out[id] = list.map((x) => (x.path ? { title: x.title, path: x.path } : { title: x.title }));
+    return out;
+  };
+  return { skill: of(acc.profs.skill), save: of(acc.profs.save), armor: of(acc.profs.armor), weapon: of(acc.profs.weapon), tool: of(acc.profs.tool), language: of(acc.profs.language), expertise: of(acc.expertise) };
 }
 
 /**
@@ -1030,6 +1088,12 @@ function proficiencyText(rules: RulesLookup, p: { armor: string[]; weapons: stri
   return parts.join('; ');
 }
 
+/** Hat eine Waffe (Text der Eigenschaften, „Finesse, Leicht“) eine der Eigenschaften? Groß/klein und Zusätze egal. */
+export function hasProperty(properties: string, wanted: readonly string[]): boolean {
+  const have = properties.split(/[,;]/).map((p) => normalize(p.replace(/\(.*\)/g, '').trim()));
+  return wanted.some((w) => have.includes(normalize(w.trim())));
+}
+
 /** Ist `id` unter `root` (Unterseite, beliebig tief)? */
 function isUnder(rules: RulesLookup, id: string, root: string): boolean {
   const seen = new Set<string>();
@@ -1066,6 +1130,44 @@ export function spellCandidates(rules: RulesLookup, classPage: string | null, mi
 }
 
 const spellNote = (level: number): string => (level === 0 ? 'Zaubertrick' : `${level}. Grad`);
+
+/** Eigener Zahlenwert eines Feldes (Zahl oder Text aus Ziffern); sonst null. */
+const ownNumber = (v: Json | undefined): number | null =>
+  typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && /^\s*\d+\s*$/.test(v) ? Number(v) : null;
+
+/** Feste Kennung des Stufen-Felds der Feldliste „Spielerfigur“ (srdFieldId('level')). */
+const LEVEL_FIELD = 'srd521-f-level';
+
+/** „Stufe im Bogen 3, nach Klassen 1“ – die Ableitung zählt die Klassenstufen; ein eigener Wert bleibt stehen. */
+export const levelMismatchHint = (own: number, byClasses: number): string => `Stufe im Bogen ${own}, nach Klassen ${byClasses}.`;
+
+/**
+ * Voraussetzung der Klassenkombination (5E 2024, nur Hinweis, nie gesperrt): jede der Klassen braucht mindestens
+ * `minimum` (13) in den Attributen aus `multiclass.requires` (leer = Hauptattribute; `requiresAny` = eines reicht).
+ * `score` liefert den Gesamtwert (null = noch keiner – dann kein Hinweis).
+ * „Voraussetzung für Klingenwächter: Stärke oder Geschicklichkeit 13 (jetzt 12 / 12)“.
+ */
+export function multiclassRequirementHints(rules: RulesLookup, classPages: readonly string[], score: (k: AbilityKey) => number | null): string[] {
+  const out: string[] = [];
+  for (const id of [...new Set(classPages)]) {
+    const p = rules.page(id);
+    const rule = headOf(p, 'class');
+    if (!p || !rule) continue;
+    const mc = rule.multiclass;
+    const req = mc?.requires.length ? mc.requires : rule.primary;
+    if (!req.length) continue;
+    const min = mc?.minimum ?? 13;
+    const any = mc ? mc.requiresAny : false;
+    const vals = req.map((k) => ({ k, v: score(k) }));
+    if (vals.some((x) => x.v === null)) continue;
+    const low = vals.filter((x) => (x.v ?? 0) < min);
+    const ok = any ? low.length < vals.length : low.length === 0;
+    if (ok) continue;
+    const shown = any ? vals : low;
+    out.push(`Voraussetzung für ${p.title}: ${shown.map((x) => abilityLabel(x.k)).join(any ? ' oder ' : ' und ')} ${min} (jetzt ${shown.map((x) => x.v).join(' / ')}).`);
+  }
+  return out;
+}
 
 /**
  * Was von einer Talent-Voraussetzung noch offen ist, wenn die Stufe schon reicht: der Teil
@@ -1146,6 +1248,8 @@ function optionsOf(d: Deriver, p: Pending): ChoiceOptionView[] {
           if (!info || (from.categories?.length && !from.categories.includes(info.category)) || (from.melee && info.ranged)) return [];
           const o: ChoiceOptionView = { id: w.id, label: w.title, page: w.id, note: from.mastery ? (info.mastery ? `Meisterschaft: ${info.mastery}` : 'ohne Meisterschaft') : labelOf(WEAPON_CATEGORIES, info.category) };
           if (from.mastery && !acc.profs.weapon.has(w.id) && !acc.profs.weapon.has(info.category)) o.hint = 'ohne Übung';
+          // Eigenschaftsfilter (Schurke: Finesse oder Leicht): andere Waffen bleiben, nur mit Hinweis.
+          if (from.properties?.length && !hasProperty(info.properties, from.properties)) o.hint = `nicht ${from.properties.join(' oder ')}`;
           return [o];
         })
         .sort(byLabel);
@@ -1171,8 +1275,12 @@ function optionsOf(d: Deriver, p: Pending): ChoiceOptionView[] {
       const cls = from.classPage ?? p.ctx.param ?? p.ctx.classPage;
       // Zauber der eigenen Klasse über dem höchsten Grad mit Plätzen: nur ein Hinweis (nichts sperrt).
       const top = p.ctx.classPage && cls === p.ctx.classPage ? highestSlotLevel(rules.page(cls)?.levels, p.ctx.level) : null;
-      return spellCandidates(rules, cls, from.minLevel, from.maxLevel).map((s) => {
-        const o: ChoiceOptionView = { id: s.id, label: s.title, page: s.id, note: spellNote(s.spell?.level ?? 0) };
+      const cands = spellCandidates(rules, cls, from.minLevel, from.maxLevel);
+      // Alle Möglichkeiten desselben Grades: der Zusatz „Zaubertrick“ bzw. „1. Grad“ sagt nichts.
+      const oneGrade = new Set(cands.map((s) => s.spell?.level ?? 0)).size <= 1;
+      return cands.map((s) => {
+        const o: ChoiceOptionView = { id: s.id, label: s.title, page: s.id };
+        if (!oneGrade) o.note = spellNote(s.spell?.level ?? 0);
         const sources = acc.spells.filter((x) => x.page === s.id).length - (p.picked.includes(s.id) ? 1 : 0);
         if (top !== null && (s.spell?.level ?? 0) > top) o.hint = 'Grad noch nicht erreicht';
         if (sources > 0) o.hint = 'schon bekannt';
@@ -1270,6 +1378,8 @@ export function clearClassChanges(e: CharEntries): CharChanges {
 
 /** Eine Wahl setzen (Liste der Kennungen, bei Attributen mit Wiederholung); leer = Grabstein. */
 export function choiceChanges(path: string, picked: readonly string[]): CharChanges {
+  // Die Unterklasse steht als Text unter `sub/<Klasse>` (eine Seite), nicht als Liste.
+  if (parseBuildPath(path)?.kind === 'subclass') return { [path]: picked[picked.length - 1] ?? null };
   return { [path]: picked.length ? [...picked] : null };
 }
 
@@ -1310,13 +1420,16 @@ export function equipChanges(rules: RulesLookup, e: CharEntries, sourcePage: str
   const prefix = `inv/${equipItemPrefix(sourcePage)}`;
   for (const [path, entry] of Object.entries(e)) if (path.startsWith(prefix) && entry.v !== null) out[path] = null;
   const chosen = pick && pick !== 'gold' ? options.find((o) => o.id === pick) : undefined;
+  const variant = toolVariants(e, sourcePage);
   let body = false;
   let shield = false;
-  chosen?.items.forEach((it, i) => {
+  mergeEquipItems(chosen?.items ?? []).forEach((it, i) => {
     const id = equipItemId(sourcePage, i);
     const page = it.page ? rules.page(it.page) : undefined;
     // Der Name aus der Ausrüstung ("Buch (Gebete)") sagt mehr als der Seitentitel ("Buch").
-    out[P.item(id, 'name')] = it.name.trim() || page?.title || it.name;
+    const name = it.name.trim() || page?.title || it.name;
+    // „Spielset“ in der Ausrüstung folgt der Wahl derselben Quelle („Spielset: Würfel“).
+    out[P.item(id, 'name')] = variant.get(normalize(name)) ?? name;
     out[P.item(id, 'qty')] = it.qty;
     if (it.page) out[P.item(id, 'ref')] = it.page;
     const armor = page?.item?.armor;
@@ -1330,6 +1443,39 @@ export function equipChanges(rules: RulesLookup, e: CharEntries, sourcePage: str
   const gp = Math.max(0, before - equipGold(options, old) + equipGold(options, pick));
   if (gp !== before) out[P.state('gp')] = gp > 0 ? gp : null;
   out[B.equip(sourcePage)] = pick;
+  return out;
+}
+
+/**
+ * Gewählte Werkzeug-Varianten einer Quelle („Spielset: Würfel“), nach der Art („spielset“) – damit die Ausrüstung den
+ * gewählten Namen trägt statt den allgemeinen aus dem Buch.
+ */
+export function toolVariants(e: CharEntries, sourcePage: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const prefix = `choice/${sourcePage}/`;
+  for (const [path, entry] of Object.entries(e)) {
+    if (!path.startsWith(prefix) || !Array.isArray(entry.v)) continue;
+    for (const id of entry.v) {
+      const label = typeof id === 'string' ? TOOLS.find((t) => t.key === id)?.label : undefined;
+      const at = label ? label.indexOf(': ') : -1;
+      if (label && at > 0) out.set(normalize(label.slice(0, at)), label);
+    }
+  }
+  return out;
+}
+
+/** Gleiche Gegenstände einer Möglichkeit (gleiche Seite bzw. gleicher Name) zusammenfassen: Anzahl statt zwei Zeilen. */
+export function mergeEquipItems(items: readonly EquipItem[]): EquipItem[] {
+  const out: EquipItem[] = [];
+  const at = new Map<string, number>();
+  for (const it of items) {
+    const key = `${it.page ?? ''}|${normalize(it.name.trim())}`;
+    const i = at.get(key);
+    if (i === undefined) {
+      at.set(key, out.length);
+      out.push({ ...it });
+    } else out[i] = { ...out[i]!, qty: out[i]!.qty + it.qty };
+  }
   return out;
 }
 
@@ -1478,8 +1624,15 @@ export interface SheetDerived {
 }
 
 /** Was der Bogen von der Ableitung braucht (Werte nach Feldkennung, Kopf, Sinne, Verteidigung, Merkmale, Zauber). */
-export function sheetDerived(fields: readonly StatField[], d: Derived, rules: RulesLookup): SheetDerived {
+export function sheetDerived(fields: readonly StatField[], d: Derived, rules: RulesLookup, e?: CharEntries): SheetDerived {
   const title = (id: string): string => rules.page(id)?.title ?? id;
+  // Eigene Feldliste: die Stufe steht dort unter anderer Kennung (die feste prüft schon deriveCharacter).
+  const hints = [...d.hints];
+  const lf = e && d.level > 0 ? findField(fields, 'level', keyNames('level')) : undefined;
+  if (e && lf && lf.id !== LEVEL_FIELD) {
+    const n = ownNumber(e[P.value(lf.id)]?.v);
+    if (n !== null && n !== d.level) hints.push(levelMismatchHint(n, d.level));
+  }
   const resist = d.resist.filter((r) => !r.immune).map((r) => labelOf(DAMAGE_TYPES, r.damage));
   const immune = d.resist.filter((r) => r.immune).map((r) => labelOf(DAMAGE_TYPES, r.damage));
   const defenses: string[] = [];
@@ -1493,7 +1646,7 @@ export function sheetDerived(fields: readonly StatField[], d: Derived, rules: Ru
     features: d.features.filter((f) => f.source !== BASE_SOURCE).map((f) => ({ page: f.page, title: f.title, source: title(f.source), level: f.level })),
     spells: d.spells.map((s) => ({ page: s.page, title: title(s.page), mode: s.mode })),
     open: openChoices(d).length,
-    hints: d.hints,
+    hints,
     play: derivePlay(d, rules),
   };
 }

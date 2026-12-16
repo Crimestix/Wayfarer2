@@ -190,6 +190,31 @@ export interface RuleBackfillItem {
   page: Page;
   /** Kennungen der eingefügten Blöcke. */
   added: string[];
+  /** Kennungen vorhandener Klassen-Bausteine, die nur „Bei Klassenkombination“ dazubekommen (sonst unverändert). */
+  patched: string[];
+}
+
+/**
+ * Klassen-Bausteine ohne `multiclass` bekommen nur dieses Feld aus dem Schnappschuss (alles andere bleibt, auch eigene
+ * Änderungen des Spielleiters). Rein; liefert die neuen Knoten und die Kennungen der ergänzten Blöcke.
+ */
+function patchMulticlass(nodes: readonly DocNode[], wanted: readonly SrdRuleBlockOut[]): { nodes: DocNode[]; patched: string[] } {
+  const patched: string[] = [];
+  const byId = new Map(wanted.filter((b) => b.rule.variant === 'class' && b.rule.multiclass).map((b) => [b.blockId, b.rule]));
+  const visit = (n: DocNode): DocNode => {
+    const data = n.type === 'wwBlock' ? n.attrs?.['data'] : undefined;
+    if (isObj(data) && data['kind'] === 'rule' && typeof data['id'] === 'string' && isObj(data['rule'])) {
+      const rule = data['rule'];
+      const src = byId.get(data['id']);
+      if (src && src.variant === 'class' && src.multiclass && rule['variant'] === 'class' && rule['multiclass'] === undefined) {
+        patched.push(data['id']);
+        return { ...n, attrs: { ...n.attrs, data: { ...data, rule: { ...rule, multiclass: JSON.parse(JSON.stringify(src.multiclass)) as unknown } } } };
+      }
+    }
+    return n.content ? { ...n, content: n.content.map(visit) } : n;
+  };
+  const out = nodes.map(visit);
+  return { nodes: patched.length ? out : [...nodes], patched };
 }
 
 /** Kennungen und Varianten aller Regelbausteine einer Seite (alle Reiter, beliebig tief). */
@@ -248,8 +273,9 @@ export function planRuleBackfill(pages: readonly Page[], snapshot: SrdSnapshot, 
     const have = ruleBlocksOn(p);
     const embedded = (b: SrdRuleBlockOut) => b.slug !== undefined;
     const missing = list.filter((b) => !have.ids.has(b.blockId) && (embedded(b) || !have.variants.has(b.rule.variant)));
-    if (!missing.length) continue;
-    const nodes = [...(p.content.content ?? [])];
+    const mc = patchMulticlass(p.content.content ?? [], list);
+    if (!missing.length && !mc.patched.length) continue;
+    const nodes = mc.nodes;
     const statsId = `${srdPageId(p.origin.id)}-stats`;
     let at = nodes.findIndex((n) => containsBlock(n, statsId)) + 1;
     for (const b of missing.filter((x) => !embedded(x))) nodes.splice(at++, 0, ruleBlockNode(b));
@@ -266,7 +292,7 @@ export function planRuleBackfill(pages: readonly Page[], snapshot: SrdSnapshot, 
     const untouched = untouchedSinceImport(p);
     const page: Page = { ...p, content: { ...p.content, content: nodes }, updatedAt: now };
     if (untouched && p.origin) page.origin = { ...p.origin, hash: srdPageHash(page) };
-    out.push({ pageId: p.id, title: p.title, page, added: missing.map((b) => b.blockId) });
+    out.push({ pageId: p.id, title: p.title, page, added: missing.map((b) => b.blockId), patched: mc.patched });
   }
   return out;
 }

@@ -1,0 +1,392 @@
+/*
+ * Zauberwahl (src/sheet/SpellPicker.tsx) – im Bauassistenten, im Aufstieg und im Fenster „Zauber wählen“ des Bogens.
+ * Nutzt die Farben des Gastgebers (--bg, --surface, --line, --text, --gold …) mit dunklen Vorgaben und die Bewegung
+ * aus Vertrag F0 (--dur-*, --ease-*; die Klassen .anim-* stehen in spieler/styles.css). Alle Klassen beginnen mit
+ * „sp-pick“. Ruhig: Flächen statt Kästen, Gold nur für Gewähltes.
+ */
+
+.sp-pick {
+  --sp-surface: var(--cs-surface, var(--surface, #222328));
+  --sp-bg: var(--cs-bg, var(--bg, #16171a));
+  --sp-line: var(--cs-line, var(--line, rgba(255, 255, 255, 0.075)));
+  --sp-line-strong: var(--cs-line-strong, var(--line-strong, rgba(255, 255, 255, 0.13)));
+  --sp-text: var(--cs-text, var(--text, #e7e4dd));
+  --sp-text-2: var(--cs-text-2, var(--text-2, #a7a399));
+  --sp-text-3: var(--cs-text-3, var(--text-3, #6e6b64));
+  --sp-gold: var(--cs-gold, var(--gold, #cba862));
+  --sp-gold-line: var(--cs-gold-line, var(--gold-line, rgba(203, 168, 98, 0.45)));
+  --sp-gold-soft: var(--cs-gold-soft, var(--gold-soft, rgba(203, 168, 98, 0.13)));
+  --sp-hover: var(--cs-hover, var(--hover, rgba(255, 255, 255, 0.045)));
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  color: var(--sp-text);
+}
+
+:where(.sp-pick) :where(button) {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+:where(.sp-pick) :where(button:disabled) {
+  cursor: default;
+}
+
+.sp-pick-empty {
+  color: var(--text-3, #6e6b64);
+  margin: 0;
+}
+
+.sp-pick-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sp-pick-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--sp-line);
+}
+
+.sp-pick-head h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.sp-pick-facts {
+  font-size: 13px;
+  color: var(--sp-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-pick-sub {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sp-text-2);
+}
+
+.sp-pick-dim {
+  color: var(--sp-text-3);
+  font-size: 13px;
+}
+
+.sp-pick-note {
+  margin: 0;
+}
+
+/* Immer vorbereitet: nur lesen */
+
+.sp-pick-always ul {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.sp-pick-always li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 2px;
+  border-bottom: 1px solid var(--sp-line);
+  font-size: 14px;
+}
+
+.sp-pick-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--sp-gold);
+  text-decoration: underline;
+  text-decoration-color: var(--sp-gold-line);
+  text-underline-offset: 2px;
+  text-align: left;
+}
+
+/* Suche und Grad */
+
+.sp-pick-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sp-pick-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--sp-surface);
+  border: 1px solid var(--sp-line-strong);
+  border-radius: 6px;
+  padding: 0 12px;
+  color: var(--sp-text-3);
+}
+
+.sp-pick-search:focus-within {
+  border-color: var(--sp-gold-line);
+}
+
+.sp-pick-search input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: 0;
+  outline: none;
+  padding: 10px 0;
+  font: inherit;
+  color: var(--sp-text);
+}
+
+.sp-pick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sp-pick-chip {
+  min-height: 34px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--sp-line-strong);
+  background: none;
+  font-size: 13px;
+  color: var(--sp-text-2);
+  transition: opacity var(--dur-fast, 160ms) var(--ease-out, ease-out);
+}
+
+.sp-pick-chip.sp-pick-on {
+  border-color: var(--sp-gold-line);
+  background: var(--sp-gold-soft);
+  color: var(--sp-gold);
+}
+
+/* Kontingent */
+
+.sp-pick-quota {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sp-pick-quota-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sp-pick-count {
+  position: relative;
+  display: inline-block;
+  font-size: 13px;
+  color: var(--sp-text-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sp-pick-count-full {
+  color: var(--sp-text-2);
+}
+
+.sp-pick-over {
+  color: var(--sp-text-2);
+}
+
+/* Einmal kurz gold beim Vollwerden: eine goldene Kopie blendet aus (nur Deckkraft). */
+.sp-pick-glow {
+  position: absolute;
+  inset: 0;
+  color: var(--sp-gold);
+  pointer-events: none;
+  animation: sp-pick-glow calc(var(--dur-step, 240ms) * 4) var(--ease-in-out, ease-in-out) both;
+}
+
+@keyframes sp-pick-glow {
+  0% {
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.sp-pick-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.sp-pick-row {
+  border-bottom: 1px solid var(--sp-line);
+}
+
+.sp-pick-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 52px;
+}
+
+.sp-pick-check {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+.sp-pick-box {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  border: 1.5px solid var(--sp-line-strong);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #1a1710;
+}
+
+.sp-pick-picked .sp-pick-box {
+  background: var(--sp-gold);
+  border-color: var(--sp-gold);
+}
+
+.sp-pick-check:disabled .sp-pick-box {
+  border-style: dashed;
+  opacity: 0.6;
+}
+
+.sp-pick-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 8px 0;
+  background: none;
+  border: 0;
+  text-align: left;
+}
+
+.sp-pick-title {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.sp-pick-picked .sp-pick-title {
+  color: var(--sp-gold);
+}
+
+.sp-pick-meta {
+  font-size: 13px;
+  color: var(--sp-text-3);
+}
+
+.sp-pick-hint {
+  font-size: 13px;
+  color: var(--sp-text-2);
+}
+
+.sp-pick-taken .sp-pick-title,
+.sp-pick-far:not(.sp-pick-picked) .sp-pick-title {
+  color: var(--sp-text-2);
+  font-weight: 500;
+}
+
+.sp-pick-chev {
+  flex: none;
+  margin-right: 8px;
+  color: var(--sp-text-3);
+  transition: transform var(--dur-panel, 200ms) var(--ease-out, ease-out);
+}
+
+.sp-pick-chev-open {
+  transform: rotate(180deg);
+}
+
+.sp-pick-text {
+  padding: 0 8px 12px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 14px;
+}
+
+.sp-pick-more {
+  align-self: flex-start;
+  background: none;
+  border: 0;
+  padding: 6px 0;
+  color: var(--sp-gold);
+  font-size: 14px;
+}
+
+.sp-pick-hints {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 10px;
+  border-left: 2px solid var(--sp-line-strong);
+  color: var(--sp-text-2);
+  font-size: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+@media (hover: hover) {
+  .sp-pick-main:hover .sp-pick-title {
+    text-decoration: underline;
+    text-decoration-color: var(--sp-line-strong);
+    text-underline-offset: 3px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-pick-glow {
+    animation: none;
+    opacity: 0;
+  }
+  .sp-pick-chev {
+    transition: none;
+  }
+}
+
+/* Aufklappen der Zeile auch in Weltwerk (dort fehlt .anim-fold aus spieler/styles.css; ohne Bewegung). Zugeklappt ist
+   der Text auch für Tastatur und Bildschirmleser fort. In der Spieler-App bewegt .anim-fold dieselbe Hülle. */
+.sp-pick-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+}
+
+.sp-pick-fold > * {
+  min-height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.sp-pick-fold[data-open] {
+  grid-template-rows: 1fr;
+}
+
+.sp-pick-fold[data-open] > * {
+  visibility: visible;
+}

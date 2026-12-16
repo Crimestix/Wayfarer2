@@ -116,7 +116,14 @@ export function DocView({ doc, onLink, clamp = true }: { doc: DocNode; onLink?: 
  */
 export function PageText({ rules, page, section, onLink, clamp = true, facts = true }: { rules: RulesView; page: string; section?: string | null; onLink?: (id: string) => void; clamp?: boolean; facts?: boolean }) {
   const t = rules.text(page);
-  if (t === undefined) return <p className="quiet rt-wait">Text wird geladen …</p>;
+  if (t === undefined)
+    return (
+      <div className="rt-wait-lines" role="status" aria-label="Text wird geladen">
+        <span />
+        <span />
+        <span />
+      </div>
+    );
   if (t === null) return null;
   const doc = section ? docSection(t.doc, section) : t.doc;
   if (!doc) return null;

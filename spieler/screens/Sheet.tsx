@@ -101,6 +101,8 @@ export function Sheet({
   derived,
   rules,
   onBuild,
+  onLevelUp,
+  levelUpTo,
 }: {
   invite: PlayerInvite;
   char: LocalChar;
@@ -113,6 +115,9 @@ export function Sheet({
   rules: RulesView;
   /** Bauassistent öffnen. */
   onBuild: () => void;
+  /** „Aufstieg auf Stufe N“ (nach Freigabe des Spielleiters); fehlt = kein Knopf. */
+  onLevelUp?: () => void;
+  levelUpTo?: number | null;
 }) {
   return (
     <section className="sheet-pane">
@@ -134,6 +139,7 @@ export function Sheet({
         rules={rules.lookup}
         ruleText={(page, section) => (rules.lookup?.page(page) ? <PageText rules={rules} page={page} section={section ?? null} clamp={false} /> : null)}
         onBuild={onBuild}
+        {...(onLevelUp && levelUpTo != null ? { onLevelUp, levelUpTo } : {})}
       />
     </section>
   );

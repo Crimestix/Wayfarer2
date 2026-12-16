@@ -76,7 +76,11 @@ describe('Datenstand Format 2: Regelbausteine', () => {
     expect(feature('fighter/weapon-mastery')?.choices[0]).toMatchObject({ count: { column: 'weapon-mastery' }, from: { from: 'weapons', mastery: true } });
     expect(feature('rogue/weapon-mastery')?.choices[0]?.count).toBe(2);
     expect(feature('rogue/expertise')?.choices[0]).toMatchObject({ count: 2, from: { from: 'skills', expertise: true } });
-    expect(feature('wizard/spellcasting')?.choices.map((c) => [c.id, c.count])).toEqual([['cantrips', { column: 'cantrips' }], ['prepared', { column: 'prepared' }]]);
+    expect(feature('wizard/spellcasting')?.choices.map((c) => [c.id, c.count])).toEqual([['cantrips', { column: 'cantrips' }], ['prepared', { column: 'prepared' }], ['spellbook', { column: 'spellbook' }]]);
+    // Zauberbuch: 6 auf Stufe 1, je Stufe 2 dazu (Mangel 4d).
+    const wiz = classes.find((x) => x.id === 'srd-5.2.1:classes:wizard')!;
+    expect(wiz.table.rows.filter((r) => r.level === 1 || r.level === 20).map((r) => r.cells['spellbook'])).toEqual([6, 44]);
+    expect(feature('cleric/spellcasting')?.choices.some((c) => c.id === 'spellbook')).toBe(false);
     expect(feature('paladin/spellcasting')?.choices.find((c) => c.id === 'prepared')?.from).toMatchObject({ minLevel: 1, maxLevel: 5 });
     expect(feature('warlock/eldritch-invocations')?.choices[0]?.from.from === 'list' && feature('warlock/eldritch-invocations')?.choices[0]?.from).toBeTruthy();
     expect(feature('barbarian/unarmored-defense')?.effects).toEqual([{ t: 'acBase', base: 10, abilities: ['dex', 'con'], shield: true }]);
@@ -176,7 +180,10 @@ describe('Übernahme mit Regelbausteinen', () => {
     expect(d.values.ac).toBe(16); // Kettenpanzer angelegt
     expect(d.proficiencies.saves).toEqual(['str', 'con']);
     expect(d.proficiencies.skills).toEqual(expect.arrayContaining(['athletics', 'intimidation']));
-    expect(d.proficiencies.tools).toContain('gaming-set');
+    // Soldat: Spielset als Wahl einer Variante (Mangel 12).
+    const set = d.choices.find((c) => c.path === B.choice('srd521-backgrounds-soldier', 'gaming-set', 1));
+    expect(set?.options.map((o) => o.label)).toEqual(['Spielset: Drachenschach', 'Spielset: Drei-Drachen-Ante', 'Spielset: Spielkarten', 'Spielset: Würfel']);
+    expect(deriveCharacter(lookup, apply(e, { [set!.path]: ['gaming-set-dice'] })).proficiencies.tools).toContain('gaming-set-dice');
     expect(d.hints.filter((h) => h.includes('fehlt'))).toEqual([]);
     // Verteidigung gewählt: +1 RK mit Rüstung.
     const e2 = apply(e, { [B.choice('srd521-classes-fighter--fighting-style', 'style', 1)]: ['srd521-feats-defense'] });
@@ -281,5 +288,63 @@ describe('Regelbausteine nachtragen', () => {
     const { origin, ...foreign } = before.find((x) => x.id === 'srd521-feats-alert')!;
     void origin;
     expect(planRuleBackfill([foreign as Page], snapshot, structure, 6)).toEqual([]);
+  });
+
+  it('Klassen-Baustein ohne „Bei Klassenkombination“ bekommt nur dieses Feld', () => {
+    const full = pageById.get('srd521-classes-fighter')!;
+    const drop = (n: DocNode): DocNode => {
+      const data = n.attrs?.['data'] as { kind?: string; rule?: Record<string, unknown> } | undefined;
+      if (n.type === 'wwBlock' && data?.kind === 'rule' && data.rule?.['variant'] === 'class') {
+        const { multiclass: _gone, ...rule } = data.rule;
+        void _gone;
+        return { ...n, attrs: { ...n.attrs, data: { ...data, rule: { ...rule, hitDie: 12 } } } };
+      }
+      return n.content ? { ...n, content: n.content.map(drop) } : n;
+    };
+    const old: Page = { ...full, content: drop(full.content) };
+    const [it] = planRuleBackfill([old], snapshot, structure, 7);
+    expect(it?.added).toEqual([]);
+    expect(it?.patched).toEqual(['srd521-classes-fighter-rule']);
+    const find = (n: DocNode): Record<string, unknown> | null => {
+      const data = n.attrs?.['data'] as { kind?: string; rule?: Record<string, unknown> } | undefined;
+      if (n.type === 'wwBlock' && data?.kind === 'rule' && data.rule?.['variant'] === 'class') return data.rule;
+      for (const c of n.content ?? []) {
+        const r = find(c);
+        if (r) return r;
+      }
+      return null;
+    };
+    const rule = find(it!.page.content);
+    expect(rule?.['hitDie']).toBe(12);
+    expect(rule?.['multiclass']).toEqual({
+      requires: ['str', 'dex'], requiresAny: true, minimum: 13, choices: [],
+      effects: [{ t: 'prof', what: 'armor', ids: ['light', 'medium', 'shield'] }, { t: 'prof', what: 'weapon', ids: ['martial'] }],
+    });
+    expect(planRuleBackfill([it!.page], snapshot, structure, 8)).toEqual([]);
+  });
+});
+
+describe('Klassenkombination und Feinschliff im SRD', () => {
+  it('jede Klasse hat „Bei Klassenkombination“; Schurke: Fertigkeit, Diebeswerkzeug; Barde: Instrument; Mönch: Ges und Wei', () => {
+    for (const c of classes) {
+      const r = head(c.rules);
+      expect(r?.variant === 'class' && r.multiclass, c.id).toBeTruthy();
+    }
+    const mc = (slug: string) => {
+      const r = head(classes.find((c) => c.id.endsWith(`:${slug}`))?.rules);
+      return r?.variant === 'class' ? r.multiclass : undefined;
+    };
+    expect(mc('rogue')?.effects).toEqual([{ t: 'prof', what: 'armor', ids: ['light'] }, { t: 'prof', what: 'tool', ids: ['thieves-tools'] }]);
+    expect(mc('rogue')?.choices.map((c) => c.id)).toEqual(['mc-skills']);
+    expect(mc('bard')?.choices.map((c) => c.id)).toEqual(['mc-skills', 'mc-tools']);
+    expect(mc('monk')).toMatchObject({ requires: ['dex', 'wis'], requiresAny: false, effects: [] });
+    expect(mc('fighter')).toMatchObject({ requires: ['str', 'dex'], requiresAny: true });
+  });
+
+  it('Waffenmeisterschaft des Schurken nur Finesse oder Leicht – andere Waffen bleiben mit Hinweis', () => {
+    const rogue = classes.find((c) => c.id.endsWith(':rogue'))!;
+    const f = rogue.features.find((x) => x.id.endsWith('/weapon-mastery'));
+    const choice = f?.rules?.[0]?.rule.choices.find((c) => c.id === 'mastery');
+    expect(choice?.from).toMatchObject({ from: 'weapons', mastery: true, properties: ['Finesse', 'Leicht'] });
   });
 });

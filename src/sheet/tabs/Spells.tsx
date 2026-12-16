@@ -3,13 +3,17 @@
  * Filter nach Grad, je Grad eine Tabelle (Name, Zeit, Reichweite, Treffer/SG, Wirkung, Hinweise: Dauer, Konzentration,
  * Ritual, Komponenten) mit den Zauberplätzen als Kästchen, Art (vorbereitet, immer vorbereitet, bekannt, von Hand) und
  * eigenen Nutzungen bei Zaubern aus Merkmalen. Antippen öffnet das Zauberfenster (Text, Wirken mit Gradwahl); Treffer
- * und Wirkung antippen würfelt. Zauber aus dem Regelwerk dazunehmen oder ganz eigene von Hand anlegen.
+ * und Wirkung antippen würfelt. Zauber aus dem Regelwerk dazunehmen oder ganz eigene von Hand anlegen. Hat die Figur
+ * Zauberwahlen aus ihren Regelbausteinen, öffnet „Zauber wählen“ das Fenster mit der Zauberwahl wie im Bau – auch an
+ * einem Grad ohne Zauber.
  */
 import './Spells.css';
-import { Plus, Search } from 'lucide-react';
+import { ListChecks, Plus, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { castChanges, castTimeShort, damageRollExpr, effectParts, hitRollExpr, levelShort, ownEntries, playCtx, quickCast, spellCandidates, spellMeta, spellNotes, spellPages, spellsView, type SpellItem } from '../../domain/sheetActions';
+import { deriveCharacter } from '../../domain/character';
 import { ownSpellChanges } from '../../domain/sheetPlay';
+import { isSpellChoice } from '../../domain/spellPick';
 import { Boxes, restLabel } from '../parts/common';
 import type { PartProps, SheetCtx } from '../parts/types';
 import { OwnPanel, type OwnOpen } from './AttackPanel';
@@ -28,6 +32,13 @@ export function Spells({ s }: PartProps) {
   const shownLevel = view === first ? level : 'all';
   const penalty = s.play.conditions.d20Penalty;
   const nothing = view.total === 0 && model.casting.length === 0 && view.groups.length === 0;
+  // Gibt es Zauberwahlen aus den Regelbausteinen? Dann „Zauber wählen“ (Fenster spellbook).
+  const canPick = useMemo(() => !!s.rules && deriveCharacter(s.rules, s.entries).choices.some(isSpellChoice), [s.rules, s.entries]);
+  const pickButton = canPick && !s.readOnly && (
+    <button type="button" className="cs-btn cs-sp-pick" onClick={() => s.open({ kind: 'spellbook' })}>
+      <ListChecks size={16} aria-hidden /> Zauber wählen
+    </button>
+  );
 
   const openSpell = (it: SpellItem) => {
     if (it.ownId) setOwn({ id: it.ownId, kind: 'spell' });
@@ -63,6 +74,8 @@ export function Spells({ s }: PartProps) {
       )}
 
       {nothing && <p className="cs-muted cs-empty">Keine Zauber.</p>}
+
+      {pickButton && <div className="cs-sp-pickbar">{pickButton}</div>}
 
       {view.total > 0 && (
         <div className="cs-sp-tools">
@@ -127,7 +140,12 @@ export function Spells({ s }: PartProps) {
               ))}
             </div>
           )}
-          {g.spells.length === 0 && <p className="cs-muted cs-sp-none">Keine Zauber dieses Grades.</p>}
+          {g.spells.length === 0 && (
+            <div className="cs-sp-none-row">
+              <p className="cs-muted cs-sp-none">Keine Zauber dieses Grades.</p>
+              {pickButton}
+            </div>
+          )}
         </section>
       ))}
 

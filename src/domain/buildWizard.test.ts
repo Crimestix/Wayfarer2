@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { B, BASE_SOURCE } from './build';
-import { abilitySpread, backgroundAbilitiesPath, changeSpread, missingBasics, switchBackgroundChanges, switchClassChanges, nextStep, openByStep, optionText, prevStep, profLines, rollOptions, slotCount, spreadChanges, spreadPicked, standardOptions, stepCards, upcomingCards, wizardStepOf } from './buildWizard';
+import { abilitySpread, backgroundAbilitiesPath, changeSpread, isChoiceOpen, missingBasics, openEntries, primaryHint, standardArrayChanges, wizardSteps, switchBackgroundChanges, switchClassChanges, nextStep, openByStep, optionText, prevStep, profLines, rollOptions, slotCount, SPELLS_ELSEWHERE, spreadChanges, spreadPicked, standardOptions, stepCards, upcomingCards, wizardStepOf } from './buildWizard';
 import { mergeEntries, P, viewOf, type CharEntries } from './charDoc';
 import { characterDerived } from './campaignRules';
 import { abilityMethodChanges, chooseClassChanges, deriveCharacter, equipChanges, finishBuildChanges, headRule } from './character';
 import { rulesLookup } from './rulesPackage';
 import { stampChanges, valueChanges, type CharChanges } from './sheet';
 import { srdFieldId } from './srdFormat';
-import { FULL_WORLD, GELEHRTER, LEUCHTTURM, NEBELVOLK, STURMRUFER, WAECHTER } from './__fixtures__/rulesWorld';
+import { FULL_WORLD, GELEHRTER, LEUCHTTURM, NEBELVOLK, SRD_LIKE_WORLD, STURMRUFER, WAECHTER } from './__fixtures__/rulesWorld';
+import { CHRONIST, RS_ZAUBERWIRKEN, RUNENSCHREIBER, SPELL_WORLD } from './__fixtures__/spellWorld';
 
 const rules = rulesLookup(FULL_WORLD);
 let t = 0;
@@ -37,12 +38,13 @@ describe('Bauassistent: Schritte und Karten', () => {
 
   it('offene Wahlen je Schritt', () => {
     const open = openByStep(d);
-    expect(open.class).toBe(3); // Fertigkeiten, Sturmzeichen, Zaubertricks
+    expect(open.class).toBe(2); // Fertigkeiten, Sturmzeichen
+    expect(open.spells).toBe(1); // Zaubertricks (Himmelsgabe) stehen im Schritt „Zauber“
     expect(open.species).toBe(2); // Nebelgabe, Größe
-    expect(open.background).toBe(2); // Attributswerte, Sprachen
+    expect(open.background).toBe(1); // Sprachen (die Attributswerte des Hintergrunds zählen unter „Attribute“)
     expect(open.equipment).toBe(2); // Klasse und Hintergrund
-    expect(open.abilities).toBe(1); // Standardreihe gewählt, aber noch keine Werte
-    expect(open.done).toBe(open.class + open.species + open.background + open.equipment + open.abilities);
+    expect(open.abilities).toBe(2); // Standardreihe gewählt, aber noch keine Werte; Attributswerte des Hintergrunds
+    expect(open.done).toBe(open.class + open.species + open.background + open.equipment + open.abilities + open.spells);
     const empty = deriveCharacter(rules, {});
     expect(openByStep(empty)).toMatchObject({ class: 1, background: 2, species: 1, abilities: 1 }); // Hintergrund: fehlt + Sprachen
     expect(missingBasics(empty).map((m) => m.label)).toEqual(['Klasse', 'Hintergrund', 'Spezies', 'Attributswerte']);
@@ -51,7 +53,8 @@ describe('Bauassistent: Schritte und Karten', () => {
 
   it('Klasse: Karten mit ihren Wahlen und „!“, höhere Stufen nur zum Lesen', () => {
     const cards = stepCards(d, 'class');
-    expect(cards.map((c) => `${c.title}:${c.open}`)).toEqual(['Sturmrufer:1', 'Sturmzeichen:1', 'Himmelsgabe:1']);
+    expect(cards.map((c) => `${c.title}:${c.open}`)).toEqual(['Sturmrufer:1', 'Sturmzeichen:1', 'Himmelsgabe:0']);
+    expect(cards[2]).toMatchObject({ choices: [], notes: [SPELLS_ELSEWHERE] });
     expect(cards[0]).toMatchObject({ own: true, page: STURMRUFER, builtin: false });
     expect(cards[1]!.choices.map((c) => c.path)).toEqual([B.choice('tw-sturmzeichen', 'zeichen', 1)]);
     expect(upcomingCards(d, 'class').map((c) => `${c.title}@${c.level}`)).toEqual(['Sturmauge@2', 'Attributswerterhöhung@4']);
@@ -76,7 +79,7 @@ describe('Bauassistent: Schritte und Karten', () => {
     const bg = headRule(rules.page(LEUCHTTURM));
     expect(bg && profLines(rules, bg.rule)).toEqual(['Fertigkeiten: Wahrnehmung, Überlebenskunst', 'Werkzeuge: Navigationswerkzeug']);
     const cls = headRule(rules.page(STURMRUFER));
-    expect(cls && profLines(rules, cls.rule)[0]).toBe('Rettungswürfe: Ges, Wei');
+    expect(cls && profLines(rules, cls.rule)[0]).toBe('Rettungswürfe: Geschicklichkeit, Weisheit');
   });
 
   it('Auswahlfelder: Anzahl und Zeile mit Zusatz und Hinweis', () => {
@@ -110,10 +113,11 @@ describe('Attributswerte des Hintergrunds (+2/+1 oder +1/+1/+1)', () => {
     expect(d.abilities.con.total).toBe(14);
   });
 
-  it('Standardreihe und Würfe: Vergebenes nur als Hinweis', () => {
+  it('Standardreihe und Würfe: Vergebenes nur als Hinweis (Standardreihe tauscht)', () => {
     const short = (k: string) => k.toUpperCase();
     const opts = standardOptions({ str: 15, dex: 14 }, 'dex', short);
-    expect(opts.map((o) => o.label)).toEqual(['15 – vergeben (STR)', '14', '13', '12', '10', '8']);
+    expect(opts.map((o) => o.label)).toEqual(['15 – tauscht mit STR', '14', '13', '12', '10', '8']);
+    expect(standardOptions({ str: 15 }, 'dex', short)[0]?.label).toBe('15 – von STR');
     expect(rollOptions([14, 12, 14, 9], { str: 14, dex: 14 }, 'con').map((o) => o.label)).toEqual(['14 – vergeben', '12', '9']);
     expect(rollOptions([14, 12, 14, 9], { str: 14 }, 'con').map((o) => o.label)).toEqual(['14', '12', '9']);
   });
@@ -183,5 +187,74 @@ describe('Hintergrund wechseln im Assistenten', () => {
     expect(e[B.choice(LEUCHTTURM, 'abilities', 1)]?.v).toEqual(['wis', 'wis', 'con']);
     expect(deriveCharacter(rules, e).background?.page).toBe(GELEHRTER);
     expect(switchBackgroundChanges(rules, e, GELEHRTER)).toEqual({});
+  });
+});
+
+// ---------------------------------------------------------------- Schritt „Zauber“, Doppel, Was nun (Feinschliff)
+
+describe('Schritt „Zauber“ und Doppel im Assistenten', () => {
+  const sw = rulesLookup([...SPELL_WORLD, ...SRD_LIKE_WORLD]);
+  const SKILLS = B.choice(RUNENSCHREIBER, 'skills', 1);
+
+  it('ohne Zauberwahlen fällt „Zauber“ weg und die Nummern rücken nach; mit Zauberwahlen alle Schritte', () => {
+    const plain = deriveCharacter(sw, apply({}, chooseClassChanges({}, WAECHTER)));
+    const steps = wizardSteps(plain);
+    expect(steps.map((s) => s.label)).toEqual(['Einstellungen', '1. Klasse', '2. Hintergrund', '3. Spezies', '4. Attribute', '5. Ausrüstung', 'Was nun']);
+    expect(nextStep('abilities', steps)).toBe('equipment');
+    expect(prevStep('equipment', steps)).toBe('abilities');
+    const caster = deriveCharacter(sw, apply({}, chooseClassChanges({}, RUNENSCHREIBER)));
+    expect(wizardSteps(caster).map((s) => s.label)).toEqual(['Einstellungen', '1. Klasse', '2. Hintergrund', '3. Spezies', '4. Attribute', '5. Zauber', '6. Ausrüstung', 'Was nun']);
+    expect(nextStep('abilities', wizardSteps(caster))).toBe('spells');
+    expect(openByStep(caster).spells).toBe(3); // Zaubertricks, vorbereitete Zauber, Zauberbuch
+    expect(stepCards(caster, 'class').find((c) => c.title === 'Zauberwirken')).toMatchObject({ choices: [], open: 0, notes: [SPELLS_ELSEWHERE] });
+    expect(stepCards(caster, 'spells')).toEqual([]);
+  });
+
+  it('ein gewähltes Doppel zählt als offen (Schritt und Karte), „Was nun“ zeigt es mit Sprung zur Karte', () => {
+    let e = apply({}, chooseClassChanges({}, RUNENSCHREIBER), { [SKILLS]: ['history', 'arcana'] });
+    expect(openByStep(deriveCharacter(sw, e)).class).toBe(0);
+    e = apply(e, { [B.background]: CHRONIST });
+    const d = deriveCharacter(sw, e);
+    const c = d.choices.find((x) => x.path === SKILLS)!;
+    expect(c.missing).toBe(0);
+    expect(isChoiceOpen(d, c, sw)).toBe(true);
+    expect(openByStep(d, sw).class).toBe(1);
+    const card = stepCards(d, 'class', sw).find((x) => x.choices.some((y) => y.path === SKILLS))!;
+    expect(card.open).toBe(1);
+    const dup = openEntries(d, sw).find((x) => x.kind === 'duplicate')!;
+    expect(dup).toMatchObject({ step: 'class', card: card.key, title: 'Geschichte doppelt (Chronist)', sub: 'Klasse · bei Fertigkeiten (Runenschreiber) neu wählen' });
+    expect(dup.text).toBe('Geschichte ist schon vorhanden (Chronist) – bei Fertigkeiten (Runenschreiber) eine andere wählen.');
+    // Festes Doppel (Kalligrafiewerkzeug von Klasse und Hintergrund): nur Hinweis, kein Sprung.
+    expect(openEntries(d, sw).find((x) => x.kind === 'fixed')).toMatchObject({ step: null, title: 'Kalligrafiewerkzeug kommt doppelt (Runenschreiber, Chronist)' });
+  });
+
+  it('„Was nun“: Einträge tragen den Kartentitel; Zauberwahlen führen zum Schritt „Zauber“', () => {
+    const d = deriveCharacter(sw, apply({}, chooseClassChanges({}, RUNENSCHREIBER)));
+    const entries = openEntries(d, sw);
+    expect(entries.filter((x) => x.kind === 'basic').map((x) => x.title)).toEqual(['Hintergrund', 'Spezies', 'Attributswerte']);
+    const tricks = entries.find((x) => x.key === `choice|${B.choice(RS_ZAUBERWIRKEN, 'cantrips', 1)}`);
+    expect(tricks).toMatchObject({ step: 'spells', card: null, title: 'Zauberwirken: Zaubertricks', sub: 'Zauber · noch 3' });
+    // Wahl der Klasse selbst: Karte und Wahl heißen verschieden („Runenschreiber: Fertigkeiten“).
+    expect(entries.find((x) => x.key === `choice|${SKILLS}`)?.title).toBe('Runenschreiber: Fertigkeiten');
+    // Reihenfolge nach Schritten: Klasse vor Zauber.
+    const steps = entries.filter((x) => x.kind === 'choice').map((x) => x.step);
+    expect(steps.indexOf('spells')).toBeGreaterThan(steps.lastIndexOf('class'));
+    // Eingebaute Wahl ohne Karte: nur ihr Name.
+    expect(entries.find((x) => x.key === `choice|${B.choice(BASE_SOURCE, 'languages', 1)}`)?.title).toBe('Sprachen');
+  });
+
+  it('Standardreihe tauscht; Hauptattribut als Hinweis', () => {
+    let e = apply({}, chooseClassChanges({}, RUNENSCHREIBER), abilityMethodChanges({}, 'standard'));
+    e = apply(e, standardArrayChanges(e, 'int', 15));
+    e = apply(e, standardArrayChanges(e, 'wis', 14));
+    expect(standardArrayChanges(e, 'wis', 15)).toEqual({ [B.abilityBase('wis')]: 15, [B.abilityBase('int')]: 14 });
+    e = apply(e, standardArrayChanges(e, 'wis', 15));
+    const d = deriveCharacter(sw, e);
+    expect([d.abilities.int.base, d.abilities.wis.base]).toEqual([14, 15]);
+    // Leeres Attribut nimmt den Wert, das andere wird leer – nichts doppelt.
+    expect(standardArrayChanges(e, 'cha', 15)).toEqual({ [B.abilityBase('cha')]: 15, [B.abilityBase('wis')]: null });
+    expect(standardArrayChanges(e, 'wis', 15)).toEqual({ [B.abilityBase('wis')]: 15 });
+    expect(primaryHint(d, sw)).toBe('Runenschreiber: Intelligenz zuerst');
+    expect(primaryHint(deriveCharacter(sw, {}), sw)).toBeNull();
   });
 });

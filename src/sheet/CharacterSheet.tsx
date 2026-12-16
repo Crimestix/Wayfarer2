@@ -41,6 +41,7 @@ import { Features } from './tabs/Features';
 import { InventoryTab } from './tabs/Inventory';
 import { ItemPanel } from './tabs/ItemPanel';
 import { Notes } from './tabs/Notes';
+import { SpellbookPanel } from './tabs/SpellbookPanel';
 import { SpellPanel } from './tabs/SpellPanel';
 import { Spells } from './tabs/Spells';
 
@@ -67,6 +68,10 @@ export interface CharacterSheetProps {
   derived?: SheetDerived | null;
   /** „Charakterbau“ öffnen (Assistent); ohne: kein Knopf, offene Wahlen nur als Hinweis. */
   onBuild?: () => void;
+  /** „Aufstieg auf Stufe N“ (Spieler-App nach Freigabe, Weltwerk immer); ohne: kein Knopf. */
+  onLevelUp?: () => void;
+  /** N für den Knopf (levelUp.levelUpTo bzw. Stufe + 1). */
+  levelUpTo?: number | null;
   /** Das Regelwerk (Verzeichnis) – für Waffen, Zauber und Gegenstände aus dem Inventar; null/fehlt = keins. */
   rules?: RulesLookup | null;
   /** Regeltext einer Seite zeichnen (Spieler-App: aus dem Regelpaket); fehlt = Seitenfenster ohne Text. */
@@ -106,7 +111,7 @@ const randomId = (): string => {
 /** So lange bleibt ein Würfelergebnis stehen. */
 const ROLL_MS = 6000;
 
-export function CharacterSheet({ fieldSet, entries, onChange, imageUrl, onPickImage, readOnly = false, newId = randomId, missingHint, derived = null, onBuild, rules = null, ruleText, rand = Math.random }: CharacterSheetProps) {
+export function CharacterSheet({ fieldSet, entries, onChange, imageUrl, onPickImage, readOnly = false, newId = randomId, missingHint, derived = null, onBuild, onLevelUp, levelUpTo = null, rules = null, ruleText, rand = Math.random }: CharacterSheetProps) {
   const m = useMemo(() => sheetModel(fieldSet, entries, derived), [fieldSet, entries, derived]);
   const play = useMemo(() => withOwnTrackers(sheetPlay({ model: m, entries, derived, rules }), ownEntries(entries)), [m, entries, derived, rules]);
   const [tab, setTab] = useState<Tab>('basics');
@@ -154,6 +159,10 @@ export function CharacterSheet({ fieldSet, entries, onChange, imageUrl, onPickIm
   if (imageUrl) s.imageUrl = imageUrl;
   if (onPickImage) s.onPickImage = onPickImage;
   if (onBuild) s.onBuild = onBuild;
+  if (onLevelUp && levelUpTo !== null) {
+    s.onLevelUp = onLevelUp;
+    s.levelUpTo = levelUpTo;
+  }
   if (missingHint !== undefined) s.missingHint = missingHint;
   if (ruleText) s.ruleText = ruleText;
 
@@ -251,5 +260,7 @@ function PanelView({ s, req }: { s: SheetCtx; req: PanelRequest }) {
       return <FeaturePanel s={s} req={req} />;
     case 'rule':
       return <RulePanel s={s} req={req} />;
+    case 'spellbook':
+      return <SpellbookPanel s={s} req={req} />;
   }
 }

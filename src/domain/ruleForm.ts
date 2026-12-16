@@ -7,7 +7,7 @@ import type { Levels } from './levels';
 import {
   ABILITY_KEYS, ACTIVATIONS, ARMOR_TRAINING, CHOICE_SOURCE_NAMES, CONDITION_TYPES, DAMAGE_TYPES, RESTS, EFFECT_NAMES, FEAT_CATEGORIES, LANGUAGES, RULE_VARIANT_NAMES, SENSES, SIZES, SPEED_MODES, TOOLS, WEAPON_CATEGORIES,
   duplicateChoiceIds, isHeadVariant,
-  type AbilityKey, type Choice, type ChoiceFrom, type ChoiceSource, type Effect, type EffectType, type EquipOption, type ProfKind, type RuleBlock, type UsesCount,
+  type AbilityKey, type Choice, type ChoiceFrom, type ChoiceSource, type Effect, type EffectType, type EquipOption, type MulticlassRule, type ProfKind, type RuleBlock, type UsesCount,
 } from './ruleBlocks';
 import { ABILITIES, SKILLS } from './sheet';
 
@@ -131,7 +131,7 @@ export function fromText(f: ChoiceFrom, title: TitleOf = () => null): string {
     case 'tools':
       return f.only?.length ? join(f.only.map((t) => listLabel(TOOLS, t))) : 'allen Werkzeugen';
     case 'weapons':
-      return `${f.categories?.length ? join(f.categories.map((c) => listLabel(WEAPON_CATEGORIES, c))) : 'allen Waffen'}${f.melee ? ', nur Nahkampf' : ''}${f.mastery ? ' (Meisterschaft)' : ''}`;
+      return `${f.categories?.length ? join(f.categories.map((c) => listLabel(WEAPON_CATEGORIES, c))) : 'allen Waffen'}${f.melee ? ', nur Nahkampf' : ''}${f.properties?.length ? ` mit ${f.properties.join(' oder ')}` : ''}${f.mastery ? ' (Meisterschaft)' : ''}`;
     case 'pages': {
       const parts: string[] = [];
       if (f.under) parts.push(`unter ${page(f.under, title)}`);
@@ -163,6 +163,12 @@ export function choiceText(c: Choice, title: TitleOf = () => null, columns: read
 const SKILLS_CHOICE = 'skills';
 const HEAD_PROFS: readonly ProfKind[] = ['save', 'armor', 'weapon', 'tool'];
 
+/** „Klassenkombination: Stä oder Ges 13“ (Voraussetzung; leere Liste = Hauptattribut). */
+export function multiclassText(mc: MulticlassRule, primary: readonly AbilityKey[] = []): string {
+  const req = mc.requires.length ? mc.requires : primary;
+  return req.length ? `Klassenkombination: ${req.map(abilityShort).join(mc.requiresAny ? ' oder ' : ' und ')} ${mc.minimum}` : 'Klassenkombination';
+}
+
 /**
  * Lesemodus: eine Zeile („Klasse · W8 · Rettungswürfe Ges, Wei · 2 Fertigkeiten“, „Fähigkeit · Stufe 1 · 2 Wahlen ·
  * Übung: Athletik“).
@@ -179,6 +185,7 @@ export function ruleSummary(rule: RuleBlock, title: TitleOf = () => null): strin
       if (skills && typeof skills.count === 'number') parts.push(`${skills.count} ${skills.count === 1 ? 'Fertigkeit' : 'Fertigkeiten'}`);
       if (rule.spellcasting) parts.push(`zaubert mit ${abilityShort(rule.spellcasting)}`);
       if (rule.equipment.length) parts.push(`Ausrüstung ${rule.equipment.map((o) => o.id).join('/')}`);
+      if (rule.multiclass) parts.push(multiclassText(rule.multiclass, rule.primary));
       break;
     }
     case 'subclass':

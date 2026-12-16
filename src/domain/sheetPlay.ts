@@ -14,7 +14,7 @@
 import { BASE_SOURCE } from './build';
 import type { Derived, SheetDerived, UseCountBy } from './character';
 import { P, type CharEntries, type InventoryItem } from './charDoc';
-import { cellOf as levelCell, type Levels } from './levels';
+import { classCasting, multiclassSlots, pactSlots } from './multiclass';
 import {
   CONDITION_TYPES, DAMAGE_TYPES, isHeadVariant, SIZES, SPEED_MODES,
   type AbilityKey, type Activation, type ConditionKey, type DamageType, type RestKind, type SizeKey, type SpeedMode,
@@ -256,82 +256,19 @@ export function derivePlay(d: Derived, rules: RulesLookup): DerivedPlay {
 
 // ---------------------------------------------------------------- Zauberplätze aus Stufen-Blöcken
 
-const SLOT_ID = /^srd521-c-slot-([1-9])$/;
-const SLOT_NAME = /^Zauberplätze ([1-9])\. Grad$/;
-
-/** Spalten „Zauberplätze n. Grad“ eines Stufen-Blocks. */
-function slotColumns(l: Levels): { grade: number; id: string }[] {
-  return l.columns.flatMap((c) => {
-    const m = SLOT_ID.exec(c.id) ?? SLOT_NAME.exec(c.name.trim());
-    return m ? [{ grade: Number(m[1]), id: c.id }] : [];
-  });
-}
-
-/** Paktmagie: Spalten „Zauberplätze“ (Anzahl) und „Grad der Plätze“. */
-function pactColumns(l: Levels): { count: string; level: string } | null {
-  const level = l.columns.find((c) => c.id === 'srd521-c-slot-level' || c.name.trim() === 'Grad der Plätze');
-  if (!level) return null;
-  const count = l.columns.find((c) => c.id === 'srd521-c-pact-slots' || (c.name.trim() === 'Zauberplätze' && c.id !== level.id));
-  return count ? { count: count.id, level: level.id } : null;
-}
-
-const cellNum = (l: Levels, level: number, col: string): number => {
-  const c = levelCell(l, level, col);
-  return typeof c === 'number' ? c : typeof c === 'string' && /^\s*\d+/.test(c) ? parseInt(c, 10) : 0;
-};
-
-/** Volle (bis 9. Grad), halbe (bis 5.) oder Drittel-Zauberklasse (darunter) nach dem Stufen-Block. */
-function casterShare(l: Levels): 'full' | 'half' | 'third' {
-  const cols = slotColumns(l);
-  const top = Math.max(0, ...cols.filter((c) => l.rows.some((r) => typeof r.cells[c.id] === 'number' && (r.cells[c.id] as number) > 0)).map((c) => c.grade));
-  return top >= 6 ? 'full' : top === 5 ? 'half' : 'third';
-}
-
 /**
- * Zauberplätze. Eine Klasse mit Plätzen: ihre Stufentabelle. Mehrere (Klassenkombination, 2024): Zauberstufe = Stufen
- * voller Zauberklassen + halbe Stufen (aufgerundet) der halben + ein Drittel (abgerundet) der übrigen; die Plätze stehen
- * dann in der Tabelle einer vollen Zauberklasse auf dieser Stufe (die SRD-Tabelle „Klassenkombinationen“ selbst fehlt im
- * Schnappschuss – ein Hinweis sagt es). Paktmagie zählt getrennt.
+ * Zauberplätze (Rechnung in domain/multiclass). Eine Klasse mit Plätzen: ihre Stufentabelle. Mehrere
+ * (Klassenkombination, 2024): Zauberstufe = Stufen voller Zauberklassen + halbe Stufen (aufgerundet) der halben + ein
+ * Drittel (abgerundet) der übrigen; die Plätze stehen in der festen Tabelle für Klassenkombinationen. Hat eine Klasse
+ * selbst keine Plätze, zählt der Stufen-Block ihrer gewählten Unterklasse (Drittel). Paktmagie zählt getrennt.
  */
-export function spellSlots(classes: readonly { page: string; level: number }[], rules: RulesLookup, hints: string[] = []): DerivedPlay['slots'] {
-  const out: DerivedPlay['slots'] = [];
-  const casters = classes.flatMap((c) => {
-    const l = rules.page(c.page)?.levels;
-    return l && slotColumns(l).length ? [{ ...c, l }] : [];
-  });
-  let table: Levels | null = null;
-  let at = 0;
-  if (casters.length === 1) {
-    table = casters[0]!.l;
-    at = casters[0]!.level;
-  } else if (casters.length > 1) {
-    at = casters.reduce((n, c) => {
-      const share = casterShare(c.l);
-      return n + (share === 'full' ? c.level : share === 'half' ? Math.ceil(c.level / 2) : Math.floor(c.level / 3));
-    }, 0);
-    const full = casters.find((c) => casterShare(c.l) === 'full')?.l ?? rules.withVariant('class').map((p) => p.levels).find((l): l is Levels => !!l && slotColumns(l).length > 0 && casterShare(l) === 'full') ?? null;
-    if (full) {
-      table = full;
-      hints.push(`Zauberplätze nach der Regel für Klassenkombinationen: Zauberstufe ${at} – eigene Höchstzahlen gehen vor.`);
-    } else {
-      table = casters[0]!.l;
-      at = casters[0]!.level;
-      hints.push('Klassenkombination: Zauberplätze nur nach der ersten Zauberklasse – bitte selbst eintragen.');
-    }
-  }
-  if (table) {
-    for (const c of slotColumns(table).sort((x, y) => x.grade - y.grade)) {
-      const max = cellNum(table, at, c.id);
-      if (max > 0) out.push({ grade: c.grade as SlotKey, max });
-    }
-  }
-  for (const c of classes) {
-    const l = rules.page(c.page)?.levels;
-    const pact = l ? pactColumns(l) : null;
-    if (!l || !pact) continue;
-    const max = cellNum(l, c.level, pact.count);
-    if (max > 0) out.push({ grade: 'pact', max, level: cellNum(l, c.level, pact.level) });
-  }
+export function spellSlots(classes: readonly { page: string; level: number; subclass?: { page: string } | null }[], rules: RulesLookup, hints: string[] = []): DerivedPlay['slots'] {
+  const casting = classes.map((c) => classCasting(c, rules.page(c.page)?.levels, c.subclass ? rules.page(c.subclass.page)?.levels : null));
+  const { casterLevel, multi, slots } = multiclassSlots(casting);
+  if (multi) hints.push(`Zauberplätze nach der Regel für Klassenkombinationen: Zauberstufe ${casterLevel} – eigene Höchstzahlen gehen vor.`);
+  const out: DerivedPlay['slots'] = slots.map((x) => ({ grade: x.grade as SlotKey, max: x.max }));
+  const pact = pactSlots(casting);
+  if (pact) out.push({ grade: 'pact', max: pact.max, level: pact.level });
   return out;
 }
 

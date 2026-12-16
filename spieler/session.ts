@@ -30,6 +30,8 @@ const INVITE_KEY = 'weltwerk.spieler.tisch';
 const NAME_KEY = 'weltwerk.spieler.name';
 const DEVICE_KEY = 'weltwerk.spieler.geraet';
 const HINT_KEY = 'weltwerk.spieler.homeHinweis';
+/** Einmal weggetippt: der Hinweis „Zum Home-Bildschirm“ kommt auf diesem Gerät nicht wieder. */
+const HINT_GONE_KEY = 'weltwerk.spieler.homeHinweisWeg';
 
 export function readStored<T>(key: string): T | null {
   try {
@@ -118,8 +120,14 @@ export function isStandalone(): boolean {
   return nav.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches === true;
 }
 
-export const homeHintPending = (): boolean => readStored<boolean>(HINT_KEY) === true && !isStandalone();
-export const setHomeHint = (on: boolean): void => writeStored(HINT_KEY, on ? true : null);
+const homeHintGone = (): boolean => readStored<boolean>(HINT_GONE_KEY) === true;
+export const homeHintPending = (): boolean => readStored<boolean>(HINT_KEY) === true && !homeHintGone() && !isStandalone();
+export const setHomeHint = (on: boolean): void => writeStored(HINT_KEY, on && !homeHintGone() ? true : null);
+/** Weggetippt: nicht mehr zeigen (auch nicht nach einem neuen Link). */
+export function dismissHomeHint(): void {
+  writeStored(HINT_KEY, null);
+  writeStored(HINT_GONE_KEY, true);
+}
 
 /** iPad, das sich als Mac ausgibt (Safari auf dem iPad meldet „Macintosh“). */
 const touchMac = (): boolean => navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;

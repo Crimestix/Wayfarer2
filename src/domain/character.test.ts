@@ -13,6 +13,8 @@ import {
   derivedFieldValues,
   equipChanges,
   equipLabel,
+  mergeEquipItems,
+  multiclassRequirementHints,
   finishBuildChanges,
   openChoices,
   openPrerequisite,
@@ -23,6 +25,7 @@ import {
   sheetDerived,
   standardArrayLeft,
   toggleChoiceChanges,
+  toolVariants,
   type Derived,
 } from './character';
 import type { CharacterFieldSet } from './playerProtocol';
@@ -159,7 +162,7 @@ describe('Ableitung: Testfigur Sturmrufer (docs §10)', () => {
     expect(skills.options.find((o) => o.id === 'perception')?.hint).toBe('schon geübt (Leuchtturmwärter)');
     expect(skills.options.find((o) => o.id === 'nature')?.hint).toBeUndefined();
     const langs = choiceOf(d, B.choice(BASE_SOURCE, 'languages', 1));
-    expect(langs.options.find((o) => o.id === 'common')?.hint).toBe('schon bekannt (Grundlage)');
+    expect(langs.options.find((o) => o.id === 'common')?.hint).toBe('schon bekannt (alle Figuren)');
     expect(langs.options.some((o) => o.id === 'abyssal')).toBe(false); // seltene Sprachen nur mit `rare`
     expect(choiceOf(d, B.choice(NEBELVOLK, 'size', 1)).options.map((o) => o.label)).toEqual(['Klein', 'Mittelgroß']);
   });
@@ -167,7 +170,8 @@ describe('Ableitung: Testfigur Sturmrufer (docs §10)', () => {
   it('Zauber einer Klasse: nur Zaubertricks des Sturmrufers, Anzahl aus der Spalte', () => {
     const c = choiceOf(d, B.choice('tw-himmelsgabe', 'zaubertricks', 1));
     expect(c.count).toBe(2);
-    expect(c.options.map((o) => `${o.label} (${o.note})`)).toEqual(['Funkenflug (Zaubertrick)', 'Windstoß (Zaubertrick)']);
+    // Alle vom selben Grad: kein Zusatz „Zaubertrick“ (Mangel 20).
+    expect(c.options.map((o) => `${o.label} (${o.note})`)).toEqual(['Funkenflug (undefined)', 'Windstoß (undefined)']);
   });
 
   it('Zauberwahl ohne passende Zauber: Hinweis mit dem Grund statt still leerer Felder', () => {
@@ -503,11 +507,11 @@ describe('Wahlen aus Seiten, Waffen und Zauber', () => {
     let e = apply({}, { [B.background]: GELEHRTER });
     let d = deriveCharacter(rules, e);
     expect(grantedChoice(d, EINGEWEIHTER, 'tricks', 1).options.map((o) => o.label)).toEqual(['Funkenflug', 'Windstoß']);
-    expect(grantedChoice(d, EINGEWEIHTER, 'zauber', 1).options.map((o) => `${o.label} (${o.note})`)).toEqual(['Donnerruf (1. Grad)']);
+    expect(grantedChoice(d, EINGEWEIHTER, 'zauber', 1).options.map((o) => `${o.label} (${o.note})`)).toEqual(['Donnerruf (undefined)']);
     expect(choiceOf(d, B.choice(GELEHRTER, 'werkzeug', 1)).options.map((o) => o.label)).toEqual(['Kalligrafiewerkzeug', 'Kartografenwerkzeug']);
     e = apply(e, { [grantedChoice(d, EINGEWEIHTER, 'tricks', 1).path]: ['tw-funkenflug'], [grantedChoice(d, EINGEWEIHTER, 'zauber', 1).path]: ['tw-donnerruf'] });
     d = deriveCharacter(rules, e);
-    expect(d.spells).toEqual([
+    expect(d.spells).toMatchObject([
       { page: 'tw-funkenflug', mode: 'known', ability: 'wis', source: EINGEWEIHTER },
       { page: 'tw-donnerruf', mode: 'prepared', ability: 'wis', source: EINGEWEIHTER },
     ]);
@@ -548,6 +552,17 @@ describe('Wahlen aus Seiten, Waffen und Zauber', () => {
 });
 
 describe('Eingaben des Assistenten', () => {
+  it('Werkzeug-Variante einer Quelle benennt die Ausrüstung („Spielset: Würfel“)', () => {
+    const e = apply({}, { [B.choice('bg', 'gaming-set', 1)]: ['gaming-set-dice'] }, { [B.choice('other', 'tools', 1)]: ['gaming-set-playing-cards'] });
+    expect([...toolVariants(e, 'bg')]).toEqual([['spielset', 'Spielset: Würfel']]);
+    expect(toolVariants(e, 'leer').size).toBe(0);
+  });
+  it('Unterklasse steht als Text unter sub/<Klasse> und gilt in der Ableitung', () => {
+    const c = { path: 'sub/kl', picked: [] as string[], count: 1 };
+    expect(choiceSlotChanges(c, 0, 'eisen')).toEqual({ 'sub/kl': 'eisen' });
+    expect(choiceSlotChanges({ ...c, picked: ['eisen'] }, 0, null)).toEqual({ 'sub/kl': null });
+    expect(toggleChoiceChanges(c, 'eisen')).toEqual({ 'sub/kl': 'eisen' });
+  });
   it('Auswahlfelder je Stück und Häkchen-Listen', () => {
     const c = { path: 'choice/x/y/1', picked: ['a'], count: 2 };
     expect(choiceSlotChanges(c, 1, 'b')).toEqual({ 'choice/x/y/1': ['a', 'b'] });
@@ -722,5 +737,50 @@ describe('Wirkungen fürs Spielen (Nutzungen, Aktionen, Angriffe, Verteidigung)'
     expect(sd.play?.attacksPerAction).toBe(2);
     expect(sd.play?.defenses.map((x) => x.label)).toEqual(['Bezaubert', 'Kälte']);
     expect(sd.play?.features.find((f) => f.page === 'tw-srd-zweiter-atem')).toMatchObject({ source: 'Wächter', group: 'class' });
+  });
+});
+
+describe('Feinschliff (Mängelliste 16. 12.)', () => {
+  it('gleiche Gegenstände der Startausrüstung werden zusammengefasst', () => {
+    expect(mergeEquipItems([{ page: 'tw-speer', name: 'Speer', qty: 1 }, { name: 'Seil', qty: 1 }, { page: 'tw-speer', name: 'Speer', qty: 2 }])).toEqual([
+      { page: 'tw-speer', name: 'Speer', qty: 3 },
+      { name: 'Seil', qty: 1 },
+    ]);
+  });
+
+  it('Hinweis „Zauberliste: …“ fällt weg, wenn die Gewährung die Liste nennt', () => {
+    const world: RulesPage[] = FULL_WORLD.map((p) =>
+      p.id === EINGEWEIHTER ? { ...p, rules: p.rules.map((r) => (r.rule.variant === 'feat' ? { ...r, rule: { ...r.rule, effects: [{ t: 'note', text: 'Zauberliste: Druide oder Magier.' } as Effect] } } : r)) } : p,
+    );
+    const r = rulesLookup(world);
+    const e = apply({}, chooseClassChanges({}, STURMRUFER), { [B.background]: GELEHRTER });
+    expect(deriveCharacter(r, e).hints.some((h) => h.includes('Zauberliste:'))).toBe(false);
+  });
+
+  it('Zauberbuch (Wahl spellbook): gewählt, aber nicht unter den Zaubern der Figur', () => {
+    const world: RulesPage[] = RULES_WORLD.map((p) =>
+      p.id === 'tw-himmelsgabe' ? { ...p, rules: p.rules.map((r) => (r.rule.variant === 'feature' ? { ...r, rule: { ...r.rule, choices: r.rule.choices.map((c) => ({ ...c, id: 'spellbook' })) } } : r)) } : p,
+    );
+    const r = rulesLookup(world);
+    const e = apply({}, chooseClassChanges({}, STURMRUFER), { [B.choice('tw-himmelsgabe', 'spellbook', 1)]: ['tw-funkenflug'] });
+    const d = deriveCharacter(r, e);
+    expect(d.choices.find((c) => c.choice.id === 'spellbook')?.picked).toEqual(['tw-funkenflug']);
+    expect(d.spells).toEqual([]);
+  });
+
+  it('Waffenmeisterschaft mit Eigenschaftsfilter: andere Waffen bleiben mit Hinweis', () => {
+    const world: RulesPage[] = FULL_WORLD.map((p) =>
+      p.id === 'tw-srd-meisterschaft'
+        ? { ...p, rules: p.rules.map((r) => (r.rule.variant === 'feature' ? { ...r, rule: { ...r.rule, choices: r.rule.choices.map((c) => (c.from.from === 'weapons' ? { ...c, from: { ...c.from, properties: ['Finesse', 'Leicht'] } } : c)) } } : r)) }
+        : p,
+    );
+    const d = deriveCharacter(rulesLookup(world), apply({}, chooseClassChanges({}, WAECHTER)));
+    const m = d.choices.find((c) => c.choice.id === 'waffen');
+    expect(m?.options.map((o) => `${o.label}: ${o.hint ?? '–'}`)).toEqual(['Dolch: –', 'Langklinge: nicht Finesse oder Leicht', 'Speer: nicht Finesse oder Leicht']);
+  });
+
+  it('Voraussetzung ohne Werte: kein Hinweis', () => {
+    expect(multiclassRequirementHints(rules, [STURMRUFER, WAECHTER], () => null)).toEqual([]);
+    expect(multiclassRequirementHints(rules, [STURMRUFER, WAECHTER], (k) => (k === 'wis' ? 12 : 14))).toEqual(['Voraussetzung für Sturmrufer: Weisheit 13 (jetzt 12).']);
   });
 });

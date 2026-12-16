@@ -21,6 +21,7 @@ import { reviveLevels, type Levels } from './levels';
 import { isEmptyDoc, pageDocs } from './pages';
 import { DAMAGE_TYPES, duplicateChoiceIds, isHeadVariant, reviveRuleBlockData, RULE_VARIANT_NAMES, type AbilityKey, type ArmorKey, type DamageType, type RuleBlock, type WeaponCategory } from './ruleBlocks';
 import { normalize } from './search';
+import { playerRuleLine } from './rulesClient';
 import { srdFieldId } from './srdFormat';
 import type { StatField, Stats, StatValue } from './stats';
 import type { DocNode, Page, ShelfArea } from './types';
@@ -243,6 +244,11 @@ export function buildRulesPackage(pages: readonly Page[], opts: { now: number; t
     if (dup.length) hints.push(`„${titleOf(p)}“: Wahlen mit gleicher Kennung (${dup.join(', ')}) – sie teilen sich ihre Antworten.`);
   }
   const isClass = (id: string | null) => id !== null && (rulesOf.get(id) ?? []).some((r) => r.rule.variant === 'class');
+  const classByName = new Map<string, string>();
+  for (const p of ordered) {
+    if (!isClass(p.id)) continue;
+    for (const n of [p.title, ...p.aliases]) if (n.trim() !== '' && !classByName.has(normalize(n.trim()))) classByName.set(normalize(n.trim()), p.id);
+  }
 
   // Zauber: Klassen aus der Zeile „Klassen:“ der Zauberseite und aus den Zauberlisten (Unterseite einer Klasse).
   const spellClasses = new Map<string, Set<string>>();
@@ -256,7 +262,15 @@ export function buildRulesPackage(pages: readonly Page[], opts: { now: number; t
     if (parent !== null && isClass(parent) && normalize(p.title.trim()).startsWith(normalize('Zauberliste'))) {
       for (const id of linkIds(pageDocs(openPage(p)))) addClass(id, parent);
     }
-    if (p.area === 'spells') for (const cls of labelLinks(pageDocs(openPage(p)), 'Klassen')) addClass(p.id, cls);
+    if (p.area === 'spells') {
+      const docs = pageDocs(openPage(p));
+      for (const cls of labelLinks(docs, 'Klassen')) addClass(p.id, cls);
+      // „Klassen: Barde, Magier“ ohne Verweis: Namen (oder Zweitnamen) der Klassenseiten.
+      for (const name of labelNames(docs, 'Klassen')) {
+        const cls = classByName.get(normalize(name));
+        if (cls) addClass(p.id, cls);
+      }
+    }
   }
 
   const out: RulesPage[] = [];
@@ -278,6 +292,11 @@ export function buildRulesPackage(pages: readonly Page[], opts: { now: number; t
     if (p.aliases.length) rp.aliases = [...p.aliases];
     if (p.origin?.source) rp.source = p.origin.source;
     if (p.summary.trim() !== '') rp.summary = p.summary.trim();
+    else {
+      // Regelseite mit Kopf-Baustein ohne eigene Kurzfassung: Kurzinfo für Spieler (Liste und Kopf im Bauassistenten).
+      const line = playerRuleLine(rp);
+      if (line) rp.summary = line;
+    }
     if (p.area === 'spells' && stats) {
       const level = numberOf(statValue(stats, 'spell-level', ['Grad']));
       if (level === null) hints.push(`Zauber „${titleOf(p)}“: Grad fehlt – er erscheint in keiner Auswahl.`);
@@ -542,6 +561,32 @@ function labelLinks(docs: readonly DocNode[], label: string): string[] {
       const first = n.content?.[0];
       const head = first?.type === 'text' ? normalize((first.text ?? '').trim().replace(/:$/, '').trim()) : '';
       if (head === want) for (const id of linkIds([n])) if (!out.includes(id)) out.push(id);
+      return;
+    }
+    n.content?.forEach(visit);
+  };
+  docs.forEach(visit);
+  return out;
+}
+
+/**
+ * Namen ohne Verweis in einem Absatz „<label>: A, B und C“ (Text außerhalb von Verweisen, getrennt an Komma,
+ * Semikolon, „und“, „oder“). Für Zauberseiten, auf denen die Klassen nur als Text stehen.
+ */
+function labelNames(docs: readonly DocNode[], label: string): string[] {
+  const want = normalize(label);
+  const out: string[] = [];
+  const plain = (n: DocNode): string => (n.type === 'text' ? n.text ?? '' : n.type === 'pageLink' ? ',' : (n.content ?? []).map(plain).join(''));
+  const visit = (n: DocNode) => {
+    if (n.type === 'paragraph') {
+      const text = plain(n);
+      const i = text.indexOf(':');
+      if (i > 0 && normalize(text.slice(0, i).trim()) === want) {
+        for (const part of text.slice(i + 1).split(/,|;|\s+und\s+|\s+oder\s+/)) {
+          const name = part.trim().replace(/[.]+$/, '').trim();
+          if (name && !out.includes(name)) out.push(name);
+        }
+      }
       return;
     }
     n.content?.forEach(visit);

@@ -897,3 +897,456 @@ eigenen CSS-Datei, mit eigenem Vorsatz: A `cs-` (frei), B `cs-act-`/`cs-sp-`, C 
 Rechnen nur in domain (Kern); bis der Kern fertig ist, liefert `sheetPlay` Leeres – die Teile programmieren gegen die
 Typen in sheetPlay.ts. Fenster öffnen über `s.open({kind: …})` (`attack` mit Index in `play.combat.attacks`, `spell` mit
 Seite, `item` mit Kennung, `feature` mit Seite, `rule` mit Seite und Titel).
+
+## Aufstieg, Klassenkombination, Zauber (Vertrag 16. 12. 2026)
+
+Wunsch des Spielleiters (16. 12.): „Level Up unbedingt einbauen – ganz wichtig. Multiclass, also mehrere Klassen
+hinzufügen – ganz, ganz wichtig. Bei Klasse wie bei D&D Beyond eine eigene Seite für Zauber. Wenn man Geschichte hat,
+darf Geschichte nicht nochmal wählbar sein. Schönere, ruhigere Animationen, Polishing.“ Es gelten weiter: Entscheidung 3
+(Aufstieg nur nach Freigabe), 7 (TP beim Aufstieg immer würfeln), 2 (beide ändern alles), „nie einschränken, nur
+Hinweise“ (Voraussetzungen, zu viele Zauber, Doppel). 5E-2024-Regelwissen fest im Code (Tabelle der Zauberplätze für
+Klassenkombinationen, Rundung, Mindestwert 13); Inhalte (Klassen, Zauber, Übungen bei Klassenkombination) aus seinem
+Regelwerk. Vorbild D&D Beyond nur für Abläufe, eigene Worte und Gestaltung.
+
+**Gerüst steht** (tsc grün, alle Tests grün): neue Dateien mit Typen und Stubs, die Leeres liefern (`TODO KERN-A` …);
+`Derived.granted`, `ChoiceState.classPage`, `GrantedFeature.classPage`, `Derived.spells[].path`, `B.release`,
+`BuildView.released`, `MulticlassRule`, Schritt `'spells'` im Assistenten, Fenster `spellbook`, Bewegungs-Klassen.
+
+### 1. Freigabe des Aufstiegs
+
+- **Pfad** `gm/lvl` (`B.release`, Zahl 1–20, besteht `isCharPath`): höchste Charakterstufe, die der Spieler selbst
+  erreichen darf. Fehlt = kein Aufstieg (der Bau auf Stufe 1 braucht nie eine Freigabe). Liegt in der Figur selbst –
+  kein neues Protokoll, keine neue Nachricht; Spieltisch und Weltwerk-Seite bekommen sie mit dem normalen Abgleich.
+  `gm/` (`GM_PREFIX`) ist der Vorsatz für Pfade, die nur der Spielleiter schreibt.
+- **Weltwerk** (UI-A): auf der Seite der Figur in „Gruppe“ (Baustein `character`, Kopfzeile) „Aufstieg freigeben bis
+  Stufe [N]“ (Auswahl jetzige Stufe + 1 … 20, „zurückziehen“), Zeile `releaseText(e)` („Stufe 3 · Aufstieg freigegeben
+  bis 4“). In „Spieler am Tisch“ (Players.tsx) je Figur dasselbe und **„Alle bis Stufe [N] freigeben“**
+  (`releaseAllChanges`, schreibt in jede Figur des Tisches). Geschrieben wird über `link.commitEntries` mit Stempel wie
+  jede Änderung des Spielleiters.
+- **Spielleiter steigt selbst auf** (beide ändern alles): im Baustein `character` „Stufe hinzufügen“ (Klasse wählen –
+  eigene oder weitere –, Würfeln oder Wurf eintragen, `addLevelChanges` + `hpRollChanges`) und „Letzte Stufe
+  zurücknehmen“ (`undoLastLevelChanges`). Für ihn gilt keine Grenze; offene Wahlen der neuen Stufe erscheinen wie bisher
+  als „n offene Wahlen“ und lassen sich in der App beantworten. (Ein voller Aufstiegsassistent in Weltwerk: später.)
+- **Spieler-App** (UI-A): `levelUpTo(e)` ≠ null → im Kopf des Bogens (Header) und im Schritt Klasse des Baus der Knopf
+  **„Aufstieg auf Stufe N“** (Gold-Rand, ruhig); Table.tsx öffnet den Aufstiegsassistenten (`spieler/screens/LevelUp.tsx`).
+  Kommt eine neue Freigabe an, während die App offen ist: ruhig „Aufstieg auf Stufe N freigegeben“ (einmal).
+- **Dienst**: `levelGuard` in `src/domain/playerTable.ts`, von `acceptPush` benutzt (KERN-A): aus dem push eines
+  **Spielers** fallen `gm/*` und `lvl/<n>` mit Wert für n > max(1, gespeichertes `gm/lvl`, höchste lückenlos
+  vorhandene Stufe) heraus (Grabsteine gehen immer – Zurücknehmen bleibt möglich; vorhandene Stufen bleiben änderbar;
+  beim Neuanlegen, auch beim Wiederhochladen nach `missing`, gilt für `lvl/*` keine Grenze); der Rest wird angenommen (ack), das Herausgefallene als `refused` mit Grund
+  `'level'` gemeldet (gibt es schon; `useTable` zeigt „Der Spielleiter hat diesen Aufstieg noch nicht freigegeben.“).
+  Nichts angenommen → nur `refused`. `dienst/src/index.ts` sendet ack und refused schon beide – **keine Änderung im
+  Dienst nötig**, nur ein neues `npx wrangler deploy` (macht der Spielleiter bzw. ein späterer Lauf; bis dahin schützt
+  nur die App). Der Spielleiter wird nie gefiltert.
+
+### 2. Aufstiegsablauf (src/domain/levelUp.ts, reine Funktionen)
+
+Schritte (`LEVEL_UP_STEPS`): **Klasse · Trefferpunkte · Merkmale · Zauber · Zusammenfassung** (Zauber fällt weg, wenn
+die Stufe keine Zauberwahl bringt). Jede Eingabe schreibt sofort; „Abbrechen“ nimmt nur eine Stufe zurück, die dieser
+Aufstieg selbst angelegt hat (`undoFinishedLevelChanges`, der TP-Vorrat folgt zurück) – stand sie beim Öffnen schon
+(Spielleiter, früher angefangen), schließt „Abbrechen“ nur.
+
+1. **Klasse** (`levelUpClassOptions(rules, d, query)`): oben die eigenen Klassen („Sturmrufer 3 → 4“), darunter alle
+   anderen Klassen gruppiert wie `ruleList` („+ Weitere Klasse“, Suche). Je Klasse Trefferwürfel, Hinweise zur
+   Voraussetzung (`multiclassHints`) und was sie bei Klassenkombination gibt (`gains`). Wahl → `addLevelChanges(e, cls)`
+   schreibt `lvl/<n+1> = {cls, hp: null}`; eine andere Wahl tauscht nur die Klasse (Wurf fällt weg).
+2. **Trefferpunkte**: „Würfeln (1W8)“ (`rollHitDie(die, rand)`) oder echten Wurf eintragen → `hpRollChanges(e, n, roll)`
+   speichert in `lvl/<n>.hp` (Wurf ohne Kon), zusammen mit dem TP-Vorrat (`withHpFollow`, siehe unten); der Wurf gilt
+  sofort, nur die Anzeige rollt. Zuwachs = max(1, Wurf + Kon-Mod) + TP je Stufe (Ableitung wie bisher).
+   Wurf außerhalb 1–W: nur Hinweis. Auch Stufe 1 einer weiteren Klasse wird gewürfelt (nur die erste Charakterstufe
+   bekommt das Höchste).
+3. **Merkmale**: `plan.cards` (WizardCard wie im Bau) = alles, was auf dieser Stufe neu ist: Merkmale der Klasse und
+   Unterklasse auf der neuen **Klassenstufe** (`GrantedFeature.classPage === cls && level === classLevel`), dort
+   gewährte Talente (Attributswerterhöhung → Talent → dessen Wahlen), Merkmale anderer Quellen auf dieser
+   **Charakterstufe** (`classPage === null && level === n`, n ≥ 2), die Unterklasse als eigene Karte, wenn
+   `subclassLevel === classLevel` (`plan.subclass`). Neue Wahlen = `ChoiceState` mit gleicher `classPage`/Stufe
+   (`choice/<Quelle>/<Wahl>/<Klassenstufe>`), schon jetzt so gespeichert – kein neuer Pfad.
+4. **Zauber**: `src/sheet/SpellPicker` mit `only = cls` (ganze Klasse, wie D&D Beyond; die neuen Plätze/Zähler stehen
+   oben). Offen = `plan.spells` mit `missing > 0`.
+5. **Zusammenfassung** (`plan.summary`): „TP 31 → 38“, „Übungsbonus +2 → +3“, „Zauberplätze 3. Grad: 2“, neue Merkmale,
+   offene Wahlen (antippen = hin), Hinweise; „Fertig“ → zurück zum Bogen. Ist der TP-Vorrat voll und unverletzt, folgt
+   er dem neuen Höchstwert (wie `finishBuildChanges`); verletzte TP bleiben, der Bogen zeigt „Regel: höchstens n“.
+
+`levelUpPlan(rules, e, level?)` beschreibt die Stufe aus `deriveCharacter` (vorher und nachher, für die Zusammenfassung:
+Ableitung ohne `lvl/<n>`). `plan.steps[i].open` zählt Offenes je Schritt („!“).
+
+**Zurücknehmen** (`undoLastLevelChanges`): `lvl/<n>` wird Grabstein (n ≥ 2). Die Wahlen dieser Stufe bleiben gespeichert
+(verwaist) und gelten wieder, wenn dieselbe Klasse erneut aufsteigt – nie Daten verlieren. Der Spieler darf das immer
+(Grabstein), auch ohne Freigabe.
+
+### 3. Klassenkombination (5E 2024)
+
+- **Regelbaustein** `ClassRule.multiclass?: MulticlassRule` = `{ requires, requiresAny, minimum (13), effects, choices }`
+  – Formular „Bei Klassenkombination“ (ruleForm.ts, editor/RuleBlock.tsx): Voraussetzung (Attribute, „eines reicht“,
+  Mindestwert), Übungen als Wirkungen, Wahlen (z. B. „1 Fertigkeit aus der Klassenliste“, Kennung `mc-skills`).
+  `reviveRuleBlock` liest es (Unlesbares bleibt unter `rest`), `choiceIds` zählt seine Wahlen mit, `ruleSummary` nennt es.
+- **SRD** (`scripts/srd/regelbausteine-daten.mjs`, Tabelle `MULTICLASS` je Klasse, aus dem Abschnitt Klassenkombination
+  des SRD 5.2.1, eigene Daten, kein Buchtext): Voraussetzungen und Übungen (z. B. Barbar Schilde + Kriegswaffen; Barde
+  leichte Rüstung, 1 Fertigkeit, 1 Musikinstrument; Kämpfer Stä **oder** Ges; Mönch Ges **und** Wei …). Schnappschuss neu
+  bauen; „Regelbausteine nachtragen“ ergänzt bei SRD-Klassen ohne `multiclass` nur dieses Feld (Text bleibt).
+- **Ableitung** (character.ts): Klassen in Reihenfolge ihrer ersten Stufe; die **erste** Klasse wie bisher (alle
+  Übungen, Rettungswürfe, Fertigkeitenwahl, Startausrüstung). Jede **weitere**: vom Kopf gelten keine `prof`- und
+  `note`-Wirkungen (Hinweise wie „Waffen: …“, „Drei Musikinstrumente …“, „Startausrüstung: …“) und keine Kopf-Wahlen, stattdessen `multiclass.effects`/`choices` auf ihrer Klassenstufe 1 (Pfad
+  `choice/<Klasse>/<mc-Wahl>/1`); fehlt `multiclass`: keine Übungen und Hinweis „<Klasse>: Übungen bei
+  Klassenkombination fehlen im Regelbaustein“. Merkmale nach **Klassenstufe**, Übungsbonus nach **Gesamtstufe**,
+  Trefferwürfel je Klasse („3W8 + 1W10“, Kurze Rast je Klasse – steht schon), TP wie oben.
+- **Voraussetzung** nur als Hinweis (`multiclassHints`, in `Derived.hints` und auf der Klassenwahl): mindestens 13 in den
+  Attributen der neuen **und** jeder bisherigen Klasse (`requires` leer = `primary`), „Voraussetzung: Weisheit 13 (jetzt
+  12)“. Nie gesperrt.
+- **Zauberplätze** (src/domain/multiclass.ts, in `sheetPlay.spellSlots` benutzt): eine Klasse mit Plätzen → ihre
+  Tabelle (wie heute). Zwei oder mehr → Zauberstufe = Σ volle + ⌈halbe/2⌉ + ⌊Drittel/3⌋ (je Klasse gerundet),
+  Plätze aus `MULTICLASS_SLOTS` (fest, steht). Anteil aus dem Stufen-Block (`casterShareOf`; Drittel zählt nur mit
+  gewählter Unterklasse, deren Block Plätze hat). Paktmagie getrennt (`slot/pact`). Eigene `st/slotmax-<g>` gehen vor.
+  Der alte Hinweis „Tabelle fehlt im Schnappschuss“ entfällt. Vorbereiten je Klasse wie einzeln (Liste, Anzahl, höchster
+  Grad nach ihrer Klassenstufe).
+
+### 4. Zauberwahl (src/domain/spellPick.ts)
+
+- **Eigener Schritt „Zauber“** im Bau (nach Attribute: `Einstellungen · 1. Klasse · 2. Hintergrund · 3. Spezies ·
+  4. Attribute · 5. Zauber · 6. Ausrüstung · Was nun`; ohne Zauberwahlen fällt er weg und die Nummern rücken nach:
+  `wizardSteps(d)`), im Aufstieg und auf dem Bogen (Reiter Zauber → „Zauber wählen“ → Fenster `spellbook`).
+- **Kein neuer Pfad**: Zauberwahlen sind Wahlen aus den Bausteinen (`ChoiceFrom 'spells'`, Spellcasting-Merkmal mit
+  Spalten `cantrips`/`prepared`, Abstammungen, Talente). `isSpellChoice(c)`; `stepCards` lässt sie auf den Karten weg
+  (Karte zeigt „Zauber im Schritt Zauber wählen“), `openByStep` zählt sie unter `spells`.
+- **Gruppen** (`spellGroups(d, rules)`): je Zauberklasse (Reihenfolge der Ableitung), dann andere Quellen (Spezies,
+  Hintergrund, Talent). Kopf: Zauberattribut, Angriff, SG, höchster Grad (`highestSlotLevel`). Je Gruppe zwei
+  Kontingente (`SpellQuota`): Zaubertricks (Grad 0) und Zauber (vorbereitet bzw. bekannt) – `total` = Summe der Anzahlen
+  aller Wahlen bis zur jetzigen Stufe (Spalten der Klassentabelle), `picked`, Zähler `quotaText` „2/3 gewählt“, „4/3
+  gewählt – 1 zu viel“. Liste = Vereinigung der Möglichkeiten der Wahlen (`spellCandidates`: `spell.classes` ∋ Klasse,
+  Grad im Bereich), nach Grad und Titel; Hinweise „Grad noch nicht erreicht“ (über `maxGrade`), immer Vorbereitetes
+  (`always`) nur lesend oben.
+- **Antippen** (`spellToggleChanges(q, id)`): gewählt → aus seiner Wahl entfernen; sonst in die erste Wahl mit
+  `missing > 0` (niedrigste Stufe zuerst), sind alle voll, in die letzte (zu viele = Hinweis, nie gesperrt).
+- **Liste einer Klasse erkennen**: `RulesPage.spell.classes` (Zeile „Klassen: @Klasse“ auf der Zauberseite oder Seite unter
+  „Zauberliste …“ der Klasse – rulesPackage, steht). KERN-B prüft am SRD-Schnappschuss, dass jede Zauberklasse eine
+  nichtleere Liste hat, und erweitert `rulesPackage` nur, wenn nicht (z. B. Zweitnamen der Klasse in „Klassen:“).
+
+### 5. Doppelwahlen (src/domain/duplicates.ts)
+
+- Grundlage `Derived.granted` (steht): Art (`skill`, `save`, `armor`, `weapon`, `tool`, `language`, `expertise`) →
+  Kennung → Quellen `{title, path?}` (`path` = Pfad der Wahl, aus der sie kommt; feste Übungen ohne). Zauber aus
+  `Derived.spells` (`path` bei gewählten).
+- `takenElsewhere(d, c)`: je Möglichkeit die Quellen **außer dieser Wahl** (Waffen: auch über die Kategorie).
+  `slotOptions(d, c, slot)`: Möglichkeiten für ein Feld, **deaktiviert** mit Grund „schon vorhanden (Weiser)“, wenn
+  anderswo vorhanden, oder „schon gewählt“, wenn in einem anderen Feld derselben Wahl – der Wert, der schon im Feld
+  steht, bleibt immer wählbar und sichtbar (nichts verschwindet).
+- `choiceDuplicates(d, c)`: Gewähltes, das es anderswo gibt (z. B. erst Klasse mit Geschichte, dann Hintergrund mit
+  Geschichte) → „!“ auf der Karte (`openByStep` zählt es) und Hinweis `duplicateHints`: „Geschichte ist schon vorhanden
+  (Weiser) – bei Fertigkeiten (Sturmrufer) eine andere wählen.“ Nie automatisch ändern.
+- Sammelkennungen ohne einzelne Stücke (`GENERIC_TOOLS`: `musical-instrument`, `gaming-set`) sind nie „schon
+  vorhanden“ und nie ein festes Doppel – ein zweites Instrument ist ein anderes Instrument.
+- Gilt für Fertigkeiten, Expertise (nur aus Geübtem – steht als Hinweis), Sprachen, Werkzeuge, Waffen (nicht
+  Meisterschaft), Zauber („schon bekannt“), nicht wiederholbare Talente („schon gewählt“, steht). Bedienhilfe, kein
+  Verbot von Hand: eigene Werte und Bogen von Hand bleiben frei.
+
+### 6. Pfade, Signaturen, Tests, Besitz
+
+**Pfade** (build.ts `B`, alle bestehen `isCharPath`): neu nur `gm/lvl`. Sonst wie bisher: `lvl/<n>` = `{cls, hp}` je
+Charakterstufe (Klassenkombination = verschiedene `cls`), `sub/<Klasse>`, `choice/<Quelle>/<Wahl>/<Klassen- bzw.
+Charakterstufe>[-<Mal>]`, `slot/<g>`, `slot/pact`, `hd/<Klasse>`.
+
+**Signaturen** (Gerüst steht, Rümpfe füllen die Besitzer):
+
+```ts
+// levelUp.ts (KERN-A)
+releasedLevel(e): number | null; canLevelUp(e): boolean; levelUpTo(e): number | null
+releaseChanges(level: number | null): CharChanges
+releaseAllChanges(figures: {pageId, e}[], level): {pageId, changes}[]; releaseText(e): string
+levelUpClassOptions(rules, d, query?): LevelUpClassOption[]; multiclassHints(rules, d, classPage): string[]
+addLevelChanges(e, classPage, n?): CharChanges; rollHitDie(die, rand): number; hpRollChanges(e, n, roll | null): CharChanges
+levelUpPlan(rules, e, level?): LevelUpPlan; undoLastLevelChanges(e): CharChanges; LEVEL_UP_STEPS
+// multiclass.ts (KERN-A)
+MULTICLASS_SLOTS; slotsAtCasterLevel(n); casterShareOf(levels): CasterShare; multiclassCasterLevel(classes): number
+// playerTable.ts (KERN-A)
+levelGuard(stored: CharEntries | null, push: CharEntries): { keep: CharEntries; refused: string[] }
+// spellPick.ts (KERN-B)
+isSpellChoice(c); spellGroups(d, rules): SpellGroup[]; spellToggleChanges(q, id): CharChanges
+quotaText(q); openSpellCount(groups)
+// duplicates.ts (KERN-B)
+duplicateKind(choice); takenElsewhere(d, c): Map<id, titles[]>; slotOptions(d, c, slot): SlotOption[]
+choiceDuplicates(d, c); duplicateHints(d)
+// buildWizard.ts (KERN-B)
+wizardSteps(d); nextStep(s, steps?); prevStep(s, steps?)   // WizardStep enthält 'spells'
+// Oberfläche
+SpellPicker({ groups, only?, onChange, onLink?, readOnly? })          // src/sheet/SpellPicker.tsx (UI-B)
+ChoiceField({ c, d?, onChange, onLink }); BuildCard({ card, rules, d?, onChange, onLink })  // BuildParts (UI-B)
+LevelUp({ char, rules, to, onChange, onClose })                       // spieler/screens/LevelUp.tsx (UI-A)
+CharacterSheetProps.onLevelUp / levelUpTo; SheetCtx.onLevelUp / levelUpTo; PanelRequest {kind:'spellbook', classPage?}
+BuildProps.onLevelUp / levelUpTo
+```
+
+**Testfälle** (vitest, erfundene Welten; KERN-A erweitert `__fixtures__/rulesWorld.ts` um eine zweite Klasse
+„Klingenwächter“ (W10, Hauptattribut Stä oder Ges, `multiclass`: leichte/mittelschwere Rüstung, Schilde, Kriegswaffen,
+ohne Zauber) und eine halbe Zauberklasse „Dornenpfad“ (Plätze bis 5. Grad); KERN-B legt `__fixtures__/spellWorld.ts` an
+(importiert RULES_WORLD, mehr Zauber für Sturmrufer und Dornenpfad, Hintergrund „Chronist“ mit fester Übung Geschichte,
+Klasse mit Fertigkeitenwahl inkl. Geschichte):
+- Freigabe: ohne `gm/lvl` kein `levelUpTo`; `gm/lvl` 4 bei Stufe 3 → 4; bei Stufe 4 → null; `releaseChanges(null)` =
+  Grabstein; `releaseAllChanges` überspringt Gleiche; `parseBuildPath('gm/lvl')`; `isCharPath('gm/lvl')`.
+- levelGuard: Spieler-push `lvl/4` bei `gm/lvl` 3 → refused, `lvl/3` angenommen; Grabstein `lvl/4` angenommen; `gm/lvl`
+  vom Spieler → refused; Spielleiter nie gefiltert; gemischter push → ack für den Rest und refused für das andere.
+- Aufstieg: Sturmrufer 3 → `addLevelChanges` → Stufe 4, Plan mit Merkmal Attributswerterhöhung (Talent-Wahl), Zaubertrick
+  +1 (Spalte 2 → 3) in `plan.spells`; `hpRollChanges` 5, Kon +2 → Zuwachs 7; Wurf 0 → max(1, …); Wurf 9 bei W8 → Hinweis;
+  Klasse tauschen löscht den Wurf; `undoLastLevelChanges` → Stufe 3, Wahlen der Stufe 4 bleiben gespeichert (verwaist)
+  und gelten nach erneutem Aufstieg wieder; Unterklasse auf Stufe 3 erscheint als `plan.subclass`.
+- Klassenkombination: Sturmrufer 3 + Klingenwächter 1 → Trefferwürfel „3W8 + 1W10“, ÜB +2 (Stufe 4), Rettungswürfe nur
+  vom Sturmrufer, Rüstungsübungen aus `multiclass`, keine Fertigkeitenwahl des Klingenwächters, keine zweite
+  Startausrüstung, TP-Wurf für Klingenwächter 1; Stä 12 und Ges 12 → Hinweis „Voraussetzung … 13“, nichts gesperrt;
+  fehlendes `multiclass` → Hinweis; Merkmale des Klingenwächters nach seiner Klassenstufe.
+- Zauberplätze: Sturmrufer 3 + Dornenpfad 2 → Zauberstufe 3 + 1 = 4 → `[4, 3]`; Dornenpfad 3 allein → eigene Tabelle;
+  Drittel 4 → ⌊4/3⌋ = 1; Paktmagie getrennt; `MULTICLASS_SLOTS` Gestalt (20 Zeilen, Stufe 20 = 4,3,3,3,3,2,2,1,1).
+- Zauberwahl: Sturmrufer 4 → Gruppe mit Zaubertricks 0/3 (zwei Wahlen: Stufe 1 ×2, Stufe 4 ×1), Antippen füllt erst
+  Stufe 1, dann 4, dann „zu viel“ (Hinweis, gespeichert); Abwählen trifft den richtigen Pfad; Zauber über `maxGrade` mit
+  Hinweis; immer vorbereitete Zauber stehen in `always`, nicht in der Liste wählbar (`taken`); ohne Zauberwahlen keine
+  Gruppe und `wizardSteps` ohne „Zauber“ (Nummern 1–5); `openByStep.spells`.
+- Doppelwahlen: Hintergrund „Chronist“ (Geschichte fest) → in der Fertigkeitenwahl der Klasse ist Geschichte deaktiviert
+  mit „schon vorhanden (Chronist)“; schon vorher gewählte Geschichte bleibt im Feld, `choiceDuplicates` meldet sie,
+  `openByStep` zählt sie; Geschichte in Feld 1 → in Feld 2 derselben Wahl deaktiviert („schon gewählt“); Sprachen und
+  Werkzeuge ebenso; Waffe über Kategorie geübt.
+
+**Bewegung** (UI-A und UI-B gleich, steht in `spieler/styles.css`): `--ease-out`, `--dur-fast` (140 ms), `--dur-step`
+(220 ms); Klassen `.anim-in` (Deckkraft + 4 px), `.anim-step` (Schrittwechsel: neuer Schritt blendet ein, `key` = Schritt),
+`.anim-pop` (Häkchen/Zähler); `prefers-reduced-motion` schaltet ab. Aufklappen von Karten über `grid-template-rows` 0fr →
+1fr mit `--dur-step`. Nichts schiebt über den ganzen Schirm, keine Federn, kein Glitzern; Gold nur für Gewähltes.
+
+**Wem was gehört** (nur diese Dateien anfassen; eine Datei hat genau einen Besitzer; Lesen und Importieren darf jeder):
+
+| Teil | Inhalt | Dateien |
+|---|---|---|
+| **KERN-A** Aufstieg, Klassenkombination, Freigabe-Pfad | levelUp, multiclass, Ableitung (Klassenkombination, Hinweise), Zauberplätze, levelGuard, Regelbaustein-Feld + Formular, SRD-Daten, Nachtragen, Testwelt | src/domain/levelUp.ts(+test), src/domain/multiclass.ts(+test), src/domain/character.ts(+test), src/domain/build.ts(+test), src/domain/charLink.ts(+test), src/domain/sheetPlay.ts(+test), src/domain/playerTable.ts(+test), src/domain/ruleBlocks.ts(+test), src/domain/ruleForm.ts(+test), src/editor/RuleBlock.tsx, src/domain/srdRules.ts(+test), src/domain/srdImport.ts(+test), scripts/srd/regelbausteine.mjs, scripts/srd/regelbausteine-daten.mjs, content/srd-5.2.1/de/*.json, src/domain/__fixtures__/rulesWorld.ts, dienst/src/index.ts (nur falls doch nötig – erwartet: keine Änderung) |
+| **KERN-B** Zauberwahl, Doppelwahlen | spellPick, duplicates, Schritt „Zauber“ im Assistenten (wizardSteps, stepCards, openByStep), Regelpaket nur falls Zauberlisten fehlen | src/domain/spellPick.ts(+test), src/domain/duplicates.ts(+test), src/domain/buildWizard.ts(+test), src/domain/rulesPackage.ts(+test), src/domain/rulesClient.ts(+test), src/domain/__fixtures__/spellWorld.ts (neu) |
+| **UI-A** Aufstieg in der App, Freigabe in Weltwerk, mehrere Klassen im Bogen | Aufstiegsassistent, Knopf im Bogen-Kopf, Weg in Table, Hinweis bei refused 'level', Freigabe je Figur und für alle, „Stufe hinzufügen“/„zurücknehmen“ für den Spielleiter, Kopfzeile und Rasten mit mehreren Klassen | spieler/screens/LevelUp.tsx, spieler/levelup.css (neu, Vorsatz `lu-`), spieler/screens/Table.tsx, spieler/screens/Sheet.tsx, spieler/useTable.ts, src/sheet/CharacterSheet.tsx, src/sheet/parts/Header.tsx, src/sheet/parts/Header.css, src/sheet/parts/RestPanel.tsx, src/ui/Players.tsx, src/ui/levelRelease.css (neu, Vorsatz `lr-`), src/editor/CharacterBlock.tsx, src/ui/playerLink.ts |
+| **UI-B** Zauber-Schritt, Doppelwahlen, Feinschliff | Schritt „Zauber“ im Bau, SpellPicker (Bau, Aufstieg, Bogen), Fenster „Zauber wählen“ und Knopf im Reiter Zauber, deaktivierte Doppel in den Auswahlfeldern, Klassen-Schritt mit allen Klassen + Knopf „Aufstieg auf Stufe N“ (`onLevelUp`), ruhige Animationen und Feinschliff im ganzen Bau | spieler/screens/Build.tsx, spieler/screens/BuildParts.tsx, spieler/screens/RuleText.tsx, spieler/styles.css, src/sheet/SpellPicker.tsx, src/sheet/SpellPicker.css (neu, Vorsatz `sp-pick`), src/sheet/tabs/SpellbookPanel.tsx, src/sheet/tabs/Spells.tsx, src/sheet/tabs/Spells.css |
+| Gerüst (niemand ohne Absprache) | Verträge der Teile | src/sheet/parts/types.ts |
+
+Regeln für alle: gegen die Signaturen oben programmieren, bis der Besitzer sie füllt (Stubs liefern Leeres). Wer etwas
+in einer fremden Datei braucht, meldet es dem Auftraggeber statt sie zu ändern. UI-A benutzt `BuildCard`/`ChoiceField`
+(UI-B) und `SpellPicker` (UI-B) nur über ihre Props und gibt `d` mit; die Bewegungs-Klassen aus `spieler/styles.css`
+nur benutzen. In Weltwerk gibt es die `anim-*`-Klassen nicht: UI-A legt in `levelRelease.css` nur ruhige Übergänge an.
+Prüfen am Ende: `npx tsc --noEmit` (Wurzel und dienst), `npx vitest run`. Nichts committen, nichts deployen.
+
+**Offen (nicht in diesem Lauf):** voller Aufstiegsassistent in Weltwerk; lokale Rücknahme in der App, wenn der Dienst
+`lvl/<n>` ablehnt (heute bleibt die Stufe auf dem Gerät stehen, nur der Hinweis erscheint); Zauber tauschen nur bei der
+Langen Rast (heute jederzeit änderbar, so wie „beide ändern alles“); Zauberbuch des Magiers (Abschreiben) – zählt wie
+vorbereitete Zauber; Deploy des Dienstes für levelGuard.
+
+### 7. Feinschliff (Mängelliste aus dem Probelauf, 16. 12. 2026)
+
+Probelauf auf Stand ae8fc9c: frische Vorschau-Kampagne mit SRD, gebaut wurden Weiser+Magier+Hochelf sowie über Wechsel
+Akolyth+Kleriker, Krimineller+Schurke und Soldat+Kämpfer, geprüft bei 375×812 und 1280×800. Jeder Mangel hat **genau
+einen Besitzer**. Wo Logik und Anzeige getrennt sind, steht der Mangel zweimal (a = Logik, b = Anzeige). Es gelten die
+Dateien aus Abschnitt 6; neu dazu kommen für UI-A `spieler/screens/Join.tsx` und `spieler/session.ts` sowie für KERN-A
+`src/domain/sheet.ts(+test)`.
+
+**Entscheidung zu Doppelwahlen** (Wunsch „Geschichte darf nicht nochmal wählbar sein“ gegen „nie einschränken“): Im
+**Auswahlfeld** ist ein Doppel deaktiviert, mit Grund dahinter (Bedienhilfe, wie gewünscht). Der Wert, der schon im Feld
+steht, bleibt wählbar und sichtbar. Nichts wird automatisch geändert. Eigene Werte und der Bogen von Hand bleiben frei.
+Ein gewähltes Doppel zählt **nicht als erfüllt**: Die Wahl bleibt offen, mit „!“.
+
+#### F0 Bewegung (fest, gilt für UI-A und UI-B; steht in `spieler/styles.css`)
+
+- Variablen: `--ease-out` (Kurve für alles, was hereinkommt), `--ease-in-out` (Aufklappen), `--dur-fast` 160 ms
+  (Zähler, Häkchen, Kästchen, Hover), `--dur-panel` 200 ms (Karte, Fenster, Liste), `--dur-step` 240 ms
+  (Schrittwechsel, Aufklappen), `--step-shift` 24 px, `--rise` 4 px. **Keine eigenen Dauern oder Kurven** in
+  Komponenten, alles liegt zwischen 160 und 240 ms.
+- Animiert werden nur `transform` und `opacity`. Einzige Ausnahme ist das Aufklappen über `grid-template-rows` mit
+  `.anim-fold` (Hülle mit genau einem Kind, `data-open` klappt auf, der Inhalt blendet mit ein). Nie `height`, `top`,
+  `margin` oder `box-shadow` animieren.
+- Klassen:
+  - `.anim-step` gleitet bei „Weiter“ 24 px von rechts herein, `.anim-step-back` bei „Zurück“ von links, immer mit
+    `key` = Schritt. Nur der Inhaltsbereich bewegt sich, die Schrittleiste und die Fußleiste stehen still.
+  - `.anim-in`: Karte, Fenster oder neues Feld blendet mit 4 px von unten ein.
+  - `.anim-pop`: Zähler oder Häkchen nach einer Wahl, einmal kurz 1,06-fach.
+  - `.anim-out`: das „!“ verschwindet, wenn eine Wahl erfüllt ist.
+- Würfel: Beim Würfeln (TP im Aufstieg, Attribute im Bau) zeigt das Zahlenfeld etwa 400 ms lang wechselnde Zahlen in
+  Schritten von 60–80 ms (das Wechseln selbst ist keine CSS-Bewegung). Danach steht das Ergebnis mit `.anim-pop` da.
+  Bei `prefers-reduced-motion` erscheint gleich das Ergebnis.
+- `prefers-reduced-motion: reduce` schaltet alle `anim-*` und `.anim-fold` ab, das Ergebnis erscheint sofort.
+- Nichts Verspieltes: keine Federn, kein Überschwingen, kein Glitzern, keine Konfetti, kein Schieben über den ganzen
+  Schirm, keine Endlos-Animation. Gold nur für Gewähltes. Ein Zähler wird nur dann kurz gold, wenn er voll wird
+  („2/2“), danach ist er wieder ruhig.
+- In Weltwerk gibt es die `anim-*`-Klassen nicht. UI-A nimmt in `levelRelease.css` dieselben Zahlen (160/200 ms,
+  nur `opacity` und `transform`).
+
+#### KERN-A (Aufstieg, Klassenkombination, Regeldaten)
+
+- **A1** (Mangel 2) Aufstieg wie in Abschnitt 2, Freigabe `gm/lvl` und `levelGuard` wie in Abschnitt 1. Der
+  Vorschlag `st/maxlvl` aus dem Probelauf entfällt, es gilt `gm/lvl`.
+- **A2** (Mangel 2d) Hinweis bei abweichender Stufe: Hat die Figur Regeln (`lvl/*`) und weicht die Stufe im Bogen
+  von der Summe der Klassenstufen ab, kommt ein Hinweis in `Derived.hints`: „Stufe im Bogen 3, nach Klassen 1“. Die
+  Ableitung geht vor, ein eigener Wert gilt weiter als „Regel: …“ (sheet.ts).
+- **A3** (Mangel 3a–d) Klassenkombination in der Ableitung wie in Abschnitt 3. Die zweite Klasse bekommt nicht mehr
+  den ganzen Kopf, sondern nur `multiclass`. Die SRD-Daten stammen aus `classes.json` (Feld `multiclass` als Quelle)
+  und kommen als eigene Daten in `MULTICLASS` (`regelbausteine-daten.mjs`). Beispiele: Kämpfer Kriegswaffen, leichte
+  und mittelschwere Rüstung, Schilde; Schurke 1 Fertigkeit, Diebeswerkzeug, leichte Rüstung; Barde 1 Fertigkeit,
+  1 Instrument, leichte Rüstung. Die offene Frage ist geklärt: Der Abschnitt steht im SRD 5.2.1 und liegt im
+  Datenstand.
+- **A4** (Mangel 4d, Zauberbuch) Der Magier bekommt am Merkmal „Zauberbuch“ eine Wahl `spellbook` (`from: 'spells'`,
+  Klasse Magier). Die Anzahl kommt aus einer neuen Spalte `spellbook` der Klassentabelle (6 auf Stufe 1, danach +2 je
+  Stufe). Es sind eigene Daten, kein Buchtext. Für andere Klassen gibt es so etwas nicht.
+- **A5** (Mangel 11b) Waffenmeisterschaft des Schurken: `MASTERY` bekommt einen Eigenschaftsfilter, beim Schurken
+  „Finesse oder Leicht“. Waffen außerhalb davon bleiben mit einem Hinweis in der Liste.
+- **A6** (Mangel 12) Soldat: Statt der festen Übung „Spielset“ gibt es eine Wahl `from: 'tools'` mit `only` =
+  Spielsets. In der Ausrüstung steht „Spielset (wie gewählt)“ und folgt der Wahl.
+- **A7** (Mangel 13) Ausrüstung übernehmen (`equipChanges`): Gleiche Gegenstände werden zusammengefasst (Anzahl statt
+  zwei Zeilen). Ein Paket (z. B. Gelehrtenausrüstung) wird als Behälter mit Inhalt ausgepackt, wenn die Paketseite
+  ihren Inhalt in den Regeldaten hat. Sonst bleibt es ein Gegenstand mit einem Hinweis.
+- **A8** (Mangel 7c) Die Sprache Gemeinsprache bekommt als Herkunft „alle Figuren“ statt „Grundlage“. Den Test
+  anpassen.
+- **A9** (Mangel 18a) `discardOrphanChanges(e, d): CharChanges` in build.ts setzt Grabsteine auf verwaiste
+  `choice/*`, die zu keiner jetzigen Quelle passen. Das passiert nur auf ausdrücklichen Knopfdruck, und der Verlauf
+  behält sie zum Zurückholen.
+- **A10** (Mangel 19) Der Hinweis „Zauberliste: Druide, Kleriker oder Magier“ fällt weg, wenn die Gewährung `param`
+  setzt (Weiser → Magier).
+- **A11** (Mangel 20) Der Zusatz „Zaubertrick“ bzw. „n. Grad“ (`spellNote`) fällt weg, wenn alle Möglichkeiten der
+  Wahl denselben Grad haben.
+
+#### KERN-B (Zauberwahl, Doppelwahlen, Assistent, Regelpaket)
+
+- **B1** (Mangel 1a–b) Doppelwahlen wie in Abschnitt 5. `slotOptions` deaktiviert Doppel aus anderen Quellen und aus
+  Nachbarfeldern derselben Wahl. Bei Zaubern bekommt Licht in Feld 1 in Feld 2 und 3 „schon gewählt“.
+  `choiceDuplicates` macht das „!“: Eine Wahl mit einem Doppel gilt in `openByStep` und in den Kartenzählern als offen,
+  auch wenn alle Felder gefüllt sind.
+- **B2** (Mangel 1d) Kommt ein Hintergrund nachträglich, zeigt „Was nun“ den Eintrag „Geschichte doppelt (Weiser) –
+  bei Fertigkeiten (Magier) neu wählen“. Antippen führt zur Karte. Die Karte meldet `card.open > 0`, damit UI-B sie
+  aufklappt.
+- **B3** (Mangel 1, feste Doppel) Feste Übungen aus zwei Quellen (Diebeswerkzeug von Schurke und Krimineller) ergeben
+  den Hinweis „Diebeswerkzeug kommt doppelt (Schurke, Krimineller) – nach den Regeln darfst du eine andere Übung
+  derselben Art nehmen“. Er steht in `duplicateHints` und in „Was nun“. Es gibt keinen neuen Pfad: Die Ersatzübung
+  trägt der Spieler von Hand ein. Eine eigene Ersatzwahl kommt später.
+- **B4** (Mangel 4a) Schritt „Zauber“ über `wizardSteps(d)` und `openByStep.spells` wie in Abschnitt 4. Zauberwahlen
+  stehen nicht mehr in der Karte „Zauberwirken“.
+- **B5** (Mangel 4c, Grade) `SpellOption.hint` „Grad noch nicht erreicht“ steht über `maxGrade` (aus den Plätzen, nicht
+  aus `maxLevel` 9 des Umsetzers). Neu dazu kommt `SpellOption.reachable: boolean`, damit UI-B standardmäßig nur
+  Erreichbares zeigt.
+- **B6** (Mangel 4d, Zauberbuch) `SpellGroup.book: SpellQuota | null` (Wahl `spellbook` aus A4). Gibt es ein Buch, dann
+  stehen bei „Vorbereitet“ die Zauber aus dem Buch oben. Die übrigen stehen darunter mit dem Hinweis „nicht im
+  Zauberbuch“ und bleiben wählbar.
+- **B7** (Mangel 6a, 7a) `playerRuleLine(page): string` in rulesClient.ts schreibt die Kurzinfo für Spieler aus.
+  Beispiele: Klasse „Trefferwürfel W6 · Intelligenz · zaubert“; Spezies „Mittelgroß · 9 m · Dunkelsicht“; Hintergrund
+  „Konstitution, Intelligenz, Weisheit · Arkane Kunde, Geschichte“. Ohne „2 Wirkungen“, ohne Kürzel wie „Int, Wei“.
+  `RulesPage.summary` für Regelseiten mit Baustein füllt rulesPackage damit.
+- **B8** (Mangel 7d) Einträge in „Was nun“ tragen den Kartentitel: „Elfische Abstammung: Zauberattribut“.
+- **B9** (Mangel 9b–c) Standardreihe: `standardArrayChanges(e, ability, value)` tauscht. Hat ein anderes Attribut den
+  Wert schon, bekommt es den bisherigen Wert dieses Attributs. Die Beschriftung „vergeben (Int)“ wird „tauscht mit
+  Int“. Dazu kommt `primaryHint(d)`: „Magier: Intelligenz zuerst“ (aus `primary` der ersten Klasse).
+- **B10** (Mangel 10, 11a) `slotOptions` sortiert: Bei Expertise stehen die geübten Fertigkeiten oben, die übrigen
+  darunter mit „noch nicht geübt“. Bei Waffenmeisterschaft stehen die geübten Waffen oben, der Rest folgt mit „ohne
+  Übung“. Nie entfernen.
+
+#### UI-A (Aufstieg in der App, Freigabe in Weltwerk, Kopf des Bogens)
+
+- **UA1** (Mangel 2a–c) Aufstiegsassistent `LevelUp.tsx` mit den Schritten aus Abschnitt 2:
+  - Bewegung nach F0 (`.anim-step` und `.anim-step-back`);
+  - TP-Würfel mit Rollen (F0) und Feld „echter Wurf“, der Kon-Modifikator ist sichtbar („5 + 2 = 7“);
+  - Merkmale als `BuildCard`;
+  - Zauber über `SpellPicker only={cls}`.
+- **UA2** (Mangel 2a) Freigabe in Weltwerk: Baustein `character` und „Spieler am Tisch“ (je Figur und „Alle bis Stufe
+  N“), dazu „Stufe hinzufügen“ und „Letzte Stufe zurücknehmen“ für den Spielleiter.
+- **UA3** (Mangel 2b) Knopf „Aufstieg auf Stufe N“ im Kopf des Bogens. Ein einmaliger ruhiger Hinweis kommt, wenn eine
+  neue Freigabe ankommt. Kommt `refused` mit Grund `'level'`, erscheint der Hinweis aus useTable.
+- **UA4** (Mangel 2d) Stufen-Feld im Kopf: Hat die Figur Regeln, steht dort die Stufe als Anzeige mit allen Klassen
+  („Magier 3 · Kämpfer 1“) und dem Hinweis aus A2. Eintragen von Hand geht über „eigener Wert“, wie bei anderen Werten.
+  Ohne Regeln bleibt das freie Feld. Die Kurze Rast zeigt die Trefferwürfel je Klasse.
+- **UA5** (Mangel 15) Handy: Das Banner „Zum Home-Bildschirm hinzufügen“ erscheint einmal klein **unten** über der
+  Reiterleiste. Es lässt sich wegtippen und kommt nicht wieder (session.ts merkt es sich). Der Assistent schiebt nichts
+  unter die Fußleiste.
+- **UA6** (Mangel 16, Aufstieg) Rückmeldungen im Aufstieg nach F0: Zähler mit `.anim-pop`, „!“ mit `.anim-out`. Nach
+  „Weiter“ geht es an den Anfang des Schritts.
+- **UA7** (Mangel 17) „Spieler am Tisch“: ruhiger Abstand (etwa 16 px) zwischen den Knöpfen unter „Regelwerk für
+  Spieler“ und der Überschrift „Gezeigt“.
+- **UA8** (Mangel 21) Unterklasse im Aufstieg (`plan.subclass`): Jede Möglichkeit zeigt ihre Kurzinfo, und „Ansehen“
+  öffnet die Seite (`onLink`).
+
+#### UI-B (Bau, Zauberseite, Feinschliff des Assistenten)
+
+- **UB1** (Mangel 1c) `ChoiceField` nimmt `slotOptions`. Deaktivierte Möglichkeiten stehen grau am Ende mit „– schon
+  vorhanden (Weiser)“ bzw. „– schon gewählt“, und das nur **einmal** (nicht im Text und noch einmal darunter). Ein
+  gewähltes Doppel ist rot umrandet und hat darunter einen Satz aus `duplicateHints`.
+- **UB2** (Mangel 3e) Schritt Klasse:
+  - eine Liste aller Klassen der Figur mit Stufe („Magier 1“);
+  - „Klasse ändern“ wirkt nur auf Stufe 1;
+  - „+ Klasse hinzufügen“ und „Aufstieg auf Stufe N“ führen über `onLevelUp` in den Aufstieg;
+  - ohne Freigabe steht nur der Satz „Aufstieg und weitere Klassen nach Freigabe des Spielleiters“.
+- **UB3** (Mangel 4b–c, e) `SpellPicker`:
+  - je Gruppe ein Kopf mit Zählern („Zaubertricks 1/3 · Vorbereitet 2/4 · Zauberbuch 4/6“);
+  - Suche und Filter nach Grad, standardmäßig nur `reachable`, der Rest unter „Höhere Grade zeigen“;
+  - Antippen setzt ein Häkchen (kein `select`);
+  - „Ansehen“ öffnet den Zauber;
+  - `always` steht lesend oben.
+- **UB4** (Mangel 4e) Bogen, Reiter Zauber: „Zauber wählen“ öffnet `spellbook`, auch bei einem leeren Grad statt nur
+  „Keine Zauber dieses Grades.“.
+- **UB5** (Mangel 5) Karten merken ihren Aufklappzustand je Karte (Schlüssel = Karte) über Schrittwechsel hinweg.
+  Karten mit `open > 0`, einem Doppel oder einem Hinweis sind offen. Das Aufklappen läuft über `.anim-fold`.
+- **UB6** (Mangel 6b, 7a–b) Die Auswahlliste und der Kopf des Schritts nutzen `playerRuleLine` (B7) statt `ruleSummary`
+  bzw. „Regelwerk“. Rettungswürfe werden ausgeschrieben („Intelligenz, Weisheit“).
+- **UB7** (Mangel 8) Spezies und Hintergrund: Kopf und Karten sind sichtbar, der Volltext steht hinter „Mehr zeigen“
+  (`.anim-fold`). Die Attributsverteilung des Hintergrunds gibt es nur in Schritt 4; Schritt 2 verweist mit
+  „Attributswerte in Schritt 4“ dorthin.
+- **UB8** (Mangel 9a, d) Attribute:
+  - neben „Gesamt“ steht der Modifikator („15 · +2“);
+  - oben steht `primaryHint`;
+  - die Standardreihe tauscht (B9);
+  - „Wert überschreiben“ steht unter „Mehr“ und heißt „eigener Wert“, der Zusatzbonus bleibt sichtbar.
+- **UB9** (Mangel 14) Rechner ab 900 px: Die Schrittleiste passt ohne Scrollen (Nummer + Kurzwort, Schrift kleiner bei
+  Bedarf). Die Karten stehen zweispaltig, der Regeltext rechts daneben. Am Handy bleibt alles einspaltig.
+- **UB10** (Mangel 16, Bau) Rückmeldungen im Bau nach F0:
+  - beim Schrittwechsel `.anim-step` bzw. `.anim-step-back`;
+  - Zähler mit `.anim-pop`, voll kurz gold;
+  - „!“ mit `.anim-out`;
+  - nach „… wählen“ geht es an den Anfang des Schritts, mit einer kleinen Zeile „Magier gewählt“ (`.anim-in`, blendet
+    nach 2 s aus);
+  - Würfeln der Attribute mit Rollen (F0).
+- **UB11** (Mangel 18b) In „Was nun“ steht bei verwaisten Wahlen „Alte Wahlen verwerfen“ (A9). Vorher kommt eine
+  Rückfrage, und es gibt den Hinweis, dass man sie im Verlauf zurückholen kann.
+
+#### Kein Besitzer: Regelwerk „alles von 5.5“
+
+Das SRD 5.2.1 (CC-BY) enthält 12 Klassen mit je einer Unterklasse, 4 Hintergründe, 9 Spezies, 17 Talente und
+339 Zauber, und das ist im Schnappschuss vollständig. Weitere Inhalte (Hintergründe, Unterklassen, Talente, Zauber aus
+den Büchern) baut keiner der vier ein, denn das Repository ist öffentlich. Der Spielleiter trägt sie in **seiner**
+Kampagne mit `/Klasse`, `/Unterklasse`, `/Hintergrund`, `/Talent` und `/Fähigkeit` ein. Die Formulare (inklusive „Bei
+Klassenkombination“ und Spalten wie `spellbook`) decken alles ab, was das SRD braucht, und sie gehen mit „Regelwerk für
+Spieler freigeben“ an die App.
+
+### 8. Stand nach dem Zusammenbau (16. 12. 2026)
+
+Echter Durchlauf mit dem örtlichen Dienst und einer erfundenen Vorschau-Kampagne mit SRD. Getestet wurden: Bau Zwerg ·
+Magier · Weiser (Geschichte doppelt erkannt, 3 Zaubertricks, Zauberbuch 6, vorbereitet 4), Freigabe bis 3, Magier 2,
+dazu Kämpfer 1 (Voraussetzung als Hinweis, nur die Übungen der neuen Klasse, TP gewürfelt), Bogen „Magier 2 · Kämpfer 1“
+mit Trefferwürfeln je Klasse. Die zweite Figur war Mensch · Kämpfer · Soldat bis 4 (Champion auf 3,
+Attributswerterhöhung auf 4). Danach wurde „Letzte Stufe zurückgenommen“, in Weltwerk und mit „Abbrechen“ in der App.
+
+Zusammengeführt (neue Verträge):
+
+- `levelUp.levelUpTarget(e)`: Ziel des Knopfs „Aufstieg auf Stufe n“, auch für eine angefangene Stufe. Vorher stand
+  es in der Oberfläche.
+- `levelUp.undoFinishedLevelChanges(rules, fields, e)`: Zurücknehmen in Weltwerk. Ein voller TP-Vorrat folgt dem
+  kleineren Höchstwert.
+- Die Zusammenfassung nennt „Attribute: Stärke 17 → 19“ und „Übungen der neuen Klasse: …“.
+- `choiceChanges` schreibt die Unterklasse als Text unter `sub/<Klasse>`. `buildView` liest auch die alte Listenform.
+- Die Attributsverteilung des Hintergrunds gehört zum Schritt Attribute (`buildWizard.isBackgroundAbilities`).
+- `character.toolVariants`: Ist im Hintergrund „Spielset: Würfel“ gewählt, heißt die Ausrüstung auch so.
+- Bei Zaubern steht, was schon aus einer anderen Quelle bekannt ist, am Ende der Liste.
+
+### 9. Nach der Prüfung (16. 12. 2026)
+
+Geänderte Verträge:
+
+- **TP je Stufe** (`hpPerLevel`): aus einer Klasse oder Unterklasse (Quelle mit Kopf `class`/`subclass`) zählt die
+  **Klassenstufe** (Drakonische Widerstandskraft: Zauberer 3 / Kämpfer 4 → +3), sonst die **Charakterstufe** (Zwergische
+  Zähigkeit, Talente – auch über eine Klasse gewährte).
+- `levelUp.withHpFollow(rules, fields, e, changes)`: Stufenänderungen samt TP-Vorrat. Ein voller, unverletzter Vorrat
+  folgt dem neuen Höchstwert schon mit dem Wurf (App) bzw. mit „Stufe hinzufügen“ (Weltwerk), nicht erst mit „Fertig“.
+  `undoFinishedLevelChanges` benutzt dieselbe Rechnung.
+- `levelUpTarget` bietet eine angefangene Stufe (TP-Wurf fehlt) auch ohne Freigabe an; `levelGuard` lässt Änderungen an
+  vorhandenen Stufen durch (siehe Abschnitt 1).
+- `charOutbox.withRefused` bei Grund `'level'`: die abgelehnten `lvl/*` verlassen auch den Stand auf dem Gerät, `rev`
+  wird 0 (der nächste sync holt den ganzen Stand); `gm/*` bleibt.
+- `reviveRuleBlock`: unbekannte Felder des Bausteins selbst bleiben unter `rest.extra` und werden von einer Fassung,
+  die sie kennt, wieder gelesen. Eine Fassung **vor** dieser (0.1.20) kennt `multiclass` nicht und verliert es beim
+  Speichern – beide Rechner gleichzeitig aktualisieren.
+- Oberfläche: `.anim-fold` blendet Zugeklapptes auch für Tastatur und Bildschirmleser aus (visibility); die Zauberwahl
+  in Weltwerk klappt über `.sp-pick-fold` (SpellPicker.css); die Linie unter dem Schritt misst mit ResizeObserver;
+  „… gewählt“ liegt über dem Schritt statt im Fluss; Rückfrage „Stufe N zurücknehmen?“ mit Tippflächen ≥ 44 px; der
+  Würfel wird nicht vorgelesen, nur das Ergebnis; der Hinweis „Zum Home-Bildschirm“ ohne Gold.
+- Dienst: `levelGuard` hat sich geändert – wirkt erst nach dem nächsten `npx wrangler deploy`.

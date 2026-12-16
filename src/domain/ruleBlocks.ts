@@ -59,6 +59,10 @@ export const TOOLS: readonly { key: string; label: string }[] = [
   { key: 'disguise-kit', label: 'Verkleidungsausrüstung' },
   { key: 'forgery-kit', label: 'Fälscherausrüstung' },
   { key: 'gaming-set', label: 'Spielset' },
+  { key: 'gaming-set-dragonchess', label: 'Spielset: Drachenschach' },
+  { key: 'gaming-set-three-dragon-ante', label: 'Spielset: Drei-Drachen-Ante' },
+  { key: 'gaming-set-playing-cards', label: 'Spielset: Spielkarten' },
+  { key: 'gaming-set-dice', label: 'Spielset: Würfel' },
   { key: 'herbalism-kit', label: 'Kräuterkundeausrüstung' },
   { key: 'musical-instrument', label: 'Musikinstrument' },
   { key: 'navigators-tools', label: 'Navigationswerkzeug' },
@@ -293,7 +297,9 @@ export type ChoiceFrom =
   | { from: 'abilities'; only?: AbilityKey[]; amount: number; maxPer?: number; max?: number }
   | { from: 'languages'; only?: string[]; rare?: true }
   | { from: 'tools'; only?: string[] }
-  | { from: 'weapons'; categories?: WeaponCategory[]; mastery?: true; melee?: true }
+  /** `properties`: nur Waffen mit einer dieser Eigenschaften (Name wie im Werte-Block, z. B. Finesse, Leicht) – andere
+   * bleiben mit Hinweis in der Liste (Schurke: Waffenmeisterschaft). */
+  | { from: 'weapons'; categories?: WeaponCategory[]; mastery?: true; melee?: true; properties?: string[] }
   | { from: 'pages'; under?: string; kind?: string; variant?: RuleVariant; featCategory?: FeatCategory }
   | { from: 'spells'; classPage?: string; minLevel: number; maxLevel: number; mode: 'known' | 'prepared'; ability?: AbilityKey };
 
@@ -393,7 +399,30 @@ export interface ClassRule extends RuleCommon {
   subclassLevel: number;
   /** Startausrüstung (A, B …); leer = keine Angabe (Spieler trägt selbst ein). */
   equipment: EquipOption[];
+  /**
+   * „Bei Klassenkombination“ (5E 2024): was diese Klasse gibt, wenn sie **nicht** die erste ist – statt ihrer Übungen
+   * (`prof`-Wirkungen) und Wahlen des Kopfes. Fehlt = keine Angabe (Ableitung: keine Übungen und ein Hinweis).
+   * Vertrag: docs/charakterbau.md („Aufstieg, Klassenkombination, Zauber“, 3).
+   */
+  multiclass?: MulticlassRule;
 }
+
+/**
+ * Klassenkombination einer Klasse. Die Voraussetzung ist **nur ein Hinweis** (nie gesperrt): `requires` = Attribute
+ * mit mindestens `minimum` (Vorgabe 13); `requiresAny` = eines davon reicht (Kämpfer: Stärke oder Geschicklichkeit).
+ * Leeres `requires` = Hauptattribute (`ClassRule.primary`). `effects`/`choices` gelten auf Klassenstufe 1 dieser Klasse;
+ * Kennungen der Wahlen eindeutig auf der Seite (auch gegen die des Kopfes, z. B. `mc-skills`).
+ */
+export interface MulticlassRule {
+  requires: AbilityKey[];
+  requiresAny: boolean;
+  minimum: number;
+  effects: Effect[];
+  choices: Choice[];
+}
+
+/** Voreinstellung der Klassenkombination (Formular „Bei Klassenkombination“ hinzufügen). */
+export const MULTICLASS_MINIMUM = 13;
 
 /** Unterklasse: gilt ab `ClassRule.subclassLevel` der Elternklasse. */
 export interface SubclassRule extends RuleCommon {
@@ -440,7 +469,14 @@ export type RuleBlock = ClassRule | SubclassRule | SpeciesRule | BackgroundRule 
 
 /** Unbekanntes aus einer neueren Fassung: bleibt beim Wiederbeleben erhalten (nie Daten verlieren). */
 export interface RuleExtra {
-  rest?: { effects?: unknown[]; choices?: unknown[] };
+  /** Unlesbares (neuere Fassung …), das beim Speichern mitgeht; `multiclass` = aus „Bei Klassenkombination“. */
+  rest?: {
+    effects?: unknown[];
+    choices?: unknown[];
+    multiclass?: { effects?: unknown[]; choices?: unknown[] };
+    /** Unbekannte Felder des Bausteins selbst (neuere Fassung); eine Fassung, die sie kennt, liest sie von hier zurück. */
+    extra?: Record<string, unknown>;
+  };
 }
 
 /** Daten des Blocks im Text (siehe BlockData in domain/blocks). */
@@ -628,6 +664,8 @@ function reviveFrom(raw: unknown, depth: number): ChoiceFrom | null {
       if (cats.length) f.categories = cats;
       if (r['mastery'] === true) f.mastery = true;
       if (r['melee'] === true) f.melee = true;
+      const props = strs(r['properties']).map((x) => x.trim()).filter(Boolean);
+      if (props.length) f.properties = props;
       return f;
     }
     case 'pages': {
@@ -703,13 +741,39 @@ const equipOptions = (raw: unknown): EquipOption[] =>
     return [{ id: o['id'], items, gold: isNum(o['gold']) && o['gold'] >= 0 ? o['gold'] : 0 }];
   });
 
+/** „Bei Klassenkombination“ lesen; Unlesbare Wirkungen und Wahlen bleiben unter `rest` (nie Daten verlieren). */
+function reviveMulticlass(raw: Record<string, unknown>, oldRest: Record<string, unknown>): { rule: MulticlassRule; rest?: { effects?: unknown[]; choices?: unknown[] } } {
+  const choices = reviveList(raw['choices'], (c) => reviveChoice(c));
+  const effects = reviveList(raw['effects'], reviveEffect);
+  const rule: MulticlassRule = {
+    requires: abilities(raw['requires']),
+    requiresAny: raw['requiresAny'] === true,
+    minimum: isInt(raw['minimum']) && raw['minimum'] >= 1 ? raw['minimum'] : MULTICLASS_MINIMUM,
+    effects: effects.ok,
+    choices: choices.ok,
+  };
+  const restEffects = [...(Array.isArray(oldRest['effects']) ? oldRest['effects'] : []), ...effects.rest];
+  const restChoices = [...(Array.isArray(oldRest['choices']) ? oldRest['choices'] : []), ...choices.rest];
+  if (!restEffects.length && !restChoices.length) return { rule };
+  const rest: { effects?: unknown[]; choices?: unknown[] } = {};
+  if (restEffects.length) rest.effects = restEffects;
+  if (restChoices.length) rest.choices = restChoices;
+  return { rule, rest };
+}
+
+/** Leere Angabe „Bei Klassenkombination“ (Formular: hinzufügen). */
+export const emptyMulticlass = (): MulticlassRule => ({ requires: [], requiresAny: false, minimum: MULTICLASS_MINIMUM, effects: [], choices: [] });
+
 /**
  * Baustein aus Datei, Zwischenablage oder Regelpaket: Fehlendes wird ergänzt, Falsches übergangen. Wahlen und
  * Wirkungen, die sich nicht lesen lassen (z. B. aus einer neueren Fassung), bleiben unter `rest` erhalten und gehen
  * beim nächsten Speichern nicht verloren. null nur, wenn die Variante fehlt.
  */
-export function reviveRuleBlock(raw: unknown): (RuleBlock & RuleExtra) | null {
-  if (!isObj(raw)) return null;
+export function reviveRuleBlock(input: unknown): (RuleBlock & RuleExtra) | null {
+  if (!isObj(input)) return null;
+  // Felder, die eine ältere Fassung unter rest.extra aufgehoben hat, gelten wieder, sobald sie bekannt sind.
+  const kept = isObj(input['rest']) && isObj(input['rest']['extra']) ? input['rest']['extra'] : {};
+  const raw: Record<string, unknown> = { ...kept, ...input };
   const variant = raw['variant'];
   if (typeof variant !== 'string' || !(variant in RULE_VARIANT_NAMES)) return null;
   const base = emptyRule(variant as RuleVariant);
@@ -731,6 +795,11 @@ export function reviveRuleBlock(raw: unknown): (RuleBlock & RuleExtra) | null {
       out.spellcasting = isAbility(raw['spellcasting']) ? raw['spellcasting'] : null;
       if (isInt(raw['subclassLevel']) && raw['subclassLevel'] >= 1) out.subclassLevel = raw['subclassLevel'];
       out.equipment = equipOptions(raw['equipment']);
+      if (isObj(raw['multiclass'])) {
+        const mc = reviveMulticlass(raw['multiclass'], isObj(oldRest['multiclass']) ? oldRest['multiclass'] : {});
+        out.multiclass = mc.rule;
+        if (mc.rest) out.rest = { ...(out.rest ?? {}), multiclass: mc.rest };
+      }
       break;
     case 'species': {
       const size = strs(raw['size']).filter((s): s is SizeKey => oneOf(s, SIZES));
@@ -760,8 +829,19 @@ export function reviveRuleBlock(raw: unknown): (RuleBlock & RuleExtra) | null {
     case 'subclass':
       break;
   }
+  const extra: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(raw)) if (!RULE_KEYS.has(k) && v !== undefined) extra[k] = v;
+  if (Object.keys(extra).length) out.rest = { ...(out.rest ?? {}), extra };
   return out;
 }
+
+/** Felder, die diese Fassung an einem Baustein kennt (alles andere geht unter rest.extra mit). */
+const RULE_KEYS = new Set<string>([
+  'rest',
+  'multiclass',
+  'minLevel',
+  ...(Object.keys(RULE_VARIANT_NAMES) as RuleVariant[]).flatMap((v) => Object.keys(emptyRule(v))),
+]);
 
 /** Block-Daten `{kind:'rule', id, rule}` lesen; null = kein brauchbarer Regelbaustein. */
 export function reviveRuleBlockData(raw: unknown): RuleBlockData | null {
@@ -773,7 +853,8 @@ export function reviveRuleBlockData(raw: unknown): RuleBlockData | null {
 /** Alle Kennungen der Wahlen eines Bausteins, auch in Möglichkeiten (zum Prüfen auf Eindeutigkeit je Seite). */
 export function choiceIds(rule: RuleBlock): string[] {
   const out: string[] = [];
-  for (const c of rule.choices) {
+  const all = rule.variant === 'class' && rule.multiclass ? [...rule.choices, ...rule.multiclass.choices] : rule.choices;
+  for (const c of all) {
     out.push(c.id);
     // Möglichkeiten derselben Liste schließen einander aus: dieselbe Kennung in zwei Möglichkeiten (jede Abstammung
     // fragt „lineage-ability“) ist eine Wahl, kein Doppel.

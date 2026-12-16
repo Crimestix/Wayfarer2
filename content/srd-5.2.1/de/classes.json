@@ -1573,7 +1573,31 @@
         "items": [],
         "gold": 75
        }
-      ]
+      ],
+      "multiclass": {
+       "requires": [
+        "str"
+       ],
+       "requiresAny": false,
+       "minimum": 13,
+       "effects": [
+        {
+         "t": "prof",
+         "what": "armor",
+         "ids": [
+          "shield"
+         ]
+        },
+        {
+         "t": "prof",
+         "what": "weapon",
+         "ids": [
+          "martial"
+         ]
+        }
+       ],
+       "choices": []
+      }
      }
     }
    ]
@@ -3216,7 +3240,44 @@
         "items": [],
         "gold": 90
        }
-      ]
+      ],
+      "multiclass": {
+       "requires": [
+        "cha"
+       ],
+       "requiresAny": false,
+       "minimum": 13,
+       "effects": [
+        {
+         "t": "prof",
+         "what": "armor",
+         "ids": [
+          "light"
+         ]
+        }
+       ],
+       "choices": [
+        {
+         "id": "mc-skills",
+         "label": "Fertigkeit",
+         "count": 1,
+         "from": {
+          "from": "skills"
+         }
+        },
+        {
+         "id": "mc-tools",
+         "label": "Werkzeug",
+         "count": 1,
+         "from": {
+          "from": "tools",
+          "only": [
+           "musical-instrument"
+          ]
+         }
+        }
+       ]
+      }
      }
     }
    ]
@@ -5747,7 +5808,25 @@
         "items": [],
         "gold": 50
        }
-      ]
+      ],
+      "multiclass": {
+       "requires": [
+        "wis"
+       ],
+       "requiresAny": false,
+       "minimum": 13,
+       "effects": [
+        {
+         "t": "prof",
+         "what": "armor",
+         "ids": [
+          "light",
+          "shield"
+         ]
+        }
+       ],
+       "choices": []
+      }
      }
     }
    ]
@@ -8305,7 +8384,24 @@
         "items": [],
         "gold": 100
        }
-      ]
+      ],
+      "multiclass": {
+       "requires": [
+        "cha"
+       ],
+       "requiresAny": false,
+       "minimum": 13,
+       "effects": [
+        {
+         "t": "prof",
+         "what": "armor",
+         "ids": [
+          "light"
+         ]
+        }
+       ],
+       "choices": []
+      }
      }
     }
    ]
@@ -9779,7 +9875,34 @@
         "items": [],
         "gold": 155
        }
-      ]
+      ],
+      "multiclass": {
+       "requires": [
+        "str",
+        "dex"
+       ],
+       "requiresAny": true,
+       "minimum": 13,
+       "effects": [
+        {
+         "t": "prof",
+         "what": "armor",
+         "ids": [
+          "light",
+          "medium",
+          "shield"
+         ]
+        },
+        {
+         "t": "prof",
+         "what": "weapon",
+         "ids": [
+          "martial"
+         ]
+        }
+       ],
+       "choices": []
+      }
      }
     }
    ]
@@ -11606,7 +11729,26 @@
         "items": [],
         "gold": 110
        }
-      ]
+      ],
+      "multiclass": {
+       "requires": [
+        "wis"
+       ],
+       "requiresAny": false,
+       "minimum": 13,
+       "effects": [
+        {
+         "t": "prof",
+         "what": "armor",
+         "ids": [
+          "light",
+          "medium",
+          "shield"
+         ]
+        }
+       ],
+       "choices": []
+      }
      }
     }
    ]
@@ -11781,6 +11923,11 @@
       "key": "slot-9",
       "name": "Zauberplätze 9. Grad",
       "type": "number"
+     },
+     {
+      "key": "spellbook",
+      "name": "Zauberbuch",
+      "type": "number"
      }
     ],
     "rows": [
@@ -11795,7 +11942,8 @@
        ],
        "cantrips": 3,
        "prepared": 4,
-       "slot-1": 2
+       "slot-1": 2,
+       "spellbook": 6
       }
      },
      {
@@ -11807,7 +11955,8 @@
        ],
        "cantrips": 3,
        "prepared": 5,
-       "slot-1": 3
+       "slot-1": 3,
+       "spellbook": 8
       }
      },
      {
@@ -11820,7 +11969,8 @@
        "cantrips": 3,
        "prepared": 6,
        "slot-1": 4,
-       "slot-2": 2
+       "slot-2": 2,
+       "spellbook": 10
       }
      },
      {
@@ -11833,7 +11983,8 @@
        "cantrips": 4,
        "prepared": 7,
        "slot-1": 4,
-       "slot-2": 3
+       "slot-2": 3,
+       "spellbook": 12
       }
      },
      {
@@ -11847,7 +11998,8 @@
        "prepared": 9,
        "slot-1": 4,
        "slot-2": 3,
-       "slot-3": 2
+       "slot-3": 2,
+       "spellbook": 14
       }
      },
      {
@@ -11861,7 +12013,8 @@
        "prepared": 10,
        "slot-1": 4,
        "slot-2": 3,
-       "slot-3": 3
+       "slot-3": 3,
+       "spellbook": 16
       }
      },
      {
@@ -11873,7 +12026,8 @@
        "slot-1": 4,
        "slot-2": 3,
        "slot-3": 3,
-       "slot-4": 1
+       "slot-4": 1,
+       "spellbook": 18
       }
      },
      {
@@ -11888,7 +12042,8 @@
        "slot-1": 4,
        "slot-2": 3,
        "slot-3": 3,
-       "slot-4": 2
+       "slot-4": 2,
+       "spellbook": 20
       }
      },
      {
@@ -11901,7 +12056,8 @@
        "slot-2": 3,
        "slot-3": 3,
        "slot-4": 3,
-       "slot-5": 1
+       "slot-5": 1,
+       "spellbook": 22
       }
      },
      {
@@ -11917,7 +12073,8 @@
        "slot-2": 3,
        "slot-3": 3,
        "slot-4": 3,
-       "slot-5": 2
+       "slot-5": 2,
+       "spellbook": 24
       }
      },
      {
@@ -11931,7 +12088,8 @@
        "slot-3": 3,
        "slot-4": 3,
        "slot-5": 2,
-       "slot-6": 1
+       "slot-6": 1,
+       "spellbook": 26
       }
      },
      {
@@ -11948,7 +12106,8 @@
        "slot-3": 3,
        "slot-4": 3,
        "slot-5": 2,
-       "slot-6": 1
+       "slot-6": 1,
+       "spellbook": 28
       }
      },
      {
@@ -11963,7 +12122,8 @@
        "slot-4": 3,
        "slot-5": 2,
        "slot-6": 1,
-       "slot-7": 1
+       "slot-7": 1,
+       "spellbook": 30
       }
      },
      {
@@ -11981,7 +12141,8 @@
        "slot-4": 3,
        "slot-5": 2,
        "slot-6": 1,
-       "slot-7": 1
+       "slot-7": 1,
+       "spellbook": 32
       }
      },
      {
@@ -11997,7 +12158,8 @@
        "slot-5": 2,
        "slot-6": 1,
        "slot-7": 1,
-       "slot-8": 1
+       "slot-8": 1,
+       "spellbook": 34
       }
      },
      {
@@ -12016,7 +12178,8 @@
        "slot-5": 2,
        "slot-6": 1,
        "slot-7": 1,
-       "slot-8": 1
+       "slot-8": 1,
+       "spellbook": 36
       }
      },
      {
@@ -12033,7 +12196,8 @@
        "slot-6": 1,
        "slot-7": 1,
        "slot-8": 1,
-       "slot-9": 1
+       "slot-9": 1,
+       "spellbook": 38
       }
      },
      {
@@ -12053,7 +12217,8 @@
        "slot-6": 1,
        "slot-7": 1,
        "slot-8": 1,
-       "slot-9": 1
+       "slot-9": 1,
+       "spellbook": 40
       }
      },
      {
@@ -12073,7 +12238,8 @@
        "slot-6": 2,
        "slot-7": 1,
        "slot-8": 1,
-       "slot-9": 1
+       "slot-9": 1,
+       "spellbook": 42
       }
      },
      {
@@ -12093,7 +12259,8 @@
        "slot-6": 2,
        "slot-7": 2,
        "slot-8": 1,
-       "slot-9": 1
+       "slot-9": 1,
+       "spellbook": 44
       }
      }
     ]
@@ -12323,6 +12490,19 @@
            "minLevel": 1,
            "maxLevel": 9,
            "mode": "prepared"
+          }
+         },
+         {
+          "id": "spellbook",
+          "label": "Zauberbuch",
+          "count": {
+           "column": "spellbook"
+          },
+          "from": {
+           "from": "spells",
+           "minLevel": 1,
+           "maxLevel": 9,
+           "mode": "known"
           }
          }
         ],
@@ -13309,7 +13489,16 @@
         "items": [],
         "gold": 55
        }
-      ]
+      ],
+      "multiclass": {
+       "requires": [
+        "int"
+       ],
+       "requiresAny": false,
+       "minimum": 13,
+       "effects": [],
+       "choices": []
+      }
      }
     }
    ]
@@ -15043,7 +15232,17 @@
         "items": [],
         "gold": 50
        }
-      ]
+      ],
+      "multiclass": {
+       "requires": [
+        "dex",
+        "wis"
+       ],
+       "requiresAny": false,
+       "minimum": 13,
+       "effects": [],
+       "choices": []
+      }
      }
     }
    ]
@@ -16977,7 +17176,34 @@
         "items": [],
         "gold": 150
        }
-      ]
+      ],
+      "multiclass": {
+       "requires": [
+        "str",
+        "cha"
+       ],
+       "requiresAny": false,
+       "minimum": 13,
+       "effects": [
+        {
+         "t": "prof",
+         "what": "armor",
+         "ids": [
+          "light",
+          "medium",
+          "shield"
+         ]
+        },
+        {
+         "t": "prof",
+         "what": "weapon",
+         "ids": [
+          "martial"
+         ]
+        }
+       ],
+       "choices": []
+      }
      }
     }
    ]
@@ -17481,7 +17707,11 @@
           "count": 2,
           "from": {
            "from": "weapons",
-           "mastery": true
+           "mastery": true,
+           "properties": [
+            "Finesse",
+            "Leicht"
+           ]
           }
          }
         ],
@@ -18496,7 +18726,52 @@
         "items": [],
         "gold": 100
        }
-      ]
+      ],
+      "multiclass": {
+       "requires": [
+        "dex"
+       ],
+       "requiresAny": false,
+       "minimum": 13,
+       "effects": [
+        {
+         "t": "prof",
+         "what": "armor",
+         "ids": [
+          "light"
+         ]
+        },
+        {
+         "t": "prof",
+         "what": "tool",
+         "ids": [
+          "thieves-tools"
+         ]
+        }
+       ],
+       "choices": [
+        {
+         "id": "mc-skills",
+         "label": "Fertigkeit",
+         "count": 1,
+         "from": {
+          "from": "skills",
+          "only": [
+           "acrobatics",
+           "athletics",
+           "intimidation",
+           "sleight-of-hand",
+           "stealth",
+           "insight",
+           "investigation",
+           "deception",
+           "persuasion",
+           "perception"
+          ]
+         }
+        }
+       ]
+      }
      }
     }
    ]
@@ -20292,7 +20567,53 @@
         "items": [],
         "gold": 150
        }
-      ]
+      ],
+      "multiclass": {
+       "requires": [
+        "dex",
+        "wis"
+       ],
+       "requiresAny": false,
+       "minimum": 13,
+       "effects": [
+        {
+         "t": "prof",
+         "what": "armor",
+         "ids": [
+          "light",
+          "medium",
+          "shield"
+         ]
+        },
+        {
+         "t": "prof",
+         "what": "weapon",
+         "ids": [
+          "martial"
+         ]
+        }
+       ],
+       "choices": [
+        {
+         "id": "mc-skills",
+         "label": "Fertigkeit",
+         "count": 1,
+         "from": {
+          "from": "skills",
+          "only": [
+           "athletics",
+           "stealth",
+           "animal-handling",
+           "insight",
+           "investigation",
+           "nature",
+           "survival",
+           "perception"
+          ]
+         }
+        }
+       ]
+      }
      }
     }
    ]
@@ -22467,7 +22788,16 @@
         "items": [],
         "gold": 50
        }
-      ]
+      ],
+      "multiclass": {
+       "requires": [
+        "cha"
+       ],
+       "requiresAny": false,
+       "minimum": 13,
+       "effects": [],
+       "choices": []
+      }
      }
     }
    ]

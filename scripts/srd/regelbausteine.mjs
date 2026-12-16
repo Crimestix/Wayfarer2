@@ -16,7 +16,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  ARTISAN_TOOLS, CLS, DAMAGE, DRAGON_ANCESTRY, FEATS, FEATURES, FEAT_PARAM_CLASS, ITEM_ALIASES, LINEAGES, MASTERY_COUNT,
+  ARTISAN_TOOLS, CLS, DAMAGE, DRAGON_ANCESTRY, FEATS, FEATURES, FEAT_PARAM_CLASS, ITEM_ALIASES, LINEAGES, MASTERY_COUNT, MULTICLASS,
   OPTION_FEATURES, PARAGRAPH_OPTIONS, PARAGRAPH_TRAITS, SKILLS, SRC, TABLE_SPELL_OPTIONS, TEMPLATE_RULES, TRAITS,
 } from './regelbausteine-daten.mjs';
 
@@ -25,6 +25,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const DIR = resolve(here, '../../content/srd-5.2.1/de');
 /** Klassen, deren Waffenmeisterschaft nur Nahkampfwaffen erlaubt (SRD 5.2.1: Barbar). */
 const MASTERY_MELEE = new Set(['barbarian']);
+/** Klassen, deren Waffenmeisterschaft nur Waffen mit bestimmten Eigenschaften nennt (SRD 5.2.1: Schurke). */
+const MASTERY_PROPS = { rogue: ['Finesse', 'Leicht'] };
 const CATEGORIES = ['rules', 'conditions', 'classes', 'species', 'backgrounds', 'feats', 'spells', 'creatures', 'magicItems', 'equipment'];
 const CHECK = process.argv.includes('--check');
 
@@ -222,7 +224,11 @@ function toolEffects(text, at) {
   if (key) return { effects: [{ t: 'prof', what: 'tool', ids: [key] }], choices: [] };
   if (/^Wähle eine Art von Handwerkszeug oder ein Musikinstrument/.test(t))
     return { effects: [], choices: [{ id: 'tools', label: 'Werkzeug', count: 1, from: { from: 'tools', only: [...ARTISAN_TOOLS, 'musical-instrument'] } }] };
-  if (/^Wähle eine Art von Spielset/.test(t)) return { effects: [{ t: 'prof', what: 'tool', ids: ['gaming-set'] }], choices: [] };
+  if (/^Wähle eine Art von Spielset/.test(t)) {
+    // Wahl einer Variante des Spielsets (Kennungen in domain/ruleBlocks TOOLS).
+    const only = ['gaming-set-dragonchess', 'gaming-set-three-dragon-ante', 'gaming-set-playing-cards', 'gaming-set-dice'];
+    return { effects: [], choices: [{ id: 'gaming-set', label: 'Spielset', count: 1, from: { from: 'tools', only } }] };
+  }
   if (/^Drei Musikinstrumente deiner Wahl/.test(t))
     return { effects: [{ t: 'prof', what: 'tool', ids: ['musical-instrument'] }, { t: 'note', text: 'Drei Musikinstrumente deiner Wahl.' }], choices: [] };
   note(at, `Werkzeug nicht lesbar: „${t}“`);
@@ -261,6 +267,29 @@ function classRule(c) {
     spellcasting: c.spellcasting,
     subclassLevel: marker?.levels[0] ?? 3,
     equipment: equipment ?? [],
+    ...multiclassRule(c, only),
+  };
+}
+
+/** „Bei Klassenkombination“ aus MULTICLASS (Übungen, Wahlen) und den Feldern der Klasse (Voraussetzung). */
+function multiclassRule(c, only) {
+  const slug = c.id.split(':')[2];
+  const mc = MULTICLASS[slug];
+  if (!mc) {
+    note(c.id, 'Klassenkombination fehlt in MULTICLASS');
+    return {};
+  }
+  const choices = [];
+  if (mc.skill) choices.push({ id: 'mc-skills', label: 'Fertigkeit', count: 1, from: mc.skill === 'class' && only.length ? { from: 'skills', only } : { from: 'skills' } });
+  if (mc.tools) choices.push({ id: 'mc-tools', label: 'Werkzeug', count: 1, from: { from: 'tools', only: [...mc.tools] } });
+  return {
+    multiclass: {
+      requires: [...c.primaryAbilities],
+      requiresAny: / oder /.test(c.primaryAbilityText ?? ''),
+      minimum: 13,
+      effects: mc.effects.map((e) => ({ ...e, ids: [...e.ids] })),
+      choices,
+    },
   };
 }
 
@@ -320,11 +349,12 @@ function featureRule(f, c, sub) {
     const count = cols.has('weapon-mastery') ? { column: 'weapon-mastery' } : MASTERY_COUNT[cls];
     if (count === undefined) note(f.id, 'Anzahl der Waffenmeisterschaften unbekannt');
     // Barbar: nur Nahkampfwaffen (einfache oder Kriegswaffen).
-    else rule.choices.push({ id: 'mastery', label: 'Waffenmeisterschaft', count, from: { from: 'weapons', mastery: true, ...(MASTERY_MELEE.has(cls) ? { melee: true } : {}) } });
+    else rule.choices.push({ id: 'mastery', label: 'Waffenmeisterschaft', count, from: { from: 'weapons', mastery: true, ...(MASTERY_MELEE.has(cls) ? { melee: true } : {}), ...(MASTERY_PROPS[cls] ? { properties: [...MASTERY_PROPS[cls]] } : {}) } });
   }
   if ((last === 'spellcasting' || last === 'pact-magic') && !sub && c.spellcasting) {
     if (cols.has('cantrips')) rule.choices.push({ id: 'cantrips', label: 'Zaubertricks', count: { column: 'cantrips' }, from: { from: 'spells', minLevel: 0, maxLevel: 0, mode: 'known' } });
     if (cols.has('prepared')) rule.choices.push({ id: 'prepared', label: 'Vorbereitete Zauber', count: { column: 'prepared' }, from: { from: 'spells', minLevel: 1, maxLevel: maxSpellLevel(c), mode: 'prepared' } });
+    if (cols.has('spellbook')) rule.choices.push({ id: 'spellbook', label: 'Zauberbuch', count: { column: 'spellbook' }, from: { from: 'spells', minLevel: 1, maxLevel: maxSpellLevel(c), mode: 'known' } });
   }
   const opt = OPTION_FEATURES[key];
   if (opt) {
@@ -457,7 +487,19 @@ function withRules(entry, rules) {
   return { ...rest, rules };
 }
 
-files.classes.entries = files.classes.entries.map((c) => {
+/**
+ * Zauberbuch des Magiers (5E 2024: sechs Zauber auf Stufe 1, je weitere Stufe zwei dazu) als Spalte „Zauberbuch“ der
+ * Klassentabelle – eigene Daten, kein Buchtext; die Wahl `spellbook` am Merkmal Zauberwirken zählt nach ihr.
+ */
+function withSpellbook(c) {
+  if (c.id !== CLS('wizard')) return c;
+  const columns = c.table.columns.some((x) => x.key === 'spellbook') ? c.table.columns : [...c.table.columns, { key: 'spellbook', name: 'Zauberbuch', type: 'number' }];
+  const rows = c.table.rows.map((r) => ({ ...r, cells: { ...r.cells, spellbook: 6 + 2 * (r.level - 1) } }));
+  return { ...c, table: { ...c.table, columns, rows } };
+}
+
+files.classes.entries = files.classes.entries.map((raw) => {
+  const c = withSpellbook(raw);
   const features = c.features.map((f) => withRules(f, [{ rule: featureRule(f, c, null) }]));
   const subclasses = c.subclasses.map((s) => {
     const subFeatures = s.features.map((f) => withRules(f, [{ rule: featureRule(f, c, s) }]));

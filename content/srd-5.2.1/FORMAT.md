@@ -340,6 +340,12 @@ run changes nothing (`--check` exits 1 if it would). Hand-read facts live in `sc
   darkvision, size, speed, creature type, background abilities/feat (note "Kleriker" → `param` = class id)/skills/tool/
   equipment, feat category/prerequisite (`minLevel` from "min. N. Stufe")/repeatable. What does not map becomes an
   effect `note` (printed text) and a report line.
+- Multiclassing (2024-12-16): every class head has `multiclass = { requires, requiresAny, minimum: 13, effects, choices }`
+  – requirement from `primaryAbilities` ("oder" in `primaryAbilityText` = one suffices), proficiencies and choices
+  (`mc-skills`, `mc-tools`) from the hand table `MULTICLASS`. Wizard: extra table column `spellbook` (6 at level 1, +2
+  per level, own data) and choice `spellbook` on Spellcasting. Rogue weapon mastery: `properties: ['Finesse', 'Leicht']`.
+  Soldier: gaming set as a tool choice (`gaming-set-*` keys). "Regelbausteine nachtragen" adds only `multiclass` to an
+  existing class block that lacks it (`RuleBackfillItem.patched`).
 - Import: block `{ kind: 'rule', id: srdRuleBlockId(pageId[, slug]), rule }` directly after the Werte block (classes:
   before the Stufen block); a species trait's block directly after the trait's paragraph. Templates with `rule`: an empty
   block of that variant (`emptyRule`) after the Werte block.

@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { chunkHashOf, docSection, docTextLength, missingBlobs, reviveRulesChunk, reviveRulesIndex, rulesBlobUrl, unusedBlobs } from './rulesClient';
-import { RULES_FORMAT, type RulesIndex, type RulesRelease } from './rulesPackage';
+import { B } from './build';
+import { deriveCharacter } from './character';
+import { chunkHashOf, docSection, docTextLength, missingBlobs, playerRuleLine, reviveRulesChunk, reviveRulesIndex, rulesBlobUrl, unusedBlobs } from './rulesClient';
+import { buildRulesPackage, RULES_FORMAT, rulesLookup, withChunkHashes, type RulesIndex, type RulesRelease } from './rulesPackage';
+import { spellGroups } from './spellPick';
+import { SRD_CATEGORIES, type SrdStructure } from './srdFormat';
+import { planSrdImport, type SrdSnapshot } from './srdImport';
 import type { DocNode } from './types';
-import { FULL_WORLD } from './__fixtures__/rulesWorld';
+import { FULL_WORLD, HAGEL, LEUCHTTURM, NEBELVOLK, WACHSAM } from './__fixtures__/rulesWorld';
+import { CHRONIST, RUNENSCHREIBER, SPELL_WORLD } from './__fixtures__/spellWorld';
 
 const h = (c: string): string => c.repeat(64);
 
@@ -74,5 +80,47 @@ describe('Abschnitt einer eingebetteten Fähigkeit', () => {
     expect(docSection(doc, 'Gibt es nicht')).toBeNull();
     expect(docSection(doc, '')).toBeNull();
     expect(docTextLength({ type: 'doc', content: [p(text('abc')), p({ type: 'pageLink', attrs: { label: 'de' } })] })).toBe(6);
+  });
+});
+
+describe('Kurzinfo für Spieler (playerRuleLine)', () => {
+  const lookup = rulesLookup(SPELL_WORLD);
+  it('Klasse, Spezies, Hintergrund ausgeschrieben; Unterklasse und Talent ohne', () => {
+    expect(playerRuleLine(lookup.page(RUNENSCHREIBER)!)).toBe('Trefferwürfel W6 · Intelligenz · zaubert');
+    expect(playerRuleLine({ rules: [{ id: 'k', rule: { variant: 'class', hitDie: 10, primary: ['str', 'dex'], spellcasting: null, subclassLevel: 3, effects: [], choices: [], equipment: [] } }] })).toBe('Trefferwürfel W10 · Stärke oder Geschicklichkeit');
+    expect(playerRuleLine(lookup.page(NEBELVOLK)!)).toBe('Klein oder Mittelgroß · 9 m · Dunkelsicht');
+    expect(playerRuleLine(lookup.page(CHRONIST)!)).toBe('Intelligenz, Weisheit, Charisma · Geschichte, Religion');
+    expect(playerRuleLine(lookup.page(LEUCHTTURM)!)).toBe('Konstitution, Weisheit, Intelligenz · Wahrnehmung, Überlebenskunst');
+    expect(playerRuleLine(lookup.page(HAGEL)!)).toBe('');
+    expect(playerRuleLine(lookup.page(WACHSAM)!)).toBe('');
+    expect(playerRuleLine({ rules: [] })).toBe('');
+  });
+});
+
+describe('Zauberlisten der Klassen kommen bis in die App (SRD 5.2.1, Rundreise)', () => {
+  const files = import.meta.glob('../../content/srd-5.2.1/de/*.json', { eager: true, import: 'default' });
+  const byName = (name: string): unknown => files[`../../content/srd-5.2.1/de/${name}.json`];
+  const snapshot = Object.fromEntries(SRD_CATEGORIES.map((c) => [c, byName(c)])) as SrdSnapshot;
+  const plan = planSrdImport(snapshot, byName('structure') as SrdStructure, [], [], 1000);
+  const built = buildRulesPackage(plan.pages, { now: 0, texts: false });
+  const back = reviveRulesIndex(JSON.parse(JSON.stringify(withChunkHashes(built.index, []))));
+
+  it('Verzeichnis übersteht JSON; jeder Zauber behält Grad und Klassen', () => {
+    expect(back).not.toBeNull();
+    const before = new Map(built.index.pages.map((p) => [p.id, p.spell]));
+    const spells = back!.pages.filter((p) => p.spell);
+    expect(spells.length).toBe([...before.values()].filter(Boolean).length);
+    for (const p of spells) expect(p.spell, p.title).toEqual(before.get(p.id));
+  });
+
+  it('in der App: Magier 1 bekommt seine Zauberwahlen aus der Liste, Klassenzeilen als Kurzinfo', () => {
+    const app = rulesLookup(back!.pages);
+    const d = deriveCharacter(app, { [B.level(1)]: { v: { cls: 'srd521-classes-wizard', hp: null }, s: { at: 1, n: 0, by: 'g1' } } });
+    const [g] = spellGroups(d, app);
+    expect(g?.cantrips?.options.length).toBeGreaterThan(5);
+    expect(g?.spells?.options.length).toBeGreaterThan(20);
+    expect(app.page('srd521-classes-wizard')?.summary).toBe('Trefferwürfel W6 · Intelligenz · zaubert');
+    expect(app.page('srd521-backgrounds-sage')?.summary).toBe('Konstitution, Intelligenz, Weisheit · Arkane Kunde, Geschichte');
+    expect(app.page('srd521-species-elf')?.summary).toMatch(/^Mittelgroß · 9 m · Dunkelsicht/);
   });
 });

@@ -25,7 +25,9 @@ export type PanelRequest =
   | { kind: 'item'; id: string }
   | { kind: 'feature'; page: string; block: string | null }
   /** Nur Regeltext einer Seite (Grundaktion, Zustand, Eigenschaft einer Waffe …). */
-  | { kind: 'rule'; page: string; title: string };
+  | { kind: 'rule'; page: string; title: string }
+  /** Zauber wählen bzw. vorbereiten (Zauberwahl wie im Bau; tabs/SpellbookPanel, UI-B). `classPage` = nur diese Gruppe. */
+  | { kind: 'spellbook'; classPage?: string };
 
 export interface SheetCtx {
   m: SheetModel;
@@ -45,6 +47,9 @@ export interface SheetCtx {
   imageUrl?: (hash: string) => string | null;
   onPickImage?: () => void;
   onBuild?: () => void;
+  /** „Aufstieg auf Stufe N“ öffnen (Gastgeber); fehlt = kein Knopf. `levelUpTo` = N. */
+  onLevelUp?: () => void;
+  levelUpTo?: number;
   missingHint?: string;
   /** Seitenfenster öffnen bzw. schließen. */
   open: (panel: PanelRequest) => void;

@@ -26,7 +26,11 @@ import {
   RETRY_MS,
   syncReply,
   takeToken,
+  levelGuard,
+  GM_PATHS,
+  RELEASE_PATH,
 } from './playerTable';
+import { B, GM_PREFIX } from './build';
 
 const en = (v: Json, at: number, by = 'g1', n = 0): Entry => ({ v, s: { at, n, by } });
 const push = (char: string, e: Record<string, Entry>, extra: Partial<PushMessage> = {}): PushMessage => ({ t: 'push', char, e, ...extra });
@@ -303,5 +307,64 @@ describe('Bremsen', () => {
     expect(personalDeviceName('  iPhone ·  Startbildschirm ', 'Ilka')).toBe('iPhone · Startbildschirm');
     expect(personalDeviceName('', 'Ilka')).toBe('Ilka');
     expect(personalDeviceName(null, 'Ilka')).toBe('Ilka');
+  });
+});
+
+describe('Freigabe des Aufstiegs (levelGuard)', () => {
+  const lvl = (cls: string) => ({ cls, hp: 5 });
+  const stored = (release?: number): CharDoc => doc({ e: { name: en('Rabe', 1), 'lvl/1': en(lvl('k'), 1), 'lvl/2': en(lvl('k'), 1), ...(release ? { 'gm/lvl': en(release, 1, 'sl') } : {}) } });
+
+  it('Pfade stimmen mit build überein', () => {
+    expect(RELEASE_PATH).toBe(B.release);
+    expect(GM_PATHS).toBe(GM_PREFIX);
+  });
+
+  it('Spieler: lvl/4 bei Freigabe 3 abgelehnt, lvl/3 angenommen, Grabstein lvl/4 immer', () => {
+    const g = levelGuard(stored(3).e, { 'lvl/3': en(lvl('k'), 9), 'lvl/4': en(lvl('k'), 9) });
+    expect(Object.keys(g.keep)).toEqual(['lvl/3']);
+    expect(g.refused).toEqual(['lvl/4']);
+    expect(levelGuard(stored(3).e, { 'lvl/4': en(null, 9) }).refused).toEqual([]);
+    expect(levelGuard(stored().e, { 'lvl/1': en(lvl('k'), 9), 'lvl/3': en(lvl('k'), 9) }).refused).toEqual(['lvl/3']);
+    expect(levelGuard(stored(3).e, { 'gm/lvl': en(20, 9), 'gm/lvl-x': en(null, 9) }).refused).toEqual(['gm/lvl', 'gm/lvl-x']);
+  });
+
+  it('acceptPush: gemischter push → ack für den Rest und refused „level“; nichts angenommen → nur refused', () => {
+    const r = acceptPush(stored(2), push('figur1', { 'lvl/3': en(lvl('k'), 50), 'v/str': en(14, 50) }), me, NOW);
+    expect(r.write).toBe(true);
+    expect(Object.keys(r.ack?.acked ?? {})).toEqual(['v/str']);
+    expect(r.stored?.e['lvl/3']).toBeUndefined();
+    expect(r.refused).toEqual({ t: 'refused', char: 'figur1', paths: ['lvl/3'], reason: 'level' });
+    const only = acceptPush(stored(2), push('figur1', { 'gm/lvl': en(9, 50) }), me, NOW);
+    expect(only.ack).toBeUndefined();
+    expect(only.write).toBe(false);
+    expect(only.refused?.reason).toBe('level');
+    const ok = acceptPush(stored(3), push('figur1', { 'lvl/3': en(lvl('k'), 50) }), me, NOW);
+    expect(ok.refused).toBeUndefined();
+    expect(ok.stored?.e['lvl/3']?.v).toEqual(lvl('k'));
+  });
+
+  it('vorhandene Stufen über der Freigabe bleiben änderbar (TP-Wurf nachtragen), neue nicht', () => {
+    const four = doc({ e: { 'lvl/1': en(lvl('k'), 1), 'lvl/2': en(lvl('k'), 1), 'lvl/3': en(lvl('k'), 1), 'lvl/4': en({ cls: 'k', hp: null }, 1, 'sl'), 'gm/lvl': en(3, 1, 'sl') } });
+    const g = levelGuard(four.e, { 'lvl/4': en(lvl('k'), 9), 'lvl/5': en(lvl('k'), 9) });
+    expect(Object.keys(g.keep)).toEqual(['lvl/4']);
+    expect(g.refused).toEqual(['lvl/5']);
+    // ohne Freigabe: Stufen 1–2 vorhanden → lvl/2 änderbar, lvl/3 nicht
+    expect(levelGuard(stored().e, { 'lvl/2': en(lvl('m'), 9), 'lvl/3': en(lvl('k'), 9) }).refused).toEqual(['lvl/3']);
+  });
+
+  it('Neuanlegen (auch Wiederhochladen nach „missing“): alle Stufen bleiben, gm/* fällt heraus', () => {
+    expect(levelGuard(null, { 'lvl/1': en(lvl('k'), 9), 'lvl/2': en(lvl('k'), 9), 'lvl/5': en(lvl('k'), 9) }).refused).toEqual([]);
+    const e = { name: en('Rabe', 9), 'lvl/1': en(lvl('k'), 9), 'lvl/2': en(lvl('k'), 9), 'lvl/3': en(lvl('k'), 9), 'gm/lvl': en(3, 2, 'sl') };
+    const r = acceptPush(null, { ...push('figur1', e), create: true }, me, NOW);
+    expect(r.stored?.e['lvl/3']?.v).toEqual(lvl('k'));
+    expect(r.stored?.e['gm/lvl']).toBeUndefined();
+    expect(r.refused).toEqual({ t: 'refused', char: 'figur1', paths: ['gm/lvl'], reason: 'level' });
+  });
+
+  it('der Spielleiter wird nie gefiltert', () => {
+    const r = acceptPush(stored(), push('figur1', { 'lvl/3': en(lvl('k'), 50), 'gm/lvl': en(5, 50, 'sl') }), { role: 'sl' }, NOW);
+    expect(r.refused).toBeUndefined();
+    expect(r.stored?.e['gm/lvl']?.v).toBe(5);
+    expect(r.stored?.e['lvl/3']?.v).toEqual(lvl('k'));
   });
 });

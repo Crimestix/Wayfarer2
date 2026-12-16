@@ -426,3 +426,23 @@ span.cs-sp-eff {
 .cs-sp-cast-none {
   margin: 0;
 }
+
+/* „Zauber wählen“ (Fenster spellbook, src/sheet/SpellPicker) */
+.cs-sp-pickbar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.cs-sp-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cs-sp-none-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}

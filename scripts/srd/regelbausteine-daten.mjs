@@ -365,3 +365,25 @@ export const TEMPLATE_RULES = {
   'srd-5.2.1:template:background': 'background',
   'srd-5.2.1:template:feat': 'feat',
 };
+
+/**
+ * Klassenkombination (SRD 5.2.1, Abschnitt „Klassenkombination“ jeder Klasse – Feld `multiclass` in classes.json, von
+ * Hand gelesen, eigene Daten, kein Buchtext): was eine Klasse als **weitere** Klasse gibt. `skill` = 1 Fertigkeit aus
+ * der Fertigkeitenliste der Klasse; `tools` = Wahl eines Werkzeugs aus diesen. Die Voraussetzung (Hauptattribut 13,
+ * „oder“ im Text = eines reicht) liest der Umsetzer aus den Feldern der Klasse.
+ */
+const prof = (what, ids) => ({ t: 'prof', what, ids });
+export const MULTICLASS = {
+  barbarian: { effects: [prof('armor', ['shield']), prof('weapon', ['martial'])] },
+  bard: { effects: [prof('armor', ['light'])], skill: 'any', tools: ['musical-instrument'] },
+  cleric: { effects: [prof('armor', ['light', 'medium', 'shield'])] },
+  druid: { effects: [prof('armor', ['light', 'shield'])] },
+  fighter: { effects: [prof('armor', ['light', 'medium', 'shield']), prof('weapon', ['martial'])] },
+  monk: { effects: [] },
+  paladin: { effects: [prof('armor', ['light', 'medium', 'shield']), prof('weapon', ['martial'])] },
+  ranger: { effects: [prof('armor', ['light', 'medium', 'shield']), prof('weapon', ['martial'])], skill: 'class' },
+  rogue: { effects: [prof('armor', ['light']), prof('tool', ['thieves-tools'])], skill: 'class' },
+  sorcerer: { effects: [] },
+  warlock: { effects: [prof('armor', ['light'])] },
+  wizard: { effects: [] },
+};

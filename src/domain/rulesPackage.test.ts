@@ -146,6 +146,29 @@ describe('Verzeichnis', () => {
     expect(page('zr').spell).toBeUndefined();
   });
 
+  it('„Klassen:“ nur als Text: Namen und Zweitnamen der Klassenseiten zählen, Unbekanntes nicht', () => {
+    order = 0;
+    const pages = [
+      ...world(),
+      pg('cls3', 'Aschenhüter', 'kl', 'rules', doc(ruleNode('cls3-rule', classRule)), { aliases: ['Aschewart'] }),
+      pg('sp3', 'Aschenregen', 'zr', 'spells', doc(statsNode('sp3-s', [['spell-level', 'Grad', 'number']], { 'spell-level': 1 }), para(text('Klassen: Brandwächter, Aschewart und Niemand.')))),
+      pg('sp4', 'Glutfaden', 'zr', 'spells', doc(statsNode('sp4-s', [['spell-level', 'Grad', 'number']], { 'spell-level': 2 }), para(text('Klassen:', ['bold']), text(' aschenhüter; '), link('cls', 'Brandwächter')))),
+    ];
+    const p2 = buildRulesPackage(pages, { now: 1 }).index.pages;
+    const sp = (id: string) => p2.find((p) => p.id === id)?.spell?.classes;
+    expect(sp('sp3')).toEqual(['cls', 'cls3']);
+    expect(sp('sp4')).toEqual(['cls', 'cls3']);
+  });
+
+  it('Kurzinfo: Regelseiten mit Kopf-Baustein ohne eigene Kurzfassung bekommen die Zeile für Spieler', () => {
+    expect(page('cls').summary).toBe('Trefferwürfel W10');
+    expect(page('sp').summary).toBe('Mittelgroß · 9 m · Dunkelsicht');
+    expect(page('feat1').summary).toBeUndefined();
+    order = 0;
+    const own = buildRulesPackage(world().map((p) => (p.id === 'cls' ? { ...p, summary: 'Eigene Zeile' } : p)), { now: 1 }).index.pages;
+    expect(own.find((p) => p.id === 'cls')?.summary).toBe('Eigene Zeile');
+  });
+
   it('Waffen und Rüstungen aus dem Werte-Block', () => {
     expect(page('w1').item).toEqual({ kind: 'weapon', weapon: { category: 'martial', ranged: false, mastery: 'Umstoßen', masteryPage: 'm-topple', damage: '1W8 Stich', properties: 'Weitreichend' } });
     expect(page('a1').item).toEqual({ kind: 'armor', armor: { type: 'medium', base: 14, dexMax: 2, stealthDisadvantage: true } });

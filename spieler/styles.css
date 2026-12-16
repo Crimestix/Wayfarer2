@@ -17,6 +17,126 @@
   --tabs-h: 56px;
   /* Würfelergebnis des Bogens über der Reiterleiste. */
   --cs-roll-bottom: calc(var(--tabs-h) + 12px);
+  /* Bewegung (Vertrag „Aufstieg, Klassenkombination, Zauber“, Feinschliff F0): feste Werte für Bau (UI-B) und
+     Aufstieg (UI-A). Nur transform und opacity; einzige Ausnahme: Aufklappen über grid-template-rows (.anim-fold).
+     Keine eigenen Dauern oder Kurven in Komponenten – nur diese Variablen. */
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-fast: 160ms; /* Zähler, Häkchen, Kästchen, Hover */
+  --dur-panel: 200ms; /* Karte, Fenster, Liste blendet ein */
+  --dur-step: 240ms; /* Schrittwechsel, Aufklappen */
+  --step-shift: 24px; /* seitlicher Weg beim Schrittwechsel */
+  --rise: 4px; /* Weg beim Einblenden von unten */
+}
+
+/* Hineinkommen (Karte, Fenster, neues Feld): Deckkraft + 4 px von unten. */
+@keyframes anim-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Schrittwechsel: der neue Schritt gleitet ein Stück seitlich herein (vorwärts von rechts, zurück von links). */
+@keyframes anim-step-next {
+  from {
+    opacity: 0;
+    transform: translateX(var(--step-shift));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes anim-step-prev {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--step-shift) * -1));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Gewähltes bestätigen (Häkchen, Zähler „2/3“): kurz und kaum sichtbar größer. */
+@keyframes anim-pop {
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes anim-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.anim-in {
+  animation: anim-in var(--dur-panel) var(--ease-out) both;
+}
+
+/* Schrittwechsel (key = Schritt, damit React neu einhängt). .anim-step = vorwärts; .anim-step-back = zurück. */
+.anim-step {
+  animation: anim-step-next var(--dur-step) var(--ease-out) both;
+}
+
+.anim-step-back {
+  animation: anim-step-prev var(--dur-step) var(--ease-out) both;
+}
+
+.anim-pop {
+  animation: anim-pop var(--dur-fast) var(--ease-out);
+}
+
+/* Ausblenden (z. B. „!“, wenn eine Wahl erfüllt ist); danach entfernt die Komponente das Element. */
+.anim-out {
+  animation: anim-out var(--dur-fast) var(--ease-out) both;
+}
+
+/* Aufklappen: Hülle .anim-fold mit genau einem Kind; [data-open] klappt auf. Inhalt blendet zusätzlich ein. */
+.anim-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--dur-step) var(--ease-in-out);
+}
+
+/* Zugeklappt ist der Inhalt auch für Tastatur und Bildschirmleser fort (visibility, nach dem Zuklappen). */
+.anim-fold > * {
+  min-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--dur-panel) var(--ease-out), visibility 0s linear var(--dur-step);
+}
+
+.anim-fold[data-open] {
+  grid-template-rows: 1fr;
+}
+
+.anim-fold[data-open] > * {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity var(--dur-panel) var(--ease-out), visibility 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-in,
+  .anim-step,
+  .anim-step-back,
+  .anim-pop,
+  .anim-out {
+    animation: none;
+  }
+  .anim-fold,
+  .anim-fold > * {
+    transition: none;
+  }
 }
 
 * {
@@ -518,11 +638,24 @@ h1 {
   z-index: 4;
   background: var(--bg);
   display: flex;
-  gap: 4px;
+  gap: 2px;
   overflow-x: auto;
   scrollbar-width: none;
-  padding: 6px max(10px, env(safe-area-inset-left));
+  padding: 4px max(10px, env(safe-area-inset-left)) 6px;
   border-bottom: 1px solid var(--line);
+}
+
+/* Markierung unter dem gewählten Schritt: gleitet (transform), Breite über scaleX einer 100-px-Linie. */
+.bw-steps-ind {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100px;
+  height: 2px;
+  background: var(--gold);
+  transform-origin: 0 50%;
+  transition: transform var(--dur-step) var(--ease-in-out);
+  pointer-events: none;
 }
 
 .bw-steps::-webkit-scrollbar {
@@ -532,8 +665,9 @@ h1 {
 .bw-steps button {
   flex: none;
   background: none;
-  border: 1px solid transparent;
+  border: 0;
   border-radius: 5px;
+  min-height: 40px;
   padding: 6px 10px;
   font-size: 14px;
   color: var(--text-2);
@@ -541,12 +675,18 @@ h1 {
   align-items: center;
   gap: 6px;
   white-space: nowrap;
+  transition: opacity var(--dur-fast) var(--ease-out);
 }
 
 .bw-steps button.bw-on {
   color: var(--text);
-  border-color: var(--gold-line);
-  background: var(--gold-soft);
+  font-weight: 600;
+}
+
+@media (hover: hover) {
+  .bw-steps button:not(.bw-on):hover {
+    background: var(--hover);
+  }
 }
 
 .bw-bang {
@@ -564,14 +704,58 @@ h1 {
 }
 
 .bw-body {
+  position: relative;
   flex: 1;
-  padding: 14px max(14px, env(safe-area-inset-left)) 20px max(14px, env(safe-area-inset-right));
+  padding: 16px max(16px, env(safe-area-inset-left)) 28px max(16px, env(safe-area-inset-right));
+  overflow-x: clip;
 }
 
 .bw-step {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
+}
+
+/* „Magier gewählt“: kurz, ruhig, oben im Schritt */
+/* „Magier gewählt“ liegt über dem Anfang des Schritts statt im Fluss: Kommen und Gehen verschiebt nichts. */
+.bw-flash {
+  position: absolute;
+  top: 8px;
+  left: max(16px, env(safe-area-inset-left));
+  right: max(16px, env(safe-area-inset-right));
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: linear-gradient(var(--gold-soft), var(--gold-soft)), var(--surface);
+  color: var(--gold);
+  font-size: 14px;
+  pointer-events: none;
+}
+
+/* Laden ohne Leere: stehende Platzhalterzeilen (keine Endlos-Animation) */
+.bw-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 16px;
+}
+
+.bw-skeleton span {
+  height: 12px;
+  border-radius: 4px;
+  background: var(--surface);
+}
+
+.bw-skeleton span:nth-child(2) {
+  width: 80%;
+}
+
+.bw-skeleton span:nth-child(3) {
+  width: 55%;
 }
 
 .bw-step h2,
@@ -612,6 +796,18 @@ h1 {
 
 .bw-arrow:disabled {
   visibility: hidden;
+}
+
+.bw-arrow-main {
+  border-color: var(--gold-line);
+  color: var(--gold);
+}
+
+.bw-nav-pos {
+  align-self: center;
+  font-size: 12px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Liste mit Suche */
@@ -679,6 +875,27 @@ h1 {
 
 .bw-row.bw-on .bw-row-title {
   color: var(--gold);
+}
+
+.bw-row-tag {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--gold);
+}
+
+.bw-row-dup .bw-row-title {
+  color: var(--red);
+}
+
+@media (hover: hover) {
+  .bw-row:hover {
+    background: var(--hover);
+  }
+}
+
+.bw-row {
+  transition: opacity var(--dur-fast) var(--ease-out);
 }
 
 .bw-row-main {
@@ -763,7 +980,8 @@ h1 {
   flex-basis: 100%;
 }
 
-.bw-hp {
+.bw-hp,
+.bw-stats {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
@@ -771,7 +989,8 @@ h1 {
   border-radius: 6px;
 }
 
-.bw-hp > div {
+.bw-hp > div,
+.bw-stats > div {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -779,17 +998,94 @@ h1 {
   gap: 2px;
 }
 
-.bw-hp > div + div {
+.bw-hp > div + div,
+.bw-stats > div + div {
   border-left: 1px solid var(--line);
 }
 
-.bw-hp span {
+.bw-hp span,
+.bw-stats span {
   font-size: 12px;
   color: var(--text-3);
 }
 
-.bw-hp strong {
+.bw-hp strong,
+.bw-stats strong {
   font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Klassen der Figur (Klassenkombination) */
+.bw-classes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.bw-classes li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--line);
+}
+
+.bw-class-name {
+  font-weight: 600;
+  font-size: 16px;
+}
+
+.bw-class-level {
+  color: var(--text-2);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bw-class-sub {
+  color: var(--text-3);
+  font-size: 13px;
+  flex-basis: 100%;
+}
+
+.bw-levelup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.bw-add-class {
+  color: var(--gold);
+}
+
+.bw-levelup-wait {
+  font-size: 13px;
+}
+
+/* Verweis auf einen anderen Schritt (Attributswerte des Hintergrunds) */
+.bw-pointer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  text-align: left;
+}
+
+.bw-pointer > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.bw-pointer svg {
+  color: var(--text-3);
+  flex: none;
 }
 
 /* Karten */
@@ -845,12 +1141,45 @@ h1 {
 }
 
 .bw-card-body {
-  padding: 0 12px 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.bw-card {
+  transition: opacity var(--dur-panel) var(--ease-out);
+}
+
+.bw-chev {
+  flex: none;
+  transform: rotate(-90deg);
+  transition: transform var(--dur-panel) var(--ease-out);
+}
+
+.bw-chev-open {
+  transform: none;
+}
+
+@media (hover: hover) {
+  .bw-card-head:hover .bw-card-title {
+    text-decoration: underline;
+    text-decoration-color: var(--line-strong);
+    text-underline-offset: 3px;
+  }
+}
+
+.bw-cards {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  border-top: 1px solid var(--line);
-  padding-top: 10px;
+}
+
+.bw-card-plain h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .bw-note {
@@ -883,8 +1212,30 @@ h1 {
   white-space: nowrap;
 }
 
-.bw-open .bw-choice-count {
-  color: var(--gold);
+.bw-choice-count .sp-pick-count {
+  font-size: 14px;
+}
+
+.bw-open .bw-choice-count .sp-pick-count {
+  color: var(--text-2);
+}
+
+/* Gewähltes Doppel: rot umrandet, ein Satz darunter */
+.bw-slot select.bw-dup {
+  border-color: var(--red);
+}
+
+.bw-dup-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--red);
+}
+
+.bw-slot select:focus,
+.bw-field select:focus,
+.bw-score select:focus {
+  outline: none;
+  border-color: var(--gold-line);
 }
 
 .bw-slot {
@@ -999,9 +1350,34 @@ h1 {
   font-size: 14px;
 }
 
+.bw-score-label {
+  color: var(--text-2);
+}
+
 .bw-score-total {
-  font-size: 12px;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 13px;
   color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.bw-score-total strong {
+  color: var(--text);
+  font-size: 15px;
+}
+
+.bw-score-mod {
+  color: var(--text-2);
+}
+
+.bw-primary {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-2);
+  border-left: 2px solid var(--gold-line);
+  padding-left: 10px;
 }
 
 .bw-num {
@@ -1040,9 +1416,34 @@ h1 {
   color: var(--gold);
 }
 
+.bw-roll-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bw-roll-btn:disabled {
+  opacity: 0.5;
+}
+
+.bw-die-wrap {
+  display: block;
+  min-width: 0;
+}
+
+.bw-die {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
 .bw-dice {
   font-variant-numeric: tabular-nums;
-  font-size: 13px;
+  font-size: 12px;
+  color: var(--text-3);
+  text-align: center;
 }
 
 .bw-calc {
@@ -1093,6 +1494,67 @@ h1 {
 .bw-calc dd .bw-num {
   width: 88px;
   text-align: right;
+}
+
+.bw-calc-mod {
+  min-width: 2.5em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.bw-calc-sum {
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+  font-weight: 600;
+}
+
+.bw-calc-more {
+  margin: 0 0 10px;
+}
+
+.bw-calc-more summary {
+  min-height: 36px;
+  padding: 6px 0;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.bw-calc-more dl {
+  margin: 0;
+}
+
+.bw-text {
+  text-align: left;
+}
+
+/* Was nun */
+.bw-all-done {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bw-fixed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bw-orphans {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+}
+
+.bw-orphans-btn {
+  color: var(--text-2);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
 }
 
 /* Ausrüstung */
@@ -1207,6 +1669,28 @@ h1 {
   font-size: 13px;
 }
 
+.rt-wait-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.rt-wait-lines span {
+  height: 10px;
+  border-radius: 4px;
+  background: var(--line-strong);
+  opacity: 0.6;
+}
+
+.rt-wait-lines span:last-child {
+  width: 65%;
+}
+
+.rt-overlay {
+  animation: anim-out var(--dur-panel) var(--ease-out) reverse both;
+}
+
 .rt-link {
   background: none;
   border: 0;
@@ -1279,4 +1763,93 @@ h1 {
     border-radius: 8px;
     border: 1px solid var(--line-strong);
   }
+}
+
+/* ---------------------------------------------------------------- Bau am Rechner (ab 900 px, Feinschliff UB9) */
+
+.bw-split {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.bw-split-main,
+.bw-split-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+@media (min-width: 900px) {
+  .bw {
+    max-width: 1120px;
+  }
+
+  .bw-steps {
+    justify-content: center;
+    overflow-x: visible;
+  }
+
+  .bw-body {
+    padding: 22px 28px 36px;
+  }
+
+  .bw-cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .bw-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 28px;
+    align-items: start;
+  }
+
+  .bw-split-side {
+    position: sticky;
+    top: calc(41px + 52px + 20px + env(safe-area-inset-top));
+    padding-left: 24px;
+    border-left: 1px solid var(--line);
+  }
+
+  .bw-picker {
+    max-width: 640px;
+  }
+
+  .bw-scores {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .bw-calcs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 28px;
+    align-items: start;
+  }
+
+  .bw-step > .sp-pick,
+  .bw-step > .quiet {
+    max-width: 760px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bw-steps-ind,
+  .bw-chev,
+  .bw-steps button,
+  .bw-row,
+  .bw-card {
+    transition: none;
+  }
+  .rt-overlay {
+    animation: none;
+  }
+}
+
+.bw-chosen > .text-btn {
+  flex: none;
+  white-space: nowrap;
 }

@@ -6,12 +6,15 @@
 import { B, BASE_SOURCE, BUILTIN_CHOICES, buildView, STANDARD_ARRAY } from './build';
 import type { CharEntries } from './charDoc';
 import type { CharChanges } from './sheet';
-import { chooseClassChanges, equipChanges, openChoices, pointBuyCost, type ChoiceOptionView, type ChoiceState, type Derived, type GrantedFeature, type BuildStep } from './character';
+import { abilityBaseChanges, abilityScoreChanges, chooseClassChanges, equipChanges, headRule, pointBuyCost, type ChoiceOptionView, type ChoiceState, type Derived, type GrantedFeature, type BuildStep } from './character';
+import { choiceDuplicates, duplicateText, fixedDuplicates, fixedDuplicateText, sourceTitle } from './duplicates';
 import { ABILITY_KEYS, type AbilityKey, type Effect, type ProfKind, type RuleBlock } from './ruleBlocks';
 import { profLabel } from './ruleForm';
 import type { RulesLookup } from './rulesPackage';
+import { ABILITIES } from './sheet';
+import { isSpellChoice } from './spellPick';
 
-export type WizardStep = 'settings' | 'class' | 'background' | 'species' | 'abilities' | 'equipment' | 'done';
+export type WizardStep = 'settings' | 'class' | 'background' | 'species' | 'abilities' | 'spells' | 'equipment' | 'done';
 
 export const WIZARD_STEPS: readonly { key: WizardStep; label: string; short: string }[] = [
   { key: 'settings', label: 'Einstellungen', short: 'Einstellungen' },
@@ -19,7 +22,8 @@ export const WIZARD_STEPS: readonly { key: WizardStep; label: string; short: str
   { key: 'background', label: '2. Hintergrund', short: 'Hintergrund' },
   { key: 'species', label: '3. Spezies', short: 'Spezies' },
   { key: 'abilities', label: '4. Attribute', short: 'Attribute' },
-  { key: 'equipment', label: '5. Ausrüstung', short: 'Ausrüstung' },
+  { key: 'spells', label: '5. Zauber', short: 'Zauber' },
+  { key: 'equipment', label: '6. Ausrüstung', short: 'Ausrüstung' },
   { key: 'done', label: 'Was nun', short: 'Was nun' },
 ];
 
@@ -28,28 +32,58 @@ export function wizardStepOf(step: BuildStep): WizardStep {
   return step === 'base' ? 'background' : step;
 }
 
-export function nextStep(s: WizardStep): WizardStep | null {
-  const i = WIZARD_STEPS.findIndex((x) => x.key === s);
-  return WIZARD_STEPS[i + 1]?.key ?? null;
+/** Hat die Figur Zauberwahlen (dann gibt es den Schritt „Zauber“)? */
+export const hasSpellChoices = (d: Derived): boolean => d.choices.some(isSpellChoice);
+
+/**
+ * Schritte für diese Figur: ohne Zauberwahlen fällt „Zauber“ weg und die Nummern rücken nach (Vertrag „Aufstieg,
+ * Klassenkombination, Zauber“, 4).
+ */
+export function wizardSteps(d: Derived): readonly { key: WizardStep; label: string; short: string }[] {
+  if (hasSpellChoices(d)) return WIZARD_STEPS;
+  let n = 0;
+  return WIZARD_STEPS.filter((s) => s.key !== 'spells').map((s) => (s.key === 'settings' || s.key === 'done' ? s : { ...s, label: `${++n}. ${s.short}` }));
 }
 
-export function prevStep(s: WizardStep): WizardStep | null {
-  const i = WIZARD_STEPS.findIndex((x) => x.key === s);
-  return i > 0 ? WIZARD_STEPS[i - 1]!.key : null;
+export function nextStep(s: WizardStep, steps: readonly { key: WizardStep }[] = WIZARD_STEPS): WizardStep | null {
+  const i = steps.findIndex((x) => x.key === s);
+  return steps[i + 1]?.key ?? null;
+}
+
+export function prevStep(s: WizardStep, steps: readonly { key: WizardStep }[] = WIZARD_STEPS): WizardStep | null {
+  const i = steps.findIndex((x) => x.key === s);
+  return i > 0 ? steps[i - 1]!.key : null;
+}
+
+/** Schritt, in dem eine Wahl beantwortet wird: Zauberwahlen im Schritt „Zauber“, sonst der ihrer Karte. */
+export const choiceStep = (c: Pick<ChoiceState, 'choice' | 'step'>): WizardStep =>
+  isSpellChoice(c) ? 'spells' : isBackgroundAbilities(c) ? 'abilities' : wizardStepOf(c.step);
+
+/** Die Attributswerte des Hintergrunds (+2/+1 …) werden im Schritt „Attribute“ verteilt, nicht auf der Karte. */
+export const isBackgroundAbilities = (c: Pick<ChoiceState, 'choice' | 'step'>): boolean =>
+  c.step === 'background' && c.choice.id === BUILTIN_CHOICES.abilities && c.choice.from.from === 'abilities';
+
+/**
+ * Ist eine Wahl offen („!“)? Fehlt etwas (nicht freiwillig) oder steht ein Doppel darin – ein gewähltes Doppel zählt
+ * nicht als erfüllt (Vertrag Feinschliff, Entscheidung zu Doppelwahlen).
+ */
+export function isChoiceOpen(d: Derived, c: ChoiceState, rules?: RulesLookup): boolean {
+  return (c.missing > 0 && !c.choice.optional) || choiceDuplicates(d, c, rules).length > 0;
 }
 
 /**
- * Offenes je Schritt (für das „!“ in der Schrittleiste): offene Wahlen, dazu je eins für noch nicht gewählte Klasse,
- * Hintergrund oder Spezies und für Attribute ohne Wert. „Was nun“ zählt alles zusammen.
+ * Offenes je Schritt (für das „!“ in der Schrittleiste): offene Wahlen (auch solche mit Doppel), dazu je eins für noch
+ * nicht gewählte Klasse, Hintergrund oder Spezies und für Attribute ohne Wert. Zauberwahlen zählen unter „Zauber“.
+ * „Was nun“ zählt alles zusammen.
  */
-export function openByStep(d: Derived): Record<WizardStep, number> {
-  const out: Record<WizardStep, number> = { settings: 0, class: 0, background: 0, species: 0, abilities: 0, equipment: 0, done: 0 };
-  for (const c of openChoices(d)) out[wizardStepOf(c.step)]++;
+export function openByStep(d: Derived, rules?: RulesLookup): Record<WizardStep, number> {
+  const out: Record<WizardStep, number> = { settings: 0, class: 0, background: 0, species: 0, abilities: 0, spells: 0, equipment: 0, done: 0 };
+  for (const c of d.choices) if (isChoiceOpen(d, c, rules)) out[choiceStep(c)]++;
   if (!d.classes.length) out.class++;
   if (!d.background) out.background++;
   if (!d.species) out.species++;
   if (ABILITY_KEYS.some((k) => d.abilities[k].base === null)) out.abilities++;
-  out.done = out.class + out.background + out.species + out.abilities + out.equipment;
+  out.done = out.class + out.background + out.species + out.abilities + out.spells + out.equipment;
   return out;
 }
 
@@ -61,6 +95,50 @@ export function missingBasics(d: Derived): { step: WizardStep; label: string }[]
   if (!d.species) out.push({ step: 'species', label: 'Spezies' });
   const empty = ABILITY_KEYS.filter((k) => d.abilities[k].base === null).length;
   if (empty) out.push({ step: 'abilities', label: empty === 6 ? 'Attributswerte' : `${empty} Attributswerte` });
+  return out;
+}
+
+/** Ein Eintrag in „Was nun“: Antippen führt zu `step` (und dort zur Karte `card`); `step` null = nur Hinweis. */
+export interface OpenEntry {
+  key: string;
+  kind: 'basic' | 'choice' | 'duplicate' | 'fixed';
+  step: WizardStep | null;
+  /** Schlüssel der Karte (WizardCard.key), die aufklappen soll; null = keine. */
+  card: string | null;
+  /** „Elfische Abstammung: Zauberattribut“, „Geschichte doppelt (Weiser)“. */
+  title: string;
+  /** „Spezies · noch 1“, „Klasse · bei Fertigkeiten (Magier) neu wählen“. */
+  sub: string;
+  /** Ganzer Satz (Vorlesen, Hinweisliste). */
+  text: string;
+}
+
+const shortOf = (s: WizardStep): string => WIZARD_STEPS.find((x) => x.key === s)?.short ?? s;
+
+/**
+ * Alles, was „Was nun“ als offen auflistet: fehlende Grundlagen, offene Wahlen (mit Kartentitel, B8), Doppel in Wahlen
+ * mit Sprung zur Karte (B2) und feste Doppel als Hinweis (B3).
+ */
+export function openEntries(d: Derived, rules?: RulesLookup): OpenEntry[] {
+  const out: OpenEntry[] = missingBasics(d).map((b) => ({ key: `basic|${b.step}`, kind: 'basic', step: b.step, card: null, title: b.label, sub: `${shortOf(b.step)} · noch nicht gewählt`, text: `${b.label}: noch nicht gewählt` }));
+  const order = wizardSteps(d).map((s) => s.key);
+  const choices = d.choices.map((c, i) => ({ c, i })).sort((x, y) => order.indexOf(choiceStep(x.c)) - order.indexOf(choiceStep(y.c)) || x.i - y.i).map((x) => x.c);
+  for (const c of choices) {
+    const step = choiceStep(c);
+    const card = step === 'spells' || step === 'abilities' ? null : cardKeyOf(d, c);
+    if (c.missing > 0 && !c.choice.optional) {
+      const title = choiceTitle(d, c);
+      out.push({ key: `choice|${c.path}`, kind: 'choice', step, card, title, sub: `${shortOf(step)} · noch ${c.missing}`, text: `${title}: noch ${c.missing}` });
+    }
+    for (const x of choiceDuplicates(d, c, rules)) {
+      const place = `${c.choice.label || 'Wahl'} (${sourceTitle(d, c.source, rules)})`;
+      const title = x.twice ? `${x.label} zweimal gewählt` : `${x.label} doppelt${x.by.length ? ` (${x.by.join(', ')})` : ''}`;
+      out.push({ key: `dup|${c.path}|${x.id}`, kind: 'duplicate', step, card, title, sub: `${shortOf(step)} · bei ${place} neu wählen`, text: duplicateText(d, c, x, rules) });
+    }
+  }
+  for (const x of fixedDuplicates(d, rules)) {
+    out.push({ key: `fixed|${x.kind}|${x.id}`, kind: 'fixed', step: null, card: null, title: `${x.label} kommt doppelt (${x.by.join(', ')})`, sub: 'Nach den Regeln darfst du eine andere Übung derselben Art nehmen (von Hand im Bogen).', text: fixedDuplicateText(x) });
+  }
   return out;
 }
 
@@ -85,27 +163,50 @@ export interface WizardCard {
   builtin: boolean;
 }
 
-const isOpen = (c: ChoiceState): boolean => c.missing > 0 && !c.choice.optional;
+/** Hinweis auf der Karte, deren Zauberwahlen im Schritt „Zauber“ stehen. */
+export const SPELLS_ELSEWHERE = 'Zauber im Schritt „Zauber“ wählen.';
+
+/** Schlüssel der Karte, auf der eine Wahl steht (wie `WizardCard.key`) – für „Was nun“ → hin zur Karte. */
+export function cardKeyOf(d: Derived, c: ChoiceState): string {
+  const f = d.features.find((x) => x.choices.includes(c.path));
+  return f ? featureKey(f) : c.path;
+}
+
+const featureKey = (f: GrantedFeature): string => `${f.page}|${f.block ?? ''}|${f.level}|${f.inst ?? ''}`;
+
+/** Titel einer Wahl mit ihrer Karte: „Elfische Abstammung: Zauberattribut“ (ohne Karte nur die Wahl). */
+export function choiceTitle(d: Derived, c: ChoiceState): string {
+  const label = c.choice.label || 'Wahl';
+  const f = d.features.find((x) => x.choices.includes(c.path));
+  return f && f.title.trim() !== '' && f.title !== label ? `${f.title}: ${label}` : label;
+}
 
 /**
  * Karten eines Schritts: gewährte Fähigkeiten in der Reihenfolge der Ableitung (jede mit ihren Wahlen), danach die
- * Wahlen ohne Karte (eingebaute). Die Ausrüstung hat ihren eigenen Schritt und erscheint hier nie.
+ * Wahlen ohne Karte (eingebaute). Die Ausrüstung hat ihren eigenen Schritt und erscheint hier nie. Zauberwahlen stehen
+ * im Schritt „Zauber“: die Karte zeigt dann nur den Hinweis `SPELLS_ELSEWHERE`. `open` zählt auch Wahlen mit Doppel.
  */
-export function stepCards(d: Derived, step: WizardStep): WizardCard[] {
-  if (step === 'settings' || step === 'equipment' || step === 'abilities' || step === 'done') return [];
+export function stepCards(d: Derived, step: WizardStep, rules?: RulesLookup): WizardCard[] {
+  const isOpen = (c: ChoiceState): boolean => isChoiceOpen(d, c, rules);
+  if (step === 'settings' || step === 'equipment' || step === 'abilities' || step === 'spells' || step === 'done') return [];
   const byPath = new Map(d.choices.map((c) => [c.path, c]));
   const placed = new Set<string>();
   const cards: WizardCard[] = [];
   const seen = new Set<string>();
   const of = (f: GrantedFeature): WizardCard => {
+    let spells = false;
     const choices = f.choices.flatMap((p) => {
       const c = byPath.get(p);
       if (!c || placed.has(p)) return [];
       placed.add(p);
+      if (isSpellChoice(c)) {
+        spells = true;
+        return [];
+      }
       return [c];
     });
     return {
-      key: `${f.page}|${f.block ?? ''}|${f.level}|${f.inst ?? ''}`,
+      key: featureKey(f),
       page: f.page,
       block: f.block,
       title: f.title,
@@ -114,7 +215,7 @@ export function stepCards(d: Derived, step: WizardStep): WizardCard[] {
       own: f.page === f.source && f.block === null,
       choices,
       open: choices.filter(isOpen).length,
-      notes: f.notes,
+      notes: spells ? [...f.notes, SPELLS_ELSEWHERE] : f.notes,
       builtin: false,
     };
   };
@@ -126,7 +227,7 @@ export function stepCards(d: Derived, step: WizardStep): WizardCard[] {
     cards.push(card);
   }
   for (const c of d.choices) {
-    if (placed.has(c.path) || c.step === 'equipment' || wizardStepOf(c.step) !== step) continue;
+    if (placed.has(c.path) || c.step === 'equipment' || isSpellChoice(c) || wizardStepOf(c.step) !== step) continue;
     placed.add(c.path);
     cards.push({
       key: c.path,
@@ -166,7 +267,7 @@ export const slotCount = (c: Pick<ChoiceState, 'count' | 'picked'>): number => M
 
 /**
  * Zeilen „Fertigkeiten: Wahrnehmung, Überlebenskunst“, „Werkzeuge: …“ aus den festen Übungen eines Kopf-Bausteins
- * (Hintergrund, Klasse) – wie D&D Beyond über den Karten.
+ * (Hintergrund, Klasse) – wie D&D Beyond über den Karten. Rettungswürfe ausgeschrieben („Geschicklichkeit, Weisheit“).
  */
 export function profLines(rules: RulesLookup, rule: RuleBlock): string[] {
   const title = (id: string): string | null => rules.page(id)?.title ?? null;
@@ -175,7 +276,7 @@ export function profLines(rules: RulesLookup, rule: RuleBlock): string[] {
   const out: string[] = [];
   for (const what of order) {
     const ids = rule.effects.filter((e): e is Extract<Effect, { t: 'prof' }> => e.t === 'prof' && e.what === what && !e.level).flatMap((e) => e.ids);
-    if (ids.length) out.push(`${names[what]}: ${[...new Set(ids)].map((id) => profLabel(what, id, title)).join(', ')}`);
+    if (ids.length) out.push(`${names[what]}: ${[...new Set(ids)].map((id) => (what === 'save' ? (ABILITIES.find((a) => a.key === id)?.label ?? profLabel(what, id, title)) : profLabel(what, id, title))).join(', ')}`);
   }
   return out;
 }
@@ -225,12 +326,39 @@ export const backgroundAbilitiesPath = (backgroundPage: string): string => B.cho
 /** Werte im Punktekauf mit ihren Kosten: „13 (5)“. */
 export const POINT_BUY_OPTIONS: readonly { value: number; label: string }[] = [8, 9, 10, 11, 12, 13, 14, 15].map((v) => ({ value: v, label: `${v} (${pointBuyCost(v) ?? 0})` }));
 
-/** Möglichkeiten der Standardreihe für ein Attribut: jeder Wert mit „vergeben (Stä)“, wenn ein anderes ihn hat – nie gesperrt. */
+/**
+ * Möglichkeiten der Standardreihe für ein Attribut: jeder Wert; hat ein anderes Attribut ihn, steht „tauscht mit Stä“
+ * dabei (bzw. „von Stä“, wenn dieses Attribut noch leer ist) – nie gesperrt, standardArrayChanges tauscht.
+ */
 export function standardOptions(base: Partial<Record<AbilityKey, number>>, self: AbilityKey, short: (k: AbilityKey) => string): { value: number; label: string }[] {
   return STANDARD_ARRAY.map((v) => {
     const other = ABILITY_KEYS.find((k) => k !== self && base[k] === v);
-    return { value: v, label: other ? `${v} – vergeben (${short(other)})` : String(v) };
+    if (!other) return { value: v, label: String(v) };
+    return { value: v, label: base[self] === undefined ? `${v} – von ${short(other)}` : `${v} – tauscht mit ${short(other)}` };
   });
+}
+
+/**
+ * Wert der Standardreihe setzen und tauschen (B9): hat ein anderes Attribut den Wert schon, bekommt es den bisherigen
+ * Wert dieses Attributs (war keiner da, wird es leer). Nichts geht verloren, jede Zahl bleibt genau einmal vergeben.
+ */
+export function standardArrayChanges(e: CharEntries, ability: AbilityKey, value: number | null): CharChanges {
+  const base = buildView(e).base;
+  const out = abilityScoreChanges(e, ability, value);
+  if (value === null || base[ability] === value) return out;
+  const other = ABILITY_KEYS.find((k) => k !== ability && base[k] === value);
+  if (other) Object.assign(out, abilityBaseChanges(other, base[ability] ?? null));
+  return out;
+}
+
+/** „Magier: Intelligenz zuerst“, „Kämpfer: Stärke oder Geschicklichkeit zuerst“ – Hauptattribut der ersten Klasse. */
+export function primaryHint(d: Derived, rules: RulesLookup): string | null {
+  const first = d.classes[0];
+  if (!first) return null;
+  const head = headRule(rules.page(first.page));
+  if (!head || head.rule.variant !== 'class' || !head.rule.primary.length) return null;
+  const names = head.rule.primary.map((k) => ABILITIES.find((a) => a.key === k)?.label ?? k);
+  return `${first.title}: ${names.join(' oder ')} zuerst`;
 }
 
 /** Möglichkeiten beim Würfeln: die gewürfelten Summen (jede einmal je Wurf), mit „vergeben“, wenn sie aufgebraucht ist. */

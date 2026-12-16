@@ -70,6 +70,16 @@ describe('charOutbox', () => {
     expect(big.e['v/str']?.v).toBe(10);
   });
 
+  it('abgelehnt „level“: die Stufe verlässt auch den Stand, gm/* bleibt, rev 0 holt den ganzen Stand neu', () => {
+    const c: LocalChar = { id: 'char0001', owner: 'spieler01', rev: 7, known: true, e: { 'lvl/3': en({ cls: 'k', hp: 5 }, 1), 'lvl/4': en({ cls: 'k', hp: null }, 20), 'gm/lvl': en(3, 2, 'sl'), 'v/str': en(10, 20) }, outbox: { 'lvl/4': en({ cls: 'k', hp: null }, 20), 'v/str': en(10, 20) } };
+    const r = withRefused(c, { t: 'refused', char: c.id, paths: ['gm/lvl', 'lvl/4'], reason: 'level' });
+    expect(r.e['lvl/4']).toBeUndefined();
+    expect(r.e['lvl/3']?.v).toEqual({ cls: 'k', hp: 5 });
+    expect(r.e['gm/lvl']?.v).toBe(3);
+    expect(Object.keys(r.outbox)).toEqual(['v/str']);
+    expect(r.rev).toBe(0);
+  });
+
   it('teilt große Ausgänge in Bündel unter der Grenze', () => {
     const e: CharEntries = {};
     for (let i = 0; i < 40; i++) e[`notes${i}`] = en('x'.repeat(100), i);

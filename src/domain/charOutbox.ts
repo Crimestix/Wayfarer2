@@ -75,7 +75,13 @@ export function withRefused(c: LocalChar, r: RefusedMessage): LocalChar {
   const drop = new Set(r.paths.length ? r.paths : Object.keys(c.outbox));
   const outbox: CharEntries = {};
   for (const [p, entry] of Object.entries(c.outbox)) if (!drop.has(p)) outbox[p] = entry;
-  return { ...c, outbox };
+  if (r.reason !== 'level') return { ...c, outbox };
+  // Aufstieg nicht freigegeben: die abgelehnten Stufen (`lvl/<n>`) verlassen auch den Stand, sonst zeigte das Gerät eine
+  // Stufe, die Dienst und Weltwerk nie bekommen. rev 0 holt beim nächsten sync den ganzen Stand (auch einen älteren Wert
+  // dieser Pfade). `gm/*` (nur beim Neuanlegen dabei) bleibt: es stammt ohnehin vom Spielleiter.
+  const e: CharEntries = {};
+  for (const [p, entry] of Object.entries(c.e)) if (!(drop.has(p) && /^lvl\//.test(p))) e[p] = entry;
+  return { ...c, e, outbox, rev: 0 };
 }
 
 /** Der Dienst kennt die Figur nicht (mehr): alles noch einmal hinaus, mit „create“. */

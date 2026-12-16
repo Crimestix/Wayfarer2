@@ -6,12 +6,14 @@
  * Alle Pfade passen in die Gestalt, die der Dienst prüft (charDoc.isCharPath: Kleinbuchstaben vorn, höchstens drei
  * Abschnitte aus [A-Za-z0-9_-]{1,80}) – der laufende Dienst muss dafür nicht geändert werden.
  *
- * Aufstieg später (Entscheidung 3) hängt nur weitere `lvl/<n>` an; nichts hier muss dafür umgebaut werden.
+ * Aufstieg (Entscheidung 3) hängt nur weitere `lvl/<n>` an; die Freigabe des Spielleiters steht unter `gm/lvl`
+ * (Vertrag „Aufstieg, Klassenkombination, Zauber“ in docs/charakterbau.md; Rechnungen in domain/levelUp).
  *
  * Diese Datei: Typen, Pfade und kleine Leser. Vertrag in docs/charakterbau.md („Vertrag Charakterbau“).
  */
 import { isCharPath, type CharEntries, type Json } from './charDoc';
 import type { AbilityKey } from './ruleBlocks';
+import type { CharChanges } from './sheet';
 import { ABILITY_KEYS, isChoiceId } from './ruleBlocks';
 
 /** Verfahren für die Grundwerte der Attribute (Entscheidung 6). */
@@ -77,6 +79,7 @@ export const BUILTIN_CHOICES = {
  * | `choice/<Seite>/<Wahl>/<Stufe>-<Mal>`  | dasselbe für eine **gewährte** Seite (Talent …): `<Mal>` = instanceTag(wer gewährt) |
  * | `equip/<Quellseite>`                   | EquipPick ('A', 'B' …, 'gold')|
  * | `st/built`                             | true, sobald „Zum Bogen“ einmal gedrückt wurde |
+ * | `gm/lvl`                               | Zahl 1–20: Aufstieg freigegeben bis zu dieser Charakterstufe (schreibt nur der Spielleiter) |
  *
  * `<Stufe>` einer Wahl: die Stufe, auf der sie fällt – Klassenstufe bei Klasse/Unterklasse und ihren Fähigkeiten
  * (und bei dort gewährten Talenten), sonst die Charakterstufe (Spezies, Hintergrund, Herkunftstalent: 1).
@@ -97,7 +100,12 @@ export const B = {
   choice: (sourcePage: string, choiceId: string, level: number, inst?: string): string => `choice/${sourcePage}/${choiceId}/${level}${inst ? `-${inst}` : ''}`,
   equip: (sourcePage: string): string => `equip/${sourcePage}`,
   built: 'st/built',
+  /** Freigabe des Aufstiegs: höchste Charakterstufe, die der Spieler selbst erreichen darf (nur Spielleiter). */
+  release: 'gm/lvl',
 } as const;
+
+/** Vorsatz der Pfade, die nur der Spielleiter schreibt (der Dienst lehnt sie von Spielern ab: playerTable.acceptPush). */
+export const GM_PREFIX = 'gm/';
 
 /** Kurze Kennung eines Mals (FNV-1a, Basis 36) aus der Beschreibung, wer eine Seite gewährt. */
 export function instanceTag(origin: string): string {
@@ -126,7 +134,8 @@ export type BuildPath =
   | { kind: 'abilityBonus'; ability: AbilityKey }
   | { kind: 'abilityRolls' }
   | { kind: 'choice'; source: string; choice: string; level: number; inst?: string }
-  | { kind: 'equip'; source: string };
+  | { kind: 'equip'; source: string }
+  | { kind: 'release' };
 
 const isAbility = (x: string): x is AbilityKey => (ABILITY_KEYS as readonly string[]).includes(x);
 const posInt = (x: string | undefined): number | null => (x && /^[1-9][0-9]{0,2}$/.test(x) ? Number(x) : null);
@@ -136,6 +145,7 @@ export function parseBuildPath(path: string): BuildPath | null {
   if (path === B.background) return { kind: 'background' };
   if (path === B.abilityMethod) return { kind: 'abilityMethod' };
   if (path === B.abilityRolls) return { kind: 'abilityRolls' };
+  if (path === B.release) return { kind: 'release' };
   const p = path.split('/');
   if (p[0] === 'lvl' && p.length === 2) {
     const n = posInt(p[1]);
@@ -174,6 +184,8 @@ export interface BuildView {
   equip: Record<string, EquipPick>;
   /** „Zum Bogen“ wurde einmal gedrückt (danach zeigt die App beim Öffnen den Bogen). */
   built: boolean;
+  /** Freigabe des Spielleiters (`gm/lvl`): Aufstieg bis zu dieser Charakterstufe; null = keine Freigabe. */
+  released: number | null;
 }
 
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
@@ -186,7 +198,7 @@ function levelEntry(v: Json): LevelEntry | null {
 
 /** Die Wahlen aus den Einträgen. Rein; Unbekanntes bleibt in den Einträgen und wird hier nur übergangen. */
 export function buildView(e: CharEntries): BuildView {
-  const view: BuildView = { levels: [], subclasses: {}, species: null, background: null, method: null, base: {}, bonus: {}, rolls: [], choices: {}, equip: {}, built: e[B.built]?.v === true };
+  const view: BuildView = { levels: [], subclasses: {}, species: null, background: null, method: null, base: {}, bonus: {}, rolls: [], choices: {}, equip: {}, built: e[B.built]?.v === true, released: null };
   const levels = new Map<number, LevelEntry>();
   for (const [path, entry] of Object.entries(e)) {
     const p = parseBuildPath(path);
@@ -200,6 +212,8 @@ export function buildView(e: CharEntries): BuildView {
       }
       case 'subclass':
         if (typeof v === 'string' && v !== '') view.subclasses[p.classPage] = v;
+        // Ältere Stände schrieben eine Liste – die letzte Kennung gilt.
+        else if (Array.isArray(v) && typeof v[v.length - 1] === 'string' && v[v.length - 1] !== '') view.subclasses[p.classPage] = v[v.length - 1] as string;
         break;
       case 'species':
         if (typeof v === 'string' && v !== '') view.species = v;
@@ -225,6 +239,9 @@ export function buildView(e: CharEntries): BuildView {
       case 'equip':
         if (typeof v === 'string' && v !== '') view.equip[p.source] = v;
         break;
+      case 'release':
+        if (isNum(v) && v >= 1) view.released = Math.min(MAX_LEVEL, Math.floor(v));
+        break;
     }
   }
   for (let n = 1; levels.has(n); n++) view.levels.push(levels.get(n)!);
@@ -234,7 +251,8 @@ export function buildView(e: CharEntries): BuildView {
 /** Charakterstufe = Anzahl der lückenlosen Stufen (0 = noch keine Klasse gewählt). */
 export const characterLevel = (v: Pick<BuildView, 'levels'>): number => v.levels.length;
 
-/** Klassenstufen: Klassenseite → Stufe in dieser Klasse (Mehrfachklasse später; Reihenfolge der ersten Stufe). */
+/** Klassenstufen: Klassenseite → Stufe in dieser Klasse (Klassenkombination: Reihenfolge der ersten Stufe; die erste
+ * Klasse gibt Rettungswürfe und Startausrüstung, weitere nur ihre Übungen „Bei Klassenkombination“). */
 export function classLevels(v: Pick<BuildView, 'levels'>): { cls: string; level: number }[] {
   const out: { cls: string; level: number }[] = [];
   for (const l of v.levels) {
@@ -260,3 +278,18 @@ export function equipItemId(sourcePage: string, index: number): string {
 
 /** Präfix der Gegenstands-Kennungen einer Quelle (zum Finden der alten Startausrüstung). */
 export const equipItemPrefix = (sourcePage: string): string => equipItemId(sourcePage, 0).replace(/-0$/, '-');
+
+/**
+ * „Alte Wahlen verwerfen“ (nur auf ausdrücklichen Knopfdruck): verwaiste Wahlen `choice/*` (`orphaned` der Ableitung –
+ * zu keiner jetzigen Quelle und Stufe passend) werden Grabsteine. Der Verlauf hält die Werte zum Zurückholen; Unterklasse
+ * und Startausrüstung bleiben stehen (Wechsel zurück stellt sie wieder her). Rein.
+ */
+export function discardOrphanChanges(e: CharEntries, d: { orphaned: readonly { path: string }[] }): CharChanges {
+  const out: CharChanges = {};
+  for (const o of d.orphaned) {
+    if (parseBuildPath(o.path)?.kind !== 'choice') continue;
+    const entry = e[o.path];
+    if (entry && entry.v !== null) out[o.path] = null;
+  }
+  return out;
+}

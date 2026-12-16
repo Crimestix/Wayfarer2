@@ -1,0 +1,155 @@
+/*
+ * Freigabe des Aufstiegs und „Stufe hinzufügen“ in Weltwerk (UI-A, Vorsatz lr-). Ruhig: nur Gold am Gewählten, Übergänge
+ * wie in der Spieler-App (160/200 ms, nur opacity und transform).
+ */
+
+.lr-release {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.lr-text {
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.lr-release.lr-on .lr-text {
+  color: var(--text);
+}
+
+.lr-select {
+  font: inherit;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  padding: 2px 6px;
+  outline: none;
+}
+
+.lr-select:focus {
+  border-color: var(--gold-line, var(--line-strong));
+}
+
+.lr-release.lr-on .lr-select {
+  border-color: var(--gold-line, var(--line-strong));
+}
+
+.lr-compact {
+  flex-wrap: wrap;
+}
+
+.lr-add {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--surface, var(--bg));
+  font-size: 12px;
+  animation: lr-in 200ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.lr-add-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.lr-add-row .grow {
+  flex: 1;
+}
+
+.lr-add-title {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.lr-gold {
+  color: var(--gold);
+}
+
+.lr-muted {
+  color: var(--text-3);
+}
+
+.lr-roll {
+  width: 56px;
+  font: inherit;
+  font-size: 12px;
+  text-align: center;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  padding: 2px 6px;
+  outline: none;
+}
+
+.lr-add-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--text-2);
+}
+
+.lr-hint {
+  padding-left: 8px;
+  border-left: 2px solid var(--line-strong);
+}
+
+/* „Spieler am Tisch“: Freigabe je Figur und für alle, ruhiger Abstand vor „Gezeigt“ (UA7). */
+
+.lr-char {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.lr-all {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 6px 0 2px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.pl-section.lr-gap {
+  margin-top: 16px;
+}
+
+@keyframes lr-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lr-add {
+    animation: none;
+  }
+}
+
+/* Inhalt von „Spieler am Tisch“ rollt im Fenster (es ist höchstens 72 % hoch). */
+.lr-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 -4px;
+  padding: 0 4px;
+}
+
+.lr-scroll > * {
+  flex-shrink: 0;
+}

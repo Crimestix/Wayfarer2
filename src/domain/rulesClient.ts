@@ -6,8 +6,10 @@
  * Alles kommt zwar vom Spielleiter, kann aber aus einer älteren oder neueren Fassung von Weltwerk stammen: darum wird
  * jedes Stück wiederbelebt wie eine Datei (Unlesbares fällt weg, nie ein Absturz).
  */
+import { formatNumber } from './formula';
 import { reviveLevels } from './levels';
-import { ABILITY_KEYS, DAMAGE_TYPES, reviveRuleBlock, type AbilityKey, type DamageType, type RuleBlock } from './ruleBlocks';
+import { ABILITY_KEYS, DAMAGE_TYPES, isHeadVariant, reviveRuleBlock, SENSES, SIZES, type AbilityKey, type DamageType, type RuleBlock } from './ruleBlocks';
+import { ABILITIES, SKILLS } from './sheet';
 import { RULES_AREAS, RULES_FORMAT, type ItemInfo, type RulesChunk, type RulesIndex, type RulesPage, type RulesRelease, type RulesText, type SpellEffect, type SpellInfo } from './rulesPackage';
 import type { DocNode, ShelfArea } from './types';
 
@@ -232,4 +234,45 @@ export function docSection(doc: DocNode, title: string): DocNode | null {
     }
   }
   return null;
+}
+
+// ---------------------------------------------------------------- Kurzinfo für Spieler
+
+const abilityName = (k: AbilityKey): string => ABILITIES.find((a) => a.key === k)?.label ?? k;
+
+/**
+ * Kurzinfo einer Regelseite für Spieler, ausgeschrieben (B7): Klasse „Trefferwürfel W6 · Intelligenz · zaubert“,
+ * Spezies „Mittelgroß · 9 m · Dunkelsicht“, Hintergrund „Konstitution, Intelligenz, Weisheit · Arkane Kunde,
+ * Geschichte“. Ohne Zählungen („2 Wirkungen“) und ohne Kürzel. Leer = nichts zu sagen (Unterklasse, Talent, Fähigkeit).
+ */
+export function playerRuleLine(page: Pick<RulesPage, 'rules'>): string {
+  const head = page.rules.find((r) => isHeadVariant(r.rule.variant))?.rule;
+  if (!head) return '';
+  const parts: string[] = [];
+  const fixedSkills = (rule: RuleBlock): string[] =>
+    rule.effects.flatMap((e) => (e.t === 'prof' && e.what === 'skill' && !e.level ? e.ids : [])).map((id) => SKILLS.find((s) => s.key === id)?.name ?? id);
+  switch (head.variant) {
+    case 'class':
+      parts.push(`Trefferwürfel W${head.hitDie}`);
+      if (head.primary.length) parts.push(head.primary.map(abilityName).join(' oder '));
+      if (head.spellcasting) parts.push('zaubert');
+      break;
+    case 'species': {
+      if (head.size.length) parts.push(head.size.map((k) => SIZES.find((x) => x.key === k)?.label ?? k).join(' oder '));
+      if (head.speed > 0) parts.push(`${formatNumber(head.speed)} m`);
+      const senses = new Set<string>();
+      for (const r of page.rules) for (const e of r.rule.effects) if (e.t === 'sense') senses.add(SENSES.find((x) => x.key === e.sense)?.label ?? e.sense);
+      parts.push(...senses);
+      break;
+    }
+    case 'background': {
+      if (head.abilities.length) parts.push(head.abilities.map(abilityName).join(', '));
+      const skills = fixedSkills(head);
+      if (skills.length) parts.push(skills.join(', '));
+      break;
+    }
+    default:
+      return '';
+  }
+  return parts.filter((x) => x.trim() !== '').join(' · ');
 }

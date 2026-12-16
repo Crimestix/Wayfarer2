@@ -248,6 +248,8 @@ export function buildPathLabel(path: string): string | null {
       return `Charakterbau · Wahl (Stufe ${b.level})`;
     case 'equip':
       return 'Charakterbau · Startausrüstung';
+    case 'release':
+      return 'Aufstieg · Freigabe bis Stufe';
   }
 }
 

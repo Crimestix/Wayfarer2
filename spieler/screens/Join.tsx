@@ -2,7 +2,8 @@
  * Ankommen: Einladungslink → Name → beitreten (persönlicher Spieler). Ohne Link: einen Link einfügen – auch den
  * persönlichen, den der Spielleiter für ein neues Gerät schickt. Dazu der Hinweis „Zum Home-Bildschirm“.
  */
-import { useState } from 'react';
+import '../levelup.css';
+import { useEffect, useRef, useState } from 'react';
 import { PLAYER_NAME_MAX } from '../../src/domain/playerProtocol';
 import { readInviteLink, type Invite } from '../../src/domain/playerSession';
 import { isIos, isIpad, join, rememberedName, type PlayerInvite } from '../session';
@@ -74,22 +75,36 @@ export function PasteInvite({ text, onInvite }: { text?: string; onInvite: (i: I
   );
 }
 
-/** Nach dem Beitreten (oder einem neuen persönlichen Link): die App jetzt auf den Startbildschirm legen – dann kennt das Symbol den Spieler. */
+/**
+ * Nach dem Beitreten (oder einem neuen persönlichen Link): die App auf den Startbildschirm legen – dann kennt das Symbol
+ * den Spieler. Einmal klein unten über der Reiterleiste; weggetippt kommt er nicht wieder (session.dismissHomeHint).
+ */
 export function HomeHint({ onDone }: { onDone: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  // Die Fußleisten (Assistent, Aufstieg) rücken um die Höhe des Hinweises nach oben – nichts liegt darunter.
+  useEffect(() => {
+    const el = ref.current;
+    const root = document.documentElement;
+    if (!el) return undefined;
+    const set = () => root.style.setProperty('--lu-hint-h', `${Math.ceil(el.getBoundingClientRect().height) + 8}px`);
+    set();
+    root.setAttribute('data-lu-hint', '');
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(set);
+    ro?.observe(el);
+    return () => {
+      ro?.disconnect();
+      root.removeAttribute('data-lu-hint');
+      root.style.removeProperty('--lu-hint-h');
+    };
+  }, []);
+  const how = isIpad() ? 'oben rechts „Teilen“, dann „Zum Home-Bildschirm“' : isIos() ? 'unten „Teilen“, dann „Zum Home-Bildschirm“' : 'im Menü des Browsers „Zum Startbildschirm hinzufügen“';
   return (
-    <div className="home-hint" role="note">
+    <div ref={ref} className="home-hint lu-home-hint anim-in" role="note">
       <div>
-        <strong>Jetzt zum Home-Bildschirm hinzufügen</strong>
-        <p>
-          {isIpad()
-            ? 'iPad: oben rechts auf „Teilen“ tippen, dann „Zum Home-Bildschirm“. '
-            : isIos()
-              ? 'iPhone: unten auf „Teilen“ tippen (oder auf „…“ und dann „Teilen“), dann „Zum Home-Bildschirm“. '
-              : 'Im Menü des Browsers „Zum Startbildschirm hinzufügen“ wählen. '}
-          Das Symbol öffnet danach immer direkt deinen Bogen.
-        </p>
+        <strong>Zum Home-Bildschirm hinzufügen</strong>
+        <p>Tippe {how} – das Symbol öffnet danach immer direkt deinen Bogen.</p>
       </div>
-      <button type="button" className="text-btn" onClick={onDone}>
+      <button type="button" className="text-btn" onClick={onDone} aria-label="Hinweis schließen">
         Verstanden
       </button>
     </div>

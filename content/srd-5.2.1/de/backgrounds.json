@@ -217,7 +217,22 @@
     {
      "rule": {
       "variant": "background",
-      "choices": [],
+      "choices": [
+       {
+        "id": "gaming-set",
+        "label": "Spielset",
+        "count": 1,
+        "from": {
+         "from": "tools",
+         "only": [
+          "gaming-set-dragonchess",
+          "gaming-set-three-dragon-ante",
+          "gaming-set-playing-cards",
+          "gaming-set-dice"
+         ]
+        }
+       }
+      ],
       "effects": [
        {
         "t": "prof",
@@ -225,13 +240,6 @@
         "ids": [
          "athletics",
          "intimidation"
-        ]
-       },
-       {
-        "t": "prof",
-        "what": "tool",
-        "ids": [
-         "gaming-set"
         ]
        }
       ],

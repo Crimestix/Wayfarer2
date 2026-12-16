@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { isCharPath, type CharEntries } from './charDoc';
-import { B, buildView, classLevels, equipItemId, equipItemPrefix, parseBuildPath } from './build';
+import { B, buildView, classLevels, discardOrphanChanges, equipItemId, equipItemPrefix, parseBuildPath } from './build';
 import { isItemId, SKILLS } from './sheet';
-import { duplicateChoiceIds, emptyRule, reviveEffect, reviveRuleBlock, reviveRuleBlockData, SKILL_KEYS } from './ruleBlocks';
-import { RULES_WORLD, STURMRUFER } from './__fixtures__/rulesWorld';
+import { choiceIds, duplicateChoiceIds, emptyRule, reviveEffect, reviveRuleBlock, reviveRuleBlockData, SKILL_KEYS } from './ruleBlocks';
+import { DORNENPFAD, LEVEL_PAGES, RULES_WORLD, STURMRUFER } from './__fixtures__/rulesWorld';
 import { rulesLookup } from './rulesPackage';
 
 const s = { at: 1, n: 0, by: 'a' };
@@ -29,6 +29,16 @@ describe('Regelbausteine', () => {
     expect(r).toEqual({ variant: 'feature', levels: [3], effects: [{ t: 'note', text: 'Hallo' }], choices: [], rest: { effects: [{ t: 'neu', x: 1 }], choices: [{ id: 'bad id!' }] } });
     // Ein zweites Wiederbeleben verliert nichts und verdoppelt nichts.
     expect(reviveRuleBlock(r)).toEqual(r);
+  });
+
+  it('unbekannte Felder des Bausteins (neuere Fassung) bleiben unter rest.extra und kommen zurück, wenn bekannt', () => {
+    const r = reviveRuleBlock({ variant: 'class', hitDie: 10, zukunft: { a: 1 } });
+    expect(r?.rest).toEqual({ extra: { zukunft: { a: 1 } } });
+    expect(reviveRuleBlock(JSON.parse(JSON.stringify(r)))).toEqual(r);
+    // Eine ältere Fassung hob „multiclass“ als unbekannt auf: diese kennt es und liest es zurück.
+    const back = reviveRuleBlock({ variant: 'class', rest: { extra: { multiclass: { requires: ['str'], minimum: 13, effects: [], choices: [] }, zukunft: 1 } } });
+    expect(back && back.variant === 'class' ? back.multiclass?.requires : null).toEqual(['str']);
+    expect(back?.rest).toEqual({ extra: { zukunft: 1 } });
   });
 
   it('Block-Daten nur mit Art, Kennung und Variante', () => {
@@ -112,5 +122,38 @@ describe('Wirkungen fürs Spielen', () => {
     expect(reviveEffect({ t: 'extraAttack', count: 0 })).toBeNull();
     expect(reviveEffect({ t: 'conditionImmune', conditions: ['charmed', 'x'] })).toEqual({ t: 'conditionImmune', conditions: ['charmed'] });
     expect(reviveEffect({ t: 'resist', damage: ['fire'], vulnerable: true })).toMatchObject({ t: 'resist', damage: ['fire'], vulnerable: true });
+  });
+});
+
+describe('Bei Klassenkombination (MulticlassRule)', () => {
+  it('Klassen mit „Bei Klassenkombination“ überstehen das Wiederbeleben', () => {
+    for (const p of LEVEL_PAGES) for (const r of p.rules) expect(reviveRuleBlock(JSON.parse(JSON.stringify(r.rule))), `${p.id}/${r.id}`).toEqual(r.rule);
+  });
+
+  it('Fehlendes wird ergänzt, Unlesbares bleibt unter rest.multiclass', () => {
+    const r = reviveRuleBlock({ variant: 'class', multiclass: { requires: ['str', 'xyz'], minimum: 0, effects: [{ t: 'neu' }, { t: 'prof', what: 'armor', ids: ['light'] }], choices: [{ id: 'bad id!' }] } });
+    expect(r && r.variant === 'class' ? r.multiclass : null).toEqual({ requires: ['str'], requiresAny: false, minimum: 13, effects: [{ t: 'prof', what: 'armor', ids: ['light'] }], choices: [] });
+    expect(r?.rest).toEqual({ multiclass: { effects: [{ t: 'neu' }], choices: [{ id: 'bad id!' }] } });
+    const again = reviveRuleBlock(JSON.parse(JSON.stringify(r)));
+    expect(again?.rest).toEqual(r?.rest);
+    expect(reviveRuleBlock({ variant: 'class' })).toEqual(emptyRule('class'));
+  });
+
+  it('Wahlen der Klassenkombination zählen bei den Kennungen der Seite mit', () => {
+    const rule = LEVEL_PAGES.find((p) => p.id === DORNENPFAD)!.rules[0]!.rule;
+    expect(choiceIds(rule)).toEqual(['skills', 'mc-skills']);
+  });
+});
+
+describe('Alte Wahlen verwerfen (discardOrphanChanges)', () => {
+  it('nur verwaiste choice/* werden Grabsteine; Unterklasse und Ausrüstung bleiben', () => {
+    const e: CharEntries = {
+      'choice/a/x/1': { v: ['history'], s },
+      'choice/a/y/1': { v: null, s },
+      'sub/a': { v: 'b', s },
+      'choice/a/z/1': { v: ['arcana'], s },
+    };
+    const d = { orphaned: [{ path: 'choice/a/x/1' }, { path: 'choice/a/y/1' }, { path: 'sub/a' }, { path: 'equip/a' }] };
+    expect(discardOrphanChanges(e, d)).toEqual({ 'choice/a/x/1': null });
   });
 });
