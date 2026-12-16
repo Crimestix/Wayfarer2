@@ -4,7 +4,7 @@
  */
 import { inlineBlock, replaceInlineBlockInPage, type BlockData } from '../domain/blocks';
 import type { Workspace } from '../storage/workspace';
-import { flushEditors, reloadEditors, writeBlockInEditors } from './flush';
+import { flushEditors, reloadEditors, writeBlockInEditors, type ExternalWrite } from './flush';
 
 /** Der jetzige Stand eines Blocks (offene Editoren werden vorher übernommen). */
 export function readInlineBlock(ws: Workspace, pageId: string, blockId: string): BlockData | undefined {
@@ -17,8 +17,8 @@ export function readInlineBlock(ws: Workspace, pageId: string, blockId: string):
  * Einen Block im Text einer Seite ändern – im offenen Editor an Ort und Stelle, sonst direkt in der Seite (sofort
  * gespeichert). false, wenn der Block nicht (eindeutig) im Text steht.
  */
-export function writeInlineBlock(ws: Workspace, pageId: string, blockId: string, data: BlockData): boolean {
-  if (writeBlockInEditors(pageId, blockId, data)) {
+export function writeInlineBlock(ws: Workspace, pageId: string, blockId: string, data: BlockData, opts: ExternalWrite = {}): boolean {
+  if (writeBlockInEditors(pageId, blockId, data, opts)) {
     flushEditors();
     return true;
   }
@@ -27,7 +27,7 @@ export function writeInlineBlock(ws: Workspace, pageId: string, blockId: string,
   const next = page ? replaceInlineBlockInPage(page, blockId, data) : null;
   if (!next) return false;
   ws.update(pageId, () => next, { immediate: true });
-  reloadEditors(pageId);
+  reloadEditors(pageId, opts);
   return true;
 }
 

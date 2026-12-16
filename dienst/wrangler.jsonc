@@ -17,6 +17,11 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Tisch"] }],
   // Bremse beim Anlegen neuer Tische: höchstens 5 je Internetanschluss und Minute (kostenlos).
-  "ratelimits": [{ "name": "ANLEGEN", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } }],
+  // Bremse beim Beitreten (Spieler mit Namen anlegen): höchstens 10 je Internetanschluss und Minute – eine ganze Gruppe
+  // im selben WLAN kommt so durch, ein Skript nicht.
+  "ratelimits": [
+    { "name": "ANLEGEN", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } },
+    { "name": "BEITRETEN", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } }
+  ],
   "observability": { "enabled": false }
 }

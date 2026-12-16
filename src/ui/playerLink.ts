@@ -1,17 +1,56 @@
 /**
- * Verbindung einer Kampagne zu ihrem Tisch beim Dienst: Spieler sehen, Bilder zeigen und ausblenden.
+ * Verbindung einer Kampagne zu ihrem Tisch beim Dienst: Spieler sehen, Bilder zeigen und ausblenden – und die Figuren
+ * der Spieler als Seiten im Bereich „Gruppe“ führen.
+ *
+ * Figuren (siehe domain/charPage, domain/charLink):
+ * - Beim Verbinden meldet Weltwerk, welche Stände es kennt (`sync`); der Dienst schickt alles Neuere. Eingehendes kommt
+ *   zuerst in die Seite und wird gespeichert, erst dann bestätigt Weltwerk es (`stored`). Steht die Schreibmarke gerade
+ *   in einem Eingabefeld, wartet es, bis sie es verlässt – kein halb getippter Wert geht verloren.
+ * - Ändert der Spielleiter Titel oder Werte-Block einer Figuren-Seite (oder den Bogen im Baustein), wird daraus ein
+ *   Eintrag mit Stempel im Ausgang der Seite – gespeichert in der Kampagne, bis der Dienst ihn bestätigt (`ack`).
+ * - Die Feldliste „Spielerfigur“ geht beim Verbinden (und nach jeder Änderung) als Bogen hinaus.
+ * - Bevor ein Tisch gelöscht wird, holt Weltwerk alle Figuren ab und speichert sie; gelingt das nicht, bleibt er.
  *
  * Die Angaben (Adresse, Tisch, Schlüssel) liegen als Einstellung „players“ in der Kampagnendatei – nie im Repository.
- * Ohne Einrichtung tut diese Datei nichts und baut keine Verbindung auf.
+ * Ohne Einrichtung baut diese Datei keine Verbindung auf.
  */
 import { useEffect, useSyncExternalStore } from 'react';
-import { isToken, parseServerMessage, type NewCode, type NewTable, type PlayerDevice, type ShownItem } from '../domain/playerProtocol';
-import { fitWithin, normalizeServiceUrl, revivePlayerLink, reviveShownFor, type PlayerLinkConfig, type ShownFor } from '../domain/playerShare';
+import { inlineBlock, replaceInlineBlockInPage } from '../domain/blocks';
+import { jsonBytes, stampClock, type CharEntries, type Stamp, type StampClock } from '../domain/charDoc';
+import { charPages, dropFromOutbox, knownRevs, missingCharImages, nextRootOrder, ownCharBlock, ownerName, pendingPushes, unsecuredChars, withCharImage, withLost } from '../domain/charLink';
+import { ackOutbox, applyCharToPage, characterFieldSet, charPageId, commitLocalEntries, ensureCharPage, pageChangeEntries, sheetFieldSet, statsBlockId } from '../domain/charPage';
+import {
+  FIELDSET_LIMIT,
+  isImageHash,
+  isToken,
+  parseServerMessage,
+  type AckMessage,
+  type CharMessage,
+  type ClientMessage,
+  type LostMessage,
+  type NewCode,
+  type NewPlayerKey,
+  type NewTable,
+  type PlayerAccount,
+  type PlayerDevice,
+  type RefusedMessage,
+  type ShownItem,
+} from '../domain/playerProtocol';
+import { fitWithin, normalizeServiceUrl, personalLink, revivePlayerLink, reviveShownFor, type PlayerLinkConfig, type ShownFor } from '../domain/playerShare';
 import { reconnectDelay, SILENCE_MS } from '../domain/playerSession';
+import { stampChanges, type CharChanges } from '../domain/sheet';
+import type { Page } from '../domain/types';
+import { fieldSetsOf } from '../editor/fieldSets';
+import { flushEditors, reloadEditors } from '../editor/flush';
+import { writeInlineBlock } from '../editor/inlineWrite';
 import type { Workspace } from '../storage/workspace';
 
 const SETTING = 'players';
 const SHOWN_SETTING = 'playersShown';
+/** Persönliche Schlüssel, die Weltwerk ausgegeben hat (Spieler → Schlüssel) – nur in der Kampagnendatei. */
+const KEYS_SETTING = 'playersKeys';
+/** Bilder der Figuren: Prüfsumme beim Dienst → Datei im Kampagnenordner. */
+const IMAGES_SETTING = 'playersImages';
 
 export type LinkStatus = 'off' | 'connecting' | 'online' | 'offline' | 'refused';
 
@@ -19,17 +58,37 @@ export interface LinkState {
   config: PlayerLinkConfig | null;
   status: LinkStatus;
   players: PlayerDevice[];
+  /** Spieler mit Geräten und Figuren (leer bei einem alten Dienst). */
+  accounts: PlayerAccount[];
   shown: ShownItem | null;
   history: ShownItem[];
   /** Was Weltwerk zuletzt gezeigt hat (Seite + Kennung) – „Wird gezeigt“ gilt nur, solange genau das noch steht. */
   shownFor: ShownFor | null;
   /** Läuft gerade ein Zeigen (Bild wird verkleinert und hochgeladen)? */
   busy: boolean;
+  /** Persönliche Schlüssel, die Weltwerk kennt (für „Persönlichen Link kopieren“). */
+  keys: Record<string, string>;
+  /** Bilder der Figuren im Kampagnenordner (Prüfsumme → Datei). */
+  images: Record<string, string>;
+  /** Letzter Hinweis zu den Figuren (abgelehnt, nicht speicherbar …); null = alles gut. */
+  problem: string | null;
 }
 
-const EMPTY: LinkState = { config: null, status: 'off', players: [], shown: null, history: [], shownFor: null, busy: false };
+const EMPTY: LinkState = { config: null, status: 'off', players: [], accounts: [], shown: null, history: [], shownFor: null, busy: false, keys: {}, images: {}, problem: null };
 
 const UNREACHABLE = 'Der Dienst ist gerade nicht erreichbar. Ist das Internet da?';
+const NOT_SECURED =
+  'Die Figuren der Spieler ließen sich gerade nicht vollständig abholen. Der Tisch bleibt deshalb bestehen – sonst gingen Figuren verloren. Ist das Internet da? Versuche es gleich noch einmal.';
+/** Der alte Tisch ließ sich nicht löschen: Weltwerk bleibt bei ihm (sonst schrieben die Spieler ins Leere). */
+const NOT_DISSOLVED =
+  'Der bisherige Tisch ließ sich gerade nicht löschen (ein Spieler hat eben noch etwas geändert, oder das Netz hakte). Weltwerk bleibt deshalb bei ihm, die Spieler auch. Versuche es gleich noch einmal.';
+const REFUSED_TEXT: Record<RefusedMessage['reason'], string> = {
+  owner: 'Der Dienst hat eine Änderung an einer Figur nicht angenommen (fremde Figur).',
+  size: 'Eine Figur ist zu groß für den Dienst geworden; die letzte Änderung blieb nur in Weltwerk.',
+  limit: 'Der Spieler hat schon die meisten erlaubten Figuren.',
+  missing: 'Diese Figur kennt der Dienst nicht (mehr). Deine Änderungen bleiben in Weltwerk.',
+  level: 'Der Dienst hat eine Stufe nicht angenommen.',
+};
 
 async function sha256(data: ArrayBuffer): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', data);
@@ -88,6 +147,39 @@ async function failText(res: Response): Promise<string> {
   return `Der Dienst antwortet nicht wie erwartet (Fehler ${res.status}).`;
 }
 
+/** Tippt der Spielleiter gerade in einem Feld? Dann wartet Eingehendes, bis er es verlässt. */
+function typingNow(): boolean {
+  const el = document.activeElement;
+  if (el instanceof HTMLTextAreaElement) return !el.readOnly;
+  if (el instanceof HTMLSelectElement) return true;
+  if (el instanceof HTMLInputElement) return !el.readOnly && !['button', 'checkbox', 'radio', 'range', 'submit', 'reset', 'file', 'color'].includes(el.type);
+  return false;
+}
+
+/** So lange gilt ein gesendeter, unbestätigter Ausgang als unterwegs. */
+const INFLIGHT_MS = 30_000;
+
+const sleep = (ms: number) => new Promise<void>((res) => window.setTimeout(res, ms));
+
+const readJson = (raw: string | null): unknown => {
+  try {
+    return raw ? (JSON.parse(raw) as unknown) : null;
+  } catch {
+    return null;
+  }
+};
+
+/** Text-Verzeichnis aus der Ablage (Spieler → Schlüssel, Prüfsumme → Datei). */
+function stringMap(raw: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [k, v] of Object.entries(raw)) if (typeof v === 'string' && v !== '') out[k] = v;
+  return out;
+}
+
+/** Was in der Warteschlange der Figuren steht (nacheinander, nie während getippt wird). */
+type Incoming = CharMessage | AckMessage | RefusedMessage | LostMessage;
+
 export class PlayerLink {
   private state: LinkState = EMPTY;
   private listeners = new Set<() => void>();
@@ -98,6 +190,33 @@ export class PlayerLink {
   private lastPong = 0;
   private running = false;
   private loaded = false;
+
+  /** Uhr des Spielleiters für Stempel (nach hello mit der Abweichung zur Dienstzeit). */
+  private clock: StampClock = stampClock('sl', 0);
+  /** hello vom Dienst schon da (sonst kennt der Dienst Figuren vielleicht gar nicht)? */
+  private hello = false;
+  /** Der Dienst kennt Figuren (neuer Dienst ab 0.1.18). */
+  private charsKnown = false;
+  /** Stand jeder Figur beim Dienst (aus hello, char, ack). */
+  private serverRevs: Record<string, number> = {};
+  /** Zuletzt gesehener Stand jeder Figuren-Seite – woran Änderungen des Spielleiters erkannt werden. */
+  private snaps = new Map<string, Page>();
+  private inbox: Incoming[] = [];
+  private draining = false;
+  private waitingForBlur = false;
+  /** Gespeichert, aber dem Dienst noch nicht gemeldet (Figur → Stand). */
+  private unsentStored: Record<string, number> = {};
+  /** Zuletzt gesendeter Ausgang je Figur (nicht doppelt senden, solange kein ack kam – nach 30 s doch, falls die
+   * Bremse des Dienstes ihn nicht angenommen hat). */
+  private inflight = new Map<string, { key: string; at: number }>();
+  private lastFieldSet: string | null = null;
+  private captureTimer = 0;
+  private unsubscribe: (() => void) | null = null;
+  private fetchingImages = new Set<string>();
+  /** Bilder, die der Dienst nicht (mehr) hat – nicht immer wieder versuchen, und kein Hindernis beim Löschen. */
+  private goneImages = new Set<string>();
+  /** Eine Figur kam nur zum Teil an: nach dem Abarbeiten den ganzen Stand holen. */
+  private needsResync = false;
 
   constructor(private ws: Workspace) {}
 
@@ -117,23 +236,34 @@ export class PlayerLink {
   start(): void {
     if (this.running) return;
     this.running = true;
+    this.watchPages();
     if (this.loaded) this.connect();
     else void this.load();
   }
 
-  /** Verbindung beenden (Kampagne geschlossen). Angaben bleiben gespeichert. */
+  /** Verbindung beenden (Kampagne geschlossen). Angaben bleiben gespeichert; Änderungen bleiben im Ausgang. */
   stop(): void {
     this.running = false;
+    this.unsubscribe?.();
+    this.unsubscribe = null;
+    window.clearTimeout(this.captureTimer);
+    // Was der Spielleiter gerade noch an einer Figur geändert hat, kommt jetzt in den Ausgang (geht beim nächsten Öffnen hinaus).
+    try {
+      this.captureLocal();
+    } catch {
+      // Die Kampagne schließt schon; der Wert steht auf der Seite.
+    }
     this.close();
   }
 
   private async load(): Promise<void> {
     try {
-      const raw = await this.ws.store.loadSetting(SETTING);
-      const config = revivePlayerLink(raw ? (JSON.parse(raw) as unknown) : null);
-      const rawShown = await this.ws.store.loadSetting(SHOWN_SETTING);
-      const shownFor = reviveShownFor(rawShown ? (JSON.parse(rawShown) as unknown) : null);
+      const config = revivePlayerLink(readJson(await this.ws.store.loadSetting(SETTING)));
+      const shownFor = reviveShownFor(readJson(await this.ws.store.loadSetting(SHOWN_SETTING)));
+      const keys = stringMap(readJson(await this.ws.store.loadSetting(KEYS_SETTING)));
+      const images = stringMap(readJson(await this.ws.store.loadSetting(IMAGES_SETTING)));
       this.loaded = true;
+      this.set({ keys, images });
       if (config) {
         this.set({ config, shownFor });
         this.connect();
@@ -148,6 +278,11 @@ export class PlayerLink {
     await this.ws.store.saveSetting(SETTING, JSON.stringify(config));
   }
 
+  private async saveKeys(keys: Record<string, string>): Promise<void> {
+    this.set({ keys });
+    await this.ws.store.saveSetting(KEYS_SETTING, JSON.stringify(keys));
+  }
+
   private async saveShownFor(shownFor: ShownFor | null): Promise<void> {
     this.set({ shownFor });
     try {
@@ -157,20 +292,62 @@ export class PlayerLink {
     }
   }
 
-  /** Alten Tisch beim Dienst löschen; gelingt das nicht (offline), bleibt er bis zum Selbstlöschen nach 60 Tagen. */
-  private async dissolve(cfg: PlayerLinkConfig): Promise<boolean> {
-    try {
-      const res = await fetch(`${cfg.url}/api/t/${cfg.table}/aufloesen`, { method: 'POST', headers: { Authorization: `Bearer ${cfg.key}` } });
-      return res.ok || res.status === 404;
-    } catch {
-      return false;
+  // ---------------------------------------------------------------- Tisch anlegen, löschen
+
+  /** Alten Tisch beim Dienst löschen: 'ok' (weg), 'kept' (nicht erreichbar) oder 'blocked' (Figuren noch nicht gesichert). */
+  private async dissolve(cfg: PlayerLinkConfig): Promise<'ok' | 'kept' | 'blocked'> {
+    for (let tries = 0; tries < 3; tries++) {
+      try {
+        const res = await fetch(`${cfg.url}/api/t/${cfg.table}/aufloesen`, { method: 'POST', headers: { Authorization: `Bearer ${cfg.key}` } });
+        if (res.ok || res.status === 404) return 'ok';
+        if (res.status !== 409) return 'kept';
+      } catch {
+        return 'kept';
+      }
+      // Der Dienst hat die Bestätigung noch nicht – noch einmal melden und kurz warten.
+      this.reportStored(true);
+      await sleep(800);
     }
+    return 'blocked';
   }
 
-  /** Neuen Tisch beim Dienst anlegen und sofort verbinden. Ein alter Tisch wird dabei aufgelöst. */
-  async setUp(rawUrl: string): Promise<{ oldKept: boolean }> {
+  /**
+   * Alle Figuren abholen und in der Kampagne speichern, bevor ein Tisch gelöscht wird. true = alles gesichert (oder
+   * der Dienst kennt den Tisch ohnehin nicht mehr); false = nicht gelungen (offline, zu langsam).
+   */
+  private async secureChars(timeoutMs = 20_000): Promise<boolean> {
+    const status = (): LinkStatus => this.state.status;
+    if (status() === 'refused') return true;
+    if (status() !== 'online') this.reconnect();
+    const until = Date.now() + timeoutMs;
+    while (Date.now() < until) {
+      if (status() === 'refused') return true;
+      if (status() === 'online' && this.hello && this.inbox.length === 0 && !this.draining) {
+        this.captureLocal();
+        this.reportStored(false);
+        // Bilder der Figuren gehören dazu: fehlt eines in der Kampagne, wird es (wieder) geholt.
+        const images = this.retryImages();
+        if (unsecuredChars(this.serverRevs, this.ws.all()).length === 0 && Object.keys(this.unsentStored).length === 0 && images === 0 && this.fetchingImages.size === 0) {
+          this.reportStored(true);
+          await sleep(300);
+          return true;
+        }
+      }
+      await sleep(250);
+    }
+    return false;
+  }
+
+  /**
+   * Neuen Tisch beim Dienst anlegen und sofort verbinden. Ein alter Tisch wird vorher aufgelöst – nach dem Sichern.
+   * Lässt er sich nicht löschen, bleibt alles beim alten Tisch (Fehler), damit niemand mehr dort schreibt, wo Weltwerk
+   * nicht mehr abholt.
+   */
+  async setUp(rawUrl: string): Promise<void> {
     const url = normalizeServiceUrl(rawUrl);
     if (!url) throw new Error('Das ist keine gültige Adresse. Sie beginnt mit https://');
+    const old = this.state.config;
+    if (old) await this.secureAndDissolve(old);
     const res = await call(`${url}/api/tische`, { method: 'POST' }).catch(() => {
       throw new Error('Unter dieser Adresse ist kein Dienst erreichbar.');
     });
@@ -182,29 +359,37 @@ export class PlayerLink {
       throw new Error('Unter dieser Adresse läuft kein Weltwerk-Dienst.');
     }
     if (!isToken(t.table) || !isToken(t.key, 10, 80) || !isToken(t.code, 6, 40)) throw new Error('Unter dieser Adresse läuft kein Weltwerk-Dienst.');
-    const old = this.state.config;
     const config: PlayerLinkConfig = { url, table: t.table, key: t.key, code: t.code };
     await this.saveConfig(config);
-    const oldKept = old ? !(await this.dissolve(old)) : false;
     this.close();
-    this.set({ ...EMPTY, config });
+    this.resetSession();
+    this.set({ ...EMPTY, config, images: this.state.images });
+    await this.saveKeys({});
     await this.saveShownFor(null);
     this.connect();
-    return { oldKept };
   }
 
-  /** Verbindung lösen: der Tisch wird beim Dienst gelöscht, Weltwerk vergisst ihn. */
-  async forget(): Promise<{ oldKept: boolean }> {
+  /** Verbindung lösen: erst alle Figuren sichern, dann wird der Tisch beim Dienst gelöscht und Weltwerk vergisst ihn. */
+  async forget(): Promise<void> {
     const old = this.state.config;
-    const oldKept = old ? !(await this.dissolve(old)) : false;
+    if (old) await this.secureAndDissolve(old);
     await this.saveConfig(null);
     this.close();
-    this.set(EMPTY);
+    this.resetSession();
+    this.set({ ...EMPTY, images: this.state.images });
+    await this.saveKeys({});
     await this.saveShownFor(null);
-    return { oldKept };
   }
 
-  /** Neuer Einladungscode: alle Spieler werden getrennt und brauchen den neuen Link. */
+  /** Alles sichern, dann den Tisch löschen – gelingt eins davon nicht, ein Fehler, und Weltwerk bleibt beim Tisch. */
+  private async secureAndDissolve(cfg: PlayerLinkConfig): Promise<void> {
+    if (!(await this.secureChars())) throw new Error(NOT_SECURED);
+    const result = await this.dissolve(cfg);
+    if (result === 'blocked') throw new Error(NOT_DISSOLVED);
+    if (result === 'kept') throw new Error(`${UNREACHABLE} ${NOT_DISSOLVED}`);
+  }
+
+  /** Neuer Einladungscode: der alte Einladungslink gilt nicht mehr. Spieler mit persönlichem Link bleiben dabei. */
   async newCode(): Promise<void> {
     const cfg = this.state.config;
     if (!cfg) return;
@@ -216,9 +401,77 @@ export class PlayerLink {
     this.set({ config });
   }
 
+  // ---------------------------------------------------------------- Spieler verwalten
+
+  /** Persönlicher Link eines Spielers, wenn Weltwerk seinen Schlüssel kennt (sonst erst „Neuer persönlicher Link“). */
+  personalLinkOf(player: string): string | null {
+    const cfg = this.state.config;
+    const key = this.state.keys[player];
+    return cfg && key ? personalLink(cfg, player, key) : null;
+  }
+
+  /** Neuer persönlicher Link: der alte gilt danach nicht mehr (Geräte mit ihm werden getrennt). Liefert den Link. */
+  async newPlayerLink(player: string): Promise<string> {
+    const cfg = this.state.config;
+    if (!cfg) throw new Error('Noch kein Tisch für Spieler eingerichtet.');
+    const res = await this.post('spieler-link', { player });
+    const body = (await res.json().catch(() => null)) as NewPlayerKey | null;
+    if (!body || body.player !== player || !isToken(body.key, 20, 80)) throw new Error('Der Dienst hat keinen neuen Link geliefert.');
+    await this.saveKeys({ ...this.state.keys, [player]: body.key });
+    return personalLink(cfg, player, body.key);
+  }
+
+  /**
+   * Schlüssel aus dem Beitritt übernehmen, die der Dienst nur bis zur Bestätigung bereithält: erst in der Kampagne
+   * speichern, dann melden – danach kennt der Dienst wieder nur die Prüfsumme.
+   */
+  private async takeKeys(accounts: readonly PlayerAccount[]): Promise<void> {
+    const fresh = accounts.filter((a): a is PlayerAccount & { key: string } => typeof a.key === 'string' && isToken(a.key, 20, 80));
+    if (fresh.length === 0) return;
+    const keys = { ...this.state.keys };
+    for (const a of fresh) keys[a.id] = a.key;
+    try {
+      await this.saveKeys(keys);
+    } catch {
+      // Nicht gespeichert: nicht bestätigen, der Dienst schickt den Schlüssel beim nächsten Mal wieder.
+      return;
+    }
+    this.send({ t: 'stored', revs: {}, keys: fresh.map((a) => a.id) });
+  }
+
+  /**
+   * Spieler vom Tisch nehmen: erst alle Figuren sichern, dann löscht der Dienst Spieler, Geräte und Figuren – die
+   * Seiten bleiben in der Kampagne. Gibt seinen Platz am Tisch frei.
+   */
+  async removePlayer(player: string): Promise<void> {
+    if (!(await this.secureChars())) throw new Error(NOT_SECURED);
+    await this.post('spieler-entfernen', { player });
+    const { [player]: _gone, ...keys } = this.state.keys;
+    await this.saveKeys(keys);
+  }
+
+  /** Sperren: der persönliche Link gilt nicht mehr, seine Figuren bleiben. Entsperren geht über „Neuer persönlicher Link“. */
+  async blockPlayer(player: string, blocked: boolean): Promise<void> {
+    await this.post('spieler-sperren', { player, blocked });
+  }
+
+  // ---------------------------------------------------------------- Verbindung
+
+  private resetSession(): void {
+    this.hello = false;
+    this.charsKnown = false;
+    this.serverRevs = {};
+    this.inflight.clear();
+    this.lastFieldSet = null;
+    this.unsentStored = {};
+    this.goneImages.clear();
+    this.needsResync = false;
+  }
+
   private close(): void {
     window.clearTimeout(this.timer);
     window.clearInterval(this.ping);
+    this.hello = false;
     const s = this.socket;
     this.socket = null;
     if (s) {
@@ -226,6 +479,13 @@ export class PlayerLink {
       s.onmessage = null;
       s.close();
     }
+  }
+
+  private send(m: ClientMessage): boolean {
+    const s = this.socket;
+    if (!s || s.readyState !== WebSocket.OPEN || !this.hello) return false;
+    s.send(JSON.stringify(m));
+    return true;
   }
 
   private connect(): void {
@@ -253,6 +513,8 @@ export class PlayerLink {
           return;
         }
         if (s.readyState === WebSocket.OPEN) s.send('ping');
+        // Unbestätigtes nach einer Weile noch einmal senden (der Dienst bestätigt nicht, was er gebremst hat).
+        this.flushOutbox();
       }, 15_000);
     };
     s.onmessage = (e) => {
@@ -260,17 +522,40 @@ export class PlayerLink {
       if (typeof e.data !== 'string' || e.data === 'pong') return;
       const m = parseServerMessage(e.data);
       if (!m) return;
-      if (m.t === 'players') this.set({ players: m.players });
-      else if (m.t === 'bye') {
-        // Der Tisch wurde aufgelöst (etwa von einem zweiten Rechner aus).
-        this.close();
-        this.set({ status: 'refused' });
-      } else this.set({ shown: m.shown, history: m.history });
+      switch (m.t) {
+        case 'players':
+          this.set({ players: m.players, accounts: (m.accounts ?? []).map(({ key: _key, ...a }) => a) });
+          void this.takeKeys(m.accounts ?? []);
+          break;
+        case 'bye':
+          // Der Tisch wurde aufgelöst (etwa von einem zweiten Rechner aus).
+          this.close();
+          this.set({ status: 'refused' });
+          break;
+        case 'hello':
+          this.set({ shown: m.shown, history: m.history });
+          this.onHello(m.serverTime, m.chars);
+          break;
+        case 'shown':
+          this.set({ shown: m.shown, history: m.history });
+          break;
+        case 'char':
+        case 'ack':
+        case 'refused':
+        case 'lost':
+          if (m.t === 'char' || m.t === 'ack') this.serverRevs[m.char] = Math.max(this.serverRevs[m.char] ?? 0, m.rev);
+          this.inbox.push(m);
+          void this.drain();
+          break;
+        case 'fieldSet':
+          break;
+      }
     };
     s.onclose = () => {
       window.clearInterval(this.ping);
       if (this.socket !== s) return;
       this.socket = null;
+      this.hello = false;
       // Abgewiesen (Schlüssel falsch, Tisch weg) zeigt sich als sofortiges Schließen; dann kurz nachfragen.
       void fetch(`${cfg.url}/api/t/${cfg.table}/pruefen`, { headers: { Authorization: `Bearer ${cfg.key}` } }).then(
         (r) => {
@@ -280,6 +565,27 @@ export class PlayerLink {
         () => this.retry(),
       );
     };
+  }
+
+  /** Begrüßung: Uhr stellen, abgleichen, Bogen hochladen, Ausgang senden. Ein alter Dienst kennt keine Figuren. */
+  private onHello(serverTime: number | undefined, chars: { id: string; rev: number }[] | undefined): void {
+    this.hello = true;
+    this.charsKnown = serverTime !== undefined || chars !== undefined;
+    if (!this.charsKnown) return;
+    if (serverTime !== undefined) {
+      const before = this.clock();
+      this.clock = stampClock('sl', serverTime - Date.now());
+      this.clock.observe(before);
+    }
+    this.serverRevs = {};
+    for (const c of chars ?? []) this.serverRevs[c.id] = c.rev;
+    this.inflight.clear();
+    this.send({ t: 'sync', known: knownRevs(this.ws.all()) });
+    this.lastFieldSet = null;
+    this.uploadFieldSet();
+    this.reportStored(false);
+    this.flushOutbox();
+    this.retryImages();
   }
 
   private retry(): void {
@@ -312,6 +618,8 @@ export class PlayerLink {
     if (!res.ok) throw new Error(await failText(res));
     return res;
   }
+
+  // ---------------------------------------------------------------- Zeigen
 
   /** Titel und (wahlweise) Bild auf alle Geräte. `imageSrc`: Adresse des Bildes in Weltwerk. */
   async show(pageId: string, title: string, imageSrc: string | null): Promise<void> {
@@ -356,6 +664,341 @@ export class PlayerLink {
 
   async disconnectDevice(device: string): Promise<void> {
     await this.post('geraet-trennen', { device });
+  }
+
+  // ---------------------------------------------------------------- Figuren: Seiten beobachten
+
+  /** Änderungen an Figuren-Seiten erkennen (Werte-Block, Titel) – gebündelt kurz nach der letzten Änderung. */
+  private watchPages(): void {
+    this.unsubscribe?.();
+    for (const { page } of charPages(this.ws.all())) {
+      this.snaps.set(page.id, page);
+      // Eine Änderung nach dem Ansehen gewinnt immer: die Uhr steht nach dem spätesten gesehenen Stempel.
+      for (const entry of Object.values(ownCharBlock(page)?.char.e ?? {})) this.clock.observe(entry.s);
+    }
+    this.unsubscribe = this.ws.subscribe(() => {
+      window.clearTimeout(this.captureTimer);
+      this.captureTimer = window.setTimeout(() => {
+        this.captureLocal();
+        this.uploadFieldSet();
+      }, 700);
+    });
+  }
+
+  /**
+   * Was der Spielleiter an Figuren-Seiten geändert hat (seit dem letzten gesehenen Stand), als Einträge in den
+   * Ausgang. `only`: nur diese Seite (vor dem Anwenden von Eingehendem).
+   */
+  private captureLocal(only?: string): void {
+    const pages = only ? [this.ws.get(only)].filter((p): p is Page => p !== undefined) : this.ws.all();
+    let any = false;
+    for (const page of pages) {
+      if (!ownCharBlock(page)) continue;
+      const snap = this.snaps.get(page.id);
+      if (snap === page) continue;
+      if (!snap) {
+        this.snaps.set(page.id, page);
+        continue;
+      }
+      const entries = pageChangeEntries(snap, page, fieldSetsOf(this.ws), this.clock());
+      if (Object.keys(entries).length === 0) {
+        this.snaps.set(page.id, page);
+        continue;
+      }
+      const r = commitLocalEntries(page, entries, fieldSetsOf(this.ws));
+      if (r.ok) {
+        this.writeCharPage(page, r.page);
+        any = true;
+      } else this.snaps.set(page.id, page);
+    }
+    if (any) this.flushOutbox();
+  }
+
+  /**
+   * Die neue Fassung einer Figuren-Seite schreiben: Blöcke im offenen Editor an Ort und Stelle (Schreibmarke bleibt),
+   * sonst die ganze Seite. Danach ist sie der gesehene Stand.
+   */
+  private writeCharPage(before: Page, after: Page): void {
+    const id = after.id;
+    const ids = [statsBlockId(id), ownCharBlock(after)?.id].filter((x): x is string => typeof x === 'string');
+    let whole = false;
+    for (const bid of ids) {
+      const a = inlineBlock(before, bid);
+      const b = inlineBlock(after, bid);
+      // Unverändertes nicht neu schreiben (Eingabefelder im Block behalten ihren Stand).
+      if (!b || a === b || (a && JSON.stringify(a) === JSON.stringify(b))) continue;
+      // Nicht in „Rückgängig“ des Editors: ein Strg+Z des Spielleiters darf Werte der Figur nie zurücksetzen.
+      if (!a || !writeInlineBlock(this.ws, id, bid, b, { history: false })) whole = true;
+    }
+    if (whole) {
+      flushEditors();
+      this.ws.update(id, () => after, { immediate: true });
+      reloadEditors(id, { history: false });
+    } else {
+      const rest = { title: after.title, blocks: after.blocks };
+      const cur = this.ws.get(id);
+      if (cur && (cur.title !== rest.title || cur.blocks !== rest.blocks)) this.ws.update(id, (p) => ({ ...p, ...rest }), { immediate: true });
+    }
+    flushEditors();
+    const now = this.ws.get(id);
+    if (now) this.snaps.set(id, now);
+  }
+
+  // ---------------------------------------------------------------- Figuren: Eingehendes
+
+  /** Warteschlange abarbeiten: anwenden, speichern, erst dann dem Dienst „gespeichert“ melden. */
+  private async drain(): Promise<void> {
+    if (this.draining || this.inbox.length === 0) return;
+    if (typingNow()) {
+      this.waitForBlur();
+      return;
+    }
+    this.draining = true;
+    try {
+      while (this.inbox.length) {
+        const m = this.inbox.shift();
+        if (!m) break;
+        const stored = this.applyIncoming(m);
+        if (stored) this.unsentStored[stored.char] = Math.max(this.unsentStored[stored.char] ?? 0, stored.rev);
+      }
+      flushEditors();
+      await this.ws.flush();
+      this.reportStored(false);
+      if (this.ws.saveState === 'error') window.setTimeout(() => this.reportStored(false), 5000);
+      // Kam eine Figur nur zum Teil an (ihr Baustein fehlte), jetzt den ganzen Stand holen.
+      if (this.needsResync) {
+        this.needsResync = false;
+        this.send({ t: 'sync', known: knownRevs(this.ws.all()) });
+      }
+      this.retryImages();
+    } finally {
+      this.draining = false;
+      if (this.inbox.length) void this.drain();
+    }
+  }
+
+  /** Sobald der Spielleiter das Feld verlässt, geht es weiter (und sicherheitshalber alle paar Sekunden ein Blick). */
+  private waitForBlur(): void {
+    if (this.waitingForBlur) return;
+    this.waitingForBlur = true;
+    const go = () => {
+      document.removeEventListener('focusout', onOut, true);
+      window.clearTimeout(t);
+      this.waitingForBlur = false;
+      void this.drain();
+    };
+    const onOut = () => window.setTimeout(go, 50);
+    document.addEventListener('focusout', onOut, true);
+    const t = window.setTimeout(go, 3000);
+  }
+
+  /** „Gespeichert“ an den Dienst – nur, was wirklich in der Kampagnendatei steht. `all`: alle bekannten Stände. */
+  private reportStored(all: boolean): void {
+    if (!this.charsKnown || this.ws.saveState === 'error' || this.ws.hasUnsaved()) {
+      if (this.ws.hasUnsaved() && this.ws.saveState !== 'error') void this.ws.flush().then(() => this.ws.hasUnsaved() || this.reportStored(all));
+      return;
+    }
+    const revs: Record<string, number> = all ? {} : { ...this.unsentStored };
+    if (all) {
+      const known = knownRevs(this.ws.all());
+      for (const id of Object.keys(this.serverRevs)) if (known[id] !== undefined) revs[id] = known[id];
+    }
+    if (Object.keys(revs).length === 0) return;
+    if (this.send({ t: 'stored', revs })) {
+      for (const [id, rev] of Object.entries(revs)) if ((this.unsentStored[id] ?? -1) <= rev) delete this.unsentStored[id];
+    }
+  }
+
+  /** Eine Nachricht auf die Seite der Figur anwenden. Liefert den gespeicherten Stand (für „gespeichert“). */
+  private applyIncoming(m: Incoming): { char: string; rev: number } | null {
+    const pageId = charPageId(m.char);
+    flushEditors();
+    // Was der Spielleiter gerade an dieser Seite geändert hat, kommt zuerst in den Ausgang.
+    this.captureLocal(pageId);
+    const cur = this.ws.get(pageId);
+    if (m.t === 'char') return this.applyChar(m, cur);
+    if (!cur) return null;
+    if (m.t === 'lost') {
+      const next = withLost(cur, m.lost);
+      if (next !== cur) this.writeCharPage(cur, next);
+      return null;
+    }
+    if (m.t === 'ack') {
+      this.inflight.delete(m.char);
+      const next = ackOutbox(cur, m);
+      if (next !== cur) this.writeCharPage(cur, next);
+      const rev = ownCharBlock(this.ws.get(pageId) ?? next)?.char.rev;
+      // Was seit dem Senden dazukam, geht gleich hinterher.
+      this.flushOutbox();
+      return rev === undefined ? null : { char: m.char, rev };
+    }
+    this.inflight.delete(m.char);
+    const next = dropFromOutbox(cur, m.paths);
+    if (next !== cur) this.writeCharPage(cur, next);
+    this.set({ problem: REFUSED_TEXT[m.reason] });
+    return null;
+  }
+
+  private applyChar(m: CharMessage, cur: Page | undefined): { char: string; rev: number } | null {
+    for (const entry of Object.values(m.e)) this.clock.observe(entry.s);
+    const sets = fieldSetsOf(this.ws);
+    const name = ownerName(this.state.accounts, m.owner);
+    if (!cur) {
+      const all = this.ws.all();
+      const { page, created } = ensureCharPage(all, {
+        doc: { id: m.char, owner: m.owner, rev: m.rev, e: m.e },
+        ownerName: name,
+        sets,
+        order: nextRootOrder(all),
+        now: Date.now(),
+        full: m.full,
+      });
+      if (created) {
+        this.ws.put([page], { immediate: true });
+        this.snaps.set(page.id, page);
+        // Nur ein Teil kam an (die Seite fehlte): Stand 0, gleich alles holen.
+        if (!m.full) this.needsResync = true;
+        const img = ownCharBlock(page)?.char.e['img']?.v;
+        if (typeof img === 'string' && img !== '') void this.fetchImage(page.id, img);
+      }
+      const rev = ownCharBlock(page)?.char.rev;
+      return rev === undefined ? null : { char: m.char, rev };
+    }
+    const r = applyCharToPage(cur, { e: m.e, rev: m.rev, owner: m.owner, full: m.full }, sets);
+    if (r.needsFull) this.needsResync = true;
+    if (!r.ok) {
+      this.set({ problem: `Auf der Seite „${cur.title || 'Figur'}“ steht der Baustein der Figur mehrfach – die neuen Werte warten beim Dienst.` });
+      return null;
+    }
+    let page = r.page;
+    const block = ownCharBlock(page);
+    // Name des Spielers nachtragen, sobald er bekannt ist (nur zum Anzeigen).
+    if (block && name && block.owner !== name) page = replaceInlineBlockInPage(page, block.id, { ...block, owner: name }) ?? page;
+    this.writeCharPage(cur, page);
+    if (r.image !== undefined) void this.fetchImage(cur.id, r.image);
+    const rev = ownCharBlock(this.ws.get(cur.id) ?? page)?.char.rev;
+    return rev === undefined ? null : { char: m.char, rev };
+  }
+
+  /** Das Bild der Figur vom Dienst holen, im Kampagnenordner ablegen und in die Seitenleiste setzen. */
+  private async fetchImage(page: string, hash: string | null): Promise<void> {
+    if (hash === null) {
+      this.ws.update(page, (p) => withCharImage(p, null));
+      return;
+    }
+    const cfg = this.state.config;
+    if (!cfg || !isImageHash(hash) || this.fetchingImages.has(hash)) return;
+    let file = this.state.images[hash];
+    if (!file) {
+      this.fetchingImages.add(hash);
+      try {
+        const res = await fetch(`${cfg.url}/api/t/${cfg.table}/bild/${hash}`, { headers: { Authorization: `Bearer ${cfg.key}` } });
+        if (res.status === 404) this.goneImages.add(hash);
+        if (!res.ok) return;
+        const data = new Uint8Array(await res.arrayBuffer());
+        file = await this.ws.store.saveImage(data, 'jpg');
+        const images = { ...this.state.images, [hash]: file };
+        this.set({ images });
+        await this.ws.store.saveSetting(IMAGES_SETTING, JSON.stringify(images));
+      } catch {
+        // Ohne Bild geht nichts verloren; beim nächsten Abgleich wieder versucht (retryImages).
+        return;
+      } finally {
+        this.fetchingImages.delete(hash);
+      }
+    }
+    const done = file;
+    this.ws.update(page, (p) => withCharImage(p, done));
+  }
+
+  /** Bilder von Figuren, die noch nicht im Kampagnenordner liegen, (wieder) holen. Liefert, wie viele noch fehlen. */
+  private retryImages(): number {
+    if (!this.state.config) return 0;
+    const missing = missingCharImages(this.ws.all(), this.state.images, this.goneImages);
+    for (const { page, hash } of missing) void this.fetchImage(page, hash);
+    return missing.length;
+  }
+
+  // ---------------------------------------------------------------- Figuren: Ausgehendes
+
+  /** Ausgänge aller Figuren senden (was schon unterwegs ist und sich nicht geändert hat, nicht noch einmal). */
+  private flushOutbox(): void {
+    if (!this.charsKnown || !this.hello) return;
+    for (const push of pendingPushes(this.ws.all())) {
+      const sig = JSON.stringify(push.e);
+      const key = `${push.char}:${sig.length}:${Object.keys(push.e).join(',')}`;
+      const sent = this.inflight.get(push.char);
+      if (sent && sent.key === key && Date.now() - sent.at < INFLIGHT_MS) continue;
+      if (this.send(push)) this.inflight.set(push.char, { key, at: Date.now() });
+    }
+  }
+
+  /** Den Bogen (Feldliste „Spielerfigur“) hochladen, wenn er sich geändert hat. */
+  private uploadFieldSet(): void {
+    if (!this.charsKnown || !this.hello) return;
+    const fieldSet = sheetFieldSet(characterFieldSet(fieldSetsOf(this.ws)));
+    const text = JSON.stringify(fieldSet);
+    if (text === this.lastFieldSet) return;
+    if (jsonBytes(fieldSet) > FIELDSET_LIMIT) {
+      this.set({ problem: 'Die Feldliste „Spielerfigur“ ist zu groß für den Dienst; die Spieler sehen den vorigen Bogen.' });
+      return;
+    }
+    if (this.send({ t: 'fieldSet', fieldSet })) this.lastFieldSet = text;
+  }
+
+  /** Eine Änderung am Bogen im Baustein der Figur (Weltwerk): stempeln, auf die Seite, in den Ausgang, hinaus. */
+  editChar(pageId: string, changes: CharChanges): void {
+    if (Object.keys(changes).length === 0) return;
+    this.commitEntries(pageId, stampChanges(changes, this.clock()));
+  }
+
+  /** Einträge (etwa „zurückholen“ aus dem Verlauf) übernehmen und senden. */
+  commitEntries(pageId: string, entries: CharEntries): void {
+    flushEditors();
+    this.captureLocal(pageId);
+    const cur = this.ws.get(pageId);
+    if (!cur || !ownCharBlock(cur)) return;
+    const r = commitLocalEntries(cur, entries, fieldSetsOf(this.ws));
+    if (!r.ok) return;
+    this.writeCharPage(cur, r.page);
+    if (r.image !== undefined) void this.fetchImage(pageId, r.image);
+    this.flushOutbox();
+  }
+
+  /**
+   * Was der Spielleiter gerade an Figuren-Seiten geändert hat, sofort in den Ausgang (vor dem Schließen des Fensters –
+   * sonst ginge eine Änderung der letzten 700 ms nie hinaus).
+   */
+  captureNow(): void {
+    if (!this.running) return;
+    window.clearTimeout(this.captureTimer);
+    try {
+      this.captureLocal();
+    } catch {
+      // Der Wert steht auf der Seite; schlimmstenfalls geht er erst nach der nächsten Änderung hinaus.
+    }
+  }
+
+  /** Ein neuer Stempel des Spielleiters (für „zurückholen“). */
+  stamp(): Stamp {
+    return this.clock();
+  }
+
+  /** Datei im Kampagnenordner zum Bild einer Figur (Prüfsumme beim Dienst); null = (noch) nicht geholt. */
+  imageFile(hash: string): string | null {
+    return this.state.images[hash] ?? null;
+  }
+
+  /** Steht diese Figur beim Dienst auf einem neueren Stand als in der Kampagne? (für Hinweise) */
+  isBehind(charId: string): boolean {
+    const page = this.ws.get(charPageId(charId));
+    const local = page ? ownCharBlock(page)?.char.rev ?? -1 : -1;
+    return (this.serverRevs[charId] ?? -1) > local;
+  }
+
+  /** Hinweis zu den Figuren wegklicken. */
+  clearProblem(): void {
+    this.set({ problem: null });
   }
 }
 

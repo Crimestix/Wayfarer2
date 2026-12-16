@@ -1,0 +1,482 @@
+/**
+ * Der gemeinsame Charakterbogen (Spieler-App und Weltwerk), rein gerechnet: aus der Feldliste „Spielerfigur“ und den
+ * Einträgen einer Figur entsteht das, was der Bogen zeigt (`sheetModel`), und aus jeder Eingabe die Änderungen als
+ * „Pfad → neuer Wert“ (`CharChanges`, null = löschen). Stempel setzt erst, wer die Änderungen weitergibt
+ * (`stampChanges`) – der Bogen selbst kennt keine Uhr, kein Netz und keinen Speicher.
+ *
+ * Erstmal nur D&D 5E (Entscheidung 4): die sechs Attribute, Rettungswürfe und 18 Fertigkeiten stehen hier fest. Die
+ * Felder werden über ihre feste Kennung aus der SRD-Übernahme (`srdFieldId`) gefunden, sonst über den Namen; was der
+ * Bogen nicht kennt, steht unter „Weitere Werte“. Gerechnet wird nur über `formulaResults` – Ergebnisse werden nie
+ * gespeichert. Laufendes (temporäre TP, Todesrettungswürfe, Inspiration, Münzen) liegt unter `st/…`.
+ */
+import { P, viewOf, type CharEntries, type CharView, type InventoryItem, type Json, type Stamp } from './charDoc';
+import { dropDerived, formulaResults, shownValue, type FormulaResult } from './formula';
+import type { CharacterFieldSet } from './playerProtocol';
+import { normalize } from './search';
+import { srdFieldId } from './srdFormat';
+import { clampPool, lifeField, outOfRange, setStatValue, valueOf, valueText, type Pool, type StatField, type Stats, type StatValue } from './stats';
+
+/** Änderungen des Bogens: Pfad → neuer Wert; null = gelöscht (wird beim Stempeln ein Grabstein). */
+export type CharChanges = Record<string, Json>;
+
+/** Änderungen mit einem Stempel versehen (ein Bündel, ein Stempel – jeder Pfad nur einmal). */
+export function stampChanges(changes: CharChanges, s: Stamp): CharEntries {
+  const out: CharEntries = {};
+  for (const [path, v] of Object.entries(changes)) out[path] = { v, s };
+  return out;
+}
+
+// ---------------------------------------------------------------- 5E-Wissen (fest, Entscheidung 4)
+
+export type AbilityKey = 'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha';
+
+export const ABILITIES: readonly { key: AbilityKey; label: string; short: string }[] = [
+  { key: 'str', label: 'Stärke', short: 'Stä' },
+  { key: 'dex', label: 'Geschicklichkeit', short: 'Ges' },
+  { key: 'con', label: 'Konstitution', short: 'Kon' },
+  { key: 'int', label: 'Intelligenz', short: 'Int' },
+  { key: 'wis', label: 'Weisheit', short: 'Wei' },
+  { key: 'cha', label: 'Charisma', short: 'Cha' },
+];
+
+export const SKILLS: readonly { key: string; name: string; ability: AbilityKey }[] = [
+  { key: 'acrobatics', name: 'Akrobatik', ability: 'dex' },
+  { key: 'animal-handling', name: 'Mit Tieren umgehen', ability: 'wis' },
+  { key: 'arcana', name: 'Arkane Kunde', ability: 'int' },
+  { key: 'athletics', name: 'Athletik', ability: 'str' },
+  { key: 'deception', name: 'Täuschen', ability: 'cha' },
+  { key: 'history', name: 'Geschichte', ability: 'int' },
+  { key: 'insight', name: 'Motiv erkennen', ability: 'wis' },
+  { key: 'intimidation', name: 'Einschüchtern', ability: 'cha' },
+  { key: 'investigation', name: 'Nachforschungen', ability: 'int' },
+  { key: 'medicine', name: 'Heilkunde', ability: 'wis' },
+  { key: 'nature', name: 'Naturkunde', ability: 'int' },
+  { key: 'perception', name: 'Wahrnehmung', ability: 'wis' },
+  { key: 'performance', name: 'Auftreten', ability: 'cha' },
+  { key: 'persuasion', name: 'Überzeugen', ability: 'cha' },
+  { key: 'religion', name: 'Religion', ability: 'int' },
+  { key: 'sleight-of-hand', name: 'Fingerfertigkeit', ability: 'dex' },
+  { key: 'stealth', name: 'Heimlichkeit', ability: 'dex' },
+  { key: 'survival', name: 'Überlebenskunst', ability: 'wis' },
+];
+
+/** Münzen in der Reihenfolge des Buchs (Kupfer bis Platin). */
+export const COINS: readonly { key: CoinKey; label: string; name: string }[] = [
+  { key: 'cp', label: 'KM', name: 'Kupfermünzen' },
+  { key: 'sp', label: 'SM', name: 'Silbermünzen' },
+  { key: 'ep', label: 'EM', name: 'Elektrummünzen' },
+  { key: 'gp', label: 'GM', name: 'Goldmünzen' },
+  { key: 'pp', label: 'PM', name: 'Platinmünzen' },
+];
+export type CoinKey = 'cp' | 'sp' | 'ep' | 'gp' | 'pp';
+
+/** Schlüssel des Laufenden unter `st/…`. */
+export const STATE = { tempHp: 'tempHp', deathOk: 'deathOk', deathFail: 'deathFail', inspiration: 'inspiration' } as const;
+
+/**
+ * Freie Texte unter `st/…` wie in den bekannten Online-Bögen: die Kopfzeile (Spezies, Klasse, Hintergrund) und die
+ * Reiter „Merkmale“ und „Hintergrund“. Bis der Charakterbau sie aus dem Regelwerk füllt, schreibt der Spieler sie selbst.
+ */
+export const IDENTITY = [
+  { key: 'species', label: 'Spezies' },
+  { key: 'class', label: 'Klasse' },
+  { key: 'background', label: 'Hintergrund' },
+] as const;
+export const FEATURE_TEXTS = [{ key: 'features', label: 'Merkmale und Fähigkeiten', placeholder: 'Klassenmerkmale, Merkmale der Spezies, Talente …' }] as const;
+export const STORY_TEXTS = [
+  { key: 'alignment', label: 'Gesinnung', placeholder: 'z. B. Chaotisch gut' },
+  { key: 'appearance', label: 'Aussehen', placeholder: 'Alter, Größe, Augen, Haare …' },
+  { key: 'personality', label: 'Persönlichkeit', placeholder: 'Wie tritt die Figur auf?' },
+  { key: 'ideals', label: 'Ideale', placeholder: 'Woran glaubt sie?' },
+  { key: 'bonds', label: 'Bindungen', placeholder: 'Wer oder was ist ihr wichtig?' },
+  { key: 'flaws', label: 'Makel', placeholder: 'Schwächen, Laster' },
+  { key: 'backstory', label: 'Vorgeschichte', placeholder: 'Woher kommt sie?' },
+] as const;
+export type TextKey = (typeof IDENTITY)[number]['key'] | (typeof FEATURE_TEXTS)[number]['key'] | (typeof STORY_TEXTS)[number]['key'];
+const TEXT_KEYS: readonly TextKey[] = [...IDENTITY, ...FEATURE_TEXTS, ...STORY_TEXTS].map((t) => t.key);
+
+/** Einen freien Text setzen; leer löscht ihn. */
+export function textChanges(key: TextKey, raw: string): CharChanges {
+  const v = raw.replace(/\s+$/u, '');
+  return { [P.state(key)]: v.trim() === '' ? null : v };
+}
+
+/** Die Kopfzeile „Spezies · Klasse · Hintergrund“ (nur Eingetragenes). */
+export function identityLine(texts: Partial<Record<TextKey, string>>): string {
+  return IDENTITY.map((t) => texts[t.key]?.trim() ?? '').filter(Boolean).join(' · ');
+}
+
+/** Feste Kennungen der Einzelwerte (Schlüssel der SRD-Feldliste) und die Namen, an denen eigene Feldlisten erkannt werden. */
+const SINGLES = {
+  level: { key: 'level', names: ['Stufe'] },
+  pb: { key: 'pb', names: ['ÜB', 'Übungsbonus'] },
+  ac: { key: 'ac', names: ['RK', 'Rüstungsklasse'] },
+  initiative: { key: 'initiative', names: ['Initiative'] },
+  speed: { key: 'speed', names: ['Bewegungsrate', 'Bewegung', 'Tempo'] },
+  passive: { key: 'passive-perception', names: ['Passive Wahrnehmung'] },
+  hitDice: { key: 'hit-dice', names: ['Trefferpunktewürfel', 'Trefferwürfel'] },
+  size: { key: 'size', names: ['Größe'] },
+  xp: { key: 'xp', names: ['EP', 'Erfahrungspunkte'] },
+  languages: { key: 'languages', names: ['Sprachen'] },
+  proficiencies: { key: 'proficiencies', names: ['Übungen'] },
+} as const;
+type SingleKey = keyof typeof SINGLES;
+
+/** Ein Feld finden: zuerst über die feste Kennung, sonst über einen der Namen (Groß/klein, Umlaute egal). */
+export function findField(fields: readonly StatField[], key: string, names: readonly string[]): StatField | null {
+  const id = srdFieldId(key);
+  const byId = fields.find((f) => f.id === id);
+  if (byId) return byId;
+  const wanted = new Set(names.map((n) => normalize(n.trim())));
+  return fields.find((f) => wanted.has(normalize(f.name.trim()))) ?? null;
+}
+
+// ---------------------------------------------------------------- Modell
+
+/** Ein Wert im Bogen: was er zeigt, was im Eingabefeld steht, ob man ihn ändern kann. */
+export interface SheetCell {
+  field: StatField;
+  /** Gezeigter Text („+2“, „14“, „30 m“); '' = leer. */
+  text: string;
+  /** Text im Eingabefeld (eigener Wert, sonst der gezeigte). */
+  input: string;
+  /** Rechnungen und Vorräte ändert man hier nicht direkt. */
+  editable: boolean;
+  /** Ruhiger Hinweis (Rechnung ohne Ergebnis, außerhalb der Grenzen). */
+  hint?: string;
+}
+
+/** Übung (0 = keine, 1 = geübt, 2 = Expertise), umschaltbar bis `max`. */
+export interface ProfCell {
+  field: StatField;
+  level: number;
+  max: number;
+}
+
+export interface AbilityRow {
+  key: AbilityKey;
+  label: string;
+  short: string;
+  score: SheetCell | null;
+  mod: SheetCell | null;
+  save: SheetCell | null;
+  saveProf: ProfCell | null;
+}
+
+export interface SkillRow {
+  key: string;
+  name: string;
+  /** Kürzel des Attributs („Ges“). */
+  ability: string;
+  value: SheetCell | null;
+  prof: ProfCell | null;
+}
+
+/** Trefferpunkte: ohne eingetragenen Wert `set: false` (dann fragt der Bogen nach den höchsten TP). */
+export interface HpState {
+  field: StatField;
+  set: boolean;
+  cur: number;
+  max: number;
+  temp: number;
+}
+
+export interface SheetModel {
+  view: CharView;
+  /** Die Feldliste fehlt (Hinweis statt Werte). */
+  noFieldSet: boolean;
+  singles: Record<SingleKey, SheetCell | null>;
+  abilities: AbilityRow[];
+  saves: AbilityRow[];
+  skills: SkillRow[];
+  hp: HpState | null;
+  deathOk: number;
+  deathFail: number;
+  inspiration: boolean;
+  coins: { key: CoinKey; label: string; name: string; amount: number }[];
+  inventory: InventoryItem[];
+  /** Felder der Feldliste, die der Bogen sonst nirgends zeigt. */
+  rest: SheetCell[];
+  /** Freie Texte (Kopfzeile, Merkmale, Hintergrund). */
+  texts: Partial<Record<TextKey, string>>;
+  /** Passive Werte wie im Buch: 10 + Fertigkeit (Wahrnehmung aus der Feldliste, sonst gerechnet). */
+  senses: { key: string; label: string; text: string }[];
+  /** Hinweise der Rechnungen, ohne Doppel. */
+  hints: string[];
+}
+
+/** Die Werte einer Figur als Werte-Block (für die Rechnungen); Felder aus der Feldliste. */
+export function sheetStats(view: CharView, fields: readonly StatField[]): Stats {
+  const values: Record<string, StatValue> = {};
+  for (const [id, v] of Object.entries(view.values)) values[id] = typeof v === 'object' ? { cur: v.cur, max: v.max } : v;
+  return { title: '', def: null, fields: [...fields], values };
+}
+
+const intOf = (v: Json | undefined): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0);
+
+function cellOf(stats: Stats, field: StatField, results: Record<string, FormulaResult>): SheetCell {
+  const value = valueOf(stats, field);
+  const result = results[field.id];
+  const shown = shownValue(field, value, result);
+  const own = stats.values[field.id];
+  // Hinweis: Rechnung ohne Ergebnis (auch die Vorgabe-Rechnung einer leeren Zahl), sonst außerhalb der Grenzen.
+  const autoHint = field.type === 'number' && own === undefined && result && 'hint' in result ? result.hint : undefined;
+  const hint = shown.hint ?? autoHint ?? outOfRange(field, value) ?? undefined;
+  const cell: SheetCell = {
+    field,
+    text: shown.text,
+    input: own !== undefined ? valueText(own) : shown.text,
+    editable: field.type !== 'formula',
+  };
+  if (hint) cell.hint = hint;
+  return cell;
+}
+
+function profOf(stats: Stats, field: StatField): ProfCell {
+  const v = valueOf(stats, field);
+  const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v.trim()) : 0;
+  const max = field.max !== undefined && field.max >= 1 ? Math.floor(field.max) : 1;
+  return { field, level: Number.isFinite(n) ? Math.min(max, Math.max(0, Math.round(n))) : 0, max };
+}
+
+/**
+ * Was der Bogen zeigt. Ohne Feldliste (`fieldSet` null) bleiben Kopf, TP-freie Teile, Inventar und Notizen – die
+ * Werte fehlen dann, nichts geht verloren (sie stehen weiter in den Einträgen).
+ */
+export function sheetModel(fieldSet: CharacterFieldSet | null, e: CharEntries): SheetModel {
+  const view = viewOf(e);
+  const fields = fieldSet?.fields ?? [];
+  const stats = sheetStats(view, fields);
+  const results = formulaResults(stats, fields);
+  const used = new Set<string>();
+  const cell = (f: StatField | null): SheetCell | null => {
+    if (!f) return null;
+    used.add(f.id);
+    return cellOf(stats, f, results);
+  };
+  const prof = (f: StatField | null): ProfCell | null => {
+    if (!f) return null;
+    used.add(f.id);
+    return profOf(stats, f);
+  };
+
+  const singles = {} as Record<SingleKey, SheetCell | null>;
+  for (const k of Object.keys(SINGLES) as SingleKey[]) singles[k] = cell(findField(fields, SINGLES[k].key, SINGLES[k].names));
+
+  const abilities: AbilityRow[] = ABILITIES.map((a) => ({
+    key: a.key,
+    label: a.label,
+    short: a.short,
+    score: cell(findField(fields, a.key, [a.short, a.label])),
+    mod: cell(findField(fields, `${a.key}-mod`, [`${a.short}-Mod`, `${a.label}-Mod`])),
+    save: cell(findField(fields, `${a.key}-save`, [`${a.short}-RW`, `${a.label}-RW`])),
+    saveProf: prof(findField(fields, `${a.key}-save-prof`, [`${a.short}-RW geübt`, `${a.label}-RW geübt`])),
+  }));
+
+  const short = (k: AbilityKey) => ABILITIES.find((a) => a.key === k)?.short ?? '';
+  const skills: SkillRow[] = SKILLS.map((s) => {
+    const value = cell(findField(fields, `skill-${s.key}`, [s.name]));
+    return {
+      key: s.key,
+      name: value?.field.name.trim() || s.name,
+      ability: short(s.ability),
+      value,
+      prof: prof(findField(fields, `skill-${s.key}-prof`, [`${s.name} geübt`])),
+    };
+  }).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+
+  const hpField = findField(fields, 'hp', ['TP', 'Trefferpunkte']) ?? lifeField(fields) ?? null;
+  let hp: HpState | null = null;
+  const temp = intOf(view.state[STATE.tempHp]);
+  if (hpField) {
+    used.add(hpField.id);
+    const v = valueOf(stats, hpField);
+    if (v && typeof v === 'object') hp = { field: hpField, set: true, cur: v.cur, max: v.max, temp };
+    else if (typeof v === 'number') hp = { field: hpField, set: true, cur: v, max: v, temp };
+    else hp = { field: hpField, set: false, cur: 0, max: 0, temp };
+  }
+
+  const rest = fields.filter((f) => !used.has(f.id)).map((f) => cellOf(stats, f, results));
+  const texts: Partial<Record<TextKey, string>> = {};
+  for (const k of TEXT_KEYS) {
+    const v = view.state[k];
+    if (typeof v === 'string' && v.trim() !== '') texts[k] = v;
+  }
+  const passiveOf = (skill: string): string => {
+    const t = skills.find((s) => s.key === skill)?.value?.text ?? '';
+    const n = Number(t.replace('−', '-').replace('+', ''));
+    return t !== '' && Number.isFinite(n) ? String(10 + n) : '';
+  };
+  const senses = [
+    { key: 'perception', label: 'Passive Wahrnehmung', text: singles.passive?.text || passiveOf('perception') },
+    { key: 'insight', label: 'Passives Motiv erkennen', text: passiveOf('insight') },
+    { key: 'investigation', label: 'Passive Nachforschungen', text: passiveOf('investigation') },
+  ].filter((x) => x.text !== '');
+  const hints = [...new Set(Object.values(results).flatMap((r) => ('hint' in r ? [r.hint] : [])))];
+
+  return {
+    view,
+    noFieldSet: fieldSet === null,
+    singles,
+    abilities,
+    saves: abilities.filter((a) => a.save || a.saveProf),
+    skills: skills.filter((s) => s.value || s.prof),
+    hp,
+    deathOk: Math.min(3, intOf(view.state[STATE.deathOk])),
+    deathFail: Math.min(3, intOf(view.state[STATE.deathFail])),
+    inspiration: view.state[STATE.inspiration] === true,
+    coins: COINS.map((c) => ({ ...c, amount: intOf(view.state[c.key]) })),
+    inventory: view.inventory,
+    rest,
+    texts,
+    senses,
+    hints,
+  };
+}
+
+// ---------------------------------------------------------------- Eingaben → Änderungen
+
+const sameValue = (a: StatValue | undefined, b: StatValue | undefined): boolean => {
+  if (a === undefined || b === undefined) return a === b;
+  if (typeof a === 'object' || typeof b === 'object') return typeof a === 'object' && typeof b === 'object' && a.cur === b.cur && a.max === b.max;
+  return a === b;
+};
+
+const toJson = (v: StatValue | undefined): Json => (v === undefined ? null : typeof v === 'object' ? { cur: v.cur, max: v.max } : v);
+
+/**
+ * Einen Wert eintragen – wie im Werte-Block (`setStatValue`): Zahl, wenn sie sich lesen lässt, sonst Text; leer löscht
+ * den eigenen Wert. Danach fallen eigene Werte weg, die genau ihrer Vorgabe-Rechnung entsprechen (`dropDerived`).
+ * Liefert nur, was sich ändert.
+ */
+export function valueChanges(fieldSet: CharacterFieldSet | null, e: CharEntries, field: StatField, raw: string): CharChanges {
+  const fields = fieldSet?.fields ?? [field];
+  const stats = sheetStats(viewOf(e), fields);
+  const next = dropDerived(setStatValue(stats, field, raw, null), fields);
+  const out: CharChanges = {};
+  const ids = new Set([...Object.keys(stats.values), ...Object.keys(next.values)]);
+  for (const id of ids) if (!sameValue(stats.values[id], next.values[id])) out[P.value(id)] = toJson(next.values[id]);
+  return out;
+}
+
+/** Übung umschalten: 0 → 1 (→ 2 bei Expertise) → 0. Die Vorgabe (meist 0) wird nicht gespeichert, sondern gelöscht. */
+export function profChanges(p: ProfCell, to?: number): CharChanges {
+  const next = to ?? (p.level + 1) % (p.max + 1);
+  const dflt = typeof p.field.dflt === 'number' ? p.field.dflt : 0;
+  return { [P.value(p.field.id)]: next === dflt ? null : next };
+}
+
+/** Eine Menge wie „7“ lesen: ganze Zahl ab 0, sonst null. */
+export function parseAmount(raw: string): number | null {
+  const t = raw.trim();
+  if (!/^\d{1,6}$/.test(t)) return null;
+  return Number(t);
+}
+
+const poolJson = (p: Pool): Json => ({ cur: p.cur, max: p.max });
+
+/** Schaden: zuerst die temporären TP, dann die TP (nicht unter den Boden des Vorrats). */
+export function damageChanges(hp: HpState, amount: number): CharChanges {
+  if (!hp.set || amount <= 0) return {};
+  const absorbed = Math.min(hp.temp, amount);
+  const out: CharChanges = {};
+  if (absorbed > 0) out[P.state(STATE.tempHp)] = hp.temp - absorbed > 0 ? hp.temp - absorbed : null;
+  const rest = amount - absorbed;
+  if (rest > 0) {
+    const next = clampPool(hp.field, { cur: hp.cur - rest, max: hp.max });
+    if (next.cur !== hp.cur) out[P.value(hp.field.id)] = poolJson(next);
+  }
+  return out;
+}
+
+/** Heilung: bis zum Höchsten. Wer von 0 TP wieder aufsteht, verliert seine Todesrettungswürfe (Regel 5E). */
+export function healChanges(hp: HpState, amount: number, death: { ok: number; fail: number } = { ok: 0, fail: 0 }): CharChanges {
+  if (!hp.set || amount <= 0) return {};
+  const next = clampPool(hp.field, { cur: hp.cur + amount, max: hp.max });
+  const out: CharChanges = {};
+  if (next.cur !== hp.cur) out[P.value(hp.field.id)] = poolJson(next);
+  if (hp.cur <= 0 && next.cur > 0) {
+    if (death.ok > 0) out[P.state(STATE.deathOk)] = null;
+    if (death.fail > 0) out[P.state(STATE.deathFail)] = null;
+  }
+  return out;
+}
+
+/** Temporäre TP setzen (wie eingegeben; 0 löscht sie). */
+export function tempHpChanges(amount: number): CharChanges {
+  return { [P.state(STATE.tempHp)]: amount > 0 ? amount : null };
+}
+
+/**
+ * Aktuelle und/oder höchste TP setzen. Ohne bisherigen Wert setzt eine Zahl beides (volle TP). Höhere höchste TP
+ * heilen nicht; niedrigere kürzen die aktuellen.
+ */
+export function hpSetChanges(hp: HpState, change: { cur?: number; max?: number }): CharChanges {
+  if (change.cur === undefined && change.max === undefined) return {};
+  let next: Pool;
+  if (!hp.set) {
+    const max = change.max ?? change.cur ?? 0;
+    next = clampPool(hp.field, { cur: change.cur ?? max, max });
+  } else {
+    const max = change.max ?? hp.max;
+    next = clampPool(hp.field, { cur: change.cur ?? Math.min(hp.cur, max), max });
+    if (next.cur === hp.cur && next.max === hp.max) return {};
+  }
+  return { [P.value(hp.field.id)]: poolJson(next) };
+}
+
+/** Todesrettungswürfe (0–3 Erfolge bzw. Fehlschläge); 0 löscht. */
+export function deathChanges(kind: 'ok' | 'fail', n: number): CharChanges {
+  const k = kind === 'ok' ? STATE.deathOk : STATE.deathFail;
+  const v = Math.min(3, Math.max(0, Math.floor(n)));
+  return { [P.state(k)]: v > 0 ? v : null };
+}
+
+/** Inspiration an oder aus. */
+export function inspirationChanges(on: boolean): CharChanges {
+  return { [P.state(STATE.inspiration)]: on ? true : null };
+}
+
+/** Münzen einer Sorte setzen; unlesbar = keine Änderung, 0 löscht. */
+export function coinChanges(key: CoinKey, raw: string): CharChanges {
+  const n = parseAmount(raw);
+  if (n === null && raw.trim() !== '') return {};
+  return { [P.state(key)]: n ? n : null };
+}
+
+export const nameChanges = (name: string): CharChanges => ({ [P.name]: name });
+export const notesChanges = (notes: string): CharChanges => ({ [P.notes]: notes });
+export const imageChanges = (hash: string | null): CharChanges => ({ [P.image]: hash });
+
+/** Kennung eines neuen Gegenstands prüfen (Pfadabschnitt: Buchstaben, Ziffern, „_“, „-“, höchstens 40 Zeichen). */
+export const isItemId = (id: string): boolean => /^[A-Za-z0-9_-]{1,40}$/.test(id);
+
+/** Neuer Gegenstand: Name und Menge 1. Ohne Namen oder mit ungültiger Kennung: nichts. */
+export function addItemChanges(id: string, name: string, qty = 1): CharChanges {
+  const n = name.trim();
+  if (!n || !isItemId(id)) return {};
+  return { [P.item(id, 'name')]: n, [P.item(id, 'qty')]: Math.max(0, Math.floor(qty)) };
+}
+
+/** Teil eines Gegenstands ändern. Menge: ganze Zahl ab 0; angelegt: an/aus (aus wird gelöscht). */
+export function itemChanges(id: string, change: { name?: string; qty?: number; equipped?: boolean; note?: string }): CharChanges {
+  const out: CharChanges = {};
+  if (change.name !== undefined && change.name.trim() !== '') out[P.item(id, 'name')] = change.name.trim();
+  if (change.qty !== undefined && Number.isFinite(change.qty)) out[P.item(id, 'qty')] = Math.max(0, Math.floor(change.qty));
+  if (change.equipped !== undefined) out[P.item(id, 'eq')] = change.equipped ? true : null;
+  if (change.note !== undefined) out[P.item(id, 'note')] = change.note === '' ? null : change.note;
+  return out;
+}
+
+/** Gegenstand entfernen: jeder noch lebende Eintrag wird gelöscht (Grabsteine, damit es überall gilt). */
+export function removeItemChanges(e: CharEntries, id: string): CharChanges {
+  const out: CharChanges = {};
+  const prefix = `inv/${id}/`;
+  for (const [path, entry] of Object.entries(e)) if (path.startsWith(prefix) && entry.v !== null) out[path] = null;
+  return out;
+}
+
+/** Name einer Übungsstufe (für Bildschirmleser und Titel): „nicht geübt“, „geübt“, „Expertise“. */
+export function profLabel(level: number): string {
+  return level >= 2 ? 'Expertise' : level === 1 ? 'geübt' : 'nicht geübt';
+}

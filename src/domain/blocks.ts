@@ -2,6 +2,7 @@
  * Blöcke einer Seite – in der Seitenleiste und im Text (`wwBlock`, Skala). Eine Regel für Einbetten, Auswählen und
  * „Als eigene Fläche“ am Tisch, damit alle Wege dieselben Blöcke finden.
  */
+import type { CharDoc, CharEntries, LostValue } from './charDoc';
 import { pageDocs } from './pages';
 import type { Encounter } from './encounter';
 import type { Levels } from './levels';
@@ -20,7 +21,13 @@ export type BlockData =
   /** Begegnung: Wesen mit Anzahl, am Tisch jedes mit eigenen Trefferpunkten (siehe domain/encounter). */
   | { kind: 'encounter'; id: string; enc: Encounter }
   /** Stufen: Tabelle nach Stufe – Klassen, Ränge … (siehe domain/levels). */
-  | { kind: 'levels'; id: string; levels: Levels };
+  | { kind: 'levels'; id: string; levels: Levels }
+  /**
+   * Spielerfigur aus der Spieler-App (siehe domain/charPage): die Einträge mit Stempeln (`char`), der Name des
+   * Spielers (`owner`, zum Anzeigen – seine Kennung steht in `char.owner`), Verdrängtes (`history`, höchstens 200,
+   * neuestes zuerst) und der Ausgang (`outbox`: Änderungen des Spielleiters, die der Dienst noch nicht bestätigt hat).
+   */
+  | { kind: 'character'; id: string; char: CharDoc; owner: string; history: LostValue[]; outbox?: CharEntries };
 
 /** Blöcke einer Seite, die sich einbetten oder als Fläche zeigen lassen: Seitenleiste, Skalen und Blöcke im Text (ohne Einbettungen). */
 export function blockSources(p: Pick<Page, 'blocks' | 'content' | 'tabs'>): BlockData[] {

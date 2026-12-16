@@ -11,6 +11,7 @@ import { useApp, useWorkspace } from '../ui/context';
 import { ScaleView } from '../ui/ScaleView';
 import { FieldsBlock, MeterBlock } from '../ui/Sidebar';
 import { Rooms } from './Blocks';
+import { CharacterBlockView } from './CharacterBlock';
 import { EncounterBlock } from './EncounterBlock';
 import { LevelsBlock } from './LevelsBlock';
 import { StaticDoc } from './StaticDoc';
@@ -100,6 +101,12 @@ export function InlineBlockPanel({ pageId, blockId }: { pageId: string; blockId:
       return (
         <div className="ww-block">
           <LevelsBlock levels={block.levels} set={(levels) => write({ ...block, levels })} pageId={page.id} />
+        </div>
+      );
+    case 'character':
+      return (
+        <div className="ww-block">
+          <CharacterBlockView block={block} pageId={page.id} />
         </div>
       );
     default:

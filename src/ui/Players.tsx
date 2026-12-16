@@ -2,10 +2,12 @@
  * Spieler am Tisch: „Spieler einladen …“ (Einrichten, Einladungslink, Geräte) und der Knopf „Zeigen“ an einer Seite.
  * Der Knopf erscheint erst, wenn ein Tisch eingerichtet ist – vorher ändert sich an Weltwerk nichts.
  */
-import { Cast, Copy, X } from 'lucide-react';
+import { Cast, Copy, UserRound, X } from 'lucide-react';
 import { useState } from 'react';
 import { displayTitle } from '../domain/pages';
+import { charPageId } from '../domain/charPage';
 import { inviteLink, shareImageLabels, shareImages } from '../domain/playerShare';
+import type { PlayerAccount } from '../domain/playerProtocol';
 import type { Page } from '../domain/types';
 import { useApp, useWorkspace } from './context';
 import { Dialog, Menu, type MenuEntry } from './Menu';
@@ -22,13 +24,94 @@ const STATUS_TEXT: Record<LinkStatus, string> = {
   refused: 'Der Dienst kennt diesen Tisch nicht mehr. Lege einen neuen an.',
 };
 
-const KEPT_TEXT = 'Der Dienst war gerade nicht erreichbar. Der alte Tisch löscht sich in 60 Tagen von selbst; bis dahin funktioniert sein Link noch.';
-
 function seen(t: number): string {
   return new Date(t).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
 type Asking = 'new' | 'forget' | 'code' | null;
+
+/** Rückfrage an einem Spieler: neuer persönlicher Link (sperrt den alten), sperren oder vom Tisch nehmen. */
+type PlayerAsk = { kind: 'key' | 'block' | 'remove'; id: string; name: string } | null;
+
+const NEW_KEY_TEXT =
+  'Der bisherige persönliche Link dieses Spielers gilt danach nicht mehr – seine Geräte werden getrennt. Den neuen Link kopiert Weltwerk dir gleich, du schickst ihn ihm. Hat er die App auf dem Startbildschirm, fügt er den Link dort einmal ein; danach öffnet das Symbol wieder seinen Bogen. Seine Figuren bleiben.';
+const BLOCK_TEXT = 'Der persönliche Link gilt dann nicht mehr, seine Geräte werden getrennt. Die Figuren bleiben beim Dienst und in Weltwerk. Wieder hinein kommt er nur mit einem neuen persönlichen Link von dir.';
+const REMOVE_TEXT =
+  'Weltwerk holt zuerst seine Figuren ab; ihre Seiten bleiben in der Gruppe. Danach löscht der Dienst den Spieler, seine Geräte und seine Figuren – sein Platz am Tisch wird frei. Was er ohne Netz eingetragen und noch nicht gesendet hat, kommt danach nicht mehr an.';
+/** Vor dem Löschen eines Tisches: was Weltwerk nicht sichern kann. */
+const OFFLINE_WARNING = 'Was ein Spieler ohne Netz eingetragen und noch nicht gesendet hat, kommt danach nicht mehr an – am besten, solange alle verbunden sind.';
+
+/** Geräte eines Spielers: „2 Geräte: iPhone · Browser, iPhone · Startbildschirm“. */
+function devicesText(devices: PlayerAccount['devices']): string {
+  if (devices.length === 0) return 'Kein Gerät';
+  const names = devices.map((d) => (d.online ? `${d.name} (verbunden)` : d.name)).join(', ');
+  return devices.length === 1 ? `1 Gerät: ${names}` : `${devices.length} Geräte: ${names}`;
+}
+
+/** Eine Person am Tisch: Name, Geräte, Figuren (mit Verweis auf ihre Seite) und was der Spielleiter tun kann. */
+function AccountRow({ account, working, onAsk, onCopy, onUnblock }: { account: PlayerAccount; working: boolean; onAsk: (a: PlayerAsk) => void; onCopy: (link: string) => void; onUnblock: () => void }) {
+  const app = useApp();
+  const ws = useWorkspace();
+  const { link } = usePlayerLink(ws);
+  const personal = link.personalLinkOf(account.id);
+  return (
+    <li className="pl-account">
+      <div className="pl-account-head">
+        <span className={`pl-dot is-${account.blocked ? 'refused' : account.online ? 'online' : 'off'}`} />
+        <span className="pl-name">{account.name}</span>
+        <span className="pl-seen">{account.blocked ? 'gesperrt' : account.online ? 'am Tisch' : account.lastSeen ? `zuletzt ${seen(account.lastSeen)}` : 'noch nie verbunden'}</span>
+      </div>
+      <div className="pl-account-body">
+        <span className="pl-meta">
+          {devicesText(account.devices)}
+        </span>
+        <span className="pl-chars">
+          {account.chars.length === 0 && <span className="pl-meta">Noch keine Figur</span>}
+          {account.chars.map((c) => {
+            const page = ws.get(charPageId(c.id));
+            return page ? (
+              <button type="button" key={c.id} className="pl-char" title="Seite der Figur öffnen" onClick={() => app.openPage(page.id)}>
+                <UserRound size={13} /> {displayTitle(page) || c.name || 'Figur'}
+              </button>
+            ) : (
+              <span key={c.id} className="pl-meta" title="Kommt beim nächsten Abgleich in die Gruppe">
+                {c.name || 'Figur'} (wird geholt …)
+              </span>
+            );
+          })}
+        </span>
+      </div>
+      <div className="pl-account-actions">
+        {personal && !account.blocked && (
+          <button type="button" className="btn small" onClick={() => onCopy(personal)} title="Für ein neues Gerät oder ein gelöschtes Symbol auf dem Startbildschirm">
+            <Copy size={13} /> Persönlichen Link kopieren
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn small"
+          disabled={working}
+          onClick={() => onAsk({ kind: 'key', id: account.id, name: account.name })}
+          title={personal ? 'Sperrt den bisherigen persönlichen Link' : 'Weltwerk hat seinen Link noch nicht abgeholt – ein neuer sperrt den bisherigen'}
+        >
+          Neuer persönlicher Link …
+        </button>
+        {account.blocked ? (
+          <button type="button" className="btn small" disabled={working} onClick={onUnblock} title="Der bisherige persönliche Link gilt wieder">
+            Entsperren
+          </button>
+        ) : (
+          <button type="button" className="btn small" disabled={working} onClick={() => onAsk({ kind: 'block', id: account.id, name: account.name })}>
+            Sperren …
+          </button>
+        )}
+        <button type="button" className="btn small" disabled={working} onClick={() => onAsk({ kind: 'remove', id: account.id, name: account.name })} title="Gibt seinen Platz am Tisch frei">
+          Entfernen …
+        </button>
+      </div>
+    </li>
+  );
+}
 
 export function PlayersDialog({ onClose }: { onClose: () => void }) {
   const app = useApp();
@@ -38,6 +121,7 @@ export function PlayersDialog({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
   const [asking, setAsking] = useState<Asking>(null);
+  const [playerAsk, setPlayerAsk] = useState<PlayerAsk>(null);
 
   const run = async (fn: () => Promise<void>) => {
     setError(null);
@@ -51,10 +135,10 @@ export function PlayersDialog({ onClose }: { onClose: () => void }) {
     }
   };
 
-  const copy = async (text: string) => {
+  const copy = async (text: string, done = 'Einladungslink kopiert.') => {
     try {
       await navigator.clipboard.writeText(text);
-      app.notify({ text: 'Einladungslink kopiert.' });
+      app.notify({ text: done });
     } catch {
       setError('Die Zwischenablage ließ sich nicht füllen – markiere den Link und kopiere ihn selbst.');
     }
@@ -72,7 +156,12 @@ export function PlayersDialog({ onClose }: { onClose: () => void }) {
           Adresse des Dienstes
         </label>
         <input id="pl-url" className="input" placeholder="https://…" value={url} onChange={(e) => setUrl(e.target.value)} spellCheck={false} />
-        {asking === 'new' && <p className="dialog-text pl-warn">Der alte Tisch wird dabei gelöscht, mit allem, was gezeigt wurde. Die Spieler brauchen danach den neuen Link.</p>}
+        {asking === 'new' && (
+          <p className="dialog-text pl-warn">
+            Der alte Tisch wird dabei gelöscht, mit allem, was gezeigt wurde. Vorher holt Weltwerk alle Figuren der Spieler ab und speichert sie in der Gruppe. Die
+            Spieler brauchen danach den neuen Link und legen ihre Figur dort neu an – die alten Seiten bleiben in der Gruppe. {OFFLINE_WARNING}
+          </p>
+        )}
         {error && <p className="dialog-text danger-text">{error}</p>}
         <div className="dialog-actions">
           {asking === 'new' && (
@@ -86,21 +175,39 @@ export function PlayersDialog({ onClose }: { onClose: () => void }) {
             disabled={working || url.trim() === ''}
             onClick={() =>
               void run(async () => {
-                const { oldKept } = await link.setUp(url);
+                await link.setUp(url);
                 setAsking(null);
-                if (oldKept) app.notify({ text: KEPT_TEXT });
               })
             }
           >
-            {working ? 'Lege an …' : 'Tisch anlegen'}
+            {working ? (cfg ? 'Sichere Figuren …' : 'Lege an …') : 'Tisch anlegen'}
           </button>
         </div>
       </Dialog>
     );
   }
 
+  const accounts = state.accounts;
+  // Geräte ohne Spieler: nur über den Einladungslink verbunden (sehen „Zeigen“, haben keinen Bogen).
+  const loose = accounts.length > 0 ? state.players.filter((p) => !p.player) : state.players;
+
+  const answerPlayer = (ask: NonNullable<PlayerAsk>) =>
+    void run(async () => {
+      if (ask.kind === 'key') {
+        const personal = await link.newPlayerLink(ask.id);
+        await copy(personal, `Neuer persönlicher Link für ${ask.name} kopiert.`);
+      } else if (ask.kind === 'remove') {
+        await link.removePlayer(ask.id);
+        app.notify({ text: `${ask.name} ist nicht mehr am Tisch.` });
+      } else {
+        await link.blockPlayer(ask.id, true);
+        app.notify({ text: `${ask.name} ist gesperrt.` });
+      }
+      setPlayerAsk(null);
+    });
+
   return (
-    <Dialog title="Spieler am Tisch" onClose={onClose} width={560}>
+    <Dialog title="Spieler am Tisch" onClose={onClose} width={620}>
       <div className="pl-status">
         <span className={`pl-dot is-${state.status}`} />
         {STATUS_TEXT[state.status]}
@@ -115,10 +222,44 @@ export function PlayersDialog({ onClose }: { onClose: () => void }) {
         </button>
       </div>
 
-      <div className="pl-section">Geräte</div>
-      {state.players.length === 0 && <p className="dialog-text">Noch niemand ist dem Tisch beigetreten.</p>}
+      {accounts.length > 0 && (
+        <>
+          <div className="pl-section">Spieler</div>
+          <ul className="pl-accounts">
+            {accounts.map((a) =>
+              playerAsk?.id === a.id ? (
+                <li key={a.id} className="pl-account">
+                  <p className="dialog-text">
+                    <b>{a.name}:</b> {playerAsk.kind === 'key' ? NEW_KEY_TEXT : playerAsk.kind === 'remove' ? REMOVE_TEXT : BLOCK_TEXT}
+                  </p>
+                  <div className="dialog-actions">
+                    <button type="button" className="btn" onClick={() => setPlayerAsk(null)}>
+                      Abbrechen
+                    </button>
+                    <button type="button" className={`btn ${playerAsk.kind === 'key' ? 'primary' : 'danger'}`} disabled={working} onClick={() => answerPlayer(playerAsk)}>
+                      {playerAsk.kind === 'key' ? 'Neuen Link erzeugen und kopieren' : playerAsk.kind === 'remove' ? (working ? 'Sichere Figuren …' : 'Vom Tisch nehmen') : 'Sperren'}
+                    </button>
+                  </div>
+                </li>
+              ) : (
+                <AccountRow
+                  key={a.id}
+                  account={a}
+                  working={working}
+                  onAsk={setPlayerAsk}
+                  onCopy={(personal) => void copy(personal, `Persönlicher Link für ${a.name} kopiert.`)}
+                  onUnblock={() => void run(() => link.blockPlayer(a.id, false))}
+                />
+              ),
+            )}
+          </ul>
+        </>
+      )}
+
+      <div className="pl-section">{accounts.length > 0 ? 'Geräte nur mit Einladungslink' : 'Geräte'}</div>
+      {loose.length === 0 && <p className="dialog-text">{accounts.length > 0 ? 'Keine.' : 'Noch niemand ist dem Tisch beigetreten.'}</p>}
       <ul className="pl-devices">
-        {state.players.map((p) => (
+        {loose.map((p) => (
           <li key={p.device}>
             <span className={`pl-dot is-${p.online ? 'online' : 'off'}`} />
             <span className="pl-name">{p.name}</span>
@@ -140,13 +281,21 @@ export function PlayersDialog({ onClose }: { onClose: () => void }) {
         {state.shown ? `Gerade: ${state.shown.title}` : 'Gerade wird nichts gezeigt.'}
         {state.history.length > 0 && ` · Bisher gezeigt: ${state.history.length}`}
       </p>
+      {state.problem && (
+        <p className="dialog-text pl-problem">
+          {state.problem}{' '}
+          <button type="button" className="btn small" onClick={() => link.clearProblem()}>
+            Ausblenden
+          </button>
+        </p>
+      )}
       {error && <p className="dialog-text danger-text">{error}</p>}
       {asking === 'forget' || asking === 'code' ? (
         <>
           <p className="dialog-text">
             {asking === 'forget'
-              ? 'Der Tisch wird beim Dienst gelöscht, mit allem, was gezeigt wurde. Der Einladungslink führt danach ins Leere; deine Seiten bleiben, wie sie sind.'
-              : 'Alle Spieler werden getrennt, und der bisherige Link gilt nicht mehr. Wer weiter dabei sein soll, bekommt den neuen Link. „Bisher gezeigt“ bleibt.'}
+              ? `Weltwerk holt zuerst alle Figuren der Spieler ab und speichert sie in der Gruppe. Danach wird der Tisch beim Dienst gelöscht, mit allem, was gezeigt wurde; die Links der Spieler führen ins Leere. Deine Seiten bleiben, wie sie sind. ${OFFLINE_WARNING}`
+              : 'Der bisherige Einladungslink gilt nicht mehr; Geräte, die nur mit ihm verbunden sind, werden getrennt. Spieler mit persönlichem Link bleiben dabei, ihre Figuren auch. „Bisher gezeigt“ bleibt.'}
           </p>
           <div className="dialog-actions">
             <button type="button" className="btn" onClick={() => setAsking(null)}>
@@ -159,14 +308,13 @@ export function PlayersDialog({ onClose }: { onClose: () => void }) {
                 disabled={working}
                 onClick={() =>
                   void run(async () => {
-                    const { oldKept } = await link.forget();
+                    await link.forget();
                     setAsking(null);
                     setUrl(DEFAULT_SERVICE_URL);
-                    if (oldKept) app.notify({ text: KEPT_TEXT });
                   })
                 }
               >
-                Tisch löschen
+                {working ? 'Sichere Figuren …' : 'Tisch löschen'}
               </button>
             ) : (
               <button
@@ -190,7 +338,7 @@ export function PlayersDialog({ onClose }: { onClose: () => void }) {
           <button type="button" className="btn" onClick={() => setAsking('forget')}>
             Tisch löschen …
           </button>
-          <button type="button" className="btn" onClick={() => setAsking('code')} title="Wenn jemand den Link nicht mehr haben soll">
+          <button type="button" className="btn" onClick={() => setAsking('code')} title="Wenn jemand den Einladungslink nicht mehr haben soll">
             Neuer Einladungslink …
           </button>
           <span className="grow" />

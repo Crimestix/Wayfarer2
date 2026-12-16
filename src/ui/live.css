@@ -590,3 +590,10 @@
     padding-inline: 7px;
   }
 }
+/* Neue Figuren aus der Spieler-App: nur ein Angebot neben der Gruppe */
+.ld-offer {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}

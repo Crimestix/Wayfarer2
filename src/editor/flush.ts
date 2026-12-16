@@ -12,10 +12,18 @@ export function flushEditors(): void {
   for (const fn of flushers) fn();
 }
 
-/** Offene Editoren, die ihren Text neu laden können, wenn er von außen geändert wurde. */
-const reloaders = new Set<(pageId: string) => void>();
+/**
+ * Wie ein Schreiben von außen in einen offenen Editor kommt. `history: false` = nicht in „Rückgängig“ des Editors
+ * (etwa Werte, die ein Spieler geändert hat – Strg+Z des Spielleiters darf sie nie zurücksetzen).
+ */
+export interface ExternalWrite {
+  history?: boolean;
+}
 
-export function registerReloader(fn: (pageId: string) => void): () => void {
+/** Offene Editoren, die ihren Text neu laden können, wenn er von außen geändert wurde. */
+const reloaders = new Set<(pageId: string, opts: ExternalWrite) => void>();
+
+export function registerReloader(fn: (pageId: string, opts: ExternalWrite) => void): () => void {
   reloaders.add(fn);
   return () => reloaders.delete(fn);
 }
@@ -24,14 +32,14 @@ export function registerReloader(fn: (pageId: string) => void): () => void {
  * Der Text einer Seite wurde außerhalb ihres Editors geändert (z. B. eine Idee übernommen oder zurückgenommen):
  * offene Editoren dieser Seite zeigen danach den gespeicherten Stand. Vorher `flushEditors()` aufrufen.
  */
-export function reloadEditors(pageId: string): void {
-  for (const fn of reloaders) fn(pageId);
+export function reloadEditors(pageId: string, opts: ExternalWrite = {}): void {
+  for (const fn of reloaders) fn(pageId, opts);
 }
 
 /** Offene Editoren, die einen Block in ihrem Text selbst ändern können (Fläche „Als eigene Fläche“ am Tisch). */
-const blockWriters = new Set<(pageId: string, blockId: string, data: BlockData) => boolean>();
+const blockWriters = new Set<(pageId: string, blockId: string, data: BlockData, opts: ExternalWrite) => boolean>();
 
-export function registerBlockWriter(fn: (pageId: string, blockId: string, data: BlockData) => boolean): () => void {
+export function registerBlockWriter(fn: (pageId: string, blockId: string, data: BlockData, opts: ExternalWrite) => boolean): () => void {
   blockWriters.add(fn);
   return () => blockWriters.delete(fn);
 }
@@ -40,8 +48,8 @@ export function registerBlockWriter(fn: (pageId: string, blockId: string, data: 
  * Ändert einen Block in den offenen Editoren dieser Seite – Schreibmarke und Rollstand bleiben. true, wenn mindestens
  * ein Editor ihn hatte (er speichert dann selbst); sonst muss der Aufrufer die Seite ändern.
  */
-export function writeBlockInEditors(pageId: string, blockId: string, data: BlockData): boolean {
+export function writeBlockInEditors(pageId: string, blockId: string, data: BlockData, opts: ExternalWrite = {}): boolean {
   let hit = false;
-  for (const fn of blockWriters) if (fn(pageId, blockId, data)) hit = true;
+  for (const fn of blockWriters) if (fn(pageId, blockId, data, opts)) hit = true;
   return hit;
 }

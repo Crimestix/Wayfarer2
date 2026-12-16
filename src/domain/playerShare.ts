@@ -113,6 +113,14 @@ export function inviteLink(cfg: PlayerLinkConfig): string {
   return `${cfg.url}/t/${cfg.table}#${cfg.code}`;
 }
 
+/**
+ * Persönlicher Link eines Spielers: `/t/<tisch>#p.<spieler>.<schlüssel>`. Damit kommt er auf einem neuen Gerät (oder
+ * nach gelöschtem Symbol) wieder zu seinem Bogen – der einzige Weg zurück, ihn verschickt der Spielleiter.
+ */
+export function personalLink(cfg: Pick<PlayerLinkConfig, 'url' | 'table'>, player: string, key: string): string {
+  return `${cfg.url}/t/${cfg.table}#p.${player}.${key}`;
+}
+
 /** Größte Kante eines gezeigten Bildes (Pixel). Reicht für Tablets und hält die Übertragung kurz. */
 export const SHARE_MAX_EDGE = 1600;
 

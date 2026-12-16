@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newPage } from './pages';
 import { HISTORY_LIMIT, isImageHash, isToken, parseServerMessage, pushHistory, type ShownItem } from './playerProtocol';
-import { fitWithin, inviteLink, normalizeServiceUrl, reviveShownFor, revivePlayerLink, shareImageLabels, shareImages } from './playerShare';
+import { fitWithin, inviteLink, normalizeServiceUrl, personalLink, reviveShownFor, revivePlayerLink, shareImageLabels, shareImages } from './playerShare';
 import type { DocNode, Page } from './types';
 
 const img = (file: string): DocNode => ({ type: 'image', attrs: { file, alt: '' } });
@@ -64,6 +64,11 @@ describe('Verbindung zum Tisch', () => {
 
   it('baut den Einladungslink mit dem Code hinter „#“', () => {
     expect(inviteLink({ url: 'http://localhost:8787', table: 'tisch1', key: 'k', code: 'abc123' })).toBe('http://localhost:8787/t/tisch1#abc123');
+  });
+
+  it('baut den persönlichen Link eines Spielers', () => {
+    const key = 'K'.repeat(40);
+    expect(personalLink({ url: 'https://spiel.example.org', table: 'tisch1' }, 'spieler1', key)).toBe(`https://spiel.example.org/t/tisch1#p.spieler1.${key}`);
   });
 
   it('räumt die Adresse des Dienstes auf', () => {

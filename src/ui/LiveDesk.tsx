@@ -17,7 +17,7 @@
  */
 import {
   ArrowRight, CalendarClock, ChevronDown, ChevronRight, CircleDashed, Dices, LayoutGrid, ListTree, Map as MapIcon, Maximize2, Minimize2, Moon, PanelLeftClose, PanelLeftOpen, Play, Plus,
-  Search, Sun, Users, X,
+  Search, Sun, UserPlus, Users, X,
 } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import {
@@ -26,6 +26,7 @@ import {
 } from '../domain/desk';
 import { areaFirst } from '../domain/areas';
 import { inlineBlock } from '../domain/blocks';
+import { freshOffers } from '../domain/charLink';
 import { keyLabel } from '../domain/keys';
 import { setPartyAtPin } from '../domain/map';
 import { displayTitle as title, makeId, validTab } from '../domain/pages';
@@ -64,6 +65,8 @@ interface DeskLocal {
   panels?: boolean;
   /** Spalte des Aufenthaltsorts eingeklappt – der Ort steht dann nur als Zeile oben über dem Tisch. */
   placeShut?: boolean;
+  /** Figuren aus der Spieler-App, deren Angebot „zur Gruppe nehmen?“ weggeklickt wurde. */
+  offersSeen?: string[];
 }
 
 /** Fenster über dem Tisch. */
@@ -137,6 +140,7 @@ export function LiveDesk(props: Props) {
       ...(stored?.migrated ? { migrated: true } : {}),
       ...(stored?.panels ? { panels: true } : {}),
       ...(stored?.placeShut ? { placeShut: true } : {}),
+      ...(Array.isArray(stored?.offersSeen) ? { offersSeen: stored.offersSeen.filter((id): id is string => typeof id === 'string') } : {}),
     };
   });
   const patch = (d: Partial<DeskLocal>) => setLocal((old) => ({ ...old, ...d }));
@@ -207,6 +211,8 @@ export function LiveDesk(props: Props) {
   }, [at, local.place]);
 
   const party = desk.party.map((id) => get(id)).filter(usablePage);
+  // Neue Figuren aus der Spieler-App werden nur angeboten – aufgenommen werden sie erst auf Wunsch.
+  const offers = freshOffers(desk.party, all, local.offersSeen ?? []);
   const here = place ? presentAt(place.id, ws.world, all, ws.events) : null;
   const goals = destinations({
     place,
@@ -239,7 +245,7 @@ export function LiveDesk(props: Props) {
       return [...new Set([...(scene ? [scene] : []), ...nearby, ...story.filter((p) => p.storyKind === 'scene'), ...story])];
     }
     // Seiten der Gruppe zuerst – nur ein Hinweis, alle anderen bleiben wählbar.
-    if (dialog?.kind === 'party') return [...new Set([...party, ...areaFirst(all.filter((p) => !p.story), 'party')])];
+    if (dialog?.kind === 'party') return [...new Set([...party, ...offers, ...areaFirst(all.filter((p) => !p.story), 'party')])];
     if (dialog?.kind === 'place') return [...new Set([...goals, ...all.filter((p) => !p.story && mapTabOf(p)), ...all.filter((p) => !p.story)])];
     return [];
   })();
@@ -501,6 +507,31 @@ export function LiveDesk(props: Props) {
             );
           })}
         </div>
+        {offers.length > 0 && (
+          <span className="ld-offer">
+            <button
+              type="button"
+              className="ld-btn"
+              title={offers.length === 1 ? 'Neue Figur aus der Spieler-App – zur Gruppe nehmen' : 'Neue Figuren aus der Spieler-App – Gruppe zusammenstellen'}
+              onClick={() => {
+                const only = offers.length === 1 ? offers[0] : undefined;
+                if (only) changeDesk((d) => toggleMember(d, only.id));
+                else open({ kind: 'party' });
+              }}
+            >
+              <UserPlus size={16} /> {offers.length === 1 && offers[0] ? `${title(offers[0])} zur Gruppe?` : `${offers.length} neue Figuren`}
+            </button>
+            <button
+              type="button"
+              className="ld-btn"
+              title="Nicht mehr anbieten"
+              aria-label="Nicht mehr anbieten"
+              onClick={() => patch({ offersSeen: [...new Set([...(local.offersSeen ?? []), ...offers.map((p) => p.id)])] })}
+            >
+              <X size={14} />
+            </button>
+          </span>
+        )}
         <button type="button" className="ld-btn" title="Gruppe zusammenstellen" onClick={() => open({ kind: 'party' })}>
           <Users size={17} />
           {!party.length && 'Gruppe'}

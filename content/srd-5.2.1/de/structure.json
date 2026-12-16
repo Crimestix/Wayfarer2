@@ -2352,6 +2352,22 @@
      "name": "Passive Wahrnehmung",
      "type": "formula",
      "expr": "10 + Wahrnehmung"
+    },
+    {
+     "key": "xp",
+     "name": "EP",
+     "type": "number",
+     "min": 0
+    },
+    {
+     "key": "languages",
+     "name": "Sprachen",
+     "type": "text"
+    },
+    {
+     "key": "proficiencies",
+     "name": "Übungen",
+     "type": "text"
     }
    ]
   }

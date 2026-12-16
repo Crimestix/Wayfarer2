@@ -13,6 +13,8 @@ import { Plus } from 'lucide-react';
 import { Fragment, useState, type KeyboardEvent } from 'react';
 import { dayIndexOf, formatLongDate } from '../domain/calendar';
 import { blockSources, type BlockData } from '../domain/blocks';
+import { reviveCharacterBlock } from '../domain/charPage';
+import { charName } from '../domain/playerTable';
 import { resetEncounter, reviveEncounter } from '../domain/encounter';
 import { reviveLevels } from '../domain/levels';
 import { displayTitle, makeId } from '../domain/pages';
@@ -24,6 +26,7 @@ import { addNote } from '../domain/sessionLog';
 import type { DocNode } from '../domain/types';
 import { useApp, useWorkspace } from '../ui/context';
 import { MeterView } from '../ui/Meter';
+import { CharacterBlockView } from './CharacterBlock';
 import { EncounterBlock } from './EncounterBlock';
 import { LevelsBlock } from './LevelsBlock';
 import { formSafe } from './formSafe';
@@ -83,7 +86,7 @@ function ColumnView({ node, updateAttributes, getPos, editor }: NodeViewProps) {
 
 export type { BlockData };
 
-const KINDS = new Set(['image', 'fields', 'meter', 'scale', 'inn', 'embed', 'stats', 'encounter', 'levels']);
+const KINDS = new Set(['image', 'fields', 'meter', 'scale', 'inn', 'embed', 'stats', 'encounter', 'levels', 'character']);
 
 /** Daten eines Blocks aus der Zwischenablage – nur, was wie ein Block aussieht. */
 export function reviveBlockData(raw: unknown): BlockData | null {
@@ -94,6 +97,8 @@ export function reviveBlockData(raw: unknown): BlockData | null {
   if (r.kind === 'stats') return { id: r.id, kind: 'stats', stats: reviveStats((raw as { stats?: unknown }).stats) };
   if (r.kind === 'encounter') return { id: r.id, kind: 'encounter', enc: reviveEncounter((raw as { enc?: unknown }).enc, makeId) };
   if (r.kind === 'levels') return { id: r.id, kind: 'levels', levels: reviveLevels((raw as { levels?: unknown }).levels) };
+  // Eine Figur nur, wenn ihre Einträge lesbar sind – sonst lieber kein Baustein als ein kaputter.
+  if (r.kind === 'character') return reviveCharacterBlock(raw);
   return raw as BlockData;
 }
 
@@ -203,6 +208,8 @@ export function blockName(b: BlockData): string {
       return 'Begegnung';
     case 'levels':
       return b.levels.title.trim() || 'Stufen';
+    case 'character':
+      return named('Spielerfigur', charName(b.char.e));
     default:
       return '';
   }
@@ -273,6 +280,7 @@ function Embed({ source, set }: { source?: Ref; set: (s?: Ref) => void }) {
       {b?.kind === 'stats' && source && <StatsBlock stats={b.stats} pageId={source.page} blockId={b.id} />}
       {b?.kind === 'encounter' && <EncounterBlock enc={b.enc} />}
       {b?.kind === 'levels' && <LevelsBlock levels={b.levels} />}
+      {b?.kind === 'character' && source && <CharacterBlockView block={b} pageId={source.page} readOnly />}
     </div>
   );
 }
@@ -301,6 +309,7 @@ function BlockView({ node, updateAttributes, getPos, editor, extension }: NodeVi
       {b?.kind === 'stats' && <StatsBlock stats={b.stats} set={(stats) => change({ ...b, stats })} pageId={pageId} blockId={b.id} framed={framed} adopt={adopt} />}
       {b?.kind === 'encounter' && <EncounterBlock enc={b.enc} set={(enc) => change({ ...b, enc })} at={pageId ? { pageId, blockId: b.id } : undefined} />}
       {b?.kind === 'levels' && <LevelsBlock levels={b.levels} set={(levels) => change({ ...b, levels })} pageId={pageId} />}
+      {b?.kind === 'character' && <CharacterBlockView block={b} pageId={pageId} readOnly={!editor.isEditable} />}
     </NodeViewWrapper>
   );
 }

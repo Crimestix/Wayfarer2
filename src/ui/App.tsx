@@ -13,6 +13,7 @@ import type { CampaignStore, RecentCampaign } from '../storage/store';
 import { importProject, isTauri, pickProjectFile, TauriStore } from '../storage/tauriStore';
 import { Workspace } from '../storage/workspace';
 import { readLocal, writeLocal } from './context';
+import { playerLinkFor } from './playerLink';
 import { Shell, type Theme } from './Shell';
 import { pickFolder, StartScreen, type ImportState } from './StartScreen';
 
@@ -140,6 +141,8 @@ export function App() {
         getCurrentWindow()
           .onCloseRequested(async () => {
             flushEditors();
+            // Änderungen des Spielleiters an Figuren gehen sonst erst nach 700 ms in den Ausgang – vorher sichern.
+            playerLinkFor(ws).captureNow();
             await ws.flush();
           })
           .then((fn) => {
@@ -154,6 +157,7 @@ export function App() {
     }
     const before = (e: BeforeUnloadEvent) => {
       flushEditors();
+      playerLinkFor(ws).captureNow();
       void ws.flush();
       if (ws.hasUnsaved()) e.preventDefault();
     };

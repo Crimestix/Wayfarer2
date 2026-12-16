@@ -28,8 +28,8 @@ import { Column, Columns, convertTable, Smart } from './Blocks';
 import { fieldSetsOf } from './fieldSets';
 import { filterSlash, slashInsertPos, slashItems, slashSections, type SlashItem } from './commands';
 import { DragSelect } from './dragSelect';
+import { blockWriteTransaction, ExternalBlocks } from './blockWrite';
 import { registerBlockWriter, registerFlusher, registerReloader } from './flush';
-import { inlineBlockAttrs, inlineBlockId } from '../domain/blocks';
 import { TextAlignment } from './format';
 import { Callout, createImage, KEY_FIX_META, PageLink, QuestionBlock, Scale, Secret, Shortcuts } from './nodes';
 import { SelectionToolbar } from './SelectionToolbar';
@@ -188,6 +188,7 @@ export function PageEditor({ page, tabId, addButton = true, onEdit }: { page: Pa
       Column,
       Statblock.configure({ layoutFor: (stats: Stats) => layoutFor(stats) }),
       Smart.configure({ pageId: page.id }),
+      ExternalBlocks,
       QuestionBlock.configure({ pageId: page.id }),
       PageLink,
       createImage((file) => appRef.current.imageUrl(file)),
@@ -290,14 +291,16 @@ export function PageEditor({ page, tabId, addButton = true, onEdit }: { page: Pa
   // Von außen geänderter Text (z. B. eine übernommene Idee): neu laden, ohne ihn gleich wieder zu speichern.
   useEffect(
     () =>
-      registerReloader((pageId) => {
+      registerReloader((pageId, opts) => {
         const ed = editorRef.current;
         const cur = appRef.current.ws.get(page.id);
         if (pageId !== page.id || !ed || ed.isDestroyed || !cur) return;
         if (timer.current) clearTimeout(timer.current);
         timer.current = null;
         pending.current = false;
-        ed.commands.setContent(tabDoc(cur, tabId), { emitUpdate: false });
+        // Von außen (Spieler) nicht in „Rückgängig“ – sonst setzte ein Strg+Z den ganzen Text auf den alten Stand.
+        if (opts.history === false) ed.chain().setMeta('addToHistory', false).setContent(tabDoc(cur, tabId), { emitUpdate: false }).run();
+        else ed.commands.setContent(tabDoc(cur, tabId), { emitUpdate: false });
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [editor],
@@ -306,18 +309,12 @@ export function PageEditor({ page, tabId, addButton = true, onEdit }: { page: Pa
   // Ein Block dieser Seite wird als eigene Fläche am Tisch geändert: hier an Ort und Stelle mitändern (statt neu zu laden).
   useEffect(
     () =>
-      registerBlockWriter((pageId, blockId, data) => {
+      registerBlockWriter((pageId, blockId, data, opts) => {
         const ed = editorRef.current;
         if (pageId !== page.id || !ed || ed.isDestroyed) return false;
-        const hits: number[] = [];
-        ed.state.doc.descendants((n, pos) => {
-          if (inlineBlockId(n.type.name, n.attrs) === blockId) hits.push(pos);
-        });
-        const pos = hits.length === 1 ? hits[0] : undefined;
-        const node = pos !== undefined ? ed.state.doc.nodeAt(pos) : null;
-        const attrs = node ? inlineBlockAttrs(node.type.name, blockId, data) : null;
-        if (pos === undefined || !node || !attrs) return false;
-        ed.view.dispatch(ed.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...attrs }));
+        const tr = blockWriteTransaction(ed.state, blockId, data, opts);
+        if (!tr) return false;
+        ed.view.dispatch(tr);
         return true;
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps

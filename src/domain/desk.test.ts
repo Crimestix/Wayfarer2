@@ -3,6 +3,7 @@ import {
   activeScene, addDeskNote, defaultSideWidths, destinations, hitPoints, lifeOfPage, linkedPlaces, mergeLegacyDesk, nextScene, pinOfPlace, placeBrief, recentPlaces,
   removeDeskNote, scenesHere, setDeskScene, suggestionAt, toggleDeskNote, storedDeskView, toggleMember,
 } from './desk';
+import { newCharPage } from './charPage';
 import { newPage } from './pages';
 import { EMPTY_DESK, reviveDesk, reviveTable } from './table';
 import { buildTree } from './tree';
@@ -167,6 +168,24 @@ describe('Kleinigkeiten', () => {
     expect(lifeOfPage(p, [set])).toMatchObject({ name: 'Leben', cur: 2 });
     expect(lifeOfPage(p, [])).toBeNull();
     expect(lifeOfPage(undefined, [])).toBeNull();
+  });
+
+  it('findet die TP einer Spielerfigur aus der Spieler-App (Seite pc-<id>, ohne eigenen Code)', () => {
+    const set = {
+      ref: { page: 'regeln', key: 'srd521-fs-character' },
+      title: 'Spielerfigur (5E)',
+      pageTitle: 'Regeln',
+      inRules: true,
+      fields: [{ id: 'srd521-f-hp', name: 'TP', type: 'pool' as const }],
+    };
+    const pc = newCharPage({
+      doc: { id: 'figur1', owner: 'spieler1', rev: 1, e: { 'v/srd521-f-hp': { v: { cur: 5, max: 11 }, s: { at: 1, n: 0, by: 'g1' } } } },
+      ownerName: 'Spielerin',
+      sets: [set],
+      order: 0,
+      now: 1,
+    });
+    expect(lifeOfPage(pc, [set])).toEqual({ name: 'TP', cur: 5, max: 11, write: { kind: 'stats', blockId: 'pc-figur1-stats', fieldId: 'srd521-f-hp', pool: true } });
   });
 
   it('kürzt den Text zum Ort', () => {

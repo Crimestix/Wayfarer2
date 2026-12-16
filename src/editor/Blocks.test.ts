@@ -260,3 +260,10 @@ it('repariert Stufen aus der Zwischenablage und behält Verweise', async () => {
   expect(data && blockName(data)).toBe('Klasse');
   expect(blockName({ id: 'x', kind: 'levels', levels: { title: ' ', first: 1, last: 20, columns: [], rows: [] } })).toBe('Stufen');
 });
+
+it('übernimmt eine Spielerfigur aus der Zwischenablage nur mit lesbaren Einträgen', async () => {
+  const { reviveBlockData } = await import('./Blocks');
+  const good = { kind: 'character', id: 'pc-a-char', owner: 'Ilka', history: [], char: { id: 'a', owner: 'sp1', rev: 2, e: { name: { v: 'Wren', s: { at: 1, n: 0, by: 'g1' } } } } };
+  expect(reviveBlockData(good)).toMatchObject({ kind: 'character', id: 'pc-a-char', char: { id: 'a', rev: 2 } });
+  expect(reviveBlockData({ ...good, char: { id: 'a' } })).toBeNull();
+});

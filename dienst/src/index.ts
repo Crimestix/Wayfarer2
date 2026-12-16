@@ -4,38 +4,85 @@
  * - `POST /api/tische` legt einen Tisch an und gibt Kennung, Schlüssel des Spielleiters und Beitrittscode zurück.
  *   Gespeichert werden nur Prüfsummen von Schlüssel und Code. Je Internetanschluss höchstens wenige Tische pro Minute.
  * - `/api/t/<tisch>/…` geht an den Tisch (ein Durable Object):
- *   - `ws` – Live-Verbindung. Spielleiter: `rolle=sl&k=<Schlüssel>`; Spieler: `rolle=spieler&k=<Code>&geraet=…&name=…`.
+ *   - `beitreten` (POST {code, name}) – mit dem Einladungscode ein persönlicher Spieler werden. Antwort {player, key,
+ *     name}; dauerhaft bleibt nur die Prüfsumme des Schlüssels (im Klartext nur, bis Weltwerk ihn gespeichert hat –
+ *     für „Persönlichen Link kopieren“). Gebremst je Internetanschluss, höchstens PLAYER_LIMIT.
+ *   - `ws` – Live-Verbindung. Spielleiter: `rolle=sl&k=<Schlüssel>`; Spieler persönlich: `rolle=spieler&p=<Spieler>&
+ *     s=<Schlüssel>&geraet=…`; nur „Zeigen“ wie bisher: `rolle=spieler&k=<Code>&geraet=…&name=…`.
+ *     Nachrichten der Geräte: `sync`, `push` (Figuren), beim Spielleiter dazu `stored` und `fieldSet`.
  *   - `zeigen` (POST, Spielleiter) – Titel und Bild auf alle Geräte; `ausblenden`, `verlauf-leeren` ebenso.
- *   - `geraet-trennen`, `neuer-code`, `aufloesen` (POST, Spielleiter) – Gerät trennen, Einladungscode erneuern (alle
- *     Spieler müssen neu beitreten), Tisch mit allem löschen.
- *   - `bild/<prüfsumme>` – PUT/HEAD für den Spielleiter, GET für Spieler (`?k=<Code>`).
- *   - `pruefen` – stimmt Schlüssel oder Code? (200 mit Rolle, 403, oder 404 wenn es den Tisch nicht gibt)
+ *   - `geraet-trennen`, `neuer-code` (tauscht nur den Code), `aufloesen` (nur, wenn Weltwerk jede Figur gesichert hat).
+ *   - `spieler-link` (POST {player}) – neuer persönlicher Link, der alte gilt nicht mehr (hebt eine Sperre auf).
+ *   - `spieler-sperren` (POST {player, blocked?}) – persönlichen Link sperren bzw. mit blocked:false entsperren.
+ *   - `figur-zuordnen` (POST {char, player}) – Figur einem anderen Spieler geben (Notlösung bei Doppelten).
+ *   - `spieler-entfernen` (POST {player}) – Spieler samt Geräten und Figuren vom Tisch (nur, wenn Weltwerk seine
+ *     Figuren gesichert hat; sie bleiben als Seiten in der Kampagne). Gibt seinen Platz frei.
+ *   - `bild/<prüfsumme>` – PUT/HEAD für den Spielleiter und persönliche Spieler, GET für alle am Tisch.
+ *   - `pruefen` – stimmt Schlüssel, Code oder persönlicher Link? (200 mit Rolle, 403, oder 404 ohne Tisch)
  * - Alles andere ist die Spieler-App selbst (Ordner public).
  *
- * Schutz der kostenlosen Stufe: Ein Tisch ohne Anlage schreibt nie etwas; Bilder und Geräte sind je Tisch begrenzt;
- * ein Tisch, den 60 Tage niemand benutzt, löscht sich selbst.
+ * Was entschieden wird (Figuren annehmen, Auflösen erlaubt?), steht als reine Funktion in src/domain/playerTable.ts.
+ *
+ * Schutz der kostenlosen Stufe: Ein Tisch ohne Anlage schreibt nie etwas; Bilder, Geräte, Spieler und Figuren sind je
+ * Tisch begrenzt; ein push schreibt genau eine Zeile und ist gebremst (je Verbindung und je Tisch und Tag); ein Tisch,
+ * den 60 Tage niemand benutzt, löscht sich selbst – aber nur, wenn Weltwerk alle Figuren gesichert hat (sonst 30 Tage
+ * später noch einmal, höchstens bis 180 Tage nach der letzten Verbindung des Spielleiters).
  */
 import { DurableObject } from 'cloudflare:workers';
+import { jsonBytes, type CharDoc, type CharEntries } from '../../src/domain/charDoc';
 import {
   CLOSE_DISSOLVED,
   CLOSE_REMOVED,
   DEVICE_LIMIT,
+  FIELDSET_LIMIT,
   IMAGE_COUNT_LIMIT,
   IMAGE_LIMIT,
   isImageHash,
   isToken,
+  parseClientMessage,
   pushHistory,
+  type CharacterFieldSet,
+  type CharMessage,
+  type JoinReply,
   type NewCode,
+  type NewPlayerKey,
   type NewTable,
-  type PlayerDevice,
+  type PushMessage,
   type ServerMessage,
   type ShownItem,
 } from '../../src/domain/playerProtocol';
+import {
+  acceptPush,
+  alarmDecision,
+  cleanPlayerName,
+  countWrite,
+  deviceList,
+  helloMessage,
+  IDLE_MS,
+  mayAddPlayer,
+  mayDissolve,
+  mayRemovePlayer,
+  mayStoreImage,
+  PENDING_KEY_MS,
+  personalDeviceName,
+  playerAccounts,
+  playerCredentials,
+  PUSH_RATE,
+  recordStored,
+  syncReply,
+  takeToken,
+  type Bucket,
+  type DayCount,
+  type DeviceRow,
+  type PlayerRow,
+  type Who,
+} from '../../src/domain/playerTable';
 
 interface Env {
   TISCH: DurableObjectNamespace<Tisch>;
   ASSETS: Fetcher;
   ANLEGEN: RateLimit;
+  BEITRETEN: RateLimit;
 }
 
 const CORS: Record<string, string> = {
@@ -73,6 +120,8 @@ async function sha256(data: string | ArrayBuffer): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+const clientIp = (request: Request): string => request.headers.get('CF-Connecting-IP') ?? 'unbekannt';
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -80,8 +129,7 @@ export default {
     if (request.method === 'OPTIONS') return reply(null, 204);
 
     if (url.pathname === '/api/tische' && request.method === 'POST') {
-      const ip = request.headers.get('CF-Connecting-IP') ?? 'unbekannt';
-      const { success } = await env.ANLEGEN.limit({ key: ip });
+      const { success } = await env.ANLEGEN.limit({ key: clientIp(request) });
       if (!success) return json({ fehler: 'Zu viele neue Tische auf einmal. Bitte in einer Minute noch einmal.' }, 429);
       const table = token(14);
       const key = token(40);
@@ -94,6 +142,10 @@ export default {
 
     const m = /^\/api\/t\/([^/]+)\/(.+)$/.exec(url.pathname);
     if (!m || !isToken(m[1])) return json({ fehler: 'Unbekannte Adresse.' }, 404);
+    if (m[2] === 'beitreten' && request.method === 'POST') {
+      const { success } = await env.BEITRETEN.limit({ key: clientIp(request) });
+      if (!success) return json({ fehler: 'Zu viele Anmeldungen auf einmal. Bitte in einer Minute noch einmal.' }, 429);
+    }
     const stub = env.TISCH.get(env.TISCH.idFromName(m[1]));
     const inner = new URL(`https://tisch/x/${m[2]}${url.search}`);
     return stub.fetch(new Request(inner, request));
@@ -110,17 +162,42 @@ interface Attachment {
   role: 'sl' | 'spieler';
   device: string;
   name: string;
+  /** Persönlich angemeldeter Spieler; fehlt bzw. null = nur über den Einladungscode („Zeigen“). */
+  player?: string | null;
 }
 
-/** Nach so langer Ruhe löscht sich ein Tisch selbst. */
-const IDLE_MS = 60 * 24 * 60 * 60 * 1000;
 /** So lange bleibt ein hochgeladenes, (noch) nicht gezeigtes Bild liegen – Zeit zwischen Hochladen und Zeigen. */
 const FRESH_MS = 10 * 60 * 1000;
+/** Die Frist bis zum Selbstlöschen wird höchstens so oft neu gesetzt (spart Schreibzeilen). */
+const TOUCH_EVERY_MS = 6 * 60 * 60 * 1000;
 
-/** Ein Tisch: die Geräte einer Gruppe, was gerade gezeigt wird, „Bisher gezeigt“ und die Bilder dazu. */
+/** Schlüssel im Speicher neben `meta`: Bestätigungen des Spielleiters und der Bogen der Spielerfigur. */
+const SL_ACKED = 'slAcked';
+const FIELD_SET = 'fieldSet';
+/** Letzte Verbindung des Spielleiters (für den Alarm) und die heute geschriebenen Figuren-Stände (Bremse). */
+const SL_SEEN = 'slSeen';
+const WRITES = 'writes';
+/** Der Zähler der Schreibvorgänge wird nur jedes so vielte Mal gespeichert (spart Schreibzeilen). */
+const WRITES_SAVE_EVERY = 100;
+
+const playerTag = (id: string): string => `p:${id}`;
+
+type CharRow = {
+  id: string;
+  spieler: string;
+  daten: string;
+  rev: number;
+};
+
+/** Ein Tisch: Geräte, Spieler und ihre Figuren, was gerade gezeigt wird, „Bisher gezeigt“ und die Bilder dazu. */
 export class Tisch extends DurableObject<Env> {
   private sql: SqlStorage;
   private ready = false;
+  private touchedAt = 0;
+  private slSeenAt = 0;
+  /** Bremse für push je Verbindung (nur im Speicher; nach dem Aufwachen beginnt sie voll). */
+  private buckets = new WeakMap<WebSocket, Bucket>();
+  private writes: DayCount | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -134,6 +211,19 @@ export class Tisch extends DurableObject<Env> {
     if (this.ready) return;
     this.sql.exec('CREATE TABLE IF NOT EXISTS bild (hash TEXT PRIMARY KEY, typ TEXT NOT NULL, daten BLOB NOT NULL, am INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS geraet (id TEXT PRIMARY KEY, name TEXT NOT NULL, gesehen INTEGER NOT NULL)');
+    // Tische aus 0.1.17 haben die Spalte noch nicht.
+    const cols = this.sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('geraet')").toArray();
+    if (!cols.some((c) => c.name === 'spieler')) this.sql.exec('ALTER TABLE geraet ADD COLUMN spieler TEXT');
+    // offen: Schlüssel aus dem Beitritt im Klartext, nur bis Weltwerk ihn gespeichert hat (dann NULL).
+    this.sql.exec(
+      'CREATE TABLE IF NOT EXISTS spieler (id TEXT PRIMARY KEY, name TEXT NOT NULL, schluessel TEXT NOT NULL, erstellt INTEGER NOT NULL, gesehen INTEGER NOT NULL, gesperrt INTEGER NOT NULL DEFAULT 0, offen TEXT)',
+    );
+    const pcols = this.sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('spieler')").toArray();
+    if (!pcols.some((c) => c.name === 'offen')) this.sql.exec('ALTER TABLE spieler ADD COLUMN offen TEXT');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS figur (id TEXT PRIMARY KEY, spieler TEXT NOT NULL, daten TEXT NOT NULL, rev INTEGER NOT NULL, geaendert INTEGER NOT NULL)');
+    // von: Spieler, der das Bild hochgeladen hat (NULL = Spielleiter) – für getrennte Grenzen.
+    const bcols = this.sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('bild')").toArray();
+    if (!bcols.some((c) => c.name === 'von')) this.sql.exec('ALTER TABLE bild ADD COLUMN von TEXT');
     this.ready = true;
   }
 
@@ -142,16 +232,47 @@ export class Tisch extends DurableObject<Env> {
     const meta: Meta = { keyHash, codeHash, createdAt: Date.now() };
     await this.ctx.storage.put('meta', meta);
     this.tables();
-    await this.touch();
+    await this.touch(true);
   }
 
-  /** Benutzt: die Frist bis zum Selbstlöschen beginnt neu. */
-  private async touch(): Promise<void> {
-    await this.ctx.storage.setAlarm(Date.now() + IDLE_MS);
+  /** Benutzt: die Frist bis zum Selbstlöschen beginnt neu (höchstens alle paar Stunden geschrieben). */
+  private async touch(force = false): Promise<void> {
+    const now = Date.now();
+    if (!force && now - this.touchedAt < TOUCH_EVERY_MS) return;
+    this.touchedAt = now;
+    await this.ctx.storage.setAlarm(now + IDLE_MS);
   }
 
+  /** Der Spielleiter war da (höchstens alle paar Stunden geschrieben). */
+  private async markSl(): Promise<void> {
+    const now = Date.now();
+    if (now - this.slSeenAt < TOUCH_EVERY_MS) return;
+    this.slSeenAt = now;
+    await this.ctx.storage.put(SL_SEEN, now);
+  }
+
+  /**
+   * Nach 60 Tagen Ruhe: löschen, wenn Weltwerk alles gesichert hat – sonst in 30 Tagen noch einmal fragen, aber nur
+   * bis 180 Tage nach der letzten Verbindung des Spielleiters.
+   */
   override async alarm(): Promise<void> {
+    const meta = await this.meta();
+    if (meta) {
+      this.tables();
+      const slSeen = (await this.ctx.storage.get<number>(SL_SEEN)) ?? meta.createdAt;
+      const decision = alarmDecision(await this.slAcked(), this.charRevs(), Date.now(), slSeen);
+      if (!decision.dissolve) {
+        await this.ctx.storage.setAlarm(decision.retryAt);
+        return;
+      }
+    }
+    await this.wipe();
+  }
+
+  /** Alles weg: Geräte verabschieden, Speicher leeren. Nur nach mayDissolve aufrufen. */
+  private async wipe(): Promise<void> {
     for (const ws of this.ctx.getWebSockets()) this.dismiss(ws, CLOSE_DISSOLVED, 'Tisch aufgelöst');
+    await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
     this.ready = false;
   }
@@ -160,15 +281,36 @@ export class Tisch extends DurableObject<Env> {
     return (await this.ctx.storage.get<Meta>('meta')) ?? null;
   }
 
+  private async slAcked(): Promise<Record<string, number>> {
+    return (await this.ctx.storage.get<Record<string, number>>(SL_ACKED)) ?? {};
+  }
+
+  private async fieldSet(): Promise<CharacterFieldSet | null> {
+    return (await this.ctx.storage.get<CharacterFieldSet | null>(FIELD_SET)) ?? null;
+  }
+
   private async isGm(request: Request, meta: Meta): Promise<boolean> {
     const auth = request.headers.get('Authorization') ?? '';
     const key = auth.startsWith('Bearer ') ? auth.slice(7) : new URL(request.url).searchParams.get('k');
     return isToken(key, 10, 80) && (await sha256(key)) === meta.keyHash;
   }
 
-  private async isPlayer(request: Request, meta: Meta): Promise<boolean> {
+  /** Nur über den Einladungscode (`?k=`) – reicht für „Zeigen“. */
+  private async isGuest(request: Request, meta: Meta): Promise<boolean> {
     const code = new URL(request.url).searchParams.get('k');
     return isToken(code, 6, 40) && (await sha256(code)) === meta.codeHash;
+  }
+
+  /** Persönlich angemeldeter Spieler (`?p=&s=`); gesperrte gelten nicht. */
+  private async player(request: Request): Promise<PlayerRow | null> {
+    const q = new URL(request.url).searchParams;
+    const cred = playerCredentials((n) => q.get(n));
+    if (!cred) return null;
+    const row = this.sql
+      .exec<{ id: string; name: string; schluessel: string; erstellt: number; gesehen: number; gesperrt: number }>('SELECT * FROM spieler WHERE id = ?', cred.player)
+      .toArray()[0];
+    if (!row || row.gesperrt !== 0 || (await sha256(cred.key)) !== row.schluessel) return null;
+    return { id: row.id, name: row.name, createdAt: row.erstellt, lastSeen: row.gesehen, blocked: false };
   }
 
   private async shown(): Promise<{ shown: ShownItem | null; history: ShownItem[] }> {
@@ -185,7 +327,7 @@ export class Tisch extends DurableObject<Env> {
     }
   }
 
-  private broadcast(msg: ServerMessage, tag?: 'sl' | 'spieler'): void {
+  private broadcast(msg: ServerMessage, tag?: string): void {
     for (const ws of this.ctx.getWebSockets(tag)) this.send(ws, msg);
   }
 
@@ -209,18 +351,88 @@ export class Tisch extends DurableObject<Env> {
     return online;
   }
 
-  private players(except?: WebSocket): PlayerDevice[] {
+  // ---------------------------------------------------------------- Figuren
+
+  private charRevs(): { id: string; rev: number }[] {
+    return this.sql.exec<{ id: string; rev: number }>('SELECT id, rev FROM figur').toArray();
+  }
+
+  private toDoc(r: CharRow): CharDoc {
+    return { id: r.id, owner: r.spieler, rev: r.rev, e: JSON.parse(r.daten) as CharEntries };
+  }
+
+  private loadChar(id: string): CharDoc | null {
+    const r = this.sql.exec<CharRow>('SELECT id, spieler, daten, rev FROM figur WHERE id = ?', id).toArray()[0];
+    return r ? this.toDoc(r) : null;
+  }
+
+  /** Figuren, die `who` sehen darf (Spieler: nur eigene – gar nicht erst geladen, was ihm nicht gehört). */
+  private loadChars(who: Who): CharDoc[] {
+    const rows =
+      who.role === 'sl'
+        ? this.sql.exec<CharRow>('SELECT id, spieler, daten, rev FROM figur').toArray()
+        : this.sql.exec<CharRow>('SELECT id, spieler, daten, rev FROM figur WHERE spieler = ?', who.id).toArray();
+    return rows.map((r) => this.toDoc(r));
+  }
+
+  private charMetaRows(who: Who): { id: string; owner: string; rev: number }[] {
+    const rows =
+      who.role === 'sl'
+        ? this.sql.exec<{ id: string; spieler: string; rev: number }>('SELECT id, spieler, rev FROM figur').toArray()
+        : this.sql.exec<{ id: string; spieler: string; rev: number }>('SELECT id, spieler, rev FROM figur WHERE spieler = ?', who.id).toArray();
+    return rows.map((r) => ({ id: r.id, owner: r.spieler, rev: r.rev }));
+  }
+
+  private saveChar(doc: CharDoc): void {
+    this.sql.exec(
+      'INSERT OR REPLACE INTO figur (id, spieler, daten, rev, geaendert) VALUES (?, ?, ?, ?, ?)',
+      doc.id,
+      doc.owner,
+      JSON.stringify(doc.e),
+      doc.rev,
+      Date.now(),
+    );
+  }
+
+  /** Neuer Stand einer Figur an den Spielleiter und alle Geräte ihres Besitzers. */
+  private spreadChar(msg: CharMessage): void {
+    this.broadcast(msg, 'sl');
+    this.broadcast(msg, playerTag(msg.owner));
+  }
+
+  private whoOf(a: Attachment): Who | null {
+    if (a.role === 'sl') return { role: 'sl' };
+    return a.player ? { role: 'player', id: a.player } : null;
+  }
+
+  // ---------------------------------------------------------------- Spieler am Tisch
+
+  private players(except?: WebSocket): ServerMessage {
     const online = this.onlineDevices(except);
-    return this.sql
-      .exec<{ id: string; name: string; gesehen: number }>('SELECT id, name, gesehen FROM geraet')
+    // Nicht abgeholte Schlüssel aus dem Beitritt bleiben nicht für immer im Klartext liegen (schreibt nur, wenn es einen gibt).
+    this.sql.exec('UPDATE spieler SET offen = NULL WHERE offen IS NOT NULL AND erstellt < ?', Date.now() - PENDING_KEY_MS);
+    const devices = this.sql
+      .exec<{ id: string; name: string; gesehen: number; spieler: string | null }>('SELECT id, name, gesehen, spieler FROM geraet')
       .toArray()
-      .map((d) => ({ device: d.id, name: d.name, online: online.has(d.id), lastSeen: d.gesehen }))
-      .sort((a, b) => Number(b.online) - Number(a.online) || b.lastSeen - a.lastSeen);
+      .map((d): DeviceRow => ({ id: d.id, name: d.name, lastSeen: d.gesehen, player: d.spieler }));
+    const people = this.sql
+      .exec<{ id: string; name: string; erstellt: number; gesehen: number; gesperrt: number; offen: string | null }>('SELECT id, name, erstellt, gesehen, gesperrt, offen FROM spieler')
+      .toArray()
+      .map((p): PlayerRow => ({ id: p.id, name: p.name, createdAt: p.erstellt, lastSeen: p.gesehen, blocked: p.gesperrt !== 0, pendingKey: p.offen }));
+    // Nur den Namen aus der gespeicherten Figur lesen, nicht den ganzen Bogen.
+    const chars = this.sql
+      .exec<{ id: string; spieler: string; name: string | null }>("SELECT id, spieler, json_extract(daten, '$.name.v') AS name FROM figur")
+      .toArray()
+      .map((c) => ({ id: c.id, owner: c.spieler, name: typeof c.name === 'string' ? c.name : '' }));
+    return { t: 'players', players: deviceList(devices, online), accounts: playerAccounts(people, devices, chars, online) };
   }
 
   private tellGm(except?: WebSocket): void {
-    this.broadcast({ t: 'players', players: this.players(except) }, 'sl');
+    if (this.ctx.getWebSockets('sl').length === 0) return;
+    this.broadcast(this.players(except), 'sl');
   }
+
+  // ---------------------------------------------------------------- Anfragen
 
   override async fetch(request: Request): Promise<Response> {
     const meta = await this.meta();
@@ -235,18 +447,23 @@ export class Tisch extends DurableObject<Env> {
 
     if (path === 'pruefen') {
       if (await this.isGm(request, meta)) return json({ rolle: 'sl' });
-      if (await this.isPlayer(request, meta)) return json({ rolle: 'spieler' });
+      const p = await this.player(request);
+      if (p) return json({ rolle: 'spieler', player: { id: p.id, name: p.name } });
+      if (await this.isGuest(request, meta)) return json({ rolle: 'spieler' });
       return json({ fehler: 'Nicht berechtigt.' }, 403);
     }
 
     if (request.method !== 'POST') return json({ fehler: 'Unbekannte Adresse.' }, 404);
+    if (path === 'beitreten') return this.join(request, meta);
     if (!(await this.isGm(request, meta))) return json({ fehler: 'Nicht berechtigt.' }, 403);
     await this.touch();
+    await this.markSl();
+    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+    const str = (k: string): string => (typeof body?.[k] === 'string' ? (body[k] as string) : '');
 
     if (path === 'zeigen') {
-      const body = (await request.json().catch(() => null)) as { title?: unknown; image?: unknown } | null;
-      const title = typeof body?.title === 'string' ? body.title.trim().slice(0, 200) : '';
-      const image = typeof body?.image === 'string' && isImageHash(body.image) ? body.image : null;
+      const title = str('title').trim().slice(0, 200);
+      const image = isImageHash(str('image')) ? str('image') : null;
       if (title === '' && !image) return json({ fehler: 'Nichts zu zeigen.' }, 400);
       if (image && this.sql.exec('SELECT 1 FROM bild WHERE hash = ?', image).toArray().length === 0) {
         return json({ fehler: 'Das Bild fehlt beim Dienst.' }, 409);
@@ -274,8 +491,7 @@ export class Tisch extends DurableObject<Env> {
       return json({ history });
     }
     if (path === 'geraet-trennen') {
-      const body = (await request.json().catch(() => null)) as { device?: unknown } | null;
-      const device = typeof body?.device === 'string' ? body.device : '';
+      const device = str('device');
       this.sql.exec('DELETE FROM geraet WHERE id = ?', device);
       for (const ws of this.ctx.getWebSockets('spieler')) {
         const a = ws.deserializeAttachment() as Attachment | null;
@@ -285,58 +501,160 @@ export class Tisch extends DurableObject<Env> {
       return json({ ok: true });
     }
     if (path === 'neuer-code') {
+      // Nur der Code wechselt. Spieler, ihre Schlüssel, Geräte und Figuren bleiben; getrennt werden nur Geräte, die
+      // allein mit dem alten Code verbunden sind.
       const code = token(10);
       await this.ctx.storage.put('meta', { ...meta, codeHash: await sha256(code) });
-      for (const ws of this.ctx.getWebSockets('spieler')) this.dismiss(ws, CLOSE_REMOVED, 'Neuer Einladungslink');
-      this.sql.exec('DELETE FROM geraet');
+      for (const ws of this.ctx.getWebSockets('spieler')) {
+        const a = ws.deserializeAttachment() as Attachment | null;
+        if (!a?.player) this.dismiss(ws, CLOSE_REMOVED, 'Neuer Einladungslink');
+      }
       this.tellGm();
       const out: NewCode = { code };
       return json(out);
     }
+    if (path === 'spieler-link') {
+      const id = str('player');
+      if (!this.hasPlayer(id)) return json({ fehler: 'Diesen Spieler gibt es nicht.' }, 404);
+      const key = token(40);
+      // Weltwerk bekommt den neuen Schlüssel direkt – ein noch offener aus dem Beitritt gilt ohnehin nicht mehr.
+      this.sql.exec('UPDATE spieler SET schluessel = ?, gesperrt = 0, offen = NULL WHERE id = ?', await sha256(key), id);
+      for (const ws of this.ctx.getWebSockets(playerTag(id))) this.dismiss(ws, CLOSE_REMOVED, 'Neuer persönlicher Link');
+      this.tellGm();
+      const out: NewPlayerKey = { player: id, key };
+      return json(out);
+    }
+    if (path === 'spieler-sperren') {
+      const id = str('player');
+      if (!this.hasPlayer(id)) return json({ fehler: 'Diesen Spieler gibt es nicht.' }, 404);
+      const blocked = body?.['blocked'] !== false;
+      this.sql.exec('UPDATE spieler SET gesperrt = ? WHERE id = ?', blocked ? 1 : 0, id);
+      if (blocked) for (const ws of this.ctx.getWebSockets(playerTag(id))) this.dismiss(ws, CLOSE_REMOVED, 'Gesperrt');
+      this.tellGm();
+      return json({ ok: true, blocked });
+    }
+    if (path === 'figur-zuordnen') {
+      const id = str('player');
+      const doc = this.loadChar(str('char'));
+      if (!doc) return json({ fehler: 'Diese Figur gibt es nicht.' }, 404);
+      if (!this.hasPlayer(id)) return json({ fehler: 'Diesen Spieler gibt es nicht.' }, 404);
+      if (doc.owner === id) return json({ ok: true, rev: doc.rev });
+      // Neuer rev: Weltwerk muss den neuen Besitzer erst speichern, bevor der Tisch aufgelöst werden darf.
+      const next: CharDoc = { ...doc, owner: id, rev: doc.rev + 1 };
+      this.saveChar(next);
+      this.spreadChar({ t: 'char', char: next.id, owner: next.owner, rev: next.rev, e: next.e, full: true });
+      this.tellGm();
+      return json({ ok: true, rev: next.rev });
+    }
+    if (path === 'spieler-entfernen') {
+      const id = str('player');
+      if (!this.hasPlayer(id)) return json({ fehler: 'Diesen Spieler gibt es nicht.' }, 404);
+      const chars = this.sql.exec<{ id: string; rev: number; spieler: string }>('SELECT id, rev, spieler FROM figur WHERE spieler = ?', id).toArray();
+      if (!mayRemovePlayer(await this.slAcked(), chars.map((c) => ({ id: c.id, rev: c.rev, owner: c.spieler })), id)) {
+        return json({ fehler: 'Weltwerk hat noch nicht alle Figuren dieses Spielers gesichert. Erst abholen, dann entfernen.' }, 409);
+      }
+      for (const ws of this.ctx.getWebSockets(playerTag(id))) this.dismiss(ws, CLOSE_REMOVED, 'Vom Tisch entfernt');
+      this.sql.exec('DELETE FROM figur WHERE spieler = ?', id);
+      this.sql.exec('DELETE FROM geraet WHERE spieler = ?', id);
+      this.sql.exec('DELETE FROM spieler WHERE id = ?', id);
+      this.tellGm();
+      return json({ ok: true });
+    }
     if (path === 'aufloesen') {
-      for (const ws of this.ctx.getWebSockets()) this.dismiss(ws, CLOSE_DISSOLVED, 'Tisch aufgelöst');
-      await this.ctx.storage.deleteAlarm();
-      await this.ctx.storage.deleteAll();
-      this.ready = false;
+      const chars = this.charRevs();
+      const slAcked = await this.slAcked();
+      if (!mayDissolve(slAcked, chars)) {
+        const missing = chars.filter((c) => (slAcked[c.id] ?? -1) < c.rev).map((c) => c.id);
+        return json({ fehler: 'Weltwerk hat noch nicht alle Figuren gesichert. Erst abholen, dann löschen.', offen: missing }, 409);
+      }
+      await this.wipe();
       return json({ ok: true });
     }
     return json({ fehler: 'Unbekannte Adresse.' }, 404);
   }
 
-  /** Bilder, die weder gezeigt werden noch in „Bisher gezeigt“ stehen, fallen weg – frisch hochgeladene erst später. */
+  private hasPlayer(id: string): boolean {
+    return isToken(id) && this.sql.exec('SELECT 1 FROM spieler WHERE id = ?', id).toArray().length > 0;
+  }
+
+  /** Mit dem Einladungscode ein persönlicher Spieler werden. Gespeichert wird nur die Prüfsumme des Schlüssels. */
+  private async join(request: Request, meta: Meta): Promise<Response> {
+    const body = (await request.json().catch(() => null)) as { code?: unknown; name?: unknown } | null;
+    const code = typeof body?.code === 'string' ? body.code : null;
+    if (!isToken(code, 6, 40) || (await sha256(code)) !== meta.codeHash) return json({ fehler: 'Der Einladungslink stimmt nicht (mehr).' }, 403);
+    const name = cleanPlayerName(body?.name);
+    if (!name) return json({ fehler: 'Bitte einen Namen eingeben.' }, 400);
+    const count = this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM spieler').one().n;
+    if (!mayAddPlayer(count)) return json({ fehler: 'Am Tisch ist kein Platz für weitere Spieler. Frag deinen Spielleiter.' }, 409);
+    const player = token(12);
+    const key = token(40);
+    const now = Date.now();
+    // Der Schlüssel bleibt im Klartext nur, bis Weltwerk ihn gespeichert hat (für „Persönlichen Link kopieren“).
+    this.sql.exec('INSERT INTO spieler (id, name, schluessel, erstellt, gesehen, gesperrt, offen) VALUES (?, ?, ?, ?, ?, 0, ?)', player, name, await sha256(key), now, now, key);
+    await this.touch();
+    this.tellGm();
+    const out: JoinReply = { player, key, name };
+    return json(out, 201);
+  }
+
+  /** Bilder, die weder gezeigt werden, in „Bisher gezeigt“ stehen noch Bild einer Figur sind, fallen weg – frisch hochgeladene erst später. */
   private prune(history: ShownItem[]): void {
-    const keep = history.map((h) => h.image).filter((h): h is string => h !== null);
+    const keep = new Set(history.map((h) => h.image).filter((h): h is string => h !== null));
+    for (const r of this.sql.exec<{ h: string | null }>("SELECT json_extract(daten, '$.img.v') AS h FROM figur").toArray()) {
+      if (typeof r.h === 'string' && isImageHash(r.h)) keep.add(r.h);
+    }
+    const list = [...keep];
     const old = Date.now() - FRESH_MS;
-    if (keep.length === 0) this.sql.exec('DELETE FROM bild WHERE am < ?', old);
-    else this.sql.exec(`DELETE FROM bild WHERE am < ? AND hash NOT IN (${keep.map(() => '?').join(',')})`, old, ...keep);
+    if (list.length === 0) this.sql.exec('DELETE FROM bild WHERE am < ?', old);
+    else this.sql.exec(`DELETE FROM bild WHERE am < ? AND hash NOT IN (${list.map(() => '?').join(',')})`, old, ...list);
   }
 
   private async image(request: Request, meta: Meta, hash: string): Promise<Response> {
     if (request.method === 'PUT') {
-      if (!(await this.isGm(request, meta))) return json({ fehler: 'Nicht berechtigt.' }, 403);
+      // Hochladen dürfen der Spielleiter und persönliche Spieler (Bild ihrer Figur), nicht Gäste mit dem Code.
+      const uploader: Who | null = (await this.isGm(request, meta)) ? { role: 'sl' } : await this.player(request).then((p) => (p ? { role: 'player', id: p.id } : null));
+      if (!uploader) return json({ fehler: 'Nicht berechtigt.' }, 403);
       const type = request.headers.get('Content-Type') ?? '';
       if (!/^image\/(jpeg|png|webp|gif)$/.test(type)) return json({ fehler: 'Nur Bilder.' }, 415);
       const data = await request.arrayBuffer();
       if (data.byteLength === 0 || data.byteLength > IMAGE_LIMIT) return json({ fehler: 'Das Bild ist zu groß.' }, 413);
       if ((await sha256(data)) !== hash) return json({ fehler: 'Das Bild kam beschädigt an.' }, 400);
+      if (this.sql.exec('SELECT 1 FROM bild WHERE hash = ?', hash).toArray().length > 0) {
+        this.sql.exec('UPDATE bild SET am = ? WHERE hash = ?', Date.now(), hash);
+        return json({ ok: true }, 201);
+      }
       this.prune((await this.shown()).history);
-      const count = this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM bild').one().n;
-      if (count >= IMAGE_COUNT_LIMIT) return json({ fehler: 'Der Tisch hat gerade zu viele Bilder. Leere „Bisher gezeigt“ und versuche es noch einmal.' }, 507);
-      this.sql.exec('INSERT OR REPLACE INTO bild (hash, typ, daten, am) VALUES (?, ?, ?, ?)', hash, type, data, Date.now());
+      const slImages = this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM bild WHERE von IS NULL').one().n;
+      const playerLoose =
+        uploader.role === 'player'
+          ? this.sql
+              .exec<{ n: number }>(
+                "SELECT COUNT(*) AS n FROM bild WHERE von = ? AND hash NOT IN (SELECT json_extract(daten, '$.img.v') FROM figur WHERE json_extract(daten, '$.img.v') IS NOT NULL)",
+                uploader.id,
+              )
+              .one().n
+          : 0;
+      if (!mayStoreImage(uploader, { slImages, playerLoose }, IMAGE_COUNT_LIMIT)) {
+        return uploader.role === 'sl'
+          ? json({ fehler: 'Der Tisch hat gerade zu viele Bilder. Leere „Bisher gezeigt“ und versuche es noch einmal.' }, 507)
+          : json({ fehler: 'Gerade zu viele Bilder auf einmal. Bitte in ein paar Minuten noch einmal.' }, 429);
+      }
+      this.sql.exec('INSERT OR REPLACE INTO bild (hash, typ, daten, am, von) VALUES (?, ?, ?, ?, ?)', hash, type, data, Date.now(), uploader.role === 'player' ? uploader.id : null);
       await this.touch();
       return json({ ok: true }, 201);
     }
     const gm = await this.isGm(request, meta);
-    if (!gm && !(await this.isPlayer(request, meta))) return reply(null, 403);
+    const mine = !gm && (await this.player(request)) !== null;
+    if (!gm && !mine && !(await this.isGuest(request, meta))) return reply(null, 403);
     const row = this.sql.exec<{ typ: string; daten: ArrayBuffer }>('SELECT typ, daten FROM bild WHERE hash = ?', hash).toArray()[0];
-    // Für den Spielleiter heißt „fehlt“ nur „noch hochladen“ – 200 mit Angabe, damit kein Fehler in der Konsole steht.
-    if (!row) return gm && request.method === 'HEAD' ? reply(null, 204) : reply(null, 404);
+    // „Fehlt“ heißt für Hochladende nur „noch hochladen“ – 204, damit kein Fehler in der Konsole steht.
+    if (!row) return (gm || mine) && request.method === 'HEAD' ? reply(null, 204) : reply(null, 404);
     const headers = { 'Content-Type': row.typ, 'Cache-Control': 'private, max-age=31536000, immutable' };
     return reply(request.method === 'HEAD' ? null : row.daten, 200, headers);
   }
 
-  /** Neues Gerät eintragen; ist der Tisch voll, macht das am längsten nicht gesehene, nicht verbundene Platz. */
-  private admit(device: string, name: string): boolean {
+  /** Gerät eintragen; ist der Tisch voll, macht das am längsten nicht gesehene, nicht verbundene Platz. */
+  private admit(device: string, name: string, player: string | null): boolean {
     const known = this.sql.exec('SELECT 1 FROM geraet WHERE id = ?', device).toArray().length > 0;
     if (!known) {
       const count = this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM geraet').one().n;
@@ -350,7 +668,7 @@ export class Tisch extends DurableObject<Env> {
         this.sql.exec('DELETE FROM geraet WHERE id = ?', oldest.id);
       }
     }
-    this.sql.exec('INSERT OR REPLACE INTO geraet (id, name, gesehen) VALUES (?, ?, ?)', device, name, Date.now());
+    this.sql.exec('INSERT OR REPLACE INTO geraet (id, name, gesehen, spieler) VALUES (?, ?, ?, ?)', device, name, Date.now(), player);
     return true;
   }
 
@@ -359,38 +677,140 @@ export class Tisch extends DurableObject<Env> {
     const q = new URL(request.url).searchParams;
     const role = q.get('rolle') === 'sl' ? 'sl' : 'spieler';
     let attachment: Attachment;
+    const tags: string[] = [role];
     if (role === 'sl') {
       if (!(await this.isGm(request, meta))) return json({ fehler: 'Nicht berechtigt.' }, 403);
-      attachment = { role, device: 'sl', name: 'Spielleitung' };
+      attachment = { role, device: 'sl', name: 'Spielleitung', player: null };
       await this.touch();
+      await this.markSl();
     } else {
-      if (!(await this.isPlayer(request, meta))) return json({ fehler: 'Der Einladungslink stimmt nicht (mehr).' }, 403);
       const device = q.get('geraet');
       if (!isToken(device, 8, 40)) return json({ fehler: 'Gerät unbekannt.' }, 400);
-      const name = (q.get('name') ?? '').trim().slice(0, 40) || 'Ohne Namen';
-      if (!this.admit(device, name)) return json({ fehler: 'Am Tisch ist gerade kein Platz mehr.' }, 409);
-      attachment = { role, device, name };
+      if (q.has('p')) {
+        const p = await this.player(request);
+        if (!p) return json({ fehler: 'Dieser persönliche Link gilt nicht (mehr). Bitte deinen Spielleiter um einen neuen.' }, 403);
+        // Das Gerät trägt seinen eigenen Namen („iPhone · Startbildschirm“), damit der Spielleiter Geräte unterscheiden kann.
+        if (!this.admit(device, personalDeviceName(q.get('name'), p.name), p.id)) return json({ fehler: 'Am Tisch ist gerade kein Platz mehr.' }, 409);
+        this.sql.exec('UPDATE spieler SET gesehen = ? WHERE id = ?', Date.now(), p.id);
+        attachment = { role, device, name: p.name, player: p.id };
+        tags.push(playerTag(p.id));
+        await this.touch();
+      } else {
+        if (!(await this.isGuest(request, meta))) return json({ fehler: 'Der Einladungslink stimmt nicht (mehr).' }, 403);
+        const name = (q.get('name') ?? '').trim().slice(0, 40) || 'Ohne Namen';
+        if (!this.admit(device, name, null)) return json({ fehler: 'Am Tisch ist gerade kein Platz mehr.' }, 409);
+        attachment = { role, device, name, player: null };
+      }
     }
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
-    this.ctx.acceptWebSocket(server, [role]);
+    this.ctx.acceptWebSocket(server, tags);
     server.serializeAttachment(attachment);
     const { shown, history } = await this.shown();
-    this.send(server, { t: 'hello', name: attachment.name, shown, history });
-    if (role === 'sl') this.send(server, { t: 'players', players: this.players() });
+    const who = this.whoOf(attachment);
+    const hello = helloMessage({
+      name: attachment.name,
+      shown,
+      history,
+      now: Date.now(),
+      player: attachment.player ? { id: attachment.player, name: attachment.name } : null,
+      docs: who ? this.charMetaRows(who) : [],
+      who: who ?? { role: 'player', id: '' },
+      fieldSet: await this.fieldSet(),
+    });
+    this.send(server, hello);
+    if (role === 'sl') this.send(server, this.players());
     else this.tellGm();
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  override async webSocketMessage(): Promise<void> {
-    // Geräte senden nichts außer „ping“ (das beantwortet Cloudflare selbst).
+  override async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
+    // „ping“ beantwortet Cloudflare selbst; alles andere ist eine Nachricht aus playerProtocol.
+    if (typeof raw !== 'string') return;
+    const a = ws.deserializeAttachment() as Attachment | null;
+    if (!a || !(await this.meta())) return;
+    this.tables();
+    const msg = parseClientMessage(raw);
+    if (!msg) return;
+    const who = this.whoOf(a);
+
+    if (msg.t === 'sync') {
+      if (!who) return;
+      for (const m of syncReply(msg.known, this.loadChars(who), who)) this.send(ws, m);
+      return;
+    }
+    if (msg.t === 'push') {
+      await this.push(ws, msg, who);
+      return;
+    }
+    if (who?.role !== 'sl') return;
+    if (msg.t === 'stored') {
+      await this.markSl();
+      if (Object.keys(msg.revs).length) {
+        const next = recordStored(await this.slAcked(), msg.revs, this.charRevs());
+        await this.ctx.storage.put(SL_ACKED, next);
+      }
+      // Weltwerk hat diese Schlüssel gespeichert: hier gilt wieder nur die Prüfsumme.
+      for (const id of msg.keys ?? []) this.sql.exec('UPDATE spieler SET offen = NULL WHERE id = ? AND offen IS NOT NULL', id);
+      return;
+    }
+    if (msg.t === 'fieldSet') {
+      if (msg.fieldSet && jsonBytes(msg.fieldSet) > FIELDSET_LIMIT) return;
+      await this.ctx.storage.put(FIELD_SET, msg.fieldSet);
+      this.broadcast({ t: 'fieldSet', fieldSet: msg.fieldSet });
+    }
+  }
+
+  private async push(ws: WebSocket, msg: PushMessage, who: Who | null): Promise<void> {
+    // Bremse je Verbindung: zu schnell → nicht annehmen (kein ack); das Gerät behält es im Ausgang und schickt es wieder.
+    const taken = takeToken(this.buckets.get(ws), Date.now(), who?.role === 'sl' ? PUSH_RATE.sl : PUSH_RATE.player);
+    this.buckets.set(ws, taken.bucket);
+    if (!taken.ok) return;
+    if (!who) {
+      // Nur mit dem Einladungscode verbunden: darf keine Figur schreiben.
+      this.send(ws, { t: 'refused', char: msg.char, paths: Object.keys(msg.e).sort(), reason: 'owner' });
+      return;
+    }
+    const stored = this.loadChar(msg.char);
+    if (!stored && who.role === 'sl' && msg.create && !(msg.owner && this.hasPlayer(msg.owner))) {
+      this.send(ws, { t: 'refused', char: msg.char, paths: Object.keys(msg.e).sort(), reason: 'owner' });
+      return;
+    }
+    const owned = who.role === 'player' && !stored ? this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM figur WHERE spieler = ?', who.id).one().n : 0;
+    const result = acceptPush(stored, msg, who, Date.now(), owned);
+    if (result.write && result.stored) {
+      // Bremse je Tisch und Tag: darüber nichts schreiben und nichts bestätigen (bleibt im Ausgang der Geräte).
+      if (!(await this.countWrite())) return;
+      this.saveChar(result.stored);
+    }
+    if (result.ack) this.send(ws, result.ack);
+    if (result.refused) this.send(ws, result.refused);
+    if (result.lost) this.broadcast(result.lost, 'sl');
+    if (result.broadcast) {
+      this.spreadChar(result.broadcast);
+      // Neue Figur oder neuer Name: „Spieler am Tisch“ auffrischen.
+      if (!stored || 'name' in result.broadcast.e) this.tellGm();
+    }
+  }
+
+  /** Einen geschriebenen Figuren-Stand zählen; false = für heute ist die Grenze des Tisches erreicht. */
+  private async countWrite(): Promise<boolean> {
+    this.writes ??= (await this.ctx.storage.get<DayCount>(WRITES)) ?? null;
+    const before = this.writes;
+    const r = countWrite(this.writes, Date.now());
+    this.writes = r.count;
+    if (!r.ok) return false;
+    if (!before || before.day !== r.count.day || r.count.n % WRITES_SAVE_EVERY === 0) await this.ctx.storage.put(WRITES, r.count);
+    return true;
   }
 
   override async webSocketClose(ws: WebSocket): Promise<void> {
     const a = ws.deserializeAttachment() as Attachment | null;
     if (a?.role !== 'spieler' || !(await this.meta())) return;
     this.tables();
-    this.sql.exec('UPDATE geraet SET gesehen = ? WHERE id = ?', Date.now(), a.device);
+    const now = Date.now();
+    this.sql.exec('UPDATE geraet SET gesehen = ? WHERE id = ?', now, a.device);
+    if (a.player) this.sql.exec('UPDATE spieler SET gesehen = ? WHERE id = ?', now, a.player);
     this.tellGm(ws);
   }
 

@@ -1,0 +1,977 @@
+/*
+ * Gemeinsamer Charakterbogen (Spieler-App und Weltwerk). Ruhig: Flächen statt Kästen, feine Linien, kleine Radien,
+ * Inter, Gold nur für Gewähltes, Rot nur für Gefahr. Nutzt die Farben des Gastgebers (--bg, --surface, --line, --text,
+ * --gold …) mit dunklen Vorgaben. Alle Klassen beginnen mit „cs-“. Schmal (Handy, ab 320 px) mit Reitern, breit
+ * (ab 640 px Bogenbreite) nebeneinander – gemessen an der Breite des Bogens, nicht des Fensters.
+ */
+
+.cs-sheet {
+  --cs-bg: var(--bg, #16171a);
+  --cs-surface: var(--surface, #222328);
+  --cs-line: var(--line, rgba(255, 255, 255, 0.075));
+  --cs-line-strong: var(--line-strong, rgba(255, 255, 255, 0.13));
+  --cs-text: var(--text, #e7e4dd);
+  --cs-text-2: var(--text-2, #a7a399);
+  --cs-text-3: var(--text-3, #6e6b64);
+  --cs-gold: var(--gold, #cba862);
+  --cs-gold-line: var(--gold-line, rgba(203, 168, 98, 0.45));
+  --cs-gold-soft: var(--gold-soft, rgba(203, 168, 98, 0.13));
+  --cs-red: var(--red, #d4634f);
+  --cs-hover: var(--hover, rgba(255, 255, 255, 0.045));
+  container-type: inline-size;
+  container-name: cs;
+  color: var(--cs-text);
+  font-family: 'Inter Variable', 'Inter', system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cs-sheet *,
+.cs-sheet *::before,
+.cs-sheet *::after {
+  box-sizing: border-box;
+}
+
+.cs-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Ohne Gewicht (:where), damit die eigenen Klassen Größe und Stärke der Schrift bestimmen. */
+:where(.cs-sheet) :where(button, input, textarea) {
+  font: inherit;
+  color: inherit;
+}
+
+.cs-sheet button {
+  cursor: pointer;
+}
+
+.cs-sheet button:disabled {
+  cursor: default;
+}
+
+.cs-sheet :focus-visible {
+  outline: 1px solid var(--cs-gold-line);
+  outline-offset: 1px;
+}
+
+.cs-muted {
+  color: var(--cs-text-3);
+}
+
+.cs-empty {
+  margin: 4px 0;
+  font-size: 14px;
+}
+
+.cs-readonly {
+  display: inline-block;
+}
+
+.cs-multiline {
+  white-space: pre-wrap;
+}
+
+/* ---------------------------------------------------------------- Eingaben */
+
+.cs-field {
+  width: 100%;
+  min-width: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 6px 8px;
+  min-height: 36px;
+}
+
+.cs-field:hover {
+  border-color: var(--cs-line);
+}
+
+.cs-field:focus {
+  outline: none;
+  border-color: var(--cs-line-strong);
+  background: var(--cs-surface);
+}
+
+.cs-field::placeholder,
+.cs-sheet input::placeholder,
+.cs-sheet textarea::placeholder {
+  color: var(--cs-text-3);
+}
+
+.cs-num {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.cs-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--cs-line-strong);
+  border-radius: 4px;
+  background: transparent;
+  white-space: nowrap;
+}
+
+.cs-btn:hover:not(:disabled) {
+  background: var(--cs-hover);
+}
+
+.cs-btn:disabled {
+  color: var(--cs-text-3);
+  border-color: var(--cs-line);
+}
+
+.cs-btn.cs-danger {
+  color: var(--cs-red);
+  border-color: var(--cs-red);
+}
+
+.cs-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--cs-text-2);
+}
+
+.cs-icon:hover:not(:disabled) {
+  background: var(--cs-hover);
+  color: var(--cs-text);
+}
+
+.cs-icon:disabled {
+  color: var(--cs-text-3);
+}
+
+.cs-chip {
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--cs-line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--cs-text-2);
+  font-size: 14px;
+}
+
+.cs-chip.cs-on {
+  color: var(--cs-gold);
+  border-color: var(--cs-gold-line);
+  background: var(--cs-gold-soft);
+}
+
+.cs-h {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--cs-text-2);
+}
+
+.cs-pane > .cs-h:first-child,
+.cs-pane > div:first-child > .cs-h:first-child {
+  margin-top: 18px;
+}
+
+* + .cs-h {
+  margin-top: 16px;
+}
+
+.cs-notice {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 2px solid var(--cs-line-strong);
+  color: var(--cs-text-2);
+  font-size: 14px;
+}
+
+.cs-hint {
+  display: block;
+  font-size: 12px;
+  color: var(--cs-text-3);
+}
+
+.cs-hints {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--cs-text-3);
+}
+
+/* ---------------------------------------------------------------- Kopf */
+
+.cs-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cs-portrait {
+  position: relative;
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--cs-surface);
+  border: 1px solid var(--cs-line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.cs-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.cs-initial {
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--cs-text-3);
+}
+
+.cs-portrait-add {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  color: var(--cs-text-3);
+}
+
+.cs-portrait-btn:hover {
+  border-color: var(--cs-line-strong);
+}
+
+.cs-head-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cs-name {
+  width: 100%;
+  min-width: 0;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 2px 6px;
+  margin-left: -6px;
+}
+
+.cs-name:hover {
+  border-color: var(--cs-line);
+}
+
+.cs-name:focus {
+  outline: none;
+  border-color: var(--cs-line-strong);
+  background: var(--cs-surface);
+}
+
+.cs-identity {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 4px -6px;
+}
+
+.cs-identity .cs-ident {
+  flex: 1;
+  min-width: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--cs-text-2);
+  padding: 2px 6px;
+}
+
+.cs-identity .cs-ident:hover {
+  border-color: var(--cs-line);
+}
+
+.cs-identity .cs-ident:focus {
+  border-color: var(--cs-line-strong);
+  background: var(--cs-surface);
+  color: var(--cs-text);
+}
+
+.cs-xp {
+  width: 72px;
+}
+
+.cs-text {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  min-height: 72px;
+  line-height: 1.5;
+}
+
+.cs-pane-story > .cs-field:not(.cs-text) {
+  width: 100%;
+}
+
+.cs-sense {
+  min-width: 34px;
+  text-align: center;
+  font-weight: 650;
+}
+
+.cs-head-sub {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cs-level {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--cs-text-2);
+  font-size: 14px;
+}
+
+.cs-level .cs-field {
+  width: 48px;
+  color: var(--cs-text);
+}
+
+/* ---------------------------------------------------------------- Attribute */
+
+.cs-abilities {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cs-ability {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 4px 6px;
+  border: 1px solid var(--cs-line);
+  border-radius: 6px;
+  background: var(--cs-surface);
+  min-width: 0;
+}
+
+.cs-ability-label {
+  font-size: 12px;
+  color: var(--cs-text-2);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cs-ability-label .cs-long {
+  display: none;
+}
+
+.cs-ability-mod {
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.cs-ability-score {
+  width: 52px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--cs-text-2);
+  background: transparent;
+  border: 1px solid var(--cs-line);
+  border-radius: 999px;
+  padding: 2px 4px;
+  min-height: 30px;
+  font-variant-numeric: tabular-nums;
+}
+
+input.cs-ability-score:focus {
+  outline: none;
+  border-color: var(--cs-line-strong);
+  color: var(--cs-text);
+  background: var(--cs-bg);
+}
+
+/* ---------------------------------------------------------------- Kennzahlen */
+
+.cs-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  padding: 2px 0;
+  border-top: 1px solid var(--cs-line);
+  border-bottom: 1px solid var(--cs-line);
+}
+
+.cs-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 4px;
+  min-width: 0;
+}
+
+.cs-stat-value {
+  width: 100%;
+  min-width: 0;
+  text-align: center;
+  font-size: 19px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 0 2px;
+  min-height: 30px;
+  line-height: 28px;
+}
+
+input.cs-stat-value:hover {
+  border-color: var(--cs-line);
+}
+
+input.cs-stat-value:focus {
+  outline: none;
+  border-color: var(--cs-line-strong);
+  background: var(--cs-surface);
+}
+
+.cs-stat-label {
+  font-size: 12px;
+  hyphens: manual;
+  color: var(--cs-text-2);
+  text-align: center;
+  line-height: 1.25;
+}
+
+/* ---------------------------------------------------------------- Trefferpunkte */
+
+.cs-hp {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--cs-line);
+  border-radius: 6px;
+  background: var(--cs-surface);
+}
+
+.cs-hp-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cs-hp-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--cs-text-2);
+}
+
+.cs-hp-values {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.cs-hp-cur,
+.cs-hp-max {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  padding: 0 2px;
+}
+
+.cs-hp-cur {
+  width: 3.2ch;
+  min-width: 52px;
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.cs-hp-max {
+  width: 3ch;
+  min-width: 42px;
+  font-size: 18px;
+  color: var(--cs-text-2);
+}
+
+input.cs-hp-cur:hover,
+input.cs-hp-max:hover {
+  border-color: var(--cs-line);
+}
+
+input.cs-hp-cur:focus,
+input.cs-hp-max:focus {
+  outline: none;
+  border-color: var(--cs-line-strong);
+  background: var(--cs-bg);
+}
+
+.cs-hp-sep {
+  color: var(--cs-text-3);
+  font-size: 18px;
+}
+
+.cs-hp-temp {
+  margin-left: 6px;
+  font-size: 14px;
+  color: var(--cs-text-2);
+  white-space: nowrap;
+}
+
+.cs-down .cs-hp-cur {
+  color: var(--cs-red);
+}
+
+.cs-hp-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.cs-hp-amount {
+  border-color: var(--cs-line-strong);
+  min-height: 40px;
+}
+
+.cs-hp-actions .cs-btn {
+  min-height: 40px;
+  padding: 6px 4px;
+  font-size: 14px;
+}
+
+.cs-hp-first {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--cs-text-2);
+}
+
+.cs-hp-first .cs-field {
+  width: 96px;
+  border-color: var(--cs-line-strong);
+}
+
+.cs-death {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  padding-top: 8px;
+  border-top: 1px solid var(--cs-line);
+}
+
+.cs-death-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.cs-death-label {
+  font-size: 13px;
+  color: var(--cs-text-2);
+  margin-right: 4px;
+  min-width: 82px;
+}
+
+.cs-pip {
+  width: 36px;
+  height: 36px;
+  border: none;
+  background: transparent;
+  position: relative;
+  padding: 0;
+}
+
+.cs-pip::after {
+  content: '';
+  position: absolute;
+  inset: 11px;
+  border-radius: 50%;
+  border: 1px solid var(--cs-line-strong);
+}
+
+.cs-pip.cs-on::after {
+  background: var(--cs-gold);
+  border-color: var(--cs-gold);
+}
+
+.cs-pip.cs-on-danger::after {
+  background: var(--cs-red);
+  border-color: var(--cs-red);
+}
+
+/* ---------------------------------------------------------------- Reiter und Bereiche */
+
+.cs-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--cs-line);
+  margin-bottom: -6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.cs-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.cs-tab {
+  flex: 1 0 auto;
+  padding: 0 10px;
+  white-space: nowrap;
+  min-height: 42px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--cs-text-2);
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.cs-tab.cs-on {
+  color: var(--cs-text);
+  border-bottom-color: var(--cs-gold);
+}
+
+.cs-pane {
+  display: none;
+  min-width: 0;
+}
+
+.cs-pane.cs-active {
+  display: block;
+}
+
+/* ---------------------------------------------------------------- Rettungswürfe und Fertigkeiten */
+
+.cs-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cs-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  border-bottom: 1px solid var(--cs-line);
+}
+
+.cs-row:last-child {
+  border-bottom: none;
+}
+
+.cs-row-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cs-row-ability {
+  font-size: 12px;
+  color: var(--cs-text-3);
+  width: 3ch;
+}
+
+.cs-row-value {
+  min-width: 3ch;
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.cs-dot {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  margin-left: -8px;
+  border: none;
+  background: transparent;
+  position: relative;
+  padding: 0;
+}
+
+.cs-dot::after {
+  content: '';
+  position: absolute;
+  inset: 12px;
+  border-radius: 50%;
+  border: 1px solid var(--cs-line-strong);
+}
+
+.cs-dot.cs-on::after {
+  background: var(--cs-gold);
+  border-color: var(--cs-gold);
+}
+
+.cs-dot.cs-expert::after {
+  background: var(--cs-gold);
+  border-color: var(--cs-gold);
+  box-shadow: 0 0 0 2px var(--cs-bg), 0 0 0 3px var(--cs-gold);
+}
+
+.cs-dot-none::after {
+  border-color: transparent;
+}
+
+/* ---------------------------------------------------------------- Inventar */
+
+.cs-coins {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.cs-coin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 12px;
+  color: var(--cs-text-2);
+}
+
+.cs-coin .cs-field {
+  border-color: var(--cs-line);
+  color: var(--cs-text);
+  padding: 4px;
+}
+
+.cs-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cs-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--cs-line);
+}
+
+.cs-item-name {
+  flex: 1;
+}
+
+.cs-check {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  margin-left: -8px;
+  border: none;
+  background: transparent;
+  position: relative;
+  padding: 0;
+}
+
+.cs-check::after {
+  content: '';
+  position: absolute;
+  inset: 11px;
+  border-radius: 3px;
+  border: 1px solid var(--cs-line-strong);
+}
+
+.cs-check.cs-on::after {
+  background: var(--cs-gold);
+  border-color: var(--cs-gold);
+}
+
+.cs-qty {
+  display: flex;
+  align-items: center;
+}
+
+.cs-qty .cs-icon {
+  width: 32px;
+}
+
+.cs-qty-n {
+  min-width: 2.5ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.cs-add {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.cs-add .cs-field {
+  border-color: var(--cs-line-strong);
+}
+
+/* ---------------------------------------------------------------- Weitere Werte und Notizen */
+
+.cs-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 12px;
+  margin: 0;
+}
+
+.cs-grid-row {
+  min-width: 0;
+}
+
+.cs-grid-row.cs-wide {
+  grid-column: 1 / -1;
+}
+
+.cs-grid dt {
+  font-size: 12px;
+  color: var(--cs-text-2);
+  padding: 4px 0 0;
+}
+
+.cs-grid dd {
+  margin: 0 0 0 -8px;
+}
+
+.cs-value {
+  display: inline-block;
+  padding: 6px 8px;
+}
+
+.cs-notes {
+  display: block;
+  resize: vertical;
+  min-height: 140px;
+  border-color: var(--cs-line);
+  line-height: 1.5;
+}
+
+/* ---------------------------------------------------------------- Breit: alles nebeneinander, keine Reiter */
+
+@container cs (min-width: 640px) {
+  .cs-abilities {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .cs-ability-label .cs-long {
+    display: inline;
+  }
+
+  .cs-ability-label .cs-short {
+    display: none;
+  }
+
+  .cs-tabs {
+    grid-column: 2;
+    grid-row: 1;
+    margin-bottom: 0;
+  }
+
+  .cs-tab-skills {
+    display: none;
+  }
+
+  .cs-tab.cs-on {
+    border-bottom-color: transparent;
+    color: var(--cs-text-2);
+  }
+
+  .cs-tab.cs-wide-on {
+    color: var(--cs-text);
+    border-bottom-color: var(--cs-gold);
+  }
+
+  .cs-hp {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+
+  .cs-hp-top {
+    flex: 1;
+    justify-content: flex-start;
+    gap: 20px;
+  }
+
+  .cs-hp-actions {
+    grid-template-columns: 96px repeat(3, auto);
+  }
+
+  .cs-hp-actions .cs-btn {
+    padding: 6px 14px;
+  }
+
+  .cs-death {
+    flex-basis: 100%;
+  }
+
+  .cs-pane .cs-h:first-child {
+    margin-top: 0;
+  }
+
+  .cs-panes {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    grid-template-rows: auto 1fr;
+    gap: 8px 28px;
+    align-items: start;
+  }
+
+  .cs-pane {
+    display: none;
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .cs-pane.cs-active,
+  .cs-pane.cs-wide-default {
+    display: block;
+  }
+
+  .cs-pane-skills,
+  .cs-pane-skills.cs-active {
+    display: block;
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+
+  .cs-portrait {
+    width: 72px;
+    height: 72px;
+  }
+
+  .cs-name {
+    font-size: 26px;
+  }
+}
+
+

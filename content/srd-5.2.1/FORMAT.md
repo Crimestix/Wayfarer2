@@ -297,7 +297,11 @@ keys.
   `aufrunden(Stufe / 4) + 1`, abilities (default 10) with Mod, `Stä-RW geübt` (0/1) and `Stä-RW =
   [Stä-Mod] + ÜB * [Stä-RW geübt]`, 18 skills with `<Fertigkeit> geübt` (0/1/2 = expertise) and
   `<Fertigkeit> = [<Attr>-Mod] + ÜB * [<Fertigkeit> geübt]`, Passive Wahrnehmung = `10 + Wahrnehmung`, RK, TP,
-  Initiative = `[Ges-Mod]`.
+  Initiative = `[Ges-Mod]`; since 0.1.18 also EP (`xp`, number ≥ 0), Sprachen (`languages`, text) and Übungen
+  (`proficiencies`, text: armour, weapons, tools). The shared player sheet (`src/sheet`, `src/domain/sheet.ts`) finds
+  fields by these keys (`srdFieldId`), else by name. Running state is no field: temporary HP, death saves,
+  inspiration and coins are character entries `st/tempHp`, `st/deathOk`, `st/deathFail`, `st/inspiration`,
+  `st/cp|sp|ep|gp|pp` (charDoc paths), so they never clutter the Werte block.
 - Yes/no values (Konzentration, Ritual, Einstimmung, Wiederholbar, Nachteil auf Heimlichkeit) are text "Ja"/"Nein"
   (no check field type now).
 
