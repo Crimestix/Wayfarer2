@@ -272,6 +272,11 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
       openPage,
       tabRequest,
       openChronicle,
+      openCalendar: () => {
+        flushEditors();
+        setMode('prep');
+        setView('calendar');
+      },
       chronicleRequest,
       createPage,
       requestNewPage,

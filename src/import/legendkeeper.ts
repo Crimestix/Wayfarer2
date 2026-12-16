@@ -1,6 +1,9 @@
 import { DEFAULT_PIN_COLOR, FULL_ZOOM, normalizeZoom, type LabelVisibility, type MapPin, type MapShape, type PageMap, type ZoomRange } from '../domain/map';
 import { newPage } from '../domain/pages';
-import { cleanItem, DEFAULT_TIMELINE_COLOR, type PageTimeline, type TimelineItem, type TimelineLane } from '../domain/timelineTab';
+import {
+  cleanItem, cleanOpacity, DEFAULT_ERA_ICON, DEFAULT_ITEM_ICON, DEFAULT_OPACITY, DEFAULT_TIMELINE_COLOR, EMPTY_TIMELINE, newLane,
+  type PageTimeline, type TimelineItem, type TimelineLane, type TimelinePrecision,
+} from '../domain/timelineTab';
 import { EMPTY_DOC, type DocNode, type FieldRow, type MeterStyle, type Page, type PageTab, type SidebarBlock } from '../domain/types';
 
 /*
@@ -142,11 +145,35 @@ const ICONS: Record<string, string> = {
   sun: 'sun', moon: 'moon', sailboat: 'sailboat', ship: 'ship', trees: 'trees', tree: 'tree-pine', seedling: 'sprout',
   alien: 'ghost', ghost: 'ghost', crown: 'crown', shield: 'shield', sword: 'sword', castle: 'castle', store: 'store',
   flag: 'flag', key: 'key', compass: 'compass', church: 'church', landmark: 'landmark', star: 'star',
+  swords: 'swords', 'swords-laser': 'swords', 'sword-crossed': 'swords', axe: 'axe', 'axe-battle': 'axe', bow: 'target',
+  'bow-arrow': 'target', fire: 'flame', 'fire-flame-curved': 'flame', flame: 'flame', wheat: 'wheat', 'wheat-awn': 'wheat',
+  handshake: 'handshake', 'handshake-simple': 'handshake', gavel: 'gavel', 'scale-balanced': 'scale', coins: 'coins',
+  'sack-dollar': 'coins', gift: 'gift', heart: 'heart', baby: 'baby', 'person-pregnant': 'baby', masks: 'drama',
+  'masks-theater': 'drama', mask: 'drama', clock: 'clock', 'clock-rotate-left': 'clock', bolt: 'zap', 'cloud-bolt': 'cloud-lightning',
+  snowflake: 'snowflake', droplet: 'droplet', water: 'waves', tornado: 'tornado', bomb: 'bomb', 'wand-sparkles': 'wand-sparkles',
+  wand: 'wand', 'wand-magic': 'wand', 'wand-magic-sparkles': 'wand-sparkles', anchor: 'anchor', tent: 'tent', 'campground': 'tent',
+  'flag-pennant': 'flag', 'chess-rook': 'castle', 'tower-observation': 'castle', 'building-columns': 'landmark', feather: 'feather',
+  'feather-pointed': 'feather', eye: 'eye', lightbulb: 'lightbulb', lock: 'lock', bone: 'bone', bug: 'bug', paw: 'dog',
+  dog: 'dog', cat: 'cat', crow: 'bird', dove: 'bird', fish: 'fish', 'hammer-war': 'hammer', hammer: 'hammer', anvil: 'anvil',
+  'flask': 'flask', 'flask-round-potion': 'flask', 'mug-hot': 'beer', 'beer-mug': 'beer', 'wine-glass': 'wine', utensils: 'utensils',
+  footprints: 'footprints', 'shoe-prints': 'footprints', route: 'route', signpost: 'signpost', 'sign-post': 'signpost',
+  'calendar-days': 'calendar', 'calendar-star': 'calendar', telescope: 'telescope', 'person': 'user', 'chess-king': 'crown',
 };
 
 export function lkIcon(glyph: string): string {
   const name = glyph.replace(/^fa[srlb]? fa-/, '').trim();
   return ICONS[name] ?? 'file';
+}
+
+/** Symbol eines Zeitleisten-Ereignisses; Unbekanntes wird zum Kalenderblatt (bzw. zur Sanduhr bei Zeitaltern). */
+function lkEventIcon(glyph: string, era: boolean): string {
+  const icon = lkIcon(glyph);
+  return icon === 'file' && glyph.replace(/^fa[srlb]? fa-/, '').trim() !== 'file' ? (era ? DEFAULT_ERA_ICON : DEFAULT_ITEM_ICON) : icon;
+}
+
+/** LegendKeepers „detail“ (1 Jahr, 2 Monat, 3 Tag, 4 Uhrzeit) als Genauigkeit; ohne Angabe tagesgenau. */
+function lkPrecision(detail: unknown): TimelinePrecision {
+  return detail === 1 ? 'year' : detail === 2 ? 'month' : detail === 4 ? 'time' : 'day';
 }
 
 // ---------------------------------------------------------------- Text
@@ -760,6 +787,7 @@ export function collectImageUrls(pages: Page[]): string[] {
     if (p.banner && isUrl(p.banner.file)) urls.add(p.banner.file);
     for (const b of p.blocks) if (b.kind === 'image' && isUrl(b.file)) urls.add(b.file);
     for (const t of p.tabs) if (t.map && isUrl(t.map.file)) urls.add(t.map.file);
+    for (const url of collectTimelineImageUrls([p])) urls.add(url);
     for (const doc of [p.content, ...p.tabs.map((t) => t.content)]) {
       walkImages(doc, (n) => {
         if (isUrl(n.attrs?.['file'])) urls.add(n.attrs['file']);
@@ -795,9 +823,35 @@ export function applyImageFiles(pages: Page[], files: ReadonlyMap<string, string
       ...t,
       content: walkImages(t.content, swap),
       ...(t.map && isUrl(t.map.file) ? { map: { ...t.map, file: files.get(t.map.file) ?? null } } : {}),
+      ...(t.timeline ? { timeline: timelineWithFiles(t.timeline, files) } : {}),
     }));
     return { ...p, banner, blocks, content, tabs };
   });
+}
+
+/** Bildadressen der Ereignisse auf Zeitleisten, die noch nicht heruntergeladen sind. */
+export function collectTimelineImageUrls(pages: Page[]): string[] {
+  const urls = new Set<string>();
+  for (const p of pages) for (const t of p.tabs) for (const i of t.timeline?.items ?? []) if (i.image?.source === 'file' && isUrl(i.image.name)) urls.add(i.image.name);
+  return [...urls];
+}
+
+/** Setzt heruntergeladene Bilder an Ereignissen ein; was nicht geladen werden konnte, verliert nur sein Bild. */
+function timelineWithFiles(t: PageTimeline, files: ReadonlyMap<string, string>): PageTimeline {
+  if (!t.items.some((i) => i.image?.source === 'file' && isUrl(i.image.name))) return t;
+  return {
+    ...t,
+    items: t.items.map((i) => {
+      if (i.image?.source !== 'file' || !isUrl(i.image.name)) return i;
+      const file = files.get(i.image.name);
+      return { ...i, image: file ? { ...i.image, name: file } : null };
+    }),
+  };
+}
+
+/** Nur die Ereignisbilder einsetzen (für „Zeitleisten nachholen“). */
+export function applyTimelineImageFiles(pages: Page[], files: ReadonlyMap<string, string>): Page[] {
+  return pages.map((p) => (p.tabs.some((t) => t.timeline) ? { ...p, tabs: p.tabs.map((t) => (t.timeline ? { ...t, timeline: timelineWithFiles(t.timeline, files) } : t)) } : p));
 }
 
 /** Entpackt eine .lk-Datei (gzip) zu JSON. Ungepacktes JSON geht auch. */
@@ -909,8 +963,9 @@ export function repairLkTabs(current: Page[], exp: LkExport, opts: { now: number
 
 /**
  * Zeitleistenreiter aus LegendKeeper. Dort zählt die Zeit in Minuten seit Beginn des Jahres 1 – wie die Weltzeit
- * in Weltwerk; die Zahlen kommen deshalb unverändert an. Spuren behalten ihre Kennung, Ereignisse merken sich ihre
- * Herkunft. Bilder auf Ereignissen bleiben weg (keine Bilder als Schmuck). Ohne lesbare Daten: null.
+ * in Weltwerk; die Zahlen kommen deshalb unverändert an. Spuren behalten ihre Kennung und Größe, Ereignisse ihre
+ * Herkunft, ihr Symbol, ihre Genauigkeit, Deckkraft und ihr Bild (als Netzadresse, bis es heruntergeladen ist).
+ * Ohne lesbare Daten: null.
  */
 export function convertLkTimeline(d: LkDocument, ids: ReadonlySet<string>, makeId: () => string): PageTimeline | null {
   const data = d.timeline;
@@ -922,19 +977,19 @@ export function convertLkTimeline(d: LkDocument, ids: ReadonlySet<string>, makeI
     const id = str(l['id']);
     if (id === '' || laneIds.has(id)) continue;
     laneIds.add(id);
-    lanes.push({ id, name: str(l['name']) });
+    lanes.push(newLane(id, str(l['name']), l['size'] === 'lg' || l['size'] === 'large' ? 'large' : 'small'));
   }
   if (lanes.length === 0) {
     const id = makeId();
     laneIds.add(id);
-    lanes.push({ id, name: '' });
+    lanes.push(newLane(id));
   }
   const items: TimelineItem[] = [];
   for (const e of arr(data['events'])) {
     const item = lkTimelineItem(e, ids, laneIds, makeId);
     if (item) items.push(item);
   }
-  return { lanes, items, sourceId: d.id || null, showSessions: false };
+  return { ...EMPTY_TIMELINE, lanes, items, sourceId: d.id || null, lkFieldsFilled: true };
 }
 
 function lkTimelineItem(e: unknown, ids: ReadonlySet<string>, laneIds: ReadonlySet<string>, makeId: () => string): TimelineItem | null {
@@ -944,6 +999,8 @@ function lkTimelineItem(e: unknown, ids: ReadonlySet<string>, laneIds: ReadonlyS
   const end = typeof e['end'] === 'number' && Number.isFinite(e['end']) && e['end'] > start ? e['end'] : null;
   const lane = str(e['laneId']);
   const color = str(e['color']);
+  const era = str(e['type']) === 'era';
+  const imageUrl = str(e['imageUrl']);
   return cleanItem({
     id: makeId(),
     title: str(e['name']).trim(),
@@ -953,10 +1010,31 @@ function lkTimelineItem(e: unknown, ids: ReadonlySet<string>, laneIds: ReadonlyS
     color: HEX.test(color) ? color.toLowerCase() : DEFAULT_TIMELINE_COLOR,
     pageId: lkLinkTarget(e['sourceUri'], ids) ?? lkLinkTarget(e['uri'], ids),
     note: '',
-    era: false,
+    era,
     sourceId: str(e['id']) || null,
+    icon: lkEventIcon(str(e['iconGlyph']), era),
+    precision: lkPrecision(e['detail']),
+    opacity: e['opacity'] === undefined ? DEFAULT_OPACITY : cleanOpacity(e['opacity']),
+    image: isUrl(imageUrl) ? { source: 'file', name: imageUrl, fit: str(e['imageFit']) === 'tile' ? 'tile' : 'cover' } : null,
   });
 }
+
+/**
+ * Felder, die ältere Übernahmen noch nicht kannten (Symbol, Genauigkeit, Deckkraft, Bild, Größe der Spur), aus der
+ * Sicherung ergänzen – aber nur, wo noch die Vorgabe steht. Was selbst gewählt wurde, bleibt.
+ */
+function fillLkFields(have: TimelineItem, fresh: TimelineItem): TimelineItem {
+  const defaultIcon = have.era ? DEFAULT_ERA_ICON : DEFAULT_ITEM_ICON;
+  return {
+    ...have,
+    icon: have.icon === defaultIcon ? fresh.icon : have.icon,
+    precision: have.precision === 'day' ? fresh.precision : have.precision,
+    opacity: have.opacity === DEFAULT_OPACITY ? fresh.opacity : have.opacity,
+    image: have.image ?? fresh.image,
+  };
+}
+
+const sameItem = (a: TimelineItem, b: TimelineItem) => a.icon === b.icon && a.precision === b.precision && a.opacity === b.opacity && JSON.stringify(a.image) === JSON.stringify(b.image);
 
 /** Stammt das Projekt aus LegendKeeper und hat noch keine übernommene Zeitleiste? */
 export function lacksLkTimelines(pages: Page[]): boolean {
@@ -971,6 +1049,8 @@ export interface TimelineCatchUp {
   timelines: number;
   /** Neue Ereignisse (auf neuen und schon vorhandenen Zeitleisten). */
   events: number;
+  /** Schon vorhandene Ereignisse, die Symbol, Genauigkeit, Deckkraft oder Bild aus der Sicherung bekamen. */
+  filled: number;
 }
 
 /**
@@ -984,6 +1064,7 @@ export function addLkTimelines(current: Page[], exp: LkExport, opts: { now: numb
   const changed: Page[] = [];
   let timelines = 0;
   let events = 0;
+  let filledEvents = 0;
   for (const r of exp.resources) {
     const page = byId.get(r.id);
     if (!page) continue;
@@ -1008,18 +1089,33 @@ export function addLkTimelines(current: Page[], exp: LkExport, opts: { now: numb
       const knownLanes = new Set(have.lanes.map((l) => l.id));
       const newLanes = fresh.lanes.filter((l) => !knownLanes.has(l.id) && fresh.items.some((i) => i.laneId === l.id && i.sourceId !== null && !knownItems.has(i.sourceId)));
       const newItems = fresh.items.filter((i) => i.sourceId !== null && !knownItems.has(i.sourceId));
-      if (newItems.length === 0 && newLanes.length === 0) continue;
+      // Schon vorhandene Ereignisse bekommen nur die neuen Felder, wo noch die Vorgabe steht.
+      // Das geschieht nur ein einziges Mal je Zeitleiste (Kennzeichen lkFieldsFilled): danach bleibt alles, was hier
+      // geändert wurde – auch „Kein Bild“ oder ein Bild, das sich nicht laden ließ.
+      const freshBySource = new Map(fresh.items.filter((i) => i.sourceId !== null).map((i) => [i.sourceId, i]));
+      const filled = have.lkFieldsFilled
+        ? have.items
+        : have.items.map((i) => {
+            const f = i.sourceId !== null ? freshBySource.get(i.sourceId) : undefined;
+            return f ? fillLkFields(i, f) : i;
+          });
+      const freshLanes = new Map(fresh.lanes.map((l) => [l.id, l]));
+      const sizedLanes = have.lkFieldsFilled ? have.lanes : have.lanes.map((l) => (l.size === 'small' && freshLanes.get(l.id)?.size === 'large' ? { ...l, size: 'large' as const } : l));
+      const fieldsChanged = filled.some((i, n) => !sameItem(i, have.items[n] as TimelineItem)) || sizedLanes.some((l, n) => l !== have.lanes[n]);
+      if (newItems.length === 0 && newLanes.length === 0 && !fieldsChanged) continue;
       const lanesAfter = new Set([...knownLanes, ...newLanes.map((l) => l.id)]);
       const timeline: PageTimeline = {
         ...have,
-        lanes: [...have.lanes, ...newLanes],
-        items: [...have.items, ...newItems.map((i) => (i.laneId !== null && !lanesAfter.has(i.laneId) ? { ...i, laneId: null } : i))],
+        lkFieldsFilled: true,
+        lanes: [...sizedLanes, ...newLanes],
+        items: [...filled, ...newItems.map((i) => (i.laneId !== null && !lanesAfter.has(i.laneId) ? { ...i, laneId: null } : i))],
       };
       tabs = tabs.map((t, i) => (i === at ? { ...t, timeline } : t));
       events += newItems.length;
+      if (fieldsChanged) filledEvents += filled.filter((i, n) => !sameItem(i, have.items[n] as TimelineItem)).length;
       touched = true;
     }
     if (touched) changed.push({ ...page, tabs, updatedAt: opts.now });
   }
-  return { pages: changed, timelines, events };
+  return { pages: changed, timelines, events, filled: filledEvents };
 }

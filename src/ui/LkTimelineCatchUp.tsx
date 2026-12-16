@@ -2,7 +2,7 @@
 import { useRef, useState } from 'react';
 import { makeId } from '../domain/pages';
 import { flushEditors } from '../editor/flush';
-import { addLkTimelines, parseLkExport, readLkFile, type LkExport, type TimelineCatchUp } from '../import/legendkeeper';
+import { addLkTimelines, applyTimelineImageFiles, collectTimelineImageUrls, isLkAsset, parseLkExport, readLkFile, type LkExport, type TimelineCatchUp } from '../import/legendkeeper';
 import { useApp, useWorkspace } from './context';
 import { Dialog } from './Menu';
 
@@ -34,17 +34,31 @@ export function LkTimelineCatchUp({ onClose, auto = false, onNever }: { onClose:
     }
   };
 
-  const apply = () => {
+  const apply = async () => {
     if (!exp) return;
+    setBusy(true);
+    // Bilder der Ereignisse zuerst herunterladen (ohne etwas zu ändern); was nicht ankommt, verliert nur sein Bild.
+    const files = new Map<string, string>();
+    const download = ws.store.downloadImage?.bind(ws.store);
+    if (download && found) {
+      for (const url of collectTimelineImageUrls(found.pages).filter(isLkAsset)) {
+        try {
+          files.set(url, await download(url));
+        } catch {
+          // Ohne Bild weiter.
+        }
+      }
+    }
     // Erst alles Geschriebene sichern; dann gegen den Stand von jetzt rechnen, damit nichts Neueres verloren geht.
     flushEditors();
     app.openPage(null);
     const result = addLkTimelines(ws.all(), exp, { now: Date.now(), makeId });
-    if (result.pages.length > 0) ws.put(result.pages, { immediate: true });
+    if (result.pages.length > 0) ws.put(applyTimelineImageFiles(result.pages, files), { immediate: true });
+    setBusy(false);
     setDone(result);
   };
 
-  const nothing = found !== null && found.events + found.timelines === 0;
+  const nothing = found !== null && found.events + found.timelines + found.filled === 0;
 
   return (
     <Dialog title="Zeitleisten aus LegendKeeper nachholen" onClose={busy ? () => undefined : onClose} width={480}>
@@ -53,6 +67,7 @@ export function LkTimelineCatchUp({ onClose, auto = false, onNever }: { onClose:
           <p className="dialog-text">
             Fertig.{done.timelines > 0 && ` ${count(done.timelines, 'Zeitleiste', 'Zeitleisten')} angelegt.`}
             {done.events > 0 && ` ${count(done.events, 'Ereignis', 'Ereignisse')} übernommen.`}
+            {done.filled > 0 && ` ${count(done.filled, 'Ereignis bekam', 'Ereignisse bekamen')} Symbol, Genauigkeit, Deckkraft oder Bild aus LegendKeeper.`}
           </p>
         ) : found ? (
           nothing ? (
@@ -60,8 +75,9 @@ export function LkTimelineCatchUp({ onClose, auto = false, onNever }: { onClose:
           ) : (
             <p className="dialog-text">
               {found.timelines > 0 && `${count(found.timelines, 'Zeitleiste kommt', 'Zeitleisten kommen')} als Reiter zu ihren Seiten. `}
-              Zusammen {count(found.events, 'Ereignis', 'Ereignisse')} mit Zeitpunkt oder Zeitraum, Spur, Farbe und Verweis auf ihre Seite. Zeitleisten, die schon da sind,
-              bekommen nur, was ihnen fehlt; was du dort geändert hast, bleibt. An deinen Texten ändert sich nichts.
+              Zusammen {count(found.events, 'Ereignis', 'Ereignisse')} mit Zeitpunkt oder Zeitraum, Gruppe, Farbe, Symbol, Bild und Verweis auf ihre Seite.
+              {found.filled > 0 && ` ${count(found.filled, 'schon vorhandenes Ereignis bekommt', 'schon vorhandene Ereignisse bekommen')} Symbol, Genauigkeit, Deckkraft oder Bild.`} Zeitleisten,
+              die schon da sind, bekommen nur, was ihnen fehlt; was du dort geändert hast, bleibt. An deinen Texten ändert sich nichts.
             </p>
           )
         ) : (
@@ -94,8 +110,8 @@ export function LkTimelineCatchUp({ onClose, auto = false, onNever }: { onClose:
             <button type="button" className="btn" onClick={onClose}>
               Abbrechen
             </button>
-            <button type="button" className="btn primary" onClick={apply}>
-              Übernehmen
+            <button type="button" className="btn primary" disabled={busy} onClick={() => void apply()}>
+              {busy ? 'Lädt Bilder …' : 'Übernehmen'}
             </button>
           </>
         ) : (

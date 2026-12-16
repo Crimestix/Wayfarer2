@@ -1,499 +1,522 @@
 /**
- * Zeitleistenreiter wie in LegendKeeper: oben der Strahl mit Spuren (Rad = zoomen, Ziehen = verschieben,
- * Doppelklick = neues Ereignis an dieser Stelle), darunter alle Ereignisse als Liste. Rechts wird das gewählte
- * Ereignis bearbeitet. Zeitalter liegen als Band hinter allen Spuren; die Sessions der Chronik lassen sich als
- * eigene Spur einblenden. Gerechnet wird in domain/timelineTab.
+ * Zeitleistenreiter wie in LegendKeeper: drei Ansichten – Liste, Zeitleiste, Kalender –, umgeschaltet über die
+ * schwebende Leiste unten in der Mitte. Dort auch die Werkzeuge Auswählen, Verschieben und Ereignis anlegen.
+ * Links unten die Gruppen (ein- und ausblenden, ordnen), rechts unten der Zoom. Bearbeitet wird im Fenster
+ * „Ereignis bearbeiten“ (Doppelklick oder Rechtsklick → Bearbeiten). Gerechnet wird in domain/timelineTab und
+ * domain/timelineViews; die Sessions der Chronik lassen sich als eigene Spur einblenden.
  */
-import { GanttChart, Maximize2, Plus, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { displayTitle, makeId } from '../domain/pages';
-import { storyIcon } from '../domain/story';
 import {
-  addItem, addLane, addYears, axisTicks, centerView, changeItem, dateDraftOf, fitView, formatHistoryDate, formatItemWhen, itemEnd, laneOf, newItem, packRows, panView, removeItem,
-  removeLane, renameLane, sessionBars, sortedItems, TIMELINE_COLORS, timelineCalendar, timeOfDateDraft, updateTimeline, zoomView,
-  type DateDraft, type PageTimeline, type TimelineItem, type TimeView,
+  CalendarDays, ChartGantt, ChevronDown, ChevronLeft, ChevronRight, DiamondPlus, Eye, GripVertical, Hand, Layers, List, MousePointer2, Plus, Scan, ZoomIn, ZoomOut,
+} from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { makeId } from '../domain/pages';
+import {
+  addItem, addLane, changeItem, dateAt, duplicateItem, fitView, formatHistoryDate, itemEnd, laneOf, moveLane, newItem, newLane, removeItem, removeLane, restoreLane,
+  sessionBars, setViews, timeAtDate, timelineCalendar, updateTimeline, zoomView,
+  type PageTimeline, type TimelineItem, type TimelineMode, type TimeView,
 } from '../domain/timelineTab';
+import { jumpView, scaleOfView, shiftCalendarMonth, TIMELINE_SCALES, viewForScale, visibleItems, type TimelineScale } from '../domain/timelineViews';
 import type { CalendarDef } from '../domain/calendar';
 import type { Page } from '../domain/types';
-import { useApp, useWorkspace } from './context';
-import { PagePick } from './EventDialog';
-import { PageIcon } from './icons';
+import { useApp, useWorkspace, type Point } from './context';
+import { Menu, type MenuEntry } from './Menu';
+import { TimelineCalendar } from './TimelineCalendar';
+import { TimelineEventDialog } from './TimelineEventDialog';
+import { TimelineGantt, type NewDraft, type TimelineTool } from './TimelineGantt';
+import { TimelineList } from './TimelineList';
+import { DatePopover, EventMenu, HoverCard, useHoverPreview, useImageOf, useTitleOf } from './TimelineParts';
 import './timeline.css';
 
-const ROW = 26;
-const AXIS = 30;
-const GUTTER = 132;
-
-/** Ausschnitt je Reiter – solange die App läuft, steht man nach einem Abstecher wieder an derselben Stelle. */
+/** Ansichtszustand je Reiter – solange die App läuft, steht man nach einem Abstecher wieder an derselben Stelle. */
 const views = new Map<string, TimeView>();
+const modes = new Map<string, TimelineMode>();
+const months = new Map<string, { year: number; month: number }>();
+const hiddenLanes = new Map<string, Set<string>>();
+
+const MODE_LABELS: Record<TimelineMode, string> = { list: 'Liste', timeline: 'Zeitleiste', calendar: 'Kalender' };
+const MODE_ICONS: Record<TimelineMode, typeof List> = { list: List, timeline: ChartGantt, calendar: CalendarDays };
 
 export function TimelineView({ page, tabId, timeline }: { page: Page; tabId: string; timeline: PageTimeline }) {
   const ws = useWorkspace();
   const app = useApp();
   const cal = timelineCalendar(ws.world.calendar);
-  const now = ws.world.now;
   const hasClock = ws.world.calendar !== null;
+  const now = ws.world.now;
+  const titleOf = useTitleOf();
+  const imageOf = useImageOf();
+  const hover = useHoverPreview();
+
+  const change = (fn: (t: PageTimeline) => PageTimeline) => ws.update(page.id, (p) => updateTimeline(p, tabId, fn), { immediate: true });
+
+  const [modeState, setModeState] = useState<TimelineMode>(() => modes.get(tabId) ?? timeline.defaultView);
+  const mode = timeline.views.includes(modeState) ? modeState : timeline.defaultView;
+  const setMode = (m: TimelineMode) => {
+    modes.set(tabId, m);
+    setModeState(m);
+    hover.leave();
+    setGroupsOpen(false);
+    if (m !== 'timeline' && tool === 'hand') setTool('select');
+  };
+  const [tool, setTool] = useState<TimelineTool>('select');
   const [selected, setSelected] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<{ id: string; fresh: boolean } | null>(null);
+  const [menu, setMenu] = useState<{ id: string; at: Point } | null>(null);
+  const [viewMenu, setViewMenu] = useState<Point | null>(null);
+  const [jumpAt, setJumpAt] = useState<Point | null>(null);
+  const [groupsOpen, setGroupsOpen] = useState(false);
+  const [dragLane, setDragLane] = useState<string | null>(null);
+
+  const allTimes = () => [...timeline.items.flatMap((i) => [i.start, itemEnd(i)]), ...sessions.flatMap((s) => [s.start, s.end])];
   const [view, setViewState] = useState<TimeView>(() => views.get(tabId) ?? fitView(timeline.items.flatMap((i) => [i.start, itemEnd(i)]), now));
   const setView = (v: TimeView) => {
     views.set(tabId, v);
     setViewState(v);
   };
-  const stage = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(800);
-  useLayoutEffect(() => {
-    const el = stage.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setWidth(Math.max(200, el.clientWidth - GUTTER)));
-    ro.observe(el);
-    setWidth(Math.max(200, el.clientWidth - GUTTER));
-    return () => ro.disconnect();
-  }, []);
-
-  const change = (fn: (t: PageTimeline) => PageTimeline) => ws.update(page.id, (p) => updateTimeline(p, tabId, fn), { immediate: true });
-
-  const span = view.to - view.from;
-  const x = (time: number) => ((time - view.from) / span) * width;
-  const timeAtX = (px: number) => view.from + (px / width) * span;
-
-  const { ticks, unit } = useMemo(() => axisTicks(cal, view, width), [cal, view, width]);
-  const eras = timeline.items.filter((i) => i.era);
-  const events = timeline.items.filter((i) => !i.era);
-  const sessions = useMemo(() => (timeline.showSessions ? sessionBars(ws.log, now) : []), [timeline.showSessions, ws.log, now]);
-
-  /** Je Spur die Ereignisse mit ihrer Zeile; Beschriftungen brauchen Platz, deshalb zählt ihre Breite mit. */
-  const lanes = useMemo(() => {
-    const labelPx = (title: string) => 18 + Math.min(240, title.length * 6.6);
-    return timeline.lanes.map((lane) => {
-      const mine = events.filter((i) => laneOf(timeline, i) === lane.id);
-      const rows = packRows(mine.map((i) => ({ id: i.id, a: x(i.start), b: Math.max(x(itemEnd(i)), x(i.start) + labelPx(i.title || 'Ohne Titel')) + 6 })));
-      const height = Math.max(1, ...[...rows.values()].map((r) => r + 1)) * ROW + 8;
-      return { lane, items: mine, rows, height };
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timeline, view, width]);
-  const sessionRows = useMemo(() => packRows(sessions.map((s) => ({ id: s.id, a: x(s.start), b: Math.max(x(s.end), x(s.start) + 120) }))), [sessions, view, width]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Rad zoomt um den Zeiger; Umschalt+Rad oder seitliches Rollen verschiebt.
-  useEffect(() => {
-    const el = stage.current;
-    if (!el) return;
-    const wheel = (e: WheelEvent) => {
-      e.preventDefault();
-      const r = el.getBoundingClientRect();
-      const at = (e.clientX - r.left - GUTTER) / Math.max(1, r.width - GUTTER);
-      const v = views.get(tabId) ?? view;
-      if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) setView(panView(v, (e.deltaX || e.deltaY) / 600));
-      else setView(zoomView(v, at, Math.pow(1.0015, e.deltaY)));
-    };
-    el.addEventListener('wheel', wheel, { passive: false });
-    return () => el.removeEventListener('wheel', wheel);
+  const [ganttWidth, setGanttWidth] = useState(900);
+  const [month, setMonthState] = useState(() => {
+    const saved = months.get(tabId);
+    if (saved) return saved;
+    // Ohne Kalender der Welt: der Monat, auf den die Zeitleiste gerade schaut, sonst das erste Ereignis.
+    const seen = views.get(tabId);
+    const first = [...timeline.items].sort((a, b) => Number(a.era) - Number(b.era) || a.start - b.start)[0];
+    const d = dateAt(cal, hasClock ? now : seen ? (seen.from + seen.to) / 2 : (first?.start ?? now));
+    return { year: d.year, month: d.month };
   });
-
-  const drag = useRef<{ x: number; from: TimeView; moved: boolean } | null>(null);
-  const onPointerDown = (e: React.PointerEvent) => {
-    if (e.button !== 0 || (e.target as HTMLElement).closest('.tl-item, .tl-era, .tl-lane-name')) return;
-    drag.current = { x: e.clientX, from: view, moved: false };
+  const setMonth = (m: { year: number; month: number }) => {
+    months.set(tabId, m);
+    setMonthState(m);
   };
-  const onPointerMove = (e: React.PointerEvent) => {
-    const d = drag.current;
-    if (!d) return;
-    const dx = e.clientX - d.x;
-    // Erst beim Ziehen festhalten – sonst kämen Doppelklicks nicht mehr bei der Spur an.
-    if (!d.moved && Math.abs(dx) > 3) {
-      d.moved = true;
-      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    }
-    if (d.moved) setView(panView(d.from, -dx / width));
-  };
-  const onPointerUp = () => {
-    const d = drag.current;
-    drag.current = null;
-    if (d && !d.moved) setSelected(null);
+  const [hidden, setHiddenState] = useState<Set<string>>(() => hiddenLanes.get(tabId) ?? new Set());
+  const toggleHidden = (id: string) => {
+    const next = new Set(hidden);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    hiddenLanes.set(tabId, next);
+    setHiddenState(next);
   };
 
-  const create = (start: number, laneId: string | null) => {
+  const sessions = useMemo(() => (timeline.showSessions ? sessionBars(ws.log, now) : []), [timeline.showSessions, ws.log, now]);
+  const shownItems = useMemo(() => visibleItems(timeline, hidden), [timeline, hidden]);
+  const shownLanes = useMemo(() => timeline.lanes.filter((l) => !hidden.has(l.id)), [timeline.lanes, hidden]);
+  // Im Kalender stehen Zeitalter über dem Raster, nicht als Leiste in jeder Woche.
+  const calendarItems = useMemo(() => shownItems.filter((i) => !i.era), [shownItems]);
+
+  // Das Gruppen-Feld schließt mit Escape und mit einem Klick daneben.
+  const groupsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!groupsOpen) return;
+    const down = (e: MouseEvent) => {
+      if (groupsRef.current && !groupsRef.current.contains(e.target as Node)) setGroupsOpen(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setGroupsOpen(false);
+    };
+    window.addEventListener('mousedown', down, true);
+    window.addEventListener('keydown', key);
+    return () => {
+      window.removeEventListener('mousedown', down, true);
+      window.removeEventListener('keydown', key);
+    };
+  }, [groupsOpen]);
+
+  // ── Ereignisse ──
+  const openPage = (i: TimelineItem) => {
+    if (i.pageId && ws.get(i.pageId)) app.openPage(i.pageId);
+  };
+  const create = (draft: NewDraft) => {
     const id = makeId();
-    change((t) => addItem(t, newItem(id, Math.round(start), { laneId })));
+    change((t) => addItem(t, newItem(id, Math.round(draft.start), { end: draft.end, laneId: draft.laneId, precision: draft.precision })));
     setSelected(id);
+    setDialog({ id, fresh: true });
   };
-  const addAtCenter = () => create(view.from + span / 2, timeline.lanes[0]?.id ?? null);
-  const addNewLane = () => change((t) => addLane(t, { id: makeId(), name: '' }));
+  const createInView = () => {
+    const laneId = shownLanes[0]?.id ?? timeline.lanes[0]?.id ?? null;
+    if (mode === 'calendar') {
+      const d = dateAt(cal, now);
+      const inMonth = d.year === month.year && d.month === month.month;
+      create({ start: inMonth ? Math.floor(now / 1440) * 1440 : (timeOfMonth(cal, month) ?? now), end: null, laneId, precision: 'day' });
+    } else create({ start: Math.round((view.from + view.to) / 2), end: null, laneId, precision: 'day' });
+  };
+  const remove = (item: TimelineItem) => {
+    const index = timeline.items.findIndex((i) => i.id === item.id);
+    change((t) => removeItem(t, item.id));
+    setSelected(null);
+    setDialog(null);
+    app.notify({ text: `„${titleOf(item)}“ entfernt.`, undo: () => change((t) => ({ ...t, items: [...t.items.slice(0, index), item, ...t.items.slice(index)] })) });
+  };
+  const removeLaneWithUndo = (id: string) => {
+    const index = timeline.lanes.findIndex((l) => l.id === id);
+    const lane = timeline.lanes[index];
+    if (!lane) return;
+    // Rückgängig bringt nur die Gruppe und ihre Ereignisse zurück; was inzwischen geändert wurde, bleibt.
+    const itemIds = timeline.items.filter((i) => i.laneId === id).map((i) => i.id);
+    change((t) => removeLane(t, id));
+    app.notify({ text: `Gruppe „${lane.name || 'ohne Namen'}“ entfernt; ihre Ereignisse stehen jetzt in der ersten Gruppe.`, undo: () => change((t) => restoreLane(t, lane, index, itemIds)) });
+  };
+  const moved = (before: TimelineItem, after: TimelineItem) => {
+    const sameTime = before.start === after.start && before.end === after.end;
+    const resized = before.end !== null && (before.start === after.start) !== (before.end === after.end);
+    const what = sameTime ? 'in eine andere Gruppe gelegt' : resized ? 'in der Länge geändert' : 'verschoben';
+    app.notify({
+      text: `„${titleOf(before)}“ ${what}.`,
+      undo: () => change((t) => ({ ...t, items: t.items.map((i) => (i.id === before.id ? { ...i, start: before.start, end: before.end, laneId: before.laneId } : i)) })),
+    });
+  };
 
-  const openLinked = (item: TimelineItem) => {
-    if (item.pageId && ws.get(item.pageId)) app.openPage(item.pageId);
-  };
-  const focusItem = (item: TimelineItem) => {
-    setSelected(item.id);
-    const inView = item.start >= view.from && itemEnd(item) <= view.to;
-    if (!inView) setView(itemEnd(item) - item.start > span * 0.8 ? fitView([item.start, itemEnd(item)], item.start) : centerView(view, (item.start + itemEnd(item)) / 2));
+  const fit = () => setView(fitView(allTimes(), now));
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    // Fenster, Menüs und Datumswahl hängen als Portale an document.body; ihre Tasten gehören ihnen, nicht der
+    // Zeitleiste. Ebenso Knöpfe und Eingabefelder.
+    if (!e.currentTarget.contains(e.target as Node)) return;
+    if ((e.target as HTMLElement).closest('input, textarea, select, button, [contenteditable="true"]')) return;
+    if ((e.key === 'Delete' || e.key === 'Backspace') && selected) {
+      const item = timeline.items.find((i) => i.id === selected);
+      if (item) remove(item);
+    } else if (e.key === 'Enter' && selected) setDialog({ id: selected, fresh: false });
+    else if (e.key === 'Escape') {
+      setTool('select');
+      setSelected(null);
+    } else if (e.key.toLowerCase() === 'v' && !e.ctrlKey && !e.metaKey) setTool('select');
+    else if (e.key.toLowerCase() === 'h' && !e.ctrlKey && !e.metaKey && mode === 'timeline') setTool('hand');
+    else if (e.key.toLowerCase() === 'e' && !e.ctrlKey && !e.metaKey) setTool('add');
+    else return;
+    e.preventDefault();
   };
 
-  const item = timeline.items.find((i) => i.id === selected) ?? null;
-  const sorted = useMemo(() => sortedItems(timeline.items), [timeline.items]);
-  const titleOf = (i: TimelineItem) => i.title.trim() || (i.pageId ? displayTitle(ws.get(i.pageId) ?? { title: '' }) : '') || 'Ohne Titel';
-  const nowShown = hasClock && now >= view.from && now <= view.to;
+  const dialogItem = dialog ? timeline.items.find((i) => i.id === dialog.id) : undefined;
+  const menuItem = menu ? timeline.items.find((i) => i.id === menu.id) : undefined;
+  const hoverItem = hover.target ? timeline.items.find((i) => i.id === hover.target?.id) : undefined;
+  const scale: TimelineScale = scaleOfView(cal, view, ganttWidth);
+
+  const viewEntries: MenuEntry[] = [
+    { heading: 'Angebotene Ansichten' },
+    ...(['list', 'timeline', 'calendar'] as const).map((m) => ({
+      label: MODE_LABELS[m],
+      checked: timeline.views.includes(m),
+      keepOpen: true,
+      disabled: timeline.views.length === 1 && timeline.views.includes(m),
+      onSelect: () => change((t) => setViews(t, t.views.includes(m) ? t.views.filter((v) => v !== m) : [...t.views, m])),
+    })),
+    { heading: 'Beim Öffnen' },
+    ...timeline.views.map((m) => ({ label: MODE_LABELS[m], checked: timeline.defaultView === m, keepOpen: true, onSelect: () => change((t) => setViews(t, t.views, m)) })),
+    'separator',
+    {
+      label: 'Sessions aus der Chronik',
+      note: 'Als eigene Spur in der Zeitleiste',
+      checked: timeline.showSessions,
+      keepOpen: true,
+      onSelect: () => change((t) => ({ ...t, showSessions: !t.showSessions })),
+    },
+  ];
 
   return (
-    <div className="tl-layout">
-      <div className="tl-main">
-        <div className="tl-toolbar">
-          <button type="button" className="ghost-btn" onClick={addAtCenter} title="Neues Ereignis in der Mitte des Ausschnitts (oder doppelt in eine Spur klicken)">
-            <Plus size={14} /> Ereignis
-          </button>
-          <button type="button" className="ghost-btn" onClick={addNewLane}>
-            <Plus size={14} /> Spur
-          </button>
-          <span className="tl-grow" />
-          <label className="tl-check" title="Die Sessions aus der Chronik als eigene Spur zeigen">
-            <input type="checkbox" checked={timeline.showSessions} onChange={(e) => change((t) => ({ ...t, showSessions: e.target.checked }))} /> Sessions
-          </label>
-          <button type="button" className="icon-btn" title="Hineinzoomen" onClick={() => setView(zoomView(view, 0.5, 0.6))}>
-            <ZoomIn size={15} />
-          </button>
-          <button type="button" className="icon-btn" title="Herauszoomen" onClick={() => setView(zoomView(view, 0.5, 1 / 0.6))}>
-            <ZoomOut size={15} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            title="Alles zeigen"
-            onClick={() => setView(fitView([...timeline.items.flatMap((i) => [i.start, itemEnd(i)]), ...sessions.flatMap((s) => [s.start, s.end])], now))}
-          >
-            <Maximize2 size={15} />
-          </button>
-        </div>
-
-        <div
-          ref={stage}
-          className="tl-stage"
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={() => (drag.current = null)}
-        >
-          <div className="tl-axis" style={{ height: AXIS }}>
-            {ticks.map((t) => (
-              <span key={t.time} className="tl-tick" style={{ left: GUTTER + x(t.time) }}>
-                {t.label}
-              </span>
-            ))}
-          </div>
-          <div
-            className="tl-body"
-            onDoubleClick={(e) => {
-              // Freie Fläche unter den Spuren gehört optisch zur letzten Spur.
-              if ((e.target as HTMLElement).closest('.tl-lane, .tl-item, .tl-era-strip, .tl-lane-name')) return;
-              const last = lanes[lanes.length - 1];
-              if (!last) return;
-              const r = e.currentTarget.getBoundingClientRect();
-              create(timeAtX(e.clientX - r.left - GUTTER), last.lane.id);
-            }}
-          >
-            {ticks.map((t) => (
-              <span key={t.time} className="tl-grid" style={{ left: GUTTER + x(t.time) }} />
-            ))}
-            {eras.map((era) => {
-              const left = Math.max(0, x(era.start));
-              const right = Math.min(width, x(itemEnd(era)));
-              if (right < 0 || left > width) return null;
-              return (
-                <span
-                  key={era.id}
-                  className={`tl-era${era.id === selected ? ' selected' : ''}`}
-                  style={{ left: GUTTER + left, width: Math.max(3, right - left), ['--tl-color' as string]: era.color }}
-                />
-              );
-            })}
-            {eras.length > 0 && (
-              <div className="tl-era-strip">
-                <span className="tl-lane-name static">Zeitalter</span>
-                {eras.map((era) => {
-                  const left = Math.max(0, x(era.start));
-                  const right = Math.min(width, x(itemEnd(era)));
-                  if (right < 0 || left > width) return null;
-                  return (
-                    <button
-                      type="button"
-                      key={era.id}
-                      className={`tl-item tl-era-name${era.id === selected ? ' selected' : ''}`}
-                      style={{ left: GUTTER + left, maxWidth: Math.max(40, right - left) }}
-                      title={`${titleOf(era)} · ${formatItemWhen(cal, era)}${era.pageId ? ' · Doppelklick öffnet die Seite' : ''}`}
-                      onClick={() => setSelected(era.id)}
-                      onDoubleClick={() => openLinked(era)}
-                    >
-                      <span className="tl-label">{titleOf(era)}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-            {nowShown && <span className="tl-now" style={{ left: GUTTER + x(now) }} title={`Jetzt: ${formatHistoryDate(cal, now)}`} />}
-            {lanes.map(({ lane, items, rows, height }) => (
-              <div
-                key={lane.id}
-                className="tl-lane"
-                style={{ height }}
-                onDoubleClick={(e) => {
-                  if ((e.target as HTMLElement).closest('.tl-item, .tl-era, .tl-lane-name')) return;
-                  const r = e.currentTarget.getBoundingClientRect();
-                  create(timeAtX(e.clientX - r.left - GUTTER), lane.id);
-                }}
-              >
-                <LaneName
-                  name={lane.name}
-                  removable={timeline.lanes.length > 1}
-                  onRename={(name) => change((t) => renameLane(t, lane.id, name))}
-                  onRemove={() => change((t) => removeLane(t, lane.id))}
-                />
-                {items.map((i) => {
-                  const left = x(i.start);
-                  const right = x(itemEnd(i));
-                  if (right < -300 || left > width + 20) return null;
-                  const row = rows.get(i.id) ?? 0;
-                  return (
-                    <button
-                      type="button"
-                      key={i.id}
-                      className={`tl-item ${i.end === null ? 'tl-point' : 'tl-range'}${i.id === selected ? ' selected' : ''}`}
-                      style={{ left: GUTTER + left, top: 4 + row * ROW, width: i.end === null ? undefined : Math.max(4, right - left), ['--tl-color' as string]: i.color }}
-                      title={`${titleOf(i)} · ${formatItemWhen(cal, i)}${i.pageId ? ' · Doppelklick öffnet die Seite' : ''}`}
-                      onClick={(e) => {
-                        if ((e.ctrlKey || e.metaKey) && i.pageId) openLinked(i);
-                        else setSelected(i.id);
-                      }}
-                      onDoubleClick={() => openLinked(i)}
-                    >
-                      {i.end === null && <span className="tl-dot" />}
-                      <span className="tl-label">{titleOf(i)}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
-            {timeline.showSessions && (
-              <div className="tl-lane tl-sessions" style={{ height: Math.max(1, ...[...sessionRows.values()].map((r) => r + 1)) * ROW + 8 }}>
-                <span className="tl-lane-name static">Sessions</span>
-                {sessions.length === 0 && <span className="tl-empty-lane">In der Chronik gibt es noch keine Sessions.</span>}
-                {sessions.map((s) => {
-                  const left = x(s.start);
-                  const right = x(s.end);
-                  if (right < -300 || left > width + 20) return null;
-                  return (
-                    <span
-                      key={s.id}
-                      className="tl-session"
-                      style={{ left: GUTTER + left, top: 4 + (sessionRows.get(s.id) ?? 0) * ROW, minWidth: Math.max(4, right - left) }}
-                      title={`${s.title} · ${formatItemWhen(cal, s)}`}
-                    >
-                      {s.title}
-                    </span>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-          <div className="tl-scale-hint">{unit === 'year' ? 'Jahre' : unit === 'month' ? 'Monate' : 'Tage'}</div>
-        </div>
-
-        <div className="tl-list">
-          {sorted.length === 0 ? (
-            <p className="tl-list-empty">
-              <GanttChart size={16} /> Noch keine Ereignisse. „Ereignis“ oben legt eines an, ein Doppelklick in eine Spur setzt es genau dorthin.
-            </p>
-          ) : (
-            sorted.map((i) => {
-              const linked = i.pageId ? ws.get(i.pageId) : undefined;
-              return (
-                <button type="button" key={i.id} className={`tl-row${i.id === selected ? ' selected' : ''}`} onClick={() => focusItem(i)} onDoubleClick={() => openLinked(i)}>
-                  <span className="tl-row-color" style={{ background: i.color }} />
-                  <span className="tl-row-when">{formatItemWhen(cal, i)}</span>
-                  <span className="tl-row-title">
-                    {titleOf(i)}
-                    {i.era && <span className="tl-row-era">Zeitalter</span>}
-                  </span>
-                  {linked && (
-                    <span className="tl-row-page">
-                      <PageIcon name={storyIcon(linked)} size={13} /> {displayTitle(linked)}
-                    </span>
-                  )}
-                </button>
-              );
-            })
-          )}
-        </div>
-      </div>
-
-      {item && (
-        <aside className="tl-side">
-          <ItemEditor
-            key={item.id}
-            cal={cal}
-            item={item}
-            timeline={timeline}
-            onChange={(patch) => change((t) => changeItem(t, item.id, patch))}
-            onRemove={() => {
-              const before = item;
-              const index = timeline.items.findIndex((i) => i.id === before.id);
-              change((t) => removeItem(t, before.id));
-              setSelected(null);
-              app.notify({
-                text: `„${titleOf(before)}“ entfernt.`,
-                undo: () => change((t) => ({ ...t, items: [...t.items.slice(0, index), before, ...t.items.slice(index)] })),
-              });
-            }}
-            onClose={() => setSelected(null)}
-            onOpen={(id) => app.openPage(id)}
-          />
-        </aside>
-      )}
-    </div>
-  );
-}
-
-function LaneName({ name, removable, onRename, onRemove }: { name: string; removable: boolean; onRename: (name: string) => void; onRemove: () => void }) {
-  const [editing, setEditing] = useState(false);
-  if (editing)
-    return (
-      <input
-        className="tl-lane-name input small"
-        autoFocus
-        defaultValue={name}
-        placeholder="Name der Spur"
-        onBlur={(e) => {
-          onRename(e.target.value.trim());
-          setEditing(false);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-          if (e.key === 'Escape') setEditing(false);
-        }}
-      />
-    );
-  return (
-    <span className="tl-lane-name" title="Klicken zum Umbenennen" onClick={() => setEditing(true)}>
-      <span className={name ? '' : 'muted'}>{name || 'Spur'}</span>
-      {removable && (
+    <div className="tl-root" onKeyDown={onKeyDown}>
+      <div className="tl-head">
         <button
           type="button"
-          className="icon-btn tl-lane-remove"
-          title="Spur entfernen – ihre Ereignisse rücken in die erste Spur"
+          className="tl-head-btn tl-head-cal"
+          title={hasClock ? 'Den Kalender der Welt öffnen' : 'Die Welt hat noch keinen Kalender – die Zeitleiste rechnet gregorianisch. Klicken, um einen Kalender anzulegen.'}
+          onClick={() => app.openCalendar?.()}
+        >
+          <CalendarDays size={15} /> {hasClock ? cal.name || 'Kalender' : 'Gregorianisch'}
+        </button>
+        <button
+          type="button"
+          className="tl-head-btn"
           onClick={(e) => {
-            e.stopPropagation();
-            onRemove();
+            const r = e.currentTarget.getBoundingClientRect();
+            setViewMenu({ x: r.left, y: r.bottom + 4 });
           }}
         >
-          <X size={12} />
+          <Eye size={15} /> Ansicht
         </button>
-      )}
-    </span>
-  );
-}
+        <span className="tl-grow" />
+        {mode === 'timeline' && (
+          <>
+            <label className="tl-scale" title="Maßstab">
+              <select value={scale} onChange={(e) => setView(viewForScale(cal, view, e.target.value as TimelineScale, ganttWidth))}>
+                {TIMELINE_SCALES.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={14} />
+            </label>
+            <button
+              type="button"
+              className="tl-head-btn tl-jump"
+              title="Zu einem Datum springen – es wird der linke Rand"
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setJumpAt({ x: r.right - 280, y: r.bottom + 4 });
+              }}
+            >
+              <CalendarDays size={15} /> {formatHistoryDate(cal, view.from, scale === 'centuries' || scale === 'decades' || scale === 'years' ? 'year' : scale === 'months' ? 'month' : 'day')}
+            </button>
+          </>
+        )}
+        {mode === 'calendar' && (
+          <>
+            <span className="tl-scale disabled">
+              Monat <ChevronDown size={14} />
+            </span>
+            <button
+              type="button"
+              className="tl-head-btn tl-jump"
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setJumpAt({ x: r.right - 280, y: r.bottom + 4 });
+              }}
+            >
+              <CalendarDays size={15} /> {formatHistoryDate(cal, timeOfMonth(cal, month) ?? now, 'month')}
+            </button>
+          </>
+        )}
+      </div>
 
-function ItemEditor({
-  cal, item, timeline, onChange, onRemove, onClose, onOpen,
-}: {
-  cal: CalendarDef;
-  item: TimelineItem;
-  timeline: PageTimeline;
-  onChange: (patch: Partial<Omit<TimelineItem, 'id'>>) => void;
-  onRemove: () => void;
-  onClose: () => void;
-  onOpen: (id: string) => void;
-}) {
-  return (
-    <div className="tl-editor">
-      <div className="tl-editor-head">
-        <input
-          className="input tl-editor-title"
-          placeholder="Titel"
-          value={item.title}
-          autoFocus={item.title === ''}
-          onChange={(e) => onChange({ title: e.target.value })}
+      <div className={`tl-frame mode-${mode}`}>
+        {mode === 'timeline' && (
+          <TimelineGantt
+            cal={cal}
+            timeline={timeline}
+            lanes={shownLanes}
+            view={view}
+            setView={setView}
+            onWidth={setGanttWidth}
+            tool={tool}
+            selected={selected}
+            onSelect={setSelected}
+            onEdit={(id) => setDialog({ id, fresh: false })}
+            onMenu={(id, at) => setMenu({ id, at })}
+            onCreate={create}
+            onOpenPage={openPage}
+            change={change}
+            onMoved={moved}
+            onAddLane={() => change((t) => addLane(t, newLane(makeId())))}
+            onRemoveLane={removeLaneWithUndo}
+            sessions={sessions}
+            showSessions={timeline.showSessions}
+            now={hasClock ? now : null}
+            titleOf={titleOf}
+            imageOf={imageOf}
+            hover={hover}
+          />
+        )}
+        {mode === 'list' && (
+          <TimelineList
+            cal={cal}
+            timeline={timeline}
+            items={shownItems}
+            selected={selected}
+            onEdit={(id) => {
+              setSelected(id);
+              setDialog({ id, fresh: false });
+            }}
+            onMenu={(id, at) => setMenu({ id, at })}
+            onAdd={createInView}
+            onOpenPage={openPage}
+            titleOf={titleOf}
+            imageOf={imageOf}
+          />
+        )}
+        {mode === 'calendar' && (
+          <TimelineCalendar
+            cal={cal}
+            year={month.year}
+            month={month.month}
+            items={calendarItems}
+            eras={shownItems}
+            today={hasClock ? Math.floor(now / 1440) : null}
+            selected={selected}
+            onSelect={setSelected}
+            addTool={tool === 'add'}
+            onEdit={(id) => {
+              setSelected(id);
+              setDialog({ id, fresh: false });
+            }}
+            onMenu={(id, at) => setMenu({ id, at })}
+            onCreateDay={(day) => create({ start: day * 1440, end: null, laneId: shownLanes[0]?.id ?? null, precision: 'day' })}
+            titleOf={titleOf}
+            hover={hover}
+          />
+        )}
+
+        {/* Schwebende Werkzeugleiste unten in der Mitte */}
+        <div className="tl-dock">
+          {mode === 'calendar' && (
+            <button type="button" className="tl-round" title="Monat zurück" onClick={() => setMonth(shiftCalendarMonth(cal, month.year, month.month, -1))}>
+              <ChevronLeft size={16} />
+            </button>
+          )}
+          <menu className="tl-tools">
+            <button type="button" className={tool === 'select' ? 'active' : ''} title="Auswählen (V)" onClick={() => setTool('select')}>
+              <MousePointer2 size={16} />
+            </button>
+            {mode === 'timeline' && (
+              <button type="button" className={tool === 'hand' ? 'active' : ''} title="Verschieben (H)" onClick={() => setTool('hand')}>
+                <Hand size={16} />
+              </button>
+            )}
+            <button
+              type="button"
+              className={tool === 'add' ? 'active' : ''}
+              title={mode === 'timeline' ? 'Ereignis anlegen (E) – klicken für einen Zeitpunkt, ziehen für einen Zeitraum' : mode === 'calendar' ? 'Ereignis anlegen (E) – auf einen Tag klicken' : 'Ereignis anlegen'}
+              onClick={() => (mode === 'list' ? createInView() : setTool(tool === 'add' ? 'select' : 'add'))}
+            >
+              <DiamondPlus size={16} />
+            </button>
+            {timeline.views.length > 1 && <span className="tl-tools-sep" />}
+            {timeline.views.length > 1 &&
+              timeline.views.map((m) => {
+                const Icon = MODE_ICONS[m];
+                return (
+                  <button key={m} type="button" className={mode === m ? 'active' : ''} title={MODE_LABELS[m]} onClick={() => setMode(m)}>
+                    <Icon size={16} />
+                  </button>
+                );
+              })}
+          </menu>
+          {mode === 'calendar' && (
+            <button type="button" className="tl-round" title="Monat vor" onClick={() => setMonth(shiftCalendarMonth(cal, month.year, month.month, 1))}>
+              <ChevronRight size={16} />
+            </button>
+          )}
+        </div>
+
+        {mode === 'timeline' && (
+          <div className="tl-corner right">
+            <button type="button" title="An Inhalt anpassen" onClick={fit}>
+              <Scan size={16} />
+            </button>
+            <button type="button" title="Herauszoomen (−)" onClick={() => setView(zoomView(view, 0.5, 1 / 0.6))}>
+              <ZoomOut size={16} />
+            </button>
+            <button type="button" title="Hineinzoomen (+)" onClick={() => setView(zoomView(view, 0.5, 0.6))}>
+              <ZoomIn size={16} />
+            </button>
+          </div>
+        )}
+
+        <div className="tl-corner left" ref={groupsRef}>
+          <button type="button" className={groupsOpen ? 'active' : ''} title="Gruppen" onClick={() => setGroupsOpen(!groupsOpen)}>
+            <Layers size={16} />
+          </button>
+          {groupsOpen && (
+            <div className="tl-groups">
+              <div className="tl-groups-head">
+                Gruppen
+                <button type="button" className="icon-btn" title="Neue Gruppe" onClick={() => change((t) => addLane(t, newLane(makeId())))}>
+                  <Plus size={14} />
+                </button>
+              </div>
+              {timeline.lanes.map((l, i) => (
+                <div
+                  key={l.id}
+                  className={`tl-group-row${dragLane === l.id ? ' dragging' : ''}`}
+                  draggable
+                  onDragStart={(e) => {
+                    setDragLane(l.id);
+                    e.dataTransfer.effectAllowed = 'move';
+                  }}
+                  onDragOver={(e) => dragLane && e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (dragLane && dragLane !== l.id) change((t) => moveLane(t, dragLane, i));
+                    setDragLane(null);
+                  }}
+                  onDragEnd={() => setDragLane(null)}
+                >
+                  <GripVertical size={14} className="tl-grip" />
+                  <input type="checkbox" checked={!hidden.has(l.id)} title="Zeigen oder ausblenden (nur die Anzeige)" onChange={() => toggleHidden(l.id)} />
+                  <input
+                    className="tl-group-name"
+                    defaultValue={l.name}
+                    placeholder={`Gruppe ${i + 1}`}
+                    onBlur={(e) => e.target.value.trim() !== l.name && change((t) => ({ ...t, lanes: t.lanes.map((x) => (x.id === l.id ? { ...x, name: e.target.value.trim() } : x)) }))}
+                    onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+                  />
+                  <span className="tl-group-count">{timeline.items.filter((it) => !it.era && laneOf(timeline, it) === l.id).length}</span>
+                </div>
+              ))}
+              <label className="tl-group-row sessions" title="Die Sessions aus der Chronik als eigene Spur in der Zeitleiste">
+                <span className="tl-grip" />
+                <input type="checkbox" checked={timeline.showSessions} onChange={(e) => change((t) => ({ ...t, showSessions: e.target.checked }))} />
+                <span className="tl-group-name">Sessions aus der Chronik</span>
+              </label>
+            </div>
+          )}
+        </div>
+
+        {timeline.items.length === 0 && mode !== 'list' && (
+          <div className="tl-empty">Noch keine Ereignisse. Mit dem Werkzeug <DiamondPlus size={13} /> unten klicken für einen Zeitpunkt oder ziehen für einen Zeitraum – oder doppelt in eine Gruppe klicken.</div>
+        )}
+      </div>
+
+      {viewMenu && <Menu at={viewMenu} entries={viewEntries} onClose={() => setViewMenu(null)} />}
+      {jumpAt && (
+        <DatePopover
+          cal={cal}
+          time={mode === 'calendar' ? (timeOfMonth(cal, month) ?? now) : view.from}
+          at={jumpAt}
+          monthOnly={mode === 'calendar'}
+          onPick={(t) => {
+            if (mode === 'calendar') {
+              const d = dateAt(cal, t);
+              setMonth({ year: d.year, month: d.month });
+            } else setView(jumpView(view, t));
+            setJumpAt(null);
+          }}
+          onClose={() => setJumpAt(null)}
         />
-        <button type="button" className="icon-btn" title="Schließen" onClick={onClose}>
-          <X size={15} />
-        </button>
-      </div>
-
-      <label className="tl-field-label">Beginn</label>
-      <DateInput cal={cal} time={item.start} onCommit={(start) => onChange({ start })} />
-
-      <label className="tl-field-label">
-        <input type="checkbox" checked={item.end !== null} onChange={(e) => onChange({ end: e.target.checked ? addYears(cal, item.start, 1) : null })} /> Zeitraum – Ende
-      </label>
-      {item.end !== null && <DateInput cal={cal} time={item.end} onCommit={(end) => onChange({ end })} />}
-
-      <label className="tl-field-label" title="Ein Zeitalter liegt als Band hinter allen Spuren">
-        <input type="checkbox" checked={item.era} onChange={(e) => onChange({ era: e.target.checked, end: e.target.checked && item.end === null ? addYears(cal, item.start, 100) : item.end })} /> Zeitalter
-      </label>
-
-      {!item.era && timeline.lanes.length > 1 && (
-        <>
-          <label className="tl-field-label">Spur</label>
-          <select className="input small" value={laneOf(timeline, item) ?? ''} onChange={(e) => onChange({ laneId: e.target.value })}>
-            {timeline.lanes.map((l, i) => (
-              <option key={l.id} value={l.id}>
-                {l.name || `Spur ${i + 1}`}
-              </option>
-            ))}
-          </select>
-        </>
       )}
-
-      <label className="tl-field-label">Farbe</label>
-      <div className="tl-colors">
-        {TIMELINE_COLORS.map((c) => (
-          <button key={c} type="button" className={`tl-color${item.color === c ? ' active' : ''}`} style={{ background: c }} title={c} onClick={() => onChange({ color: c })} />
-        ))}
-      </div>
-
-      <label className="tl-field-label">Seite</label>
-      <PagePick pageId={item.pageId} placeholder="Seite suchen" onPick={(pageId) => onChange({ pageId })} onOpen={onOpen} />
-
-      <label className="tl-field-label">Notiz</label>
-      <textarea className="input tl-note" rows={3} value={item.note} onChange={(e) => onChange({ note: e.target.value })} />
-
-      <div className="tl-editor-foot">
-        <button type="button" className="ghost-btn danger-text" onClick={onRemove}>
-          <Trash2 size={14} /> Entfernen
-        </button>
-      </div>
+      {menu && menuItem && (
+        <EventMenu
+          at={menu.at}
+          item={menuItem}
+          timeline={timeline}
+          laneId={laneOf(timeline, menuItem)}
+          onClose={() => setMenu(null)}
+          actions={{
+            onColor: (color) => change((t) => changeItem(t, menuItem.id, { color })),
+            onOpacity: (opacity) => change((t) => changeItem(t, menuItem.id, { opacity })),
+            onEdit: () => setDialog({ id: menuItem.id, fresh: false }),
+            onOpenPage: menuItem.pageId ? () => openPage(menuItem) : null,
+            onDuplicate: () => {
+              const id = makeId();
+              change((t) => duplicateItem(t, menuItem.id, id));
+              setSelected(id);
+            },
+            onLane: (laneId) => change((t) => changeItem(t, menuItem.id, { laneId })),
+            onPrecision: (precision) => change((t) => changeItem(t, menuItem.id, { precision })),
+            onRemove: () => remove(menuItem),
+          }}
+        />
+      )}
+      {dialog && dialogItem && (
+        <TimelineEventDialog
+          cal={cal}
+          timeline={timeline}
+          item={dialogItem}
+          fresh={dialog.fresh}
+          onChange={(patch) => change((t) => changeItem(t, dialogItem.id, patch))}
+          onRemove={() => remove(dialogItem)}
+          onDiscard={() => {
+            change((t) => removeItem(t, dialogItem.id));
+            setSelected(null);
+            setDialog(null);
+          }}
+          onClose={() => setDialog(null)}
+          onOpenPage={(id) => app.openPage(id)}
+          titleOf={titleOf}
+        />
+      )}
+      {hover.target && hoverItem && !menu && !dialog && <HoverCard cal={cal} item={hoverItem} rect={hover.target.rect} title={titleOf(hoverItem)} />}
     </div>
   );
 }
 
-/** Tag, Monat, Jahr (auch negativ). Übernommen wird, sobald die Eingabe ein gültiges Datum ist. */
-function DateInput({ cal, time, onCommit }: { cal: CalendarDef; time: number; onCommit: (time: number) => void }) {
-  const [draft, setDraft] = useState<DateDraft>(() => dateDraftOf(cal, time));
-  const shown = useRef(time);
-  useEffect(() => {
-    if (time !== shown.current) {
-      shown.current = time;
-      setDraft(dateDraftOf(cal, time));
-    }
-  }, [cal, time]);
-  const update = (patch: Partial<DateDraft>) => {
-    const next = { ...draft, ...patch };
-    setDraft(next);
-    const t = timeOfDateDraft(cal, next, time);
-    if (t !== null) {
-      shown.current = t;
-      onCommit(t);
-    }
-  };
-  const invalid = timeOfDateDraft(cal, draft, time) === null;
-  return (
-    <div className={`tl-date${invalid ? ' invalid' : ''}`} title={invalid ? 'Diesen Tag gibt es im Kalender nicht.' : undefined}>
-      <input className="input small tl-date-day" inputMode="numeric" value={draft.day} onChange={(e) => update({ day: e.target.value })} aria-label="Tag" />
-      <select className="input small" value={draft.month} onChange={(e) => update({ month: Number(e.target.value) })} aria-label="Monat">
-        {cal.months.map((m, i) => (
-          <option key={i} value={i}>
-            {m.name}
-          </option>
-        ))}
-      </select>
-      <input className="input small tl-date-year" inputMode="numeric" value={draft.year} onChange={(e) => update({ year: e.target.value })} aria-label="Jahr" />
-    </div>
-  );
+function timeOfMonth(cal: CalendarDef, m: { year: number; month: number }): number | null {
+  return timeAtDate(cal, { year: m.year, month: m.month, day: 1 });
 }

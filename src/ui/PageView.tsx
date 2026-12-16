@@ -244,7 +244,7 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
   return (
     <div
       ref={scroller}
-      className={`page-scroll${mapTab ? ' map-mode' : ''}`}
+      className={`page-scroll${mapTab ? ' map-mode' : timelineTab?.timeline ? ' timeline-mode' : ''}`}
       hidden={hidden}
       onScroll={(e) => {
         // Ausgeblendet hat die Fläche keine Rollstelle; gemerkt wird nur, was zu sehen war.

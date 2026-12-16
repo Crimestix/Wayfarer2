@@ -12,10 +12,27 @@ import type { SessionLog } from './sessionLog';
 import { sessionLabel, sessionSpans } from './sessions';
 import type { Page } from './types';
 
+/** Größe einer Gruppe (Spur): klein = 40px-Karten, groß = 88px-Karten (Platz für ein Bild). */
+export type LaneSize = 'small' | 'large';
+
 export interface TimelineLane {
   id: string;
   name: string;
+  size: LaneSize;
+  /** Eingeklappt: die Spur zeigt nur ihren Namen. */
+  collapsed: boolean;
 }
+
+/** Wie genau ein Datum zählt (LegendKeepers „Detail level“): nur das Jahr, der Monat, der Tag oder die Uhrzeit. */
+export type TimelinePrecision = 'year' | 'month' | 'day' | 'time';
+export const TIMELINE_PRECISIONS: readonly TimelinePrecision[] = ['year', 'month', 'day', 'time'];
+
+/** Bild eines Ereignisses: das Banner der verknüpften Seite (nichts doppelt pflegen) oder eine eigene Datei. */
+export type TimelineImage = { source: 'page' } | { source: 'file'; name: string; fit: 'cover' | 'tile' };
+
+/** Die drei Ansichten einer Zeitleiste. */
+export type TimelineMode = 'list' | 'timeline' | 'calendar';
+export const TIMELINE_MODES: readonly TimelineMode[] = ['list', 'timeline', 'calendar'];
 
 export interface TimelineItem {
   id: string;
@@ -34,6 +51,13 @@ export interface TimelineItem {
   era: boolean;
   /** Herkunft (Kennung des Ereignisses in LegendKeeper) – damit erneutes Übernehmen nichts doppelt anlegt. */
   sourceId: string | null;
+  /** Symbol (Name aus den Seitensymbolen). */
+  icon: string;
+  /** Wie genau Beginn und Ende gezeigt werden. */
+  precision: TimelinePrecision;
+  /** Deckkraft der Füllung: 1, 0,5 oder 0,25. */
+  opacity: number;
+  image: TimelineImage | null;
 }
 
 export interface PageTimeline {
@@ -43,19 +67,43 @@ export interface PageTimeline {
   sourceId: string | null;
   /** Die Sessions aus der Chronik als eigene Spur zeigen (abgeleitet, nichts wird kopiert). */
   showSessions: boolean;
+  /** Angebotene Ansichten (mindestens eine). */
+  views: TimelineMode[];
+  /** Ansicht beim Öffnen. */
+  defaultView: TimelineMode;
+  /**
+   * Symbol, Genauigkeit, Deckkraft und Bild der übernommenen Ereignisse kamen schon aus LegendKeeper. Danach ergänzt
+   * „Zeitleisten nachholen“ nur noch Fehlendes und rührt nichts an, was hier geändert wurde.
+   */
+  lkFieldsFilled?: boolean;
 }
 
 /** Ruhige Farben; Rot bleibt der Gefahr vorbehalten, Gold dem Gewählten. */
 export const TIMELINE_COLORS = ['#6f8fae', '#7d9a78', '#a88a6e', '#9480ad', '#8d9298', '#5f9e9a'] as const;
 export const DEFAULT_TIMELINE_COLOR = TIMELINE_COLORS[0];
+/**
+ * Farbtafel wie in LegendKeeper (je Farbe hell, mittel, dunkel) – ohne Rot und Bernstein, die gehören der Gefahr
+ * und dem Gewählten. Spalten: Weiß, Grau, Türkis, Blau, Violett, Pink.
+ */
+export const TIMELINE_PALETTE: readonly (readonly string[])[] = [
+  ['#ffffff', '#a1a1aa', '#5eead4', '#93c5fd', '#c4b5fd', '#f9a8d4'],
+  ['#d4d4d8', '#71717a', '#14b8a6', '#3b82f6', '#8b5cf6', '#ec4899'],
+  ['#a1a1aa', '#27272a', '#134e4a', '#1e3a8a', '#4c1d95', '#831843'],
+];
+export const TIMELINE_OPACITIES = [1, 0.5, 0.25] as const;
+export const DEFAULT_OPACITY = 0.5;
+export const DEFAULT_ITEM_ICON = 'calendar';
+export const DEFAULT_ERA_ICON = 'hourglass';
 const HEX = /^#[0-9a-f]{6}$/i;
 
-export const EMPTY_TIMELINE: PageTimeline = { lanes: [], items: [], sourceId: null, showSessions: false };
+export const EMPTY_TIMELINE: PageTimeline = { lanes: [], items: [], sourceId: null, showSessions: false, views: ['list', 'timeline', 'calendar'], defaultView: 'timeline' };
+
+export const newLane = (id: string, name = '', size: LaneSize = 'small'): TimelineLane => ({ id, name, size, collapsed: false });
 
 // ── Reiter ─────────────────────────────────────────────────────────────────
 
 export function addTimelineTab(page: Page, id: string, name: string, laneId: string): Page {
-  const timeline: PageTimeline = { ...EMPTY_TIMELINE, lanes: [{ id: laneId, name: '' }] };
+  const timeline: PageTimeline = { ...EMPTY_TIMELINE, lanes: [newLane(laneId)] };
   return { ...page, tabs: [...page.tabs, { id, name, content: { type: 'doc', content: [{ type: 'paragraph' }] }, timeline }] };
 }
 
@@ -81,6 +129,22 @@ export function timelineInventory(t: PageTimeline): string {
 
 // ── Ereignisse und Spuren ──────────────────────────────────────────────────
 
+/** Nächste erlaubte Deckkraft (1, 0,5 oder 0,25); Unlesbares wird zur Vorgabe. */
+export function cleanOpacity(v: unknown): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return DEFAULT_OPACITY;
+  return TIMELINE_OPACITIES.reduce((best, o) => (Math.abs(o - v) < Math.abs(best - v) ? o : best), DEFAULT_OPACITY as number);
+}
+
+export const isPrecision = (v: unknown): v is TimelinePrecision => typeof v === 'string' && (TIMELINE_PRECISIONS as readonly string[]).includes(v);
+
+function cleanImage(v: unknown): TimelineImage | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const q = v as Record<string, unknown>;
+  if (q['source'] === 'page') return { source: 'page' };
+  if (q['source'] === 'file' && typeof q['name'] === 'string' && q['name'] !== '') return { source: 'file', name: q['name'], fit: q['fit'] === 'tile' ? 'tile' : 'cover' };
+  return null;
+}
+
 /** Bringt ein Ereignis in gültige Form: ganze Minuten, Ende nach dem Beginn (sonst getauscht), gleiches Ende = Zeitpunkt. */
 export function cleanItem(i: TimelineItem): TimelineItem {
   const start = Number.isFinite(i.start) ? Math.round(i.start) : 0;
@@ -88,11 +152,23 @@ export function cleanItem(i: TimelineItem): TimelineItem {
   let from = start;
   if (end !== null && end < from) [from, end] = [end, from];
   if (end === from) end = null;
-  return { ...i, start: from, end, color: HEX.test(i.color) ? i.color : DEFAULT_TIMELINE_COLOR };
+  return {
+    ...i,
+    start: from,
+    end,
+    color: HEX.test(i.color) ? i.color : DEFAULT_TIMELINE_COLOR,
+    icon: typeof i.icon === 'string' && i.icon.trim() !== '' ? i.icon : i.era ? DEFAULT_ERA_ICON : DEFAULT_ITEM_ICON,
+    precision: isPrecision(i.precision) ? i.precision : 'day',
+    opacity: cleanOpacity(i.opacity),
+    image: cleanImage(i.image),
+  };
 }
 
 export function newItem(id: string, start: number, patch: Partial<Omit<TimelineItem, 'id'>> = {}): TimelineItem {
-  return cleanItem({ id, title: '', start, end: null, laneId: null, color: DEFAULT_TIMELINE_COLOR, pageId: null, note: '', era: false, sourceId: null, ...patch });
+  return cleanItem({
+    id, title: '', start, end: null, laneId: null, color: DEFAULT_TIMELINE_COLOR, pageId: null, note: '', era: false, sourceId: null,
+    icon: patch.era ? DEFAULT_ERA_ICON : DEFAULT_ITEM_ICON, precision: 'day', opacity: DEFAULT_OPACITY, image: null, ...patch,
+  });
 }
 
 export function addItem(t: PageTimeline, item: TimelineItem): PageTimeline {
@@ -112,7 +188,63 @@ export function addLane(t: PageTimeline, lane: TimelineLane): PageTimeline {
 }
 
 export function renameLane(t: PageTimeline, id: string, name: string): PageTimeline {
-  return { ...t, lanes: t.lanes.map((l) => (l.id === id ? { ...l, name } : l)) };
+  return changeLane(t, id, { name });
+}
+
+export function changeLane(t: PageTimeline, id: string, patch: Partial<Omit<TimelineLane, 'id'>>): PageTimeline {
+  return { ...t, lanes: t.lanes.map((l) => (l.id === id ? { ...l, ...patch } : l)) };
+}
+
+/** Schiebt eine Spur an eine andere Stelle der Reihenfolge. */
+export function moveLane(t: PageTimeline, id: string, toIndex: number): PageTimeline {
+  const from = t.lanes.findIndex((l) => l.id === id);
+  if (from < 0) return t;
+  const lanes = [...t.lanes];
+  const [lane] = lanes.splice(from, 1);
+  if (!lane) return t;
+  lanes.splice(Math.max(0, Math.min(lanes.length, toIndex)), 0, lane);
+  return { ...t, lanes };
+}
+
+/** Eine Kopie des Ereignisses gleich dahinter (ohne Herkunft, damit ein erneutes Übernehmen nichts verwechselt). */
+export function duplicateItem(t: PageTimeline, id: string, newId: string): PageTimeline {
+  const at = t.items.findIndex((i) => i.id === id);
+  const src = t.items[at];
+  if (!src) return t;
+  const copy: TimelineItem = { ...src, id: newId, sourceId: null };
+  return { ...t, items: [...t.items.slice(0, at + 1), copy, ...t.items.slice(at + 1)] };
+}
+
+/** Verschiebt ein Ereignis in der Zeit (Dauer bleibt) und auf Wunsch in eine andere Spur. */
+export function moveItem(item: TimelineItem, delta: number, laneId?: string | null): TimelineItem {
+  return cleanItem({ ...item, start: item.start + delta, end: item.end === null ? null : item.end + delta, ...(laneId !== undefined ? { laneId } : {}) });
+}
+
+/** Zieht Beginn oder Ende eines Zeitraums; die Kante bleibt mindestens `min` Minuten von der anderen entfernt. */
+export function resizeItem(item: TimelineItem, edge: 'start' | 'end', time: number, min = 1): TimelineItem {
+  if (item.end === null) return item;
+  if (edge === 'start') return cleanItem({ ...item, start: Math.min(time, item.end - min) });
+  return cleanItem({ ...item, end: Math.max(time, item.start + min) });
+}
+
+/** Legt fest, welche Ansichten angeboten werden; mindestens eine bleibt, die Vorgabe ist immer darunter. */
+export function setViews(t: PageTimeline, views: readonly TimelineMode[], defaultView: TimelineMode = t.defaultView): PageTimeline {
+  const list = TIMELINE_MODES.filter((m) => views.includes(m));
+  const offered = list.length > 0 ? list : ['timeline' as const];
+  return { ...t, views: offered, defaultView: offered.includes(defaultView) ? defaultView : (offered[0] as TimelineMode) };
+}
+
+/**
+ * Macht das Entfernen einer Spur rückgängig, ohne spätere Änderungen zu verlieren: die Spur kommt an ihre alte
+ * Stelle zurück, und nur die Ereignisse, die damals in ihr standen und seither keine andere Spur bekamen, kehren
+ * zurück.
+ */
+export function restoreLane(t: PageTimeline, lane: TimelineLane, index: number, itemIds: readonly string[]): PageTimeline {
+  if (t.lanes.some((l) => l.id === lane.id)) return t;
+  const lanes = [...t.lanes];
+  lanes.splice(Math.max(0, Math.min(lanes.length, index)), 0, lane);
+  const ids = new Set(itemIds);
+  return { ...t, lanes, items: t.items.map((i) => (ids.has(i.id) && i.laneId === null ? { ...i, laneId: lane.id } : i)) };
 }
 
 /** Entfernt eine Spur; ihre Ereignisse bleiben und rücken in die erste Spur. Die letzte Spur bleibt immer. */
@@ -153,7 +285,7 @@ export function reviveTimeline(raw: unknown): PageTimeline {
     const q = l as Record<string, unknown>;
     if (typeof q['id'] !== 'string' || seen.has(q['id'])) continue;
     seen.add(q['id']);
-    lanes.push({ id: q['id'], name: str(q['name']) });
+    lanes.push({ id: q['id'], name: str(q['name']), size: q['size'] === 'large' ? 'large' : 'small', collapsed: q['collapsed'] === true });
   }
   const items: TimelineItem[] = [];
   for (const it of Array.isArray(r['items']) ? r['items'] : []) {
@@ -173,10 +305,20 @@ export function reviveTimeline(raw: unknown): PageTimeline {
         note: str(q['note']),
         era: q['era'] === true,
         sourceId: typeof q['sourceId'] === 'string' ? q['sourceId'] : null,
+        icon: str(q['icon']),
+        precision: isPrecision(q['precision']) ? q['precision'] : 'day',
+        opacity: cleanOpacity(q['opacity']),
+        image: cleanImage(q['image']),
       }),
     );
   }
-  return { lanes, items, sourceId: typeof r['sourceId'] === 'string' ? r['sourceId'] : null, showSessions: r['showSessions'] === true };
+  const views = (Array.isArray(r['views']) ? r['views'] : TIMELINE_MODES).filter((v): v is TimelineMode => typeof v === 'string' && (TIMELINE_MODES as readonly string[]).includes(v));
+  const base: PageTimeline = {
+    lanes, items, sourceId: typeof r['sourceId'] === 'string' ? r['sourceId'] : null, showSessions: r['showSessions'] === true, views: [...TIMELINE_MODES], defaultView: 'timeline',
+    ...(r['lkFieldsFilled'] === true ? { lkFieldsFilled: true } : {}),
+  };
+  const wanted = typeof r['defaultView'] === 'string' && (TIMELINE_MODES as readonly string[]).includes(r['defaultView']) ? (r['defaultView'] as TimelineMode) : 'timeline';
+  return setViews(base, views, wanted);
 }
 
 // ── Kalender ───────────────────────────────────────────────────────────────
@@ -257,26 +399,40 @@ export function addYears(cal: CalendarDef, time: number, years: number): number 
 /** Angezeigtes Jahr in der Hauptzeitrechnung: „-340 NZ“. */
 export function shownYear(cal: CalendarDef, year: number): string {
   const era = primaryEra(cal);
-  return `${year - era.offset}${era.label ? ` ${era.label}` : ''}`;
+  return `${groupedYear(year - era.offset)}${era.label ? ` ${era.label}` : ''}`;
+}
+
+/**
+ * Eine Jahreszahl im deutschen Satz: echtes Minus, ab fünf Stellen mit Tausenderpunkten („−1.000.000“); vierstellige
+ * Jahre bleiben ungeteilt („1150“).
+ */
+export function groupedYear(n: number): string {
+  const abs = Math.abs(Math.trunc(n));
+  const digits = abs >= 10000 ? String(abs).replace(/\B(?=(\d{3})+(?!\d))/g, '.') : String(abs);
+  return n < 0 ? `\u2212${digits}` : digits;
 }
 
 export type DatePrecision = 'year' | 'month' | 'day';
 
-/** „12. Tauwind 701 NZ“, „Tauwind 701 NZ“ oder „701 NZ“. */
-export function formatHistoryDate(cal: CalendarDef, time: number, precision: DatePrecision = 'day'): string {
+const two = (n: number) => String(n).padStart(2, '0');
+
+/** „12. Tauwind 701 NZ“, „Tauwind 701 NZ“, „701 NZ“ oder mit Uhrzeit „12. Tauwind 701 NZ, 08:30“. */
+export function formatHistoryDate(cal: CalendarDef, time: number, precision: TimelinePrecision = 'day'): string {
   const d = dateAt(cal, time);
   const month = cal.months[d.month]?.name ?? '';
   if (precision === 'year') return shownYear(cal, d.year);
   if (precision === 'month') return `${month} ${shownYear(cal, d.year)}`.trim();
-  return `${d.day}. ${month} ${shownYear(cal, d.year)}`.replace(/\s+/g, ' ').trim();
+  const day = `${d.day}. ${month} ${shownYear(cal, d.year)}`.replace(/\s+/g, ' ').trim();
+  return precision === 'time' ? `${day}, ${two(d.hour)}:${two(d.minute)}` : day;
 }
 
-/** Zeitpunkt oder Zeitraum eines Ereignisses in Worten: „3. Laub 12 – 20. Laub 14 NZ“. */
-export function formatItemWhen(cal: CalendarDef, item: Pick<TimelineItem, 'start' | 'end'>): string {
-  const from = formatHistoryDate(cal, item.start);
+/** Zeitpunkt oder Zeitraum eines Ereignisses in seiner Genauigkeit: „3. Laub 12 NZ → 20. Laub 14 NZ“. */
+export function formatItemWhen(cal: CalendarDef, item: Pick<TimelineItem, 'start' | 'end'> & { precision?: TimelinePrecision }): string {
+  const precision = item.precision ?? 'day';
+  const from = formatHistoryDate(cal, item.start, precision);
   if (item.end === null) return from;
-  const to = formatHistoryDate(cal, item.end);
-  return from === to ? from : `${from} – ${to}`;
+  const to = formatHistoryDate(cal, item.end, precision);
+  return from === to ? from : `${from} → ${to}`;
 }
 
 /** Wochentag eines Zeitpunkts (auch vor dem Jahr 1); leer ohne Wochentage. */
@@ -319,8 +475,8 @@ export interface TimeView {
   to: number;
 }
 
-/** Kleinster Ausschnitt: ein Tag. Größter: etwa 20 Milliarden Jahre. */
-export const MIN_SPAN = MINUTES_PER_DAY;
+/** Kleinster Ausschnitt: eine Stunde. Größter: etwa 20 Milliarden Jahre. */
+export const MIN_SPAN = 60;
 export const MAX_SPAN = 1e16;
 const YEAR_GUESS = 365.2425 * MINUTES_PER_DAY;
 
@@ -335,7 +491,7 @@ export function fitView(times: readonly number[], around: number): TimeView {
   if (finite.length === 0) return { from: around - YEAR_GUESS / 2, to: around + YEAR_GUESS / 2 };
   const lo = Math.min(...finite);
   const hi = Math.max(...finite);
-  const inner = Math.max(hi - lo, MIN_SPAN / 1.3);
+  const inner = Math.max(hi - lo, MINUTES_PER_DAY / 1.3);
   const span = clampSpan(inner * 1.3);
   const from = lo - (span - (hi - lo)) / 6;
   return { from, to: from + span };
@@ -360,70 +516,6 @@ export function panView(v: TimeView, by: number): TimeView {
 export function centerView(v: TimeView, at: number): TimeView {
   const half = (v.to - v.from) / 2;
   return { from: at - half, to: at + half };
-}
-
-export interface AxisTick {
-  time: number;
-  label: string;
-}
-
-const YEAR_STEPS = (() => {
-  const out: number[] = [];
-  for (let p = 1; p <= 1e10; p *= 10) out.push(p, 2 * p, 5 * p);
-  return out;
-})();
-
-/**
- * Teilstriche der Zeitachse für `width` Pixel: Jahre (in runden Schritten der Hauptzeitrechnung), bei
- * kleinerem Ausschnitt Monate, dann Tage. Etwa ein Strich je `gap` Pixel.
- */
-export function axisTicks(cal: CalendarDef, v: TimeView, width: number, gap = 110): { ticks: AxisTick[]; unit: DatePrecision } {
-  const span = v.to - v.from;
-  if (!(span > 0) || width <= 0) return { ticks: [], unit: 'year' };
-  const wanted = Math.max(1, width / gap);
-  const yearLen = averageYear(cal) * MINUTES_PER_DAY;
-  const ticks: AxisTick[] = [];
-  const years = span / yearLen;
-  if (years / wanted >= 1) {
-    const step = YEAR_STEPS.find((s) => s >= years / wanted) ?? (YEAR_STEPS[YEAR_STEPS.length - 1] as number);
-    const offset = primaryEra(cal).offset;
-    const first = Math.ceil((dateAt(cal, v.from).year - offset) / step) * step;
-    for (let shown = first; ticks.length < 400; shown += step) {
-      const time = timeAtDate(cal, { year: shown + offset, month: 0, day: 1 });
-      if (time === null || time > v.to) break;
-      if (time >= v.from) ticks.push({ time, label: shownYear(cal, shown + offset) });
-    }
-    return { ticks, unit: 'year' };
-  }
-  const monthLen = yearLen / Math.max(1, cal.months.length);
-  const months = span / monthLen;
-  if (months / wanted >= 1) {
-    const step = [1, 2, 3, 6].find((s) => s >= months / wanted) ?? 6;
-    let { year, month } = dateAt(cal, v.from);
-    month = Math.floor(month / step) * step;
-    for (let guard = 0; guard < 400; guard++) {
-      const time = timeAtDate(cal, { year, month, day: 1 });
-      if (time === null || time > v.to) break;
-      if (time >= v.from) ticks.push({ time, label: month === 0 ? `${cal.months[0]?.name ?? ''} ${shownYear(cal, year)}` : (cal.months[month]?.name ?? '') });
-      month += step;
-      if (month >= cal.months.length) {
-        month = 0;
-        year++;
-      }
-    }
-    return { ticks, unit: 'month' };
-  }
-  const days = span / MINUTES_PER_DAY;
-  const step = [1, 2, 5, 10].find((s) => s >= days / wanted) ?? 10;
-  const firstDay = Math.ceil(v.from / MINUTES_PER_DAY);
-  for (let day = firstDay; ticks.length < 400; day++) {
-    const time = day * MINUTES_PER_DAY;
-    if (time > v.to) break;
-    const d = dateAt(cal, time);
-    if ((d.day - 1) % step !== 0) continue;
-    ticks.push({ time, label: d.day === 1 ? `1. ${cal.months[d.month]?.name ?? ''}` : `${d.day}.` });
-  }
-  return { ticks, unit: 'day' };
 }
 
 /**

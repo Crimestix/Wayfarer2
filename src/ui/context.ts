@@ -60,6 +60,8 @@ export interface AppApi {
   tabRequest: TabRequest | null;
   /** Öffnet die Chronik (beim Vorbereiten); mit `entryId` gleich an dieser Zeile der Mitschrift. */
   openChronicle(entryId?: string): void;
+  /** Öffnet den Kalender der Welt (beim Vorbereiten). */
+  openCalendar?: () => void;
   /** Zeile, an der die Chronik aufgehen soll; `n` zählt die Aufrufe. */
   chronicleRequest: { entryId: string; n: number } | null;
   createPage(input: { parentId: string | null; section: Section; templateId?: string | null; title?: string; open?: boolean; storyKind?: StoryKind | null }): Page;
