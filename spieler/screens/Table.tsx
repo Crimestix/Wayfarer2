@@ -8,6 +8,7 @@ import { characterDerived, usesBuild } from '../../src/domain/campaignRules';
 import { viewOf, type CharEntries } from '../../src/domain/charDoc';
 import type { Invite } from '../../src/domain/playerSession';
 import { levelUpTarget, levelUpTo, releasedLevel } from '../../src/domain/levelUp';
+import { levelUpButtonTo, resumeLevelUpRange, type LevelRange } from '../../src/domain/levelJump';
 import { charName } from '../../src/domain/playerTable';
 import { dismissHomeHint, homeHintPending, readStored, writeStored, type PlayerInvite } from '../session';
 import { useRules } from '../rulesCache';
@@ -42,8 +43,20 @@ export function Table({ invite, onInvite, onRefused }: { invite: PlayerInvite; o
   // „Ohne Regelwerk weiter“: diese Figuren öffnen den Bogen statt des Assistenten (gemerkt auf dem Gerät).
   const skipKey = `weltwerk.spieler.ohneRegeln.${invite.table}`;
   const [skipped, setSkipped] = useState<string[]>(() => readStored<string[]>(skipKey) ?? []);
-  // Aufstieg: Zielstufe je Figur, beim Öffnen festgehalten (nach dem Anlegen der Stufe ändert sich levelUpTo).
-  const [leveling, setLeveling] = useState<Record<string, number>>({});
+  // Aufstieg: Rahmen je Figur, beim Öffnen festgehalten (base = Stufen, die schon standen; danach ändert er sich).
+  const [leveling, setLeveling] = useState<Record<string, LevelRange>>({});
+  // Ausgangsstufe eines angefangenen Sprungs je Figur, auf dem Gerät gemerkt: der Aufstieg schreibt beim Öffnen schon
+  // alle Stufen bis zur Freigabe; nach Neuladen bleibt so der Schritt Klasse, und „Abbrechen“ nimmt den Sprung zurück.
+  const jumpKey = `weltwerk.spieler.aufstieg.${invite.table}`;
+  const jumpStart = (id: string): number | null => readStored<Record<string, number>>(jumpKey)?.[id] ?? null;
+  const setJumpStart = (id: string, base: number | null) => {
+    const all = { ...(readStored<Record<string, number>>(jumpKey) ?? {}) };
+    if (base === null) {
+      if (!(id in all)) return;
+      delete all[id];
+    } else all[id] = base;
+    writeStored(jumpKey, Object.keys(all).length ? all : null);
+  };
   // Zuletzt gesehene Freigabe je Figur – eine neue meldet die App einmal ruhig.
   const releases = useRef<Record<string, number | null>>({});
 
@@ -90,8 +103,11 @@ export function Table({ invite, onInvite, onRefused }: { invite: PlayerInvite; o
       releases.current[c.id] = r;
       if (!known || r === null || (was !== null && r <= was)) continue;
       const to = levelUpTo(c.e);
-      if (to !== null) showNotice(mineAll.length > 1 ? `${charName(c.e) || 'Deine Figur'}: Aufstieg auf Stufe ${to} freigegeben.` : `Aufstieg auf Stufe ${to} freigegeben.`);
+      const text = to === null ? null : to === r ? `Aufstieg auf Stufe ${to} freigegeben.` : `Aufstieg bis Stufe ${r} freigegeben.`;
+      if (text) showNotice(mineAll.length > 1 ? `${charName(c.e) || 'Deine Figur'}: ${text}` : text);
     }
+    // Ein gemerkter Sprung ohne offenen Aufstieg (alle Würfe da, App ohne „Fertig“ verlassen) ist erledigt.
+    for (const c of mineAll) if (leveling[c.id] === undefined && levelUpTarget(c.e) === null) setJumpStart(c.id, null);
     // Auslösen sollen allein neue Stände der Figuren.
   }, [state.chars]);
   const derived = useMemo(
@@ -117,15 +133,17 @@ export function Table({ invite, onInvite, onRefused }: { invite: PlayerInvite; o
   };
   const setMode = (id: string, m: Mode) => setModes((all) => ({ ...all, [id]: m }));
   const openLevelUp = (id: string, e: CharEntries) => {
-    const to = levelUpTarget(e);
-    if (to === null) return;
-    setLeveling((all) => ({ ...all, [id]: to }));
+    const range = resumeLevelUpRange(e, jumpStart(id));
+    if (range === null) return;
+    setJumpStart(id, range.base);
+    setLeveling((all) => ({ ...all, [id]: range }));
     setMode(id, 'levelup');
     // Der Hinweis „Aufstieg … freigegeben“ ist damit erledigt.
     if (state.notice?.includes('freigegeben')) dismissNotice();
     window.scrollTo(0, 0);
   };
   const closeLevelUp = (id: string) => {
+    setJumpStart(id, null);
     setLeveling((all) => {
       const next = { ...all };
       delete next[id];
@@ -150,11 +168,12 @@ export function Table({ invite, onInvite, onRefused }: { invite: PlayerInvite; o
           : 'Ohne Verbindung – versuche es wieder …'
         : 'Verbinde …';
 
-  const target = char ? levelUpTarget(char.e) : null;
+  // Der Knopf nennt die Stufe, bis zu der der Assistent gleich springt (Freigabe), nicht nur die nächste.
+  const target = char ? levelUpButtonTo(char.e, levelUpTarget(char.e)) : null;
   let sheet;
   if (!state.ready) sheet = null;
   else if (char && modeOf(char.id, char.e) === 'levelup')
-    sheet = <LevelUp key={`${char.id}:${leveling[char.id]}`} char={char} rules={rules} to={leveling[char.id] ?? 1} fieldSet={state.fieldSet} onChange={(c) => change(char.id, c)} onClose={() => closeLevelUp(char.id)} />;
+    sheet = <LevelUp key={`${char.id}:${leveling[char.id]?.base}`} char={char} rules={rules} range={leveling[char.id]!} fieldSet={state.fieldSet} onChange={(c) => change(char.id, c)} onClose={() => closeLevelUp(char.id)} />;
   else if (char && modeOf(char.id, char.e) === 'build')
     sheet = (
       <Build
@@ -165,7 +184,6 @@ export function Table({ invite, onInvite, onRefused }: { invite: PlayerInvite; o
         onChange={(c) => change(char.id, c)}
         onNotice={showNotice}
         onClose={() => setMode(char.id, 'sheet')}
-        {...(target !== null ? { onLevelUp: () => openLevelUp(char.id, char.e), levelUpTo: target } : {})}
         onSkip={() => {
           const next = [...new Set([...skipped, char.id])];
           setSkipped(next);

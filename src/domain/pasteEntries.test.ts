@@ -175,10 +175,14 @@ describe('Unterklasse', () => {
     expect(make('Druid Subclass')).toBe('Druid');
   });
 
-  it('Titel „Circle of …“ mit Stufen-Teilen ab 3 → Unterklasse ohne Elternname', () => {
+  it('Titel „Circle of …“ mit Stufen-Teilen ab 3 → Unterklasse, Klasse aus dem Text geschlossen (mit Hinweis)', () => {
     const e = only(fromHtml('<h2>Circle of the Reed</h2><p>Druids of the reed sing.</p><h3>Level 3: Reed Call</h3><p>a</p><h3>Level 6: Mire Step</h3><p>b</p>'));
-    expect([e.kind, e.kindSure, e.parentName]).toEqual(['subclass', 'sure', null]);
+    expect([e.kind, e.kindSure, e.parentName]).toEqual(['subclass', 'sure', 'Druid']);
+    expect(e.hints.map((h) => h.text)).toContain('Klasse aus dem Text geschlossen – Ziel bitte prüfen.');
     expect(e.parts).toHaveLength(2);
+    // Ohne Klassennamen im Text: kein Elternname.
+    const bare = only(fromHtml('<h2>Circle of the Reed</h2><p>Reed singers.</p><h3>Level 3: Reed Call</h3><p>a</p>'));
+    expect(bare.parentName).toBeNull();
   });
 
   it('PDF ohne Überschriften: Absätze „Level n: Name. …“ werden Teile', () => {
@@ -197,10 +201,30 @@ describe('Unterklasse', () => {
     ]);
   });
 
-  it('nur Stufen-Teile ab 3, sonst nichts → Seite, unsicher mit Hinweis', () => {
+  it('nur Stufen-Teile ab 3, ohne Schlüsselwort im Namen → Unterklasse (Vertrag 16. 12.: der Name zählt nicht)', () => {
+    // Ohne weiteres Zeichen (Quellenzeile, Klassenname) unsicher mit Hinweis – es könnte auch ein Ort mit Geschossen sein.
     const e = only(fromHtml('<h2>Glockenwacht</h2><h3>Level 3: Toll</h3><p>a</p><h3>Level 6: Peal</h3><p>b</p>'));
-    expect([e.kind, e.kindSure]).toEqual(['page', 'unsure']);
+    expect([e.kind, e.kindSure, e.parentName]).toEqual(['subclass', 'unsure', null]);
     expect(e.hints.map((h) => h.code)).toEqual(['kind-unsure']);
+    // Mit Klassennamen im Text: sicher.
+    const sure = only(fromHtml('<h2>Glockenwacht</h2><p>Glockenwachen sind Kämpfer an Türmen.</p><h3>Level 3: Toll</h3><p>a</p><h3>Level 6: Peal</h3><p>b</p>'));
+    expect([sure.kind, sure.kindSure, sure.parentName]).toEqual(['subclass', 'sure', 'Kämpfer']);
+  });
+
+  it('Ort mit Geschossen „Level n:“ wird keine sichere Unterklasse', () => {
+    const crypt = only(fromText(['Die Gruft von Varn', 'Ein alter Ort.', 'Level 2: Die Kellergewölbe', 'Feucht und dunkel.', 'Level 3: Die Schatzkammer', 'Gold liegt hier.'].join('\n')));
+    expect([crypt.kindSure, crypt.hints.some((h) => h.code === 'kind-unsure')]).toEqual(['unsure', true]);
+    const html = only(fromHtml('<h1>Die Gruft</h1><h2>Level 2: Keller</h2><p>x</p><h2>Level 3: Kammer</h2><p>y</p>'));
+    expect(html.kindSure).toBe('unsure');
+    // Ein Satz „Level 5: so nennen …“ ist kein Merkmal.
+    const tower = only(fromText(['Turm der Stufen', 'Level 5: so nennen die Leute das oberste Geschoss, wo der Wind heult.', 'Mehr Text hier.'].join('\n')));
+    expect(tower.kind).toBe('page');
+  });
+
+  it('fette Absätze „Level n:“ ab Stufe 2 ohne Überschriften → Unterklasse', () => {
+    const e = only(fromText(['Glockenwacht', 'Level 3: Toll. Du läutest.', 'Level 7: Peal. Du läutest lauter.'].join('\n')));
+    expect(e.kind).toBe('subclass');
+    expect(e.parts.map((p) => p.level)).toEqual([3, 7]);
   });
 });
 
@@ -220,9 +244,22 @@ describe('Klasse', () => {
   });
 
   it('Überschrift höherer Ebene nach den Teilen wird eigener Teil (nichts verwaist)', () => {
-    const e = only(fromHtml('<h1>Glöckner</h1><p><strong>Hit Point Die:</strong> D8</p><h3>Level 1: Toll</h3><p>a</p><h2>Glöckner-Unterklassen</h2><p>b</p>'));
+    const e = only(fromHtml('<h1>Glöckner</h1><p><strong>Hit Point Die:</strong> D8</p><h3>Level 1: Toll</h3><p>a</p><h2>Mehrere Klassen</h2><p>b</p>'));
     expect(e.kind).toBe('class');
-    expect(e.parts.map((p) => [p.name, p.level, p.blocks.length])).toEqual([['Toll', 1, 1], ['Glöckner-Unterklassen', null, 1]]);
+    expect(e.parts.map((p) => [p.name, p.level, p.blocks.length])).toEqual([['Toll', 1, 1], ['Mehrere Klassen', null, 1]]);
+  });
+
+  it('Kasten mitten zwischen den Merkmalen bleibt Text des Merkmals davor', () => {
+    const e = only(fromHtml('<h2>Glockenwacht</h2><h4>Level 3: Toll</h4><p>a</p><h3>Glockenkunde</h3><p>k</p><h4>Level 6: Peal</h4><p>b</p>'));
+    expect(e.parts.map((p) => [p.name, p.blocks.length])).toEqual([['Toll', 3], ['Peal', 1]]);
+  });
+
+  it('Liste „X-Unterklassen“ in einer Klasse: kein Merkmal, sondern Text der Klasse; Unterklassen danach eigene Einträge', () => {
+    const list = fromHtml('<h1>Glöckner</h1><p><strong>Hit Point Die:</strong> D8</p><h3>Level 1: Toll</h3><p>a</p><h2>Glöckner-Unterklassen</h2><p>b</p>'
+      + '<h2>Turmwacht</h2><p>Sie wachen.</p><h3>Level 3: Hoch</h3><p>c</p>');
+    expect(list.map((e) => [e.kind, e.title, e.parentName])).toEqual([['class', 'Glöckner', null], ['subclass', 'Turmwacht', 'Glöckner']]);
+    expect(list[0]?.parts.map((p) => p.name)).toEqual(['Toll']);
+    expect(list[0]?.intro.some((b) => b.type === 'h' && text(b.c) === 'Glöckner-Unterklassen')).toBe(true);
   });
 });
 
@@ -290,8 +327,10 @@ describe('Ändern durch den Spielleiter', () => {
 
     const unsure = only(fromHtml('<h2>Glockenwacht</h2><p><em>Glockenpfad</em></p>'
       + '<h3>Level 3: Toll</h3><p>a</p><h3>Level 6: Peal</h3><p>b</p>'));
-    expect(unsure.kind).toBe('page');
-    const sub = retypeEntry(unsure, 'subclass');
+    expect(unsure.kind).toBe('subclass');
+    const asPage = retypeEntry(unsure, 'page');
+    expect([asPage.kind, asPage.parts]).toEqual(['page', []]);
+    const sub = retypeEntry(asPage, 'subclass');
     expect([sub.kind, sub.kindSure, sub.hints]).toEqual(['subclass', 'sure', []]);
     expect(sub.parts.map((p) => p.name)).toEqual(['Toll', 'Peal']);
 

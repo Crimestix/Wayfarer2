@@ -26,6 +26,7 @@ import {
   standardArrayChanges,
   standardOptions,
   stepCards,
+  cardGroups,
   switchBackgroundChanges,
   switchClassChanges,
   upcomingCards,
@@ -34,6 +35,8 @@ import {
   type WizardStep,
 } from '../../src/domain/buildWizard';
 import { characterDerived, hasCharacterRules } from '../../src/domain/campaignRules';
+import { hpRollChanges, withHpFollow } from '../../src/domain/levelUp';
+import { buildLevelRange, hpRollAllChanges, hpRows } from '../../src/domain/levelJump';
 import {
   abilityBonusChanges,
   abilityMethodChanges,
@@ -63,6 +66,7 @@ import type { LocalChar } from '../charStore';
 import type { RulesView } from '../rulesCache';
 import type { PlayerInvite } from '../session';
 import { Bang, BuildCard, ChoiceField, reducedMotion, rememberCardOpen, RulePicker } from './BuildParts';
+import { HpList, JumpEditor } from './LevelJumpParts';
 import { PagePreview, PageText } from './RuleText';
 import { chooseImage } from './Sheet';
 
@@ -86,10 +90,6 @@ export interface BuildProps {
   /** Ohne Regelwerk weiter (Bogen von Hand). */
   onSkip: () => void;
   onNotice: (text: string) => void;
-  /** „Aufstieg auf Stufe N“ (Table.tsx öffnet den Aufstiegsassistenten); fehlt = kein Aufstieg freigegeben. */
-  onLevelUp?: () => void;
-  /** N für den Knopf (levelUp.levelUpTo). */
-  levelUpTo?: number | null;
 }
 
 export function Build(props: BuildProps) {
@@ -129,7 +129,7 @@ function NoRules({ rules, onSkip, onClose, empty }: BuildProps & { empty?: boole
   );
 }
 
-function Wizard({ invite, char, fieldSet, rules, lookup, onChange, onClose, onNotice, onLevelUp, levelUpTo }: BuildProps & { lookup: RulesLookup }) {
+function Wizard({ invite, char, fieldSet, rules, lookup, onChange, onClose, onNotice }: BuildProps & { lookup: RulesLookup }) {
   const e = char.e;
   const d = useMemo(() => deriveCharacter(lookup, e), [lookup, e]);
   const steps = useMemo(() => wizardSteps(d), [d]);
@@ -213,7 +213,7 @@ function Wizard({ invite, char, fieldSet, rules, lookup, onChange, onClose, onNo
       case 'settings':
         return <SettingsStep e={e} onChange={onChange} />;
       case 'class':
-        return <ClassStep {...stepProps} {...(onLevelUp ? { onLevelUp } : {})} levelUpTo={levelUpTo ?? null} />;
+        return <ClassStep {...stepProps} fieldSet={fieldSet} keepKey={char.id} />;
       case 'background':
         return <OriginStep variant="background" {...stepProps} />;
       case 'species':
@@ -360,11 +360,17 @@ function SettingsStep({ e, onChange }: { e: CharEntries; onChange: (ch: CharChan
 
 // ---------------------------------------------------------------- 1. Klasse
 
-function ClassStep({ d, e, rules, lookup, onChange, onLink, onPicked, onGo, onLevelUp, levelUpTo }: StepProps & { onLevelUp?: () => void; levelUpTo: number | null }) {
+function ClassStep({ d, e, rules, lookup, onChange, onLink, onPicked, onGo, fieldSet, keepKey }: StepProps & { fieldSet: CharacterFieldSet | null; keepKey: string }) {
   const first = d.classes[0] ?? null;
   const [picking, setPicking] = useState(false);
-  // Klasse ändern nur auf Stufe 1 (danach über den Aufstieg, nie gesperrt im Bogen).
-  const canChange = d.level <= 1 && d.classes.length <= 1;
+  // Klasse ändern bei einer einzigen Klasse (alle Stufen wechseln mit); mit mehreren über die Stufen-Auswahl.
+  const canChange = d.classes.length <= 1;
+  const range = useMemo(() => buildLevelRange(e), [e]);
+  const hp = useMemo(() => (d.level > 1 ? hpRows(lookup, e, 2, d.level) : []), [lookup, e, d.level]);
+  // Jede Stufen-Handlung ist eine Änderung; ein voller TP-Vorrat folgt gleich mit.
+  const write = (c: CharChanges) => {
+    if (Object.keys(c).length) onChange(withHpFollow(lookup, fieldSet?.fields ?? [], e, c));
+  };
   if (!first || (picking && canChange)) {
     return (
       <RulePicker
@@ -385,6 +391,15 @@ function ClassStep({ d, e, rules, lookup, onChange, onLink, onPicked, onGo, onLe
   const later = upcomingCards(d, 'class');
   const firstPage = lookup.page(first.page);
   const line = firstPage ? playerRuleLine(firstPage) : '';
+  // Ab Stufe 2 nach Stufe gruppiert: „3. Stufe · 1 Wahl offen“, bei Klassenkombination „Stufe 7 · Kämpfer 3“.
+  const groups =
+    d.level > 1
+      ? cardGroups(
+          cards,
+          buildView(e).levels.map((l) => l.cls),
+          (cls) => lookup.page(cls)?.title ?? 'Klasse',
+        )
+      : [{ key: '', title: '', cards }];
   return (
     <div className="bw-step">
       <div className="bw-chosen">
@@ -414,40 +429,47 @@ function ClassStep({ d, e, rules, lookup, onChange, onLink, onPicked, onGo, onLe
         </div>
       </div>
 
-      <ul className="bw-classes">
-        {d.classes.map((c) => {
-          const subPages = lookup.children(c.page).filter((p) => headRule(p)?.rule.variant === 'subclass');
-          const sub = c.subclass ? c.subclass.title : c.level < c.subclassLevel && subPages.length ? `Unterklasse ab Stufe ${c.subclassLevel}` : null;
-          return (
-            <li key={c.page}>
-              <button type="button" className="rt-link bw-class-name" onClick={() => onLink(c.page)}>
-                {c.title}
-              </button>
-              <span className="bw-class-level">Stufe {c.level}</span>
-              {sub && <span className="bw-class-sub">{sub}</span>}
-            </li>
-          );
-        })}
-      </ul>
-
-      {onLevelUp ? (
-        <div className="bw-levelup">
-          <button type="button" className="main-btn" onClick={onLevelUp}>
-            Aufstieg auf Stufe {levelUpTo ?? d.level + 1}
-          </button>
-          <button type="button" className="text-btn bw-add-class" onClick={onLevelUp}>
-            + Klasse hinzufügen
-          </button>
-        </div>
+      {range ? (
+        <JumpEditor lookup={lookup} e={e} range={range} mode="build" keepKey={keepKey} onWrite={write} onLink={onLink} />
       ) : (
-        <p className="quiet bw-levelup-wait">Aufstieg und weitere Klassen gibt der Spielleiter frei – dann erscheint hier „Aufstieg auf Stufe {d.level + 1}“.</p>
+        <>
+          <ul className="bw-classes">
+            {d.classes.map((c) => {
+              const subPages = lookup.children(c.page).filter((p) => headRule(p)?.rule.variant === 'subclass');
+              const sub = c.subclass ? c.subclass.title : c.level < c.subclassLevel && subPages.length ? `Unterklasse ab Stufe ${c.subclassLevel}` : null;
+              return (
+                <li key={c.page}>
+                  <button type="button" className="rt-link bw-class-name" onClick={() => onLink(c.page)}>
+                    {c.title}
+                  </button>
+                  <span className="bw-class-level">Stufe {c.level}</span>
+                  {sub && <span className="bw-class-sub">{sub}</span>}
+                </li>
+              );
+            })}
+          </ul>
+          <p className="quiet bw-levelup-wait">Höhere Stufen und weitere Klassen gibt der Spielleiter frei – dann wählst du hier direkt die Stufe.</p>
+        </>
       )}
 
-      <div className="bw-cards">
-        {cards.map((c) => (
-          <BuildCard key={c.key} card={c} rules={rules} d={d} onChange={onChange} onLink={onLink} onSpells={() => onGo('spells')} />
-        ))}
-      </div>
+      {hp.length > 0 && <HpList rows={hp} onRoll={(levels) => write(hpRollAllChanges(lookup, e, levels, Math.random))} onSet={(n, v) => write(hpRollChanges(e, n, v))} />}
+
+      {groups.map((g) => {
+        const open = g.cards.reduce((n, c) => n + c.open, 0);
+        return (
+          <div key={g.key} className="bw-cards">
+            {g.title && (
+              <h3 className="bw-h lj-level-head">
+                {g.title}
+                {open > 0 && <span className="lj-level-open"> · {open === 1 ? '1 Wahl offen' : `${open} Wahlen offen`}</span>}
+              </h3>
+            )}
+            {g.cards.map((c) => (
+              <BuildCard key={c.key} card={c} rules={rules} d={d} onChange={onChange} onLink={onLink} onSpells={() => onGo('spells')} />
+            ))}
+          </div>
+        );
+      })}
       {later.length > 0 && (
         <details className="bw-later">
           <summary>Auf höheren Stufen ({later.length})</summary>

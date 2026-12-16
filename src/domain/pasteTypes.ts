@@ -49,8 +49,10 @@ export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
  * erlaubt). Tabelle: alle Zeilen gleich breit (aufgefüllt), `head` = Kopfzeile oder null.
  */
 export type PasteBlock =
-  | { type: 'h'; level: HeadingLevel; c: PasteInline[] }
-  | { type: 'p'; c: PasteInline[] }
+  /** `sub`: Überschrift aus einer Unterklassen-Kopfzeile von D&D Beyond (`hgroup.subitems-list-details-header`). */
+  | { type: 'h'; level: HeadingLevel; c: PasteInline[]; sub?: true }
+  /** `source`: Quellenzeile in einer `hgroup` direkt unter dem Titel („Player’s Handbook“). */
+  | { type: 'p'; c: PasteInline[]; source?: true }
   | { type: 'ul' | 'ol'; items: PasteBlock[][] }
   | { type: 'table'; caption?: string; head: PasteInline[][] | null; rows: PasteInline[][][] };
 
@@ -156,6 +158,14 @@ export interface PasteEntry {
    * „Unterklasse des Barbaren“ → „Barbar“), sonst null. Die Seite sucht KERN-B (entryToPages).
    */
   parentName: string | null;
+  /** 'unsure': die Klasse ist nur aus dem Text geschlossen (Häufigkeit, Geschwister) – das Ziel gilt dann als unsicher. */
+  parentSure?: Confidence;
+  /**
+   * Klasse aus dem Zusammenhang des Einfügens (nicht aus dem Eintrag selbst): eine Überschrift „X Subclasses“ /
+   * „X-Unterklassen“ davor oder die ganze Klassenseite im selben Einfügen. Bei der Listen-Überschrift selbst (Art
+   * `page`) die Klasse der Liste (Ziel neben den Unterklassen). Bleibt beim Umstellen der Art erhalten.
+   */
+  listParent?: string;
   hints: PasteHint[];
 }
 
@@ -316,6 +326,8 @@ export interface PasteDraftSet {
   targetOptions: PasteTarget[];
   duplicate: PasteDuplicate | null;
   inference: PasteInference;
+  /** Unterklasse: Name der erkannten Klasse (für „Für alle Unterklassen übernehmen“ – nur Geschwister derselben Klasse). */
+  parentName?: string | null;
   /** Hinweise aus Eintrag, Erkennung und Abbildung zusammen (für die linke Liste). */
   hints: PasteHint[];
 }

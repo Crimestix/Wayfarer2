@@ -1350,3 +1350,180 @@ Geänderte Verträge:
   „… gewählt“ liegt über dem Schritt statt im Fluss; Rückfrage „Stufe N zurücknehmen?“ mit Tippflächen ≥ 44 px; der
   Würfel wird nicht vorgelesen, nur das Ergebnis; der Hinweis „Zum Home-Bildschirm“ ohne Gold.
 - Dienst: `levelGuard` hat sich geändert – wirkt erst nach dem nächsten `npx wrangler deploy`.
+
+## Mehrere Stufen auf einmal (Vertrag 16. 12. 2026)
+
+Wunsch des Spielleiters: „Man sollte, wie bei D&D Beyond, quasi direkt mehrere Level machen können. Nicht jedes Mal
+Level. Die Charaktere machen gerade einen Level 7 Charakter.“ Vorbild D&D Beyond (eigene Worte): im Schritt Klasse
+eine Stufen-Auswahl je Klasse; darunter sofort alle Merkmale bis dahin als Karten, Karten mit offener Wahl markiert;
+„Klasse hinzufügen“ für eine weitere Klasse. Bei uns werden TP **immer gewürfelt** (Entscheidung 7).
+
+Stubs: `src/domain/levelJump.ts` (Rümpfe „TODO Kern“), Tests als `it.todo` in `src/domain/levelJump.test.ts`.
+
+### 1. Feste Regeln
+
+- **Gleiche Daten wie N Einzelaufstiege.** Kein neuer Pfad, kein neues Protokoll, keine Änderung am Dienst:
+  `lvl/<n> = {cls, hp}`, Wahlen `choice/<Quelle>/<Wahl>/<Klassen- bzw. Charakterstufe>`, Unterklasse `sub/<Klasse>`.
+  Die Reihenfolge der Stufen ist lückenlos; `lvl/1` bleibt die erste Klasse (volle Übungen), weitere Klassen geben nur
+  `multiclass`.
+- **Nie über die Freigabe** (`gm/lvl`): die Auswahl bietet nur Stufen bis `max(base, Freigabe)` an, darunter ruhig
+  `limitText` („Der Spielleiter hat bis Stufe 5 freigegeben.“). Der Spielleiter in Weltwerk hat keine Grenze.
+- **Nie einschränken:** offene Wahlen sind markiert und zählbar („3 Wahlen offen · 2 Würfe offen“), „Fertig“ geht
+  trotzdem; Offenes bleibt wie heute in „Was nun“ bzw. als „n offene Wahlen“ am Bogen.
+- **Nichts doppelt bauen:** Karten (`BuildCard`), Unterklasse (`SubclassPick`), Attributswerterhöhung/Talent, Zauber
+  (`SpellPicker`), Würfel (`useDice`) und Zusammenfassung werden wiederverwendet, nur je Stufe gebündelt. Je Stufe gilt
+  weiter `levelUpPlan(rules, e, n)` unverändert.
+- `base` = Stufen, die beim Öffnen schon standen. Sie werden im Sprung **nie umgeschrieben** (nur ihr fehlender
+  TP-Wurf nachgetragen). Der Sprung = Stufen base+1 … Ziel.
+
+### 2. Ablauf am Handy (375 px zuerst, Rechner ab 900 px zweispaltig wie UB9)
+
+**(a) Neubau** (Bauassistent, `st/built` fehlt, Freigabe > 1):
+
+1. Schritt Klasse: Klasse wählen wie heute (schreibt `lvl/1`). Darunter neu die Zeile **„Stufe [1 ▾]“** (Auswahl
+   1 … `max`, Tippfläche ≥ 44 px) mit `limitText`. Ohne Freigabe über 1 bleibt der heutige Satz „Aufstieg und weitere
+   Klassen gibt der Spielleiter frei …“; die Knöpfe „Aufstieg auf Stufe N“/„+ Klasse hinzufügen“ in den
+   Aufstiegsassistenten entfallen im Neubau (ersetzt durch die Auswahl), base = 1.
+2. Stufe 7 gewählt → `levelJumpChanges(e, 1, [{cls, 6}], max)` schreibt `lvl/2…7`. Darunter die Klassenliste mit
+   Stepper je Klasse („Magier 4 [– +]“), **„+ Klasse hinzufügen“** öffnet die Liste aus `levelUpClassOptions`
+   (Voraussetzungen und „gibt“ als Hinweis); neue Klasse = `setAllocCount(alloc, cls, 1, room)` hängt hinten an.
+   „Klasse ändern“ bleibt nur bei einer einzigen Klasse und tauscht dann auch `lvl/2…n` (hp → null; Würfe gehören
+   zum alten Würfel).
+3. Block **„Trefferpunkte“** im selben Schritt (`hpRows(rules, e, 2, n)`): je Stufe eine Zeile „Stufe 4 · Magier 4 ·
+   W6 · 3 + 2 = 5“ mit „Neu würfeln“ und Feld „Echter Wurf“ wie heute; oben **„Alle würfeln (6)“** (nur fehlende).
+4. Karten: `stepCards(d, 'class')` zeigt schon alle Merkmale bis zur Stufe; neu **gruppiert nach Stufe** mit
+   Überschrift „3. Stufe · 1 Wahl offen“ (`card.level`, aufsteigend). Unterklasse, Attributswerterhöhung/Talent,
+   Kampfstil, Expertise erscheinen so automatisch. Zauber im Schritt Zauber (alle Klassen, `spellGroups`).
+5. `openByStep.class` zählt fehlende Würfe mit (`missingHpLevels(e)`), `openEntries` bekommt „Stufe 4: TP-Wurf fehlt“
+   (führt zum Schritt Klasse). Übrige Schritte unverändert.
+
+**(b) Aufstieg** (Knopf „Aufstieg auf Stufe N“ im Kopf des Bogens, `LevelUp.tsx`): Kopf „Aufstieg auf Stufe 7“
+(Ziel = Summe), Schritte wie heute **Klasse · Trefferpunkte · Merkmale · Zauber · Zusammenfassung**, aber über den
+ganzen Sprung:
+
+1. **Klasse (Stufen):** oben „Stufe 3 → [7 ▾]“ (Vorgabe = `max`, also bis zur Freigabe; kleiner wählbar) mit
+   `limitText`. Darunter `allocRows`: je Klasse „Kämpfer 3 → 5 [– +]“, neue Klassen mit „neue Klasse“ und Hinweisen;
+   „+ Klasse hinzufügen“ wie (a). Vorgabe der Verteilung: alle neuen Stufen auf die Klasse von `lvl/base`. Jede
+   Änderung schreibt sofort (`levelJumpChanges`).
+2. **Trefferpunkte:** Liste `hpRows(rules, e, from, to)` mit „Alle würfeln“ (`hpRollAllChanges`), je Zeile „Neu
+   würfeln“ und „Echter Wurf“ (`hpRollChanges`). Würfel rollt wie bisher etwa 400 ms (F0), bei „Alle würfeln“ rollen
+   die Zeilen gleichzeitig, das Ergebnis je Zeile mit `.anim-pop`; bei `prefers-reduced-motion` sofort.
+3. **Merkmale:** `levelJumpPlan(...).levels` je Stufe eine Gruppe „Stufe 5 · Kämpfer 5 · 1 Wahl offen“ (Kopf mit
+   `Bang`, `.anim-fold` zum Aufklappen; offen sind Gruppen mit Offenem, die anderen zu). Inhalt = die heutigen
+   `plan.cards`, `plan.subclass` (`SubclassPick`), Hinweise der neuen Klasse.
+4. **Zauber:** je Klasse aus `spellClasses` ein `SpellPicker only={cls}` untereinander (Kopf mit Klassenname).
+5. **Zusammenfassung:** `summary` (from − 1 → to), offene Wahlen je Stufe antippbar, „Fertig – zum Bogen“.
+
+„Abbrechen“ (Rückfrage „Stufen 4–7 zurücknehmen?“) = `undoJumpChanges(rules, fields, e, base)`; stand beim Öffnen
+schon alles, schließt es nur (wie heute `existed`).
+
+Nachgebessert (16. 12. 2026, Prüfung): Die Ausgangsstufe des Sprungs merkt sich das Gerät je Figur
+(`weltwerk.spieler.aufstieg.<tisch>`, `resumeLevelUpRange`), damit nach Neuladen der Schritt Klasse und „Abbrechen“ für den
+ganzen Sprung bleiben (ein anderes Gerät kennt sie nicht). Wird die Stufe gesenkt, merkt sich die App die Würfe je
+Klasse (`jumpRolls`/`keepRolls`, solange sie offen ist) und setzt sie beim Wiedererhöhen wieder ein. Die Auswahl im
+Aufstieg bietet auch „3 (keine neue)“ an. Der Kon-Mod jeder TP-Zeile ist der jetzige (wie im TP-Maximum, rückwirkend),
+so ergibt Stufe 1 + Σ Zeilen genau das Maximum. Bildschirmleser hören nur eine Ansage mit den Ergebnissen; am Handy
+bleibt „2 offen“ an der Stufenüberschrift sichtbar.
+
+### 3. Reine Funktionen (neu in `src/domain/levelJump.ts`)
+
+```ts
+levelUpRange(e): LevelRange | null                      // {base, from, max, released, limitText}
+jumpAlloc(e, base): ClassAlloc[]                        // Verteilung über base, Reihenfolge des ersten Auftretens
+setAllocCount(alloc, cls, count, room): ClassAlloc[]    // Stepper; 0 entfernt, neu hinten; kürzt nur diese Klasse
+levelJumpChanges(e, base, alloc, max): CharChanges      // lvl/base+1… schreiben, Rest Grabsteine, Würfe je Klasse behalten
+allocRows(rules, e, base): AllocRow[]                   // „Kämpfer 3 → 7“, Würfel, Hinweise der Klassenkombination
+hpRows(rules, e, from, to): HpRow[]                     // Zeilen der TP-Liste, Kon-Mod je Stufe
+missingHpLevels(e, from = 2): number[]
+hpRollAllChanges(rules, e, levels, rand): CharChanges   // „Alle würfeln“, eine Änderung
+levelJumpPlan(rules, e, from, to): LevelJumpPlan        // levelUpPlan je Stufe + Summen, spellClasses, summary
+undoJumpChanges(rules, fields, e, base): CharChanges    // ganzer Sprung zurück, TP-Vorrat folgt (withHpFollow)
+```
+
+Geändert: `levelUp.ts` – die Zusammenfassung wird in eine innere `summaryLines(rules, before, after, from, to)`
+gezogen, die `levelUpPlan` (n − 1 → n) und `levelJumpPlan` (from − 1 → to) teilen. `buildWizard.openByStep`/
+`openEntries` zählen fehlende Würfe im Schritt Klasse. `buildWizard.switchClassChanges` tauscht im Neubau mit einer
+Klasse auch `lvl/2…n`. `levelUpTarget`/`levelUpTo` bleiben (Kopf des Bogens, Weltwerk). Table.tsx übergibt dem
+Aufstieg statt `to` den Rahmen (`levelUpRange`), LevelUp.tsx hält das Ziel im Zustand.
+
+### 4. Speichern
+
+- **Ein Push je Handlung:** jede Stufen-Auswahl bzw. jeder Stepper-Tipp ist **ein** `onChange` mit allen
+  `lvl/*`-Änderungen, mit `withHpFollow(rules, fields, e, changes)` darüber (TP-Vorrat folgt sofort); „Alle würfeln“
+  ebenso eine Änderung. Die Werte im Objekt stehen aufsteigend (`lvl/2`, `lvl/3` …, dann Grabsteine, dann der
+  TP-Vorrat) – wird der Ausgang geteilt (`splitEntries`), kommen die unteren Stufen zuerst.
+- **levelGuard** bleibt unverändert: alles bis `max(Freigabe, vorhandene Stufen)` wird in einem Push angenommen;
+  Grabsteine immer. Da die Auswahl nie höher anbietet, kommt `refused 'level'` nur bei gleichzeitig zurückgezogener
+  Freigabe – dann wie heute (`withRefused` nimmt die `lvl/*` aus dem Stand, Hinweis aus useTable).
+- Wahlen schreibt jede Karte wie heute einzeln (`choiceChanges`).
+
+### 5. Rücknahme
+
+- „Letzte Stufe zurücknehmen“ (Weltwerk, `undoFinishedLevelChanges`) bleibt und nimmt eine Stufe.
+- Neu „Abbrechen“ im Sprung = `undoJumpChanges` (alle Stufen über base, TP-Vorrat folgt zurück). Senken in der
+  Auswahl ist ebenfalls Rücknahme (Grabsteine). Wahlen bleiben immer gespeichert (verwaist) und gelten wieder, wenn
+  dieselbe Klasse erneut so hoch steigt – nie Daten verlieren.
+
+### 6. Weltwerk (Spielleiter)
+
+Keine Pflichtänderung: CharacterBlock und Bogen lesen dieselben Pfade, die Ableitung bleibt `deriveCharacter`.
+„Stufe hinzufügen“ bleibt einzeln (ohne Grenze); „n offene Wahlen“ und „Stufe 7 · Magier 4 · Kämpfer 3“ stimmen
+von selbst.
+
+### 7. Testfälle (`src/domain/levelJump.test.ts`, Testwelt LEVEL_WORLD)
+
+Klingenwächter steht für den Kämpfer, Runenleser für den Magier.
+
+- **Gleichheit:** dieselben Würfe und Wahlen einmal als N Einzelaufstiege (`addLevelChanges`, `hpRollChanges`,
+  `choiceChanges`), einmal gebündelt (`levelJumpChanges`, `hpRollAllChanges`, `choiceChanges`) → gleiche Werte je
+  Pfad (ohne Stempel) und gleiche Ableitung (TP, Plätze, Merkmale). Für jeden der folgenden Fälle.
+- Klingenwächter 1 → 7: Unterklasse auf 3, Attributswerterhöhung 4, Zusatzangriff 5, je Stufe eine Gruppe.
+- Runenleser 1 → 5 mit Zaubern: `spellClasses`, Plätze bis 3. Grad, Zauberbuch-Zähler.
+- Neubau direkt Stufe 7 (Freigabe 7, ohne `st/built`) = Stufe 1 bauen + 6 Einzelaufstiege.
+- Klassenkombination Runenleser 4 + Klingenwächter 3: Reihenfolge `lvl/1–4`/`5–7`, Hinweise, nur `multiclass`-Übungen.
+- Freigabe 5 begrenzt Auswahl: `max` = 5, `limitText`, `setAllocCount` kürzt auf `room`.
+- Senken und Umverteilen: Würfe bleiben bei ihrer Klasse, Stufen ≤ base unberührt, Wahlen bleiben.
+- „Alle würfeln“ mit festem `rand`; Kon-Mod je Stufe; Wurf außerhalb 1–W nur Hinweis.
+- `undoJumpChanges`: Grabsteine, TP-Vorrat folgt zurück; danach `undoLastLevelChanges` wie bisher.
+- `levelGuard`: `lvl/4…7` in einem Push bei Freigabe 7 angenommen, bei Freigabe 5 `lvl/6`, `lvl/7` refused.
+
+Oberfläche (am Ende in der Vorschau, 375×812 und 1280×800): Neubau Stufe 7 in einem Schritt, Aufstieg 3 → 7 mit
+Verteilung, „Alle würfeln“, Gruppen je Stufe, `prefers-reduced-motion`.
+
+### 8. Stand nach dem Bau (16. 12. 2026)
+
+- **Kern** (`src/domain/levelJump.ts`, 24 Tests in `levelJump.test.ts`, Testwelt `__fixtures__/jumpWorld.ts` = LEVEL_WORLD
+  mit Runenleser-Tabelle 1–5, Zauberbuch und Zaubern bis 3. Grad): alle Funktionen aus 3, dazu `buildLevelRange`
+  (Neubau, base 1, höchstens max(Freigabe, vorhandene Stufen)), `setJumpTotal` (Auswahl „Stufe 3 → [7]“: mehr an die
+  Klasse von `lvl/base`, weniger von hinten) und `addClassAlloc` („Klasse hinzufügen“ geht immer; ist kein Platz bis
+  zur Freigabe, gibt die zuletzt dazugekommene Klasse eine Stufe ab). `AllocRow.gains` und `LevelJumpPlan.spells`
+  kamen dazu.
+- **Zauber im Sprung:** wachsende Zähler stehen in der Ableitung je Stufe als eigene Wahl (Zauberbuch 6 + 2 + 2 …);
+  `levelJumpPlan.spells` nimmt neue, wachsende und noch offene Zauberwahlen der Klassen im Sprung.
+- **levelUp.ts:** `summaryLines` geteilt, `entriesUpTo` ausgelagert; `withHpFollow` liefert erst die Stufen, dann den
+  TP-Vorrat. **buildWizard.ts:** `missingHpHints`, `openByStep.class`/`openEntries` mit fehlenden Würfen,
+  `switchClassChanges` tauscht bei einer Klasse alle Stufen.
+- **Oberfläche:** `spieler/screens/LevelJumpParts.tsx` (JumpEditor, HpList) für beide; Build.tsx Schritt Klasse mit
+  „Stufe [n ▾]“, Klassenzeilen, Trefferpunkten und Karten je Stufe; LevelUp.tsx über den ganzen Sprung (beim Öffnen
+  gleich bis zur Freigabe vorgewählt, „Abbrechen“ fragt „Stufen 4–7 zurücknehmen?“); Table.tsx hält den Rahmen.
+  Stile `lj-*` in `spieler/levelup.css`, die alten Stile des großen Würfels sind entfernt.
+
+### 9. Echter Durchlauf (16. 12. 2026, örtlicher Dienst, Vorschau-Kampagne mit SRD)
+
+Geprüft am Handy (375 × 812) und am Rechner (1280 × 800): Neubau Zwerg · Kämpfer · Soldat direkt auf Stufe 7
+(Freigabe 7, „Alle würfeln“, Champion, zwei Attributswerterhöhungen, Bogen 62 TP / RK 17), Magier 1 → 5 in einem Sprung
+mit Zaubern (Zähler 4 · 14 · 9, Plätze bis 3. Grad), Neubau Magier 4 + Kämpfer 3, Aufstieg Magier 4 · Kämpfer 3 → 9 mit
+Verteilung, Freigabe 5 begrenzt die Auswahl, „Abbrechen“ („Stufen 8–9 zurücknehmen?“) und „Letzte Stufe zurücknehmen“ in
+Weltwerk (TP-Vorrat folgt). Behoben:
+
+- `stepCards`: eine Fähigkeit, die später wiederkommt (Attributswerterhöhung 4/6/8, Waffenmeisterschaft 1/4), bekommt
+  je Stufe ihrer Wahl eine eigene Karte (Schlüssel `…@<Stufe>`, `cardKeyOf` passend) – vorher fehlte „6. Stufe“ ganz.
+- `levelUpPlan`: die Karte einer wiederkehrenden Fähigkeit nennt die Stufe ihrer neuen Wahl („8. Stufe“ statt „4.“).
+- `cardGroups`: bei Klassenkombination Gruppen je Klasse und Klassenstufe („Stufe 7 · Kämpfer 3“) statt zweimal
+  „Unterklasse“ unter „3. Stufe“.
+- `levelUpButtonTo`: der Knopf im Kopf des Bogens nennt die Stufe, bis zu der der Assistent springt („Aufstieg auf
+  Stufe 5“ statt „… 2“).
+- Bogen: Wahlen gleichen Namens über mehrere Stufen (Zauberbuch, Talent) stehen als eine Zeile (vorher doppelte
+  Schlüssel in React).
+- Weltwerk „Spieler am Tisch“: Stufe und Freigabe je Figur werden bei offenem Fenster mit jedem Abgleich neu gezeichnet
+  (stand sonst noch auf „Stufe 1“).

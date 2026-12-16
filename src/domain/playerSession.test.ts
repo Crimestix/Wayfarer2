@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   chooseInvite,
   chooseStartInvite,
+  codeFallbackOf,
   deviceLabel,
   finalCloseText,
   inviteImageUrl,
@@ -163,5 +164,20 @@ describe('Persönlicher Link', () => {
     expect(inviteSocketUrl('https://spiel.example.org', code, 'geraet01', 'Ilka')).toBe(socketUrl('https://spiel.example.org', { table: 'tisch123', code: 'code456' }, 'geraet01', 'Ilka'));
     expect(inviteImageUrl(mine, 'ab')).toBe(`/api/t/tisch123/bild/ab?p=spieler1&s=${key}`);
     expect(inviteImageUrl(code, 'ab')).toBe('/api/t/tisch123/bild/ab?k=code456');
+  });
+});
+
+describe('codeFallbackOf', () => {
+  const code = { kind: 'code', table: 't1', code: 'c1' } as const;
+  const player = { kind: 'player', table: 't1', player: 'p1', key: 'k1' } as const;
+  it('gibt den Einladungslink zurück, wenn statt seiner der gemerkte Spieler desselben Tisches genommen wurde', () => {
+    expect(chooseInvite(code, player)).toBe(player);
+    expect(codeFallbackOf(code, player)).toBe(code);
+  });
+  it('sonst nichts', () => {
+    expect(codeFallbackOf(player, player)).toBeNull();
+    expect(codeFallbackOf(code, code)).toBeNull();
+    expect(codeFallbackOf(code, { ...player, table: 't2' })).toBeNull();
+    expect(codeFallbackOf(null, player)).toBeNull();
   });
 });

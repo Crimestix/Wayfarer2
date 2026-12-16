@@ -8,7 +8,7 @@
  */
 import { cleanAliases, cloneJson, newPage } from './pages';
 import { duplicateFor } from './pastePages';
-import { PASTE_KINDS, type PasteChoice, type PasteDraftSet, type PasteKind, type PastePlan } from './pasteTypes';
+import { PASTE_KINDS, type PasteChoice, type PasteDraftSet, type PasteKind, type PastePlan, type PasteTarget } from './pasteTypes';
 import { orderAfterLast, sectionOf } from './tree';
 import type { Page, ShelfArea } from './types';
 
@@ -27,6 +27,8 @@ export function planPasteImport(
 ): PastePlan {
   const byId = new Map(pages.map((p) => [p.id, p]));
   const out: Page[] = [];
+  /** Seiten dieses Plans nach Kennung (als Ziel späterer Einträge). */
+  const planned = new Map<string, Page>();
   const created: string[] = [];
   const skipped: string[] = [];
   const counts = zeroCounts();
@@ -67,9 +69,18 @@ export function planPasteImport(
       skipped.push(set.entryKey);
       continue;
     }
-    const want = choice.target ?? set.target;
+    // Ziel darf auch eine Seite sein, die dieser Plan gerade anlegt (Unterklasse unter die neue Klasse im selben Text).
+    // Wird die nicht angelegt (abgewählt, Doppel), gilt die nächste Möglichkeit des Entwurfs, die es gibt.
+    const valid = (t: Pick<PasteTarget, 'area' | 'parentId'>): boolean => {
+      if (t.parentId === null) return true;
+      const p = byId.get(t.parentId) ?? planned.get(t.parentId);
+      return p !== undefined && p.deletedAt === null && !p.isTemplate && !p.story && p.area === t.area;
+    };
+    const own = choice.target ?? set.target;
+    const fromDraft = own.parentId !== null && !byId.has(own.parentId);
+    const want = fromDraft && !valid(own) ? [...set.targetOptions].find((t) => t.parentId !== own.parentId && valid(t)) ?? own : own;
     const area = want.area;
-    const parent = want.parentId === null ? undefined : byId.get(want.parentId);
+    const parent = want.parentId === null ? undefined : byId.get(want.parentId) ?? planned.get(want.parentId);
     // Ziel, das es nicht (mehr) gibt, im Papierkorb liegt oder in einem anderen Bereich steht → oben im Bereich.
     const parentId = parent && parent.deletedAt === null && !parent.isTemplate && !parent.story && parent.area === area ? parent.id : null;
     const draftIds = new Set(set.drafts.map((d) => d.id));
@@ -92,6 +103,7 @@ export function planPasteImport(
         aliases: cleanAliases(d.aliases, title),
       };
       out.push(page);
+      planned.set(page.id, page);
       created.push(page.id);
       if (isTop) counts[set.kind]++;
     }

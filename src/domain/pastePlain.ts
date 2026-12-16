@@ -369,6 +369,29 @@ export function isCategoryLine(text: string): boolean {
     || /^(?:origin|general|fighting style|epic boon)\s+feat$|^(?:herkunftstalent|allgemeines talent|kampfstil-talent|epische gabe)$/iu.test(t);
 }
 
+/** Wörter, an denen man ein Buch erkennt (Quellenzeile ohne `hgroup`, z. B. aus einem PDF). */
+const BOOK_WORDS = /\b(?:handbook|guide|compendium|cauldron|tome|book|manual|chronicles?|codex|sourcebook|almanac|grimoire|kompendium|handbuch|buch|almanach|leitfaden|chronik)\b|(?:player|master|dungeon)[’']s\b/iu;
+
+/**
+ * Zeile, die nur eine Art benennt (Grad eines Zaubers, Gegenstand, Talent-Kategorie, Unterklasse) – sie ist nie eine
+ * Quellenzeile, auch wenn ein Buch-Wort darin steht („Wondrous Item (Book), Rare“).
+ */
+export function isKindLine(text: string): boolean {
+  return isSpellLevelLine(text) || isItemTypeLine(text) || isCategoryLine(text)
+    || /^(?:origin|general|fighting style|epic boon)\s+feat\b|^(?:herkunftstalent|allgemeines talent|kampfstil-talent|epische gabe)\b/iu.test(text.trim());
+}
+
+/** Kurze Zeile ohne Satzzeichen am Ende – so sieht eine Quellenzeile aus („Player’s Handbook“). */
+export function sourceLike(text: string): boolean {
+  const t = text.trim();
+  return t.length > 0 && t.length <= 80 && !/[.!?:;,]$/.test(t) && !/^(?:level|stufe)\s+\d/i.test(t);
+}
+
+/** Quellenzeile ohne Attribute: kurz, ohne Satzende, mit Buch-Wort, keine Art-Zeile. */
+export function isBookLine(text: string): boolean {
+  return sourceLike(text) && BOOK_WORDS.test(text) && !isKindLine(text);
+}
+
 function headingCandidate(t: string): boolean {
   if (t.length > 60 || !/^\p{Lu}/u.test(t) || NO_HEADING_END.test(t)) return false;
   if (t.split(' ').length > 8) return false;
@@ -545,6 +568,16 @@ export function plainToBlocks(lines: readonly string[], _lang: PasteLang): { blo
         prevLine = t;
         continue;
       }
+    }
+    // Quellenzeile direkt unter einem Titel („Player’s Handbook“): Absatz mit `source`, keine Überschrift – sonst
+    // hielte man den nächsten Titel nicht für den Anfang einer weiteren Unterklasse.
+    const lastBlock = blocks[blocks.length - 1];
+    if ((prevKind === 'title' || (prevKind === 'heading' && lastBlock?.type === 'h' && lastBlock.level < 3)) && isBookLine(t)) {
+      close();
+      blocks.push({ type: 'p', c: [{ text: t }], source: true });
+      prevKind = 'text';
+      prevLine = t;
+      continue;
     }
     const feature = featureHeading(t);
     if (feature && t.length <= 60 && !/[.!?]$/.test(t)) {

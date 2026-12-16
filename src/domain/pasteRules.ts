@@ -330,6 +330,8 @@ interface Header {
   whole: boolean;
 }
 
+const CORE_TRAITS = /^core\s+.+\s+traits$|^grundmerkmale\b/iu;
+
 /** Kopfzeilen eines Eintrags (Absätze „Etikett: Wert“) und zweispaltige Tabellen „Core … Traits“. */
 function headersIn(blocks: readonly PasteBlock[], set: LabelSet): Header[] {
   const known = labelKeys(set);
@@ -346,7 +348,9 @@ function headersIn(blocks: readonly PasteBlock[], set: LabelSet): Header[] {
       const keyOf = (r: readonly PasteInline[][]): PasteValueKey | 'feat' | null => keyForLabel(set, inlineText(r[0] ?? []));
       const twoCol = (r: readonly PasteInline[][]): boolean => r.length >= 2 && filled(r) <= 2;
       // Kopfzeile nur als Wertzeile, wenn die ganze Tabelle aus Etiketten besteht („Cost | Seed“ über einer Würfeltabelle ist keine).
-      const whole = !b.caption && b.rows.length > 0 && b.rows.every((r) => twoCol(r) && keyOf(r) !== null)
+      // Beschriftung „Core Fighter Traits“ / „Grundmerkmale …“ (D&D Beyond: H2 in der Beschriftung) ist der Klassenkopf selbst.
+      const coreCaption = b.caption !== undefined && CORE_TRAITS.test(b.caption.trim());
+      const whole = (!b.caption || coreCaption) && b.rows.length > 0 && b.rows.every((r) => twoCol(r) && keyOf(r) !== null)
         && (b.head === null || (twoCol(b.head) && keyOf(b.head) !== null));
       const rows = whole && b.head ? [b.head, ...b.rows] : b.rows;
       for (const r of rows) {

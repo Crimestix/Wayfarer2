@@ -251,6 +251,25 @@ const FEAT_GROUPS: Record<string, [string, string]> = {
   'epic-boon': ['srd521-group-feats-epic-boon', 'Epische-Gabe-Talente'],
 };
 
+/** Name einer Unterklassen-Sammelseite („Kämpfer-Unterklasse“, Zweitname „Fighter Subclass“). */
+const COLLECTION_NAME = /(?:\bsubclass|-?unterklasse)$/iu;
+
+/**
+ * Klasse zu einem Namen (Titel oder Zweitname, Seiten mit Klassen-Baustein zuerst) und ihre Unterklassen-Sammelseite:
+ * eine lebende Unterseite der Klasse, deren Titel oder Zweitname auf „Subclass“/„-Unterklasse“ endet (beim SRD das
+ * Merkmal „Kämpfer-Unterklasse“). null = keine Klasse.
+ */
+function classPlace(ctx: PasteContext, name: string): { cls: Page; collection: Page | undefined } | null {
+  const hits = name ? pagesNamed(ctx.pages, 'rules', name) : [];
+  const cls = hits.find((p) => hasRuleVariant(p, 'class')) ?? hits[0];
+  if (!cls) return null;
+  const collection = ctx.pages
+    .filter((p) => p.parentId === cls.id && p.deletedAt === null && !p.isTemplate && p.area === 'rules')
+    .sort((a, b) => a.order - b.order)
+    .find((p) => [p.title, ...p.aliases].some((t) => COLLECTION_NAME.test(t.trim())));
+  return { cls, collection };
+}
+
 function proposeTarget(entry: PasteEntry, inf: PasteInference, ctx: PasteContext, hints: PasteHint[]): PasteTarget {
   const make = (area: ShelfArea, parent: Page | undefined, sure: PasteTarget['sure']): PasteTarget => ({
     area, parentId: parent?.id ?? null, label: targetLabel(ctx.pages, area, parent?.id ?? null), sure,
@@ -277,9 +296,8 @@ function proposeTarget(entry: PasteEntry, inf: PasteInference, ctx: PasteContext
     }
     case 'subclass': {
       const name = entry.parentName ?? '';
-      const hits = name ? pagesNamed(ctx.pages, 'rules', name) : [];
-      const cls = hits.find((p) => hasRuleVariant(p, 'class')) ?? hits[0];
-      if (cls) return make('rules', cls, 'sure');
+      const at = classPlace(ctx, name);
+      if (at) return make('rules', at.collection ?? at.cls, entry.parentSure === 'unsure' ? 'unsure' : 'sure');
       const g = group(ctx, 'rules', 'srd521-group-classes', 'Klassen');
       hints.push({
         code: 'parent-missing',
@@ -305,6 +323,9 @@ function proposeTarget(entry: PasteEntry, inf: PasteInference, ctx: PasteContext
       return make('rules', sub ?? feats, sub ? 'sure' : 'unsure');
     }
     case 'page': {
+      // Überschrift einer Liste von Unterklassen: neben die Unterklassen der Klasse.
+      const at = entry.listParent ? classPlace(ctx, entry.listParent) : null;
+      if (at) return make('rules', at.collection ?? at.cls, 'sure');
       const near = ctx.near;
       if (near) return make(near.area, near.parentId ? live(ctx, near.parentId) : undefined, 'sure');
       return make('rules', undefined, 'unsure');
@@ -321,7 +342,10 @@ function targetsFor(entry: PasteEntry, inf: PasteInference, ctx: PasteContext, h
   const own = AREA_OF_KIND[entry.kind];
   const nearFirst = nearT !== null && (own === null || own === nearT.area);
   const top: PasteTarget = { area: proposed.area, parentId: null, label: AREA_INFO[proposed.area].name, sure: 'unsure' };
-  const list = nearFirst ? [nearT!, proposed, top] : [proposed, ...(nearT ? [nearT] : []), top];
+  // Unterklasse: neben der Sammelseite auch die Klasse selbst zur Wahl.
+  const place = entry.kind === 'subclass' || entry.listParent ? classPlace(ctx, entry.kind === 'subclass' ? entry.parentName ?? '' : entry.listParent ?? '') : null;
+  const clsT: PasteTarget[] = place?.collection ? [{ area: 'rules', parentId: place.cls.id, label: targetLabel(ctx.pages, 'rules', place.cls.id), sure: 'sure' }] : [];
+  const list = nearFirst ? [nearT!, proposed, ...clsT, top] : [proposed, ...clsT, ...(nearT ? [nearT] : []), top];
   const options: PasteTarget[] = [];
   for (const t of list) if (!options.some((o) => o.area === t.area && o.parentId === t.parentId)) options.push(t);
   return { target: options[0]!, options };
@@ -403,6 +427,23 @@ function levelsFrom(
   const clean = rows.filter((r) => Object.keys(r.cells).length && !seen.has(r.level) && (seen.add(r.level), true)).sort((a, b) => a.level - b.level);
   void pageId;
   return { title: table.caption ?? '', first: 1, last: 20, columns, rows: clean };
+}
+
+/**
+ * Stufen-Block einer Unterklasse (wie srdImport): Spalte „Merkmale“ mit Verweisen auf die Merkmal-Unterseiten, je
+ * gedruckter Stufe eine Zeile, ab der kleinsten Stufe bis 20. null = kein Merkmal mit Stufe.
+ */
+function subclassLevels(entry: PasteEntry, named: readonly { name: string; id: string }[]): Levels | null {
+  const col: LevelColumn = { id: 'paste-c-merkmale', name: 'Merkmale', type: 'refs' };
+  const byLevel = new Map<number, LevelLink[]>();
+  entry.parts.forEach((p, i) => {
+    const d = named[i];
+    if (p.level === null || !d) return;
+    byLevel.set(p.level, [...(byLevel.get(p.level) ?? []), { id: d.id, label: d.name }]);
+  });
+  if (!byLevel.size) return null;
+  const rows: LevelRow[] = [...byLevel.entries()].sort((a, b) => a[0] - b[0]).map(([level, links]) => ({ level, cells: { [col.id]: links } }));
+  return { title: entry.title, first: rows[0]?.level ?? 1, last: 20, columns: [col], rows };
 }
 
 // ---------------------------------------------------------------- Seiten
@@ -536,11 +577,23 @@ export function entryToPages(entry: PasteEntry, ctx: PasteContext): PasteDraftSe
           hints.push({ code: 'table-unsure', text: 'Stufentabelle nicht sicher erkannt – sie bleibt als Tabelle im Text.', at: 'levels' });
         }
       }
+      // Unterklasse: Stufen-Block wie beim SRD – je Stufe Verweise auf die Merkmal-Unterseiten.
+      if (entry.kind === 'subclass') {
+        const lv = subclassLevels(entry, named);
+        if (lv) content.push(blockNode({ id: `${id}-levels`, kind: 'levels', levels: lv }));
+      }
       content.push(...pasteBlocksToDoc(without(entry.intro, drop)));
       const feat = templateFor(ctx, 'feature');
+      // Ein Kasten nach dem letzten Merkmal (höhere Überschrift ohne „Level n:“, z. B. eine Erzählung zur Unterklasse)
+      // ist kein Merkmal: er bleibt als Abschnitt im Text der Seite statt einer Merkmal-Unterseite ohne Stufe.
+      const lastLeveled = entry.parts.reduce((at, p, i) => (p.level !== null ? i : at), -1);
       entry.parts.forEach((p, i) => {
         const pid = partIds[i]!;
         const ip: InferredPart | undefined = inference.parts.find((x) => x.part === i);
+        if (lastLeveled >= 0 && i > lastLeveled && p.level === null && !ip) {
+          content.push(heading2(p.name), ...pasteBlocksToDoc(p.blocks));
+          return;
+        }
         const pv: PasteValue[] = p.level !== null ? [{ key: 'feature-levels', value: String(p.level), sure: 'sure', quote: `${p.level}` }] : [];
         const v = valuesOut(pid, 'feature', pv, ctx, entry.kind, hints);
         const nodes: DocNode[] = [...v.nodes, ...(ip ? [ruleBlockNode({ blockId: `${pid}-rule`, rule: ip.rule.rule })] : []), ...pasteBlocksToDoc(p.blocks)];
@@ -558,7 +611,9 @@ export function entryToPages(entry: PasteEntry, ctx: PasteContext): PasteDraftSe
   const all: PasteHint[] = [];
   for (const h of [...entry.hints, ...inference.hints, ...hints]) if (!all.some((x) => x.code === h.code && x.text === h.text && x.at === h.at)) all.push(h);
   void blockTexts;
-  return { entryKey: entry.key, kind: entry.kind, drafts, target, targetOptions: options, duplicate, inference, hints: all };
+  const set: PasteDraftSet = { entryKey: entry.key, kind: entry.kind, drafts, target, targetOptions: options, duplicate, inference, hints: all };
+  if (entry.kind === 'subclass') set.parentName = entry.parentName;
+  return set;
 }
 
 /**
@@ -577,4 +632,33 @@ export function duplicateFor(set: PasteDraftSet, choice: PasteChoice | undefined
 /** Ziel einer Wahl (Bereich, Elternseite) als vollständiges Ziel mit Anzeige – für die Vorschau. */
 export function pasteTargetOf(pages: readonly Page[], t: Pick<PasteTarget, 'area' | 'parentId'>): PasteTarget {
   return { area: t.area, parentId: t.parentId, label: targetLabel(pages, t.area, t.parentId), sure: 'sure' };
+}
+
+/**
+ * Alle Einträge eines Einfügens → Entwürfe. Wie `entryToPages` je Eintrag; dazu: steht die Klasse einer Unterklasse
+ * (oder einer Unterklassen-Liste) nicht in der Kampagne, aber als Klasse im selben Text, kommt die Unterklasse unter
+ * deren neue Sammelseite („Tinkerer Subclass“) bzw. unter die neue Klasse. Rein; vorhandene Seiten nur gelesen.
+ */
+export function entriesToPages(entries: readonly PasteEntry[], ctx: PasteContext): PasteDraftSet[] {
+  const sets = entries.map((e) => entryToPages(e, ctx));
+  const classes = entries
+    .map((e, i) => ({ e, set: sets[i]! }))
+    .filter((x) => x.e.kind === 'class' && !x.set.duplicate);
+  return sets.map((set, i) => {
+    const e = entries[i]!;
+    const name = e.kind === 'subclass' ? e.parentName : e.kind === 'page' ? e.listParent ?? null : null;
+    // Nur, wenn die Kampagne die Klasse nicht kennt (sonst gilt deren Sammelseite – auch wenn die Klasse hier als Doppel steht).
+    if (!name || classPlace(ctx, name)) return set;
+    const cls = classes.find((c) => nameKey(c.e.title) === nameKey(name));
+    const top = cls?.set.drafts[0];
+    if (!cls || !top) return set;
+    const collection = cls.set.drafts.find((d) => d.parentDraft === top.id && COLLECTION_NAME.test(d.title.trim()));
+    const parent = collection ?? top;
+    const label = [cls.set.target.label, top.title, ...(collection ? [collection.title] : [])].join(' › ');
+    const target: PasteTarget = { area: 'rules', parentId: parent.id, label, sure: 'sure' };
+    const hints = set.hints.filter((h) => h.code !== 'parent-missing');
+    hints.push({ code: 'field-unsure', text: `Klasse „${top.title}“ steht in diesem Text – kommt unter die neue Seite, solange sie mit angelegt wird.` });
+    const options = [target, ...set.targetOptions.filter((o) => o.parentId !== target.parentId)];
+    return { ...set, target, targetOptions: options, hints };
+  });
 }

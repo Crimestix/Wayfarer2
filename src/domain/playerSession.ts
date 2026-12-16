@@ -125,6 +125,16 @@ export function chooseStartInvite(fromLink: Invite | null, remembered: Invite | 
 type PlayerInvite = Extract<Invite, { kind: 'player' }>;
 
 /**
+ * Ein Einladungslink wurde geöffnet, das Gerät nahm aber den gemerkten Spieler desselben Tisches (chooseInvite). Gilt
+ * dieser nicht mehr (vom Tisch genommen, gesperrt), soll der Einladungslink zum Beitreten führen statt in die Sackgasse
+ * „Dein persönlicher Link gilt nicht mehr“. Liefert den Einladungslink, auf den dann zurückgegriffen wird.
+ */
+export function codeFallbackOf(fromLink: Invite | null, chosen: Invite | null): Extract<Invite, { kind: 'code' }> | null {
+  if (fromLink?.kind !== 'code' || chosen?.kind !== 'player') return null;
+  return fromLink.table === chosen.table ? fromLink : null;
+}
+
+/**
  * Hinweis „Zum Home-Bildschirm hinzufügen“ zeigen? Wenn ein persönlicher Link geöffnet oder eingefügt wurde, den dieses
  * Gerät noch nicht kannte (neues Gerät, gelöschtes Symbol, neuer Schlüssel) – und die App nicht schon vom
  * Startbildschirm läuft.

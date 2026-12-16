@@ -6,10 +6,11 @@ import * as S from './__fixtures__/pasteSamples';
 import { newPage } from './pages';
 import { pasteEntries } from './pasteEntries';
 import { htmlTreeFromDom } from './pasteHtml';
-import { buildPasteContext, entryToPages } from './pastePages';
+import { buildPasteContext, entriesToPages, entryToPages } from './pastePages';
 import { detectLanguage, pasteParse } from './pasteParse';
 import { healPdfLines, isItemTypeLine, isSpellLevelLine } from './pastePlain';
 import { planPasteImport } from './pastePlan';
+import { subclassCount, targetForAllSubclasses } from './pasteView';
 import { castingTimeDe, spellLevelLine } from './pasteRules';
 import type { PasteDraftSet, PasteEntry, PasteKind } from './pasteTypes';
 import { reviveRuleBlock } from './ruleBlocks';
@@ -246,5 +247,247 @@ describe('Grad-Zeilen in anderen Schreibweisen', () => {
     expect(spellLevelLine('Bannmagie, Zaubertrick (Druide)')).toMatchObject({ level: 0, school: 'Bannmagie', whole: true });
     expect(spellLevelLine('Hervorrufungsmagie 3. Grades (Magier)')).toMatchObject({ level: 3 });
     expect(isSpellLevelLine('Die Bannmagie des Ordens hält seit Jahren, und niemand weiß, warum sie im 3. Grad wirkt.')).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------- D&D-Beyond-Gerüst (Befund 16. 12.: Kämpfer-Unterklassen)
+
+describe('D&D-Beyond-Gerüst', () => {
+  /** Mini-Kampagne wie nach dem SRD-Import: Klasse „Kämpfer“ (Zweitname „Fighter“) mit Sammelseite der Unterklassen. */
+  const ddbCampaign = (): Page[] => [
+    ...campaign(),
+    page('cls-kaempfer', 'Kämpfer', 'rules', { parentId: 'srd521-group-classes', aliases: ['Fighter'], order: 1 }),
+    page('cls-kaempfer-sub', 'Kämpfer-Unterklasse', 'rules', { parentId: 'cls-kaempfer', aliases: ['Fighter Subclass'], order: 50 }),
+  ];
+  const parse = (html: string): PasteEntry[] => pasteEntries(pasteParse(htmlTreeFromDom(bodyOf(html)), bodyOf(html).textContent ?? ''));
+  const setsFor = (entries: readonly PasteEntry[], pages: readonly Page[]): PasteDraftSet[] => {
+    let n = 0;
+    return entriesToPages(entries, buildPasteContext(pages, () => `d${++n}`, 100));
+  };
+  const levelsOf = (d: { content: DocNode }): { level: number; cells: Record<string, unknown> }[] | null => {
+    for (const n of d.content.content ?? []) {
+      const data = n.attrs?.['data'] as { kind?: string; levels?: { rows: { level: number; cells: Record<string, unknown> }[] } } | undefined;
+      if (n.type === 'wwBlock' && data?.kind === 'levels' && data.levels) return data.levels.rows;
+    }
+    return null;
+  };
+  const textOf = (sets: readonly PasteDraftSet[]): string => strings(sets.map((s) => s.drafts)).join(' ');
+
+  it('(a) Ausschnitt ab „Fighter Subclasses“: drei Unterklassen ohne Schlüsselwort, alle unter „Kämpfer-Unterklasse“', () => {
+    const entries = parse(S.EN_DDB_FIGHTER_SUBCLASSES);
+    expect(entries.map((e) => [e.kind, e.title])).toEqual([
+      ['page', 'Fighter Subclasses'],
+      ['subclass', 'Lantern Warden'],
+      ['subclass', 'Rune Squire'],
+      ['subclass', 'Gale Marshal'],
+    ]);
+    const subs = entries.filter((e) => e.kind === 'subclass');
+    expect(subs.map((e) => e.parentName)).toEqual(['Fighter', 'Fighter', 'Fighter']);
+    // Der H3-Kasten mitten in der Unterklasse ist kein neuer Eintrag und kein eigenes Merkmal.
+    const warden = subs[0]!;
+    expect(warden.parts.map((p) => [p.name, p.level])).toEqual([['Steady Glow', 3], ['Ward Light', 7], ['Long Shadow', 10]]);
+    expect(warden.parts[1]!.blocks.some((b) => b.type === 'h' && b.c.some((x) => x.text === 'Tending the Wick'))).toBe(true);
+    const sets = setsFor(entries, ddbCampaign());
+    expect(sets.filter((s) => s.kind === 'subclass').map((s) => s.target.parentId)).toEqual(['cls-kaempfer-sub', 'cls-kaempfer-sub', 'cls-kaempfer-sub']);
+    // Stufen-Block wie beim SRD: Verweise auf die Merkmal-Unterseiten je Stufe.
+    const ws = sets[1]!;
+    const rows = levelsOf(ws.drafts[0]!);
+    expect(rows?.map((r) => r.level)).toEqual([3, 7, 10]);
+    expect(rows?.[0]?.cells).toEqual({ 'paste-c-merkmale': [{ id: ws.drafts[1]!.id, label: 'Steady Glow' }] });
+    // Die Quellenzeile geht nicht verloren.
+    expect(textOf([ws])).toContain('Player’s Handbook');
+  });
+
+  it('(b) einzelne Unterklasse ohne Überschrift „Subclasses“: Klasse aus dem Text geschlossen', () => {
+    const [e, ...rest] = parse(S.EN_DDB_SINGLE_SUBCLASS);
+    expect(rest).toEqual([]);
+    expect([e?.kind, e?.title, e?.parentName]).toEqual(['subclass', 'Hollow Blade', 'Fighter']);
+    expect(e?.hints.some((h) => h.text.includes('Klasse aus dem Text geschlossen'))).toBe(true);
+    const [set] = setsFor([e!], ddbCampaign());
+    expect(set?.target.parentId).toBe('cls-kaempfer-sub');
+  });
+
+  it('(c) ganze erfundene Klasse: Klasse mit Kopf aus „Core … Traits“, Unterklassen einzeln unter der neuen Klasse', () => {
+    const entries = parse(S.EN_DDB_TINKERER_CLASS);
+    expect(entries.map((e) => [e.kind, e.title])).toEqual([
+      ['class', 'Tinkerer'],
+      ['subclass', 'Clockwork Choir'],
+      ['subclass', 'Rustwright'],
+    ]);
+    const cls = entries[0]!;
+    // „Level 3: Tinkerer Subclass“ bleibt ein Merkmal der Klasse; die Unterklassen-Merkmale gehören nicht dazu.
+    expect(cls.parts.map((p) => [p.name, p.level])).toEqual([['Cog Sense', 1], ['Spare Parts', 2], ['Tinkerer Subclass', 3]]);
+    expect(entries.slice(1).map((e) => e.parentName)).toEqual(['Tinkerer', 'Tinkerer']);
+    const sets = setsFor(entries, ddbCampaign());
+    const head = sets[0]!.inference.head?.rule;
+    expect(head?.variant === 'class' ? head.hitDie : null).toBe(6);
+    // Die Tabelle „Core Tinkerer Traits“ ist Kopf der Klasse, kein Text mehr.
+    const top = JSON.stringify(sets[0]!.drafts[0]!.content);
+    expect(top).not.toContain('"text":"Core Tinkerer Traits"');
+    expect(top).not.toContain('D6 per Tinkerer level');
+    expect(strings(sets[0]!.drafts[0]!.blocks)).toContain('D6 per Tinkerer level');
+    expect(top).toContain('Spell Slots per Spell Level');
+    expect(levelsOf(sets[0]!.drafts[0]!)?.map((r) => r.level)).toEqual([1, 2, 3, 5]);
+    // Unterklassen kommen unter die neue Sammelseite „Tinkerer Subclass“ der neuen Klasse aus demselben Einfügen.
+    const collection = sets[0]!.drafts.find((d) => d.title === 'Tinkerer Subclass')!.id;
+    expect(sets.slice(1).map((s) => s.target.parentId)).toEqual([collection, collection]);
+    expect(sets[1]!.target.label).toBe('Regelwerk › Klassen › Tinkerer › Tinkerer Subclass');
+    const plan = planPasteImport(sets, {}, ddbCampaign(), 5);
+    expect(plan.pages.filter((p) => p.title === 'Clockwork Choir' || p.title === 'Rustwright').map((p) => p.parentId)).toEqual([collection, collection]);
+    // Klasse abgewählt: die Unterklassen kommen an die nächste Stelle, die es gibt (nicht verwaist).
+    const without = planPasteImport(sets, { [sets[0]!.entryKey]: { include: false } }, ddbCampaign(), 5);
+    expect(without.pages.filter((p) => p.title === 'Clockwork Choir').map((p) => p.parentId)).toEqual(['srd521-group-classes']);
+    // Nichts aus dem Text geht verloren (Quellenzeile, Einleitung der Liste).
+    expect(textOf(sets)).toContain('Pick one of the traditions below.');
+    expect(textOf(sets)).toContain('Becoming a Tinkerer...');
+  });
+
+  it('(a2) Überschrift der Liste: eigene Seite (abwählbar) neben den Unterklassen, Einleitung bleibt erhalten', () => {
+    const entries = parse(S.EN_DDB_FIGHTER_SUBCLASSES);
+    const list = entries[0]!;
+    expect(list.hints.some((h) => h.text.includes('Liste von Unterklassen'))).toBe(true);
+    const [set] = setsFor([list], ddbCampaign());
+    expect(set?.target.parentId).toBe('cls-kaempfer-sub');
+    expect(textOf([set!])).toContain('Each path below grants features at the levels listed.');
+    // Die Klasse selbst steht als zweite Möglichkeit zur Wahl.
+    const sub = setsFor(entries, ddbCampaign())[1]!;
+    expect(sub.targetOptions.map((t) => t.parentId)).toContain('cls-kaempfer');
+  });
+
+  it('(a3) ab einer einzelnen H2 bis zum Ende markiert (ohne Liste): jede Unterklasse einzeln, Klasse aus dem Text', () => {
+    const html = S.EN_DDB_FIGHTER_SUBCLASSES.slice(S.EN_DDB_FIGHTER_SUBCLASSES.indexOf('<hgroup'));
+    const entries = parse(html);
+    expect(entries.map((e) => [e.kind, e.title, e.parentName])).toEqual([
+      ['subclass', 'Lantern Warden', 'Fighter'],
+      ['subclass', 'Rune Squire', 'Fighter'],
+      ['subclass', 'Gale Marshal', 'Fighter'],
+    ]);
+    // „Rune Squire“ und „Gale Marshal“ nennen keine Klasse im Text: die der anderen gilt, mit Hinweis.
+    expect(entries[2]!.hints.some((h) => h.text.includes('anderen Unterklassen'))).toBe(true);
+    expect(setsFor(entries, ddbCampaign()).map((s) => s.target.parentId)).toEqual(['cls-kaempfer-sub', 'cls-kaempfer-sub', 'cls-kaempfer-sub']);
+  });
+
+  it('(a4) reiner Text (ohne HTML-Gerüst): Unterklasse an „Level n:“ ab Stufe 3 erkannt, Klasse aus dem Text', () => {
+    const text = [
+      'Hollow Blade', 'Player’s Handbook', 'Hollow Blades are Fighters who train in silence.',
+      'Level 3: Quiet Stance', 'You gain proficiency in the Stealth skill.',
+      'Level 7: Ringing Parry', 'As a Reaction, you can add 2 to your Armor Class against one attack.',
+    ].join('\n');
+    const [e, ...rest] = pasteEntries(pasteParse(null, text));
+    expect(rest).toEqual([]);
+    expect([e?.kind, e?.title, e?.parentName]).toEqual(['subclass', 'Hollow Blade', 'Fighter']);
+    expect(e?.parts.map((p) => p.level)).toEqual([3, 7]);
+    expect(textOf(setsFor([e!], ddbCampaign()))).toContain('Player’s Handbook');
+  });
+
+  it('(d) ganze Seite einer SRD-Klasse: Klasse als Doppel, Unterklassen trotzdem einzeln unter „Kämpfer“', () => {
+    const entries = parse(S.EN_DDB_FIGHTER_CLASS);
+    expect(entries.map((e) => [e.kind, e.title])).toEqual([
+      ['class', 'Fighter'],
+      ['subclass', 'Lantern Warden'],
+      ['subclass', 'Gale Marshal'],
+    ]);
+    const sets = setsFor(entries, ddbCampaign());
+    expect(sets[0]!.duplicate?.pageId).toBe('cls-kaempfer');
+    expect(sets.slice(1).map((s) => s.target.parentId)).toEqual(['cls-kaempfer-sub', 'cls-kaempfer-sub']);
+    const plan = planPasteImport(sets, {}, ddbCampaign(), 5);
+    expect(plan.skipped).toEqual([sets[0]!.entryKey]);
+    expect(plan.pages.filter((p) => p.parentId === 'cls-kaempfer-sub').map((p) => p.title)).toEqual(['Lantern Warden', 'Gale Marshal']);
+  });
+});
+
+describe('D&D-Beyond-Gerüst: Funde der zweiten Prüfung', () => {
+  // Alle Namen und Sätze erfunden; nur das Gerüst (HGROUP mit Quellenzeile, „Level n:“) folgt der Webseite.
+  const sub = (name: string, body: string): string =>
+    `<hgroup class="subitems-list-details-header"><h2>${name}</h2><p>Player’s Handbook</p></hgroup><div class="subitems-list-details-item">${body}</div>`;
+  const parse = (html: string): PasteEntry[] => pasteEntries(pasteParse(htmlTreeFromDom(bodyOf(html)), bodyOf(html).textContent ?? ''));
+  const pages = (): Page[] => [
+    ...campaign(),
+    page('cls-kaempfer', 'Kämpfer', 'rules', { parentId: 'srd521-group-classes', aliases: ['Fighter'], order: 1 }),
+    page('cls-kaempfer-sub', 'Kämpfer-Unterklasse', 'rules', { parentId: 'cls-kaempfer', aliases: ['Fighter Subclass'], order: 50 }),
+    page('cls-paladin', 'Paladin', 'rules', { parentId: 'srd521-group-classes', aliases: ['Paladin'], order: 2 }),
+    page('cls-paladin-sub', 'Paladin-Unterklasse', 'rules', { parentId: 'cls-paladin', aliases: ['Paladin Subclass'], order: 50 }),
+    page('cls-schurke', 'Schurke', 'rules', { parentId: 'srd521-group-classes', aliases: ['Rogue'], order: 3 }),
+    page('cls-schurke-sub', 'Schurke-Unterklasse', 'rules', { parentId: 'cls-schurke', aliases: ['Rogue Subclass'], order: 50 }),
+  ];
+  const setsFor = (entries: readonly PasteEntry[]): PasteDraftSet[] => {
+    let n = 0;
+    return entriesToPages(entries, buildPasteContext(pages(), () => `q${++n}`, 100));
+  };
+
+  it('Paladin-Unterklasse ohne Liste: „Paladin“ zählt nur einmal (beide Sprachen), Ziel „Paladin-Unterklasse“', () => {
+    const one = sub('Oath of the Lantern', '<p>Paladins who swear this oath guard lighthouses.</p><h4>Level 3: Small Trick</h4><p>a</p><h4>Level 6: Calm Moment</h4><p>b</p>');
+    const two = sub('Oath of the Quiet Bell', '<p>Paladins of this oath ring no bells. A Paladin keeps it.</p><h4>Level 3: Bell Toll</h4><p>c</p><h4>Level 7: Hush</h4><p>d</p>');
+    const entries = parse(one + two);
+    expect(entries.map((e) => [e.kind, e.parentName])).toEqual([['subclass', 'Paladin'], ['subclass', 'Paladin']]);
+    const sets = setsFor(entries);
+    expect(sets.map((s) => s.target.parentId)).toEqual(['cls-paladin-sub', 'cls-paladin-sub']);
+    // Aus dem Text geschlossen: Ziel unsicher, damit die Vorschau es kenntlich macht.
+    expect(sets.map((s) => s.target.sure)).toEqual(['unsure', 'unsure']);
+    const de = pasteEntries(pasteParse(null, ['Eid der Laterne', 'Der Eid des Paladins hütet Leuchttürme.', 'Stufe 3: Kleiner Kniff', 'Du lernst einen Kniff.', 'Stufe 6: Stille', 'Du wirst still.'].join('\n')));
+    expect(de.map((e) => [e.kind, e.parentName])).toEqual([['subclass', 'Paladin']]);
+  });
+
+  it('Tabellenkopf „Fighter Level“ / „your Rogue level“ geht vor Zauberlisten und Häufigkeit', () => {
+    const knight = sub('Rune Knight', '<p>Rune Knights are Fighters who study like a Wizard.</p><h4>Level 3: Spellcasting</h4><p>Choose Wizard spells from the Wizard spell list. A Wizard would approve.</p>'
+      + '<table><thead><tr><th>Fighter Level</th><th>Cantrips</th></tr></thead><tbody><tr><td>3</td><td>2</td></tr></tbody></table><h4>Level 7: Rune Edge</h4><p>e</p>');
+    const thief = sub('Mirror Thief', '<p>They steal reflections.</p><h4>Level 3: Glass Spells</h4><p>Learn Wizard spells. Wizard, Wizard.</p>'
+      + '<table><thead><tr><th>Rogue Level</th><th>Spells</th></tr></thead><tbody><tr><td>3</td><td>1</td></tr></tbody></table><h4>Level 9: Mirror Step</h4><p>f</p>');
+    expect(parse(knight).map((e) => e.parentName)).toEqual(['Fighter']);
+    expect(parse(thief).map((e) => e.parentName)).toEqual(['Rogue']);
+    const glass = sub('Glass Thief', '<p>Unlike Fighters or Fighters of old, a Rogue of this kind steals glass.</p><h4>Level 3: Shard Hand</h4><p>Your Rogue level decides it.</p><h4>Level 9: Shard Step</h4><p>g</p>');
+    expect(parse(glass).map((e) => e.parentName)).toEqual(['Rogue']);
+  });
+
+  it('reiner Text mit zwei Unterklassen hintereinander: zwei Einträge, Quellenzeile bleibt Absatz', () => {
+    const text = [
+      'Bell Guard', 'Player’s Handbook', 'Bell Guards are Fighters who protect towers.',
+      'Level 3: Small Trick', 'You learn a quiet trick.', 'Level 6: Calm Moment', 'You borrow calm.',
+      'Lockwhisper', 'Player’s Handbook', 'Lockwhispers are Rogues who hum.',
+      'Level 3: Hum Trick', 'You hum.', 'Level 9: Tumbler Talk', 'You talk to locks.',
+    ].join('\n');
+    const entries = pasteEntries(pasteParse(null, text));
+    expect(entries.map((e) => [e.kind, e.title, e.parentName, e.parts.map((p) => p.name)])).toEqual([
+      ['subclass', 'Bell Guard', 'Fighter', ['Small Trick', 'Calm Moment']],
+      ['subclass', 'Lockwhisper', 'Rogue', ['Hum Trick', 'Tumbler Talk']],
+    ]);
+    const sets = setsFor(entries);
+    expect(sets.map((s) => s.target.parentId)).toEqual(['cls-kaempfer-sub', 'cls-schurke-sub']);
+    expect(strings(sets.map((s) => s.drafts)).join(' ')).toContain('Player’s Handbook');
+  });
+
+  it('Kasten (H3) nach dem letzten Merkmal: keine Merkmal-Unterseite, sondern Abschnitt der Unterklasse', () => {
+    const entries = parse(sub('Bell Guard', '<p>Bell Guards are Fighters.</p><h4>Level 3: A One</h4><p>x</p><h4>Level 6: A Two</h4><p>y</p><h3>Bell Lore</h3><p>Old stories about bells.</p>'));
+    const [set] = setsFor(entries);
+    expect(set?.drafts.map((d) => d.title)).toEqual(['Bell Guard', 'A One', 'A Two']);
+    const top = JSON.stringify(set?.drafts[0]?.content);
+    expect(top).toContain('Bell Lore');
+    expect(top).toContain('Old stories about bells.');
+  });
+
+  it('Art-Zeile mit Buch-Wort oder in einer hgroup ist keine Quellenzeile', () => {
+    const plain = pasteEntries(pasteParse(null, ['Foliant der Asche', 'Wundersamer Gegenstand (Buch), selten', 'Ein Buch aus Asche.'].join('\n')));
+    expect(plain.map((e) => [e.kind, e.kindSure])).toEqual([['item', 'sure']]);
+    expect(parse('<h2>Ash Tome</h2><p><em>Wondrous Item (Book), Rare</em></p><p>A book of ash.</p>').map((e) => e.kind)).toEqual(['item']);
+    expect(parse('<hgroup><h2>Iron Lung</h2><p>General Feat (Prerequisite: Level 4+)</p></hgroup><p>You breathe.</p><p><strong>Deep Breath.</strong> You hold.</p>').map((e) => e.kind)).toEqual(['feat']);
+  });
+
+  it('zwei Klassenseiten hintereinander: die zweite gehört nicht zur ersten', () => {
+    const entries = parse(S.EN_DDB_FIGHTER_CLASS + S.EN_DDB_TINKERER_CLASS);
+    expect(entries.map((e) => [e.kind, e.title, e.listParent ?? null])).toEqual([
+      ['class', 'Fighter', null],
+      ['subclass', 'Lantern Warden', 'Fighter'],
+      ['subclass', 'Gale Marshal', 'Fighter'],
+      ['class', 'Tinkerer', null],
+      ['subclass', 'Clockwork Choir', 'Tinkerer'],
+      ['subclass', 'Rustwright', 'Tinkerer'],
+    ]);
+    const sets = setsFor(entries);
+    expect(sets[3]!.targetOptions.some((t) => t.parentId === 'cls-kaempfer')).toBe(false);
+    // „Für alle Unterklassen übernehmen“ stellt nur Geschwister derselben Klasse um.
+    const next = targetForAllSubclasses(sets, {}, sets[1]!.entryKey, pages());
+    expect(Object.keys(next).sort()).toEqual([sets[1]!.entryKey, sets[2]!.entryKey].sort());
+    expect(subclassCount(sets, sets[1]!.entryKey)).toBe(2);
+    expect(subclassCount(sets, sets[4]!.entryKey)).toBe(2);
   });
 });

@@ -11478,7 +11478,8 @@ path.map-plain {
   color: var(--text-3);
 }
 
-.paste-join {
+.paste-join,
+.paste-all-subs {
   align-self: flex-start;
 }
 

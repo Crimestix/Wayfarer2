@@ -7,6 +7,7 @@ import { IMAGE_LIMIT, parseServerMessage, PLAYER_NAME_MAX, type ClientMessage, t
 import {
   chooseInvite,
   chooseStartInvite,
+  codeFallbackOf,
   deviceLabel,
   finalCloseText,
   invitePath,
@@ -80,13 +81,13 @@ export const rememberedName = (): string => {
  * der Adresse: Auf dem iPhone kennt eine App auf dem Startbildschirm nur die Adresse, unter der sie angelegt wurde –
  * darum `fallback`: gilt der gewählte Schlüssel nicht (mehr), versucht die App den anderen (siehe chooseStartInvite).
  */
-export function startInvite(): { invite: Invite | null; fallback: PlayerInvite | null } {
+export function startInvite(): { invite: Invite | null; fallback: PlayerInvite | null; codeFallback: Extract<Invite, { kind: 'code' }> | null } {
   const remembered = reviveInvite(readStored<unknown>(INVITE_KEY));
   const fromLink = readInvite(location.pathname, location.hash, null);
   const chosen = chooseStartInvite(fromLink, remembered);
   if (wantsHomeHint(fromLink, remembered, isStandalone())) setHomeHint(true);
   if (chosen.invite) adoptInvite(chosen.invite);
-  return chosen;
+  return { ...chosen, codeFallback: codeFallbackOf(fromLink, chosen.invite) };
 }
 
 /** Ein eingefügter oder neuer Zugang: wie beim Öffnen gewählt (bekannter Spieler geht vor), gemerkt, in der Adresse. */

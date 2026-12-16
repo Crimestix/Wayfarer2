@@ -19,6 +19,8 @@ function App() {
   const [invite, setInvite] = useState<Invite | null>(boot.invite);
   // Der andere bekannte Schlüssel desselben Spielers – falls der gewählte nicht (mehr) gilt.
   const fallback = useRef(boot.fallback);
+  // Geöffneter Einladungslink, falls das Gerät stattdessen einen gemerkten Spieler nahm, der nicht mehr gilt.
+  const codeFallback = useRef(boot.codeFallback);
 
   const take = (i: Invite) => setInvite(pickInvite(i));
 
@@ -43,9 +45,18 @@ function App() {
       onRefused={() => {
         const f = fallback.current;
         fallback.current = null;
-        if (!f) return false;
-        adoptInvite(f);
-        setInvite(f);
+        if (f) {
+          adoptInvite(f);
+          setInvite(f);
+          return true;
+        }
+        const code = codeFallback.current;
+        codeFallback.current = null;
+        if (!code) return false;
+        // Der gemerkte Spieler ist vom Tisch: vergessen, damit der Einladungslink zum Beitreten führt.
+        forgetInvite();
+        adoptInvite(code);
+        setInvite(code);
         return true;
       }}
       onInvite={(i) => {

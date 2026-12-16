@@ -217,11 +217,17 @@ export function derivePlay(d: Derived, rules: RulesLookup): DerivedPlay {
       source: title(f.source),
       group: groupOf(f.source),
       level: f.level,
-      picks: f.choices.flatMap((path) => {
+      // Wahlen mit gleichem Namen (Zauberbuch 6 + 2 + 2 …, Talent auf 4 und 6) stehen als eine Zeile da.
+      picks: f.choices.reduce<{ label: string; picked: string[] }[]>((out, path) => {
         const c = d.choices.find((x) => x.path === path);
-        if (!c) return [];
-        return [{ label: c.choice.label.trim() || c.choice.id, picked: c.picked.map((id) => c.options.find((o) => o.id === id)?.label ?? rules.page(id)?.title ?? id) }];
-      }),
+        if (!c) return out;
+        const label = c.choice.label.trim() || c.choice.id;
+        const picked = c.picked.map((id) => c.options.find((o) => o.id === id)?.label ?? rules.page(id)?.title ?? id);
+        const same = out.find((x) => x.label === label);
+        if (same) same.picked.push(...picked);
+        else out.push({ label, picked });
+        return out;
+      }, []),
       notes: [...f.notes],
     }));
   const defenses: DefenseRow[] = d.play.defenses.map((x) => ({

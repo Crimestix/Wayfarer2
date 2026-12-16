@@ -198,3 +198,168 @@ export const EN_HTML_LOOSE_THEN_SPELL = `
 <p><strong>Duration:</strong> Instantaneous</p>
 <p>A burr of green sparks strikes one creature you can see.</p>
 `;
+
+// ---------------------------------------------------------------- D&D-Beyond-Gerüst (2024-Klassenseite)
+// Nur das Gerüst ist nachgebaut (Tags, Klassen-Attribute, Überschriften „Level n:“, „Core X Traits“, „X Subclasses“,
+// Quellenzeile in der HGROUP). Alle Namen der Unterklassen, Merkmale und alle Sätze sind erfunden.
+
+/** Eine Unterklasse im Gerüst von D&D Beyond (HGROUP mit Quellenzeile, dann der Inhalt im DIV). */
+const ddbSub = (name: string, body: string): string => `
+<hgroup class="subitems-list-details-header"><h2>${name}</h2><p>Player’s Handbook</p></hgroup>
+<div class="subitems-list-details-item">${body}</div>`;
+
+const LANTERN_WARDEN = ddbSub('Lantern Warden', `
+<p><em>Keep a small flame alive where the road grows dark.</em></p>
+<p>Lantern Wardens are Fighters who walk ahead of caravans with a hooded lamp and a heavy shield.</p>
+<h4>Level 3: Steady Glow</h4>
+<p>As a Bonus Action, you can unhood your lamp. It sheds Bright Light in a 20-foot radius for 1 minute. You can do this a number of times equal to your Proficiency Bonus, and you regain all expended uses when you finish a Long Rest.</p>
+<h4>Level 7: Ward Light</h4>
+<p>You have Resistance to Necrotic damage while your lamp is unhooded.</p>
+<h3>Tending the Wick</h3>
+<p>Wardens trade stories about the oldest lamp on the coast road. Nobody agrees on who lit it first.</p>
+<h4>Level 10: Long Shadow</h4>
+<p>Your Speed increases by 10 feet while you carry the lamp.</p>`);
+
+const RUNE_SQUIRE = ddbSub('Rune Squire', `
+<p><em>Scratch small runes into every buckle.</em></p>
+<p>A Rune Squire learns a handful of spells from an old armorer and keeps them stitched into a glove.</p>
+<h4>Level 3: Rune Squire Spells</h4>
+<p>You always have certain spells prepared after you reach particular levels in this class.</p>
+<table>
+  <thead><tr><th>Fighter Level</th><th>Spells</th></tr></thead>
+  <tbody>
+    <tr><td>3</td><td>Glimmer Thread</td></tr>
+    <tr><td>5</td><td>Copper Ward</td></tr>
+  </tbody>
+</table>
+<h4>Level 7: Etched Edge</h4>
+<p>Once per Long Rest, you can etch a rune onto a weapon you hold.</p>`);
+
+const GALE_MARSHAL = ddbSub('Gale Marshal', `
+<p><em>Shout orders that carry over any storm.</em></p>
+<p>Gale Marshals drill their companions on windy cliffs until every command sounds like thunder.</p>
+<h4>Level 3: Carrying Voice</h4>
+<p>You gain proficiency in the Persuasion skill.</p>
+<h4>Level 15: Eye of the Storm</h4>
+<p>As a Reaction, you can let an ally within 30 feet of you move up to half its Speed.</p>`);
+
+/** (a) Ausschnitt ab „Fighter Subclasses“: drei Kämpfer-Unterklassen ohne Schlüsselwort im Namen. */
+export const EN_DDB_FIGHTER_SUBCLASSES = `
+<h2>Fighter Subclasses</h2>
+<p>A Fighter subclass is a path of training. Each path below grants features at the levels listed.</p>
+${LANTERN_WARDEN}
+${RUNE_SQUIRE}
+${GALE_MARSHAL}
+`;
+
+/** (b) Eine einzelne Unterklasse ohne die „Subclasses“-Überschrift; die Beschreibung erwähnt „Fighters“. */
+export const EN_DDB_SINGLE_SUBCLASS = ddbSub('Hollow Blade', `
+<p><em>Fight with the patience of an empty bell.</em></p>
+<p>Hollow Blades are Fighters who train in silence. Many Fighters think they are odd, but few would face one.</p>
+<h4>Level 3: Quiet Stance</h4>
+<p>You gain proficiency in the Stealth skill.</p>
+<h4>Level 7: Ringing Parry</h4>
+<p>As a Reaction, you can add 2 to your Armor Class against one attack. Once you use this feature, you can't use it again until you finish a Short or Long Rest.</p>`);
+
+/** Kopf einer Klassenseite: Titel „X Class Details“ und Tabelle „Core X Traits“ (Beschriftung mit H2 darin). */
+const ddbCore = (name: string, rows: [string, string][]): string => `
+<h1>${name} Class Details</h1>
+<table class="table-compendium">
+  <caption><h2>Core ${name} Traits</h2></caption>
+  <tbody>
+    ${rows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('\n    ')}
+  </tbody>
+</table>`;
+
+/** (c) Eine ganze erfundene Klasse (außerhalb des SRD) im Gerüst von D&D Beyond, mit Zauberplatz-Kopfzeile. */
+export const EN_DDB_TINKERER_CLASS = `
+${ddbCore('Tinkerer', [
+  ['Primary Ability', 'Intelligence'],
+  ['Hit Point Die', 'D6 per Tinkerer level'],
+  ['Saving Throw Proficiencies', 'Constitution and Intelligence'],
+  ['Skill Proficiencies', 'Choose 2: Arcana, History, Investigation, or Sleight of Hand'],
+  ['Weapon Proficiencies', 'Simple weapons'],
+  ['Tool Proficiencies', "Tinker's Tools"],
+  ['Armor Training', 'Light armor'],
+  ['Starting Equipment', 'Choose A or B: (A) Tinker’s Tools, Dagger, and 12 GP; or (B) 40 GP'],
+])}
+<p>Tinkerers fill their pockets with springs and spare cogs, and every problem looks to them like a broken clock.</p>
+<h3>Becoming a Tinkerer...</h3>
+<h4>As a Level 1 Tinkerer</h4>
+<ul><li>Gain all the traits in the Core Tinkerer Traits table.</li><li>Gain the Tinkerer’s level 1 features.</li></ul>
+<h4>As a Multiclass Tinkerer</h4>
+<ul><li>Gain the Hit Point Die from the Core Tinkerer Traits table.</li></ul>
+<table>
+  <caption><h2>Tinkerer Features</h2></caption>
+  <thead>
+    <tr><th></th><th></th><th></th><th colspan="2">Spell Slots per Spell Level</th></tr>
+    <tr><th>Level</th><th>Proficiency Bonus</th><th>Class Features</th><th>1</th><th>2</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>1</td><td>+2</td><td>Cog Sense, Spellcasting</td><td>2</td><td>—</td></tr>
+    <tr><td>2</td><td>+2</td><td>Spare Parts</td><td>2</td><td>—</td></tr>
+    <tr><td>3</td><td>+2</td><td>Tinkerer Subclass</td><td>3</td><td>—</td></tr>
+    <tr><td>5</td><td>+3</td><td>—</td><td>4</td><td>2</td></tr>
+  </tbody>
+</table>
+<h2>Tinkerer Class Features</h2>
+<p>As a Tinkerer, you gain the following class features when you reach the specified Tinkerer levels.</p>
+<h4>Level 1: Cog Sense</h4>
+<p>You can tell whether an object within 10 feet of you has moving parts.</p>
+<h4>Level 2: Spare Parts</h4>
+<p>You always carry a pouch of spare parts. Once per Long Rest, you can mend a broken object.</p>
+<h4>Level 3: Tinkerer Subclass</h4>
+<p>You gain a Tinkerer subclass of your choice. A subclass is a specialization that grants you features at certain Tinkerer levels.</p>
+<h2>Tinkerer Subclasses</h2>
+<p>A Tinkerer subclass is a workshop tradition. Pick one of the traditions below.</p>
+${ddbSub('Clockwork Choir', `
+<p><em>Make the gears sing.</em></p>
+<p>Members of the Clockwork Choir tune their gadgets until they hum together.</p>
+<h4>Level 3: Humming Gear</h4>
+<p>As a Bonus Action, you can set a gear humming for 1 minute.</p>
+<h4>Level 6: Harmonic Shell</h4>
+<p>You have Resistance to Thunder damage.</p>`)}
+${ddbSub('Rustwright', `
+<p><em>Nothing is ever truly broken.</em></p>
+<p>Rustwrights love old iron and the stories it tells.</p>
+<h4>Level 3: Flaking Touch</h4>
+<p>You gain proficiency in the Investigation skill.</p>
+<h4>Level 9: Iron Patience</h4>
+<p>Once per Long Rest, you can hold an iron door shut with a touch.</p>`)}
+`;
+
+/** (d) Ganze Seite einer SRD-Klasse (Fighter) – nur das Gerüst, alle Sätze und Unterklassen erfunden. */
+export const EN_DDB_FIGHTER_CLASS = `
+${ddbCore('Fighter', [
+  ['Primary Ability', 'Strength or Dexterity'],
+  ['Hit Point Die', 'D10 per Fighter level'],
+  ['Saving Throw Proficiencies', 'Strength and Constitution'],
+  ['Skill Proficiencies', 'Choose 2: Acrobatics, Athletics, History, or Perception'],
+  ['Weapon Proficiencies', 'Simple and Martial weapons'],
+  ['Armor Training', 'Light, Medium, and Heavy armor and Shields'],
+  ['Starting Equipment', 'Choose A or B: (A) Chain Mail and 4 GP; or (B) 150 GP'],
+])}
+<p>Fighters in this invented world guard bridges, granaries, and the odd lighthouse.</p>
+<h3>Becoming a Fighter...</h3>
+<h4>As a Level 1 Fighter</h4>
+<ul><li>Gain all the traits in the Core Fighter Traits table.</li></ul>
+<table>
+  <caption><h2>Fighter Features</h2></caption>
+  <thead><tr><th>Level</th><th>Proficiency Bonus</th><th>Class Features</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>+2</td><td>Fighting Style, Second Wind</td></tr>
+    <tr><td>3</td><td>+2</td><td>Fighter Subclass</td></tr>
+  </tbody>
+</table>
+<h2>Fighter Class Features</h2>
+<h4>Level 1: Fighting Style</h4>
+<p>You pick a way of fighting that suits the bridge you guard.</p>
+<h4>Level 1: Second Wind</h4>
+<p>As a Bonus Action, you can catch your breath and regain a few Hit Points.</p>
+<h4>Level 3: Fighter Subclass</h4>
+<p>You gain a Fighter subclass of your choice.</p>
+<h2>Fighter Subclasses</h2>
+<p>A Fighter subclass is a path of training. Each path below grants features at the levels listed.</p>
+${LANTERN_WARDEN}
+${GALE_MARSHAL}
+`;

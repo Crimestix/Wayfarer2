@@ -218,7 +218,7 @@ export interface LevelUpPlan {
 }
 
 /** Einträge der Figur bis Stufe `n` (höhere `lvl/*` fallen weg; alles andere bleibt). */
-function upTo(e: CharEntries, n: number): CharEntries {
+export function entriesUpTo(e: CharEntries, n: number): CharEntries {
   const out: CharEntries = {};
   for (const [path, entry] of Object.entries(e)) {
     const m = /^lvl\/([1-9][0-9]{0,2})$/.exec(path);
@@ -233,6 +233,37 @@ const featureKey = (f: GrantedFeature): string => `${f.source}|${f.page}|${f.blo
 const signed = (n: number): string => (n >= 0 ? `+${n}` : `−${-n}`);
 
 /**
+ * Zusammenfassung von Stufe from − 1 nach to (geteilt von levelUpPlan, n − 1 → n, und levelJumpPlan): „TP 31 → 58“
+ * (fehlen Würfe: „TP 31 → ? (Wurf fehlt)“), Übungsbonus, Trefferwürfel, geänderte Zauberplätze, Attribute, Angriffe je
+ * Aktion, „Neu: …“ und weitere Zeilen (`extra`) am Ende. `before` = Ableitung bis from − 1, `after` = bis to.
+ */
+export function summaryLines(rules: RulesLookup, before: Derived, after: Derived, from: number, to: number, o: { missing: number; newTitles: readonly string[]; extra: readonly string[] }): string[] {
+  const out: string[] = [];
+  out.push(from <= 1 ? `TP ${after.hp.max}` : o.missing > 0 ? `TP ${before.hp.max} → ? (${o.missing === 1 ? 'Wurf fehlt' : `${o.missing} Würfe fehlen`})` : `TP ${before.hp.max} → ${after.hp.max}`);
+  const pbA = proficiencyBonus(Math.max(1, from - 1));
+  const pbB = proficiencyBonus(to);
+  out.push(to > 1 && pbA !== pbB ? `Übungsbonus ${signed(pbA)} → ${signed(pbB)}` : `Übungsbonus ${signed(pbB)}`);
+  if (after.hp.hitDice) out.push(`Trefferwürfel ${after.hp.hitDice}`);
+  const slotsB = spellSlots(after.classes, rules);
+  const slotsA = from > 1 ? spellSlots(before.classes, rules) : [];
+  for (const s of slotsB) {
+    const old = slotsA.find((x) => x.grade === s.grade);
+    if (old && old.max === s.max && old.level === s.level) continue;
+    out.push(s.grade === 'pact' ? `Paktmagie: ${s.max} ${s.max === 1 ? 'Platz' : 'Plätze'}${s.level ? ` (${s.level}. Grad)` : ''}` : `Zauberplätze ${s.grade}. Grad: ${s.max}`);
+  }
+  const raised = ABILITIES.flatMap((a) => {
+    const x = before.abilities[a.key]?.total ?? null;
+    const y = after.abilities[a.key]?.total ?? null;
+    return x !== null && y !== null && x !== y ? [`${a.label} ${x} → ${y}`] : [];
+  });
+  if (from > 1 && raised.length) out.push(`Attribute: ${raised.join(', ')}`);
+  if (after.play.attacksPerAction > before.play.attacksPerAction) out.push(`Angriffe je Aktion: ${after.play.attacksPerAction}`);
+  if (o.newTitles.length) out.push(`Neu: ${o.newTitles.join(', ')}`);
+  out.push(...o.extra);
+  return out;
+}
+
+/**
  * Plan der Stufe `level` (Vorgabe: die jetzige Charakterstufe, also die eben angelegte). Neu ist, was die Ableitung mit
  * dieser Stufe hat und ohne sie nicht: Merkmale nach Klassenstufe (Klasse, Unterklasse, dort gewährte Talente) und nach
  * Charakterstufe (Spezies, Hintergrund …), dazu Wahlen, die genau auf dieser Stufe fallen.
@@ -240,15 +271,16 @@ const signed = (n: number): string => (n >= 0 ? `+${n}` : `−${-n}`);
 export function levelUpPlan(rules: RulesLookup, e: CharEntries, level?: number): LevelUpPlan {
   const v = buildView(e);
   const n = Math.max(1, Math.floor(level ?? Math.max(1, characterLevel(v))));
-  const d = deriveCharacter(rules, upTo(e, n));
-  const con = d.abilities.con.mod ?? 0;
+  const d = deriveCharacter(rules, entriesUpTo(e, n));
+  // Kon-Mod wie im TP-Maximum: der jetzige der ganzen Figur (gilt rückwirkend; im Sprung kann er später steigen).
+  const con = (n < characterLevel(v) ? deriveCharacter(rules, e) : d).abilities.con.mod ?? 0;
   const entry = v.levels[n - 1];
   const steps = (open: Partial<Record<LevelUpStep, number>>, withSpells: boolean) =>
     LEVEL_UP_STEPS.filter((s) => s.key !== 'spells' || withSpells).map((s) => ({ ...s, open: open[s.key] ?? 0 }));
   if (!entry) {
     return { level: n, cls: null, hp: { die: 0, roll: null, con, gain: null }, features: [], cards: [], subclass: null, choices: [], spells: [], multiclass: null, steps: steps({ class: 1 }, false), summary: [], hints: [] };
   }
-  const before = deriveCharacter(rules, upTo(e, n - 1));
+  const before = deriveCharacter(rules, entriesUpTo(e, n - 1));
   const cls = entry.cls;
   const classLevel = v.levels.slice(0, n).filter((l) => l.cls === cls).length;
   const dc = d.classes.find((c) => c.page === cls);
@@ -286,7 +318,9 @@ export function levelUpPlan(rules: RulesLookup, e: CharEntries, level?: number):
     const key = `${f.page}|${f.block ?? ''}|${f.level}|${f.inst ?? ''}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    cards.push({ key, page: f.page, block: f.block, title: f.title, level: f.level, source: f.source, own: f.page === f.source && f.block === null, choices: own, open: own.filter(isOpen).length, notes: f.notes, builtin: false });
+    // Kommt die Fähigkeit wieder (Attributswerterhöhung 4 → 8), nennt die Karte die Stufe ihrer neuen Wahl.
+    const level = Math.max(f.level, ...own.map((c) => c.level));
+    cards.push({ key, page: f.page, block: f.block, title: f.title, level, source: f.source, own: f.page === f.source && f.block === null, choices: own, open: own.filter(isOpen).length, notes: f.notes, builtin: false });
   }
   const builtin = (c: ChoiceState, title: string): WizardCard => ({ key: c.path, page: null, block: null, title, level: c.level, source: c.source, own: false, choices: [c], open: isOpen(c) ? 1 : 0, notes: [], builtin: true });
   if (subclass) cards.push(builtin(subclass, 'Unterklasse'));
@@ -300,29 +334,12 @@ export function levelUpPlan(rules: RulesLookup, e: CharEntries, level?: number):
   for (const h of d.hints) if (!before.hints.includes(h) && !/^Stufe \d+: TP-Wurf fehlt\.$/.test(h)) hints.push(h);
 
   // Zusammenfassung.
-  const summary: string[] = [];
-  summary.push(n === 1 ? `TP ${d.hp.max}` : roll === null ? `TP ${before.hp.max} → ? (Wurf fehlt)` : `TP ${before.hp.max} → ${d.hp.max}`);
-  const pbA = proficiencyBonus(Math.max(1, n - 1));
-  const pbB = proficiencyBonus(n);
-  summary.push(n > 1 && pbA !== pbB ? `Übungsbonus ${signed(pbA)} → ${signed(pbB)}` : `Übungsbonus ${signed(pbB)}`);
-  if (d.hp.hitDice) summary.push(`Trefferwürfel ${d.hp.hitDice}`);
-  const slotsB = spellSlots(d.classes, rules);
-  const slotsA = n > 1 ? spellSlots(before.classes, rules) : [];
-  for (const s of slotsB) {
-    const old = slotsA.find((x) => x.grade === s.grade);
-    if (old && old.max === s.max && old.level === s.level) continue;
-    summary.push(s.grade === 'pact' ? `Paktmagie: ${s.max} ${s.max === 1 ? 'Platz' : 'Plätze'}${s.level ? ` (${s.level}. Grad)` : ''}` : `Zauberplätze ${s.grade}. Grad: ${s.max}`);
-  }
-  const raised = ABILITIES.flatMap((a) => {
-    const x = before.abilities[a.key]?.total ?? null;
-    const y = d.abilities[a.key]?.total ?? null;
-    return x !== null && y !== null && x !== y ? [`${a.label} ${x} → ${y}`] : [];
-  });
-  if (n > 1 && raised.length) summary.push(`Attribute: ${raised.join(', ')}`);
-  if (d.play.attacksPerAction > before.play.attacksPerAction) summary.push(`Angriffe je Aktion: ${d.play.attacksPerAction}`);
   const titles = [...new Set(features.filter((f) => !beforeKeys.has(featureKey(f))).map((f) => f.title))];
-  if (titles.length) summary.push(`Neu: ${titles.join(', ')}`);
-  if (mc && mc.gains.length) summary.push(`Übungen der neuen Klasse: ${mc.gains.join(' · ')}`);
+  const summary = summaryLines(rules, before, d, n, n, {
+    missing: n > 1 && roll === null ? 1 : 0,
+    newTitles: titles,
+    extra: mc && mc.gains.length ? [`Übungen der neuen Klasse: ${mc.gains.join(' · ')}`] : [],
+  });
 
   const open = { hp: n > 1 && roll === null ? 1 : 0, features: choices.filter(isOpen).length + (subclass && isOpen(subclass) ? 1 : 0), spells: spells.filter(isOpen).length };
   return {
@@ -383,5 +400,8 @@ export function withHpFollow(rules: RulesLookup, fields: readonly StatField[], e
   }
   const hp = finishLevelUpChanges(fields, deriveCharacter(rules, after), after);
   delete hp[B.built];
-  return { ...hp, ...changes };
+  // Erst die Stufen (aufsteigend, wie geliefert), dann der TP-Vorrat – beim Teilen des Ausgangs kommen Stufen zuerst.
+  const out: CharChanges = { ...changes };
+  for (const [path, v] of Object.entries(hp)) if (!(path in out)) out[path] = v;
+  return out;
 }

@@ -15,13 +15,13 @@ import type { LevelCell, Levels } from '../domain/levels';
 import { makeId } from '../domain/pages';
 import { ancestors } from '../domain/tree';
 import { pasteEntries } from '../domain/pasteEntries';
-import { buildPasteContext, entryToPages } from '../domain/pastePages';
+import { buildPasteContext, entriesToPages } from '../domain/pastePages';
 import { pasteParse } from '../domain/pasteParse';
 import { planPasteImport, undoPasteImport } from '../domain/pastePlan';
 import { PASTE_KIND_NAMES, PASTE_KINDS, type InferredField, type PasteChoice, type PasteDraftSet, type PasteEntry, type PasteKind, type PageDraft } from '../domain/pasteTypes';
 import {
   chosenDuplicate, chosenTarget, chosenTitle, joinInList, parseTargetKey, pasteCountText, pasteNoticeText, pasteTwins, retypeInList, targetCandidates,
-  targetChoices, targetKey, willCreate, type PasteChoices,
+  subclassCount, targetChoices, targetForAllSubclasses, targetKey, willCreate, type PasteChoices,
 } from '../domain/pasteView';
 import type { RuleBlock } from '../domain/ruleBlocks';
 import type { DocNode, ShelfArea } from '../domain/types';
@@ -74,7 +74,7 @@ export function PasteImportDialog({ onClose, near, initial, onOpenPlayers }: Pas
   // Entwürfe: neu bei jeder Änderung der Einträge (Art umstellen, zusammenlegen). Vorhandene Seiten werden nur gelesen.
   const sets = useMemo<PasteDraftSet[]>(() => {
     const ctx = buildPasteContext(ws.all(), makeId, Date.now(), near);
-    return entries.map((e) => entryToPages(e, ctx));
+    return entriesToPages(entries, ctx);
   }, [entries, ws, near]);
   const plan = useMemo(() => planPasteImport(sets, choices, ws.all(), 0), [sets, choices, ws]);
   const twins = useMemo(() => pasteTwins(sets, choices, ws.all()), [sets, choices, ws]);
@@ -197,6 +197,11 @@ export function PasteImportDialog({ onClose, near, initial, onOpenPlayers }: Pas
                   onPicking={setPicking}
                   onChoice={(patch) => setChoice(sel.entryKey, patch)}
                   twin={twins[sel.entryKey]}
+                  onAllSubclasses={
+                    sel.kind === 'subclass' && subclassCount(sets, sel.entryKey) > 1
+                      ? () => setChoices((c) => targetForAllSubclasses(sets, c, sel.entryKey, ws.all()))
+                      : undefined
+                  }
                   onRetype={(kind) => {
                     const r = retypeInList(entries, choices, sel.entryKey, kind);
                     setEntries(r.entries);
@@ -373,6 +378,8 @@ function EntryEdit(props: {
   twin: string | undefined;
   onRetype: (kind: PasteKind) => void;
   onJoin: () => void;
+  /** Mehrere Unterklassen: dieses Ziel für alle übernehmen (sonst fehlt der Knopf). */
+  onAllSubclasses?: (() => void) | undefined;
 }) {
   const ws = useWorkspace();
   const pages = ws.all();
@@ -427,6 +434,11 @@ function EntryEdit(props: {
           </select>
         </label>
       </div>
+      {props.onAllSubclasses && (
+        <button type="button" className="section-text-btn paste-all-subs" onClick={props.onAllSubclasses}>
+          Für alle Unterklassen übernehmen
+        </button>
+      )}
       {dup && (
         <div className="paste-dup">
           <span>

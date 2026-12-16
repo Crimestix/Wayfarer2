@@ -80,6 +80,8 @@ export function openByStep(d: Derived, rules?: RulesLookup): Record<WizardStep, 
   const out: Record<WizardStep, number> = { settings: 0, class: 0, background: 0, species: 0, abilities: 0, spells: 0, equipment: 0, done: 0 };
   for (const c of d.choices) if (isChoiceOpen(d, c, rules)) out[choiceStep(c)]++;
   if (!d.classes.length) out.class++;
+  // Fehlende TP-Würfe (Stufen ab 2) stehen im Schritt Klasse (Block „Trefferpunkte“).
+  out.class += missingHpHints(d).length;
   if (!d.background) out.background++;
   if (!d.species) out.species++;
   if (ABILITY_KEYS.some((k) => d.abilities[k].base === null)) out.abilities++;
@@ -113,6 +115,14 @@ export interface OpenEntry {
   text: string;
 }
 
+/** Stufen ohne TP-Wurf aus den Hinweisen der Ableitung („Stufe 4: TP-Wurf fehlt.“), aufsteigend. */
+export function missingHpHints(d: Pick<Derived, 'hints'>): number[] {
+  return d.hints.flatMap((h) => {
+    const m = /^Stufe (\d+): TP-Wurf fehlt\.$/.exec(h);
+    return m ? [Number(m[1])] : [];
+  });
+}
+
 const shortOf = (s: WizardStep): string => WIZARD_STEPS.find((x) => x.key === s)?.short ?? s;
 
 /**
@@ -121,6 +131,7 @@ const shortOf = (s: WizardStep): string => WIZARD_STEPS.find((x) => x.key === s)
  */
 export function openEntries(d: Derived, rules?: RulesLookup): OpenEntry[] {
   const out: OpenEntry[] = missingBasics(d).map((b) => ({ key: `basic|${b.step}`, kind: 'basic', step: b.step, card: null, title: b.label, sub: `${shortOf(b.step)} · noch nicht gewählt`, text: `${b.label}: noch nicht gewählt` }));
+  for (const n of missingHpHints(d)) out.push({ key: `hp|${n}`, kind: 'basic', step: 'class', card: null, title: `Stufe ${n}: TP-Wurf fehlt`, sub: 'Klasse · Trefferpunkte würfeln', text: `Stufe ${n}: TP-Wurf fehlt` });
   const order = wizardSteps(d).map((s) => s.key);
   const choices = d.choices.map((c, i) => ({ c, i })).sort((x, y) => order.indexOf(choiceStep(x.c)) - order.indexOf(choiceStep(y.c)) || x.i - y.i).map((x) => x.c);
   for (const c of choices) {
@@ -161,6 +172,8 @@ export interface WizardCard {
   notes: string[];
   /** Eingebaute Wahl (Unterklasse, Größe, Attributswerte, Sprachen). */
   builtin: boolean;
+  /** Klasse, in deren Stufen `level` zählt (null außerhalb von Klassen); nur aus `stepCards`, für `cardGroups`. */
+  classPage?: string | null;
 }
 
 /** Hinweis auf der Karte, deren Zauberwahlen im Schritt „Zauber“ stehen. */
@@ -169,10 +182,17 @@ export const SPELLS_ELSEWHERE = 'Zauber im Schritt „Zauber“ wählen.';
 /** Schlüssel der Karte, auf der eine Wahl steht (wie `WizardCard.key`) – für „Was nun“ → hin zur Karte. */
 export function cardKeyOf(d: Derived, c: ChoiceState): string {
   const f = d.features.find((x) => x.choices.includes(c.path));
-  return f ? featureKey(f) : c.path;
+  return f ? cardKey(f, c.level) : c.path;
 }
 
 const featureKey = (f: GrantedFeature): string => `${f.page}|${f.block ?? ''}|${f.level}|${f.inst ?? ''}`;
+
+/**
+ * Schlüssel der Karte einer Wahl: Wahlen einer Fähigkeit, die erst auf einer höheren Stufe dazukommen
+ * (Attributswerterhöhung 4 → 6, Waffenmeisterschaft 1 → 4), stehen auf eigener Karte dieser Stufe – wie bei D&D Beyond,
+ * damit beim Bau auf höherer Stufe jede Wahl unter ihrer Stufe steht.
+ */
+const cardKey = (f: GrantedFeature, choiceLevel: number): string => (choiceLevel > f.level ? `${featureKey(f)}@${choiceLevel}` : featureKey(f));
 
 /** Titel einer Wahl mit ihrer Karte: „Elfische Abstammung: Zauberattribut“ (ohne Karte nur die Wahl). */
 export function choiceTitle(d: Derived, c: ChoiceState): string {
@@ -193,38 +213,45 @@ export function stepCards(d: Derived, step: WizardStep, rules?: RulesLookup): Wi
   const placed = new Set<string>();
   const cards: WizardCard[] = [];
   const seen = new Set<string>();
-  const of = (f: GrantedFeature): WizardCard => {
+  // Eine Fähigkeit = eine Karte auf ihrer Stufe; Wahlen, die erst später dazukommen, je Stufe eine weitere Karte.
+  const of = (f: GrantedFeature): WizardCard[] => {
     let spells = false;
-    const choices = f.choices.flatMap((p) => {
+    const byLevel = new Map<number, ChoiceState[]>([[f.level, []]]);
+    for (const p of f.choices) {
       const c = byPath.get(p);
-      if (!c || placed.has(p)) return [];
+      if (!c || placed.has(p)) continue;
       placed.add(p);
       if (isSpellChoice(c)) {
         spells = true;
-        return [];
+        continue;
       }
-      return [c];
-    });
-    return {
-      key: featureKey(f),
-      page: f.page,
-      block: f.block,
-      title: f.title,
-      level: f.level,
-      source: f.source,
-      own: f.page === f.source && f.block === null,
-      choices,
-      open: choices.filter(isOpen).length,
-      notes: spells ? [...f.notes, SPELLS_ELSEWHERE] : f.notes,
-      builtin: false,
-    };
+      const at = c.level > f.level ? c.level : f.level;
+      byLevel.set(at, [...(byLevel.get(at) ?? []), c]);
+    }
+    return [...byLevel.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([level, choices]) => ({
+        key: cardKey(f, level),
+        page: f.page,
+        block: f.block,
+        title: f.title,
+        level,
+        source: f.source,
+        own: f.page === f.source && f.block === null,
+        choices,
+        open: choices.filter(isOpen).length,
+        notes: level === f.level ? (spells ? [...f.notes, SPELLS_ELSEWHERE] : f.notes) : [],
+        builtin: false,
+        classPage: f.classPage,
+      }));
   };
   for (const f of d.features) {
     if (f.source === BASE_SOURCE || wizardStepOf(f.step) !== step) continue;
-    const card = of(f);
-    if (seen.has(card.key)) continue;
-    seen.add(card.key);
-    cards.push(card);
+    for (const card of of(f)) {
+      if (seen.has(card.key)) continue;
+      seen.add(card.key);
+      cards.push(card);
+    }
   }
   for (const c of d.choices) {
     if (placed.has(c.path) || c.step === 'equipment' || isSpellChoice(c) || wizardStepOf(c.step) !== step) continue;
@@ -241,9 +268,45 @@ export function stepCards(d: Derived, step: WizardStep, rules?: RulesLookup): Wi
       open: isOpen(c) ? 1 : 0,
       notes: [],
       builtin: true,
+      classPage: c.classPage,
     });
   }
   return cards;
+}
+
+/** Karten des Schritts Klasse nach Stufe gruppiert (Neubau auf höherer Stufe). */
+export interface CardGroup {
+  key: string;
+  /** „3. Stufe“ (eine Klasse) bzw. „Stufe 7 · Kämpfer 3“ (Klassenkombination). */
+  title: string;
+  cards: WizardCard[];
+}
+
+/**
+ * Gruppen „je Stufe“ für den Schritt Klasse. Bei einer Klasse nach Stufe („3. Stufe“). Bei mehreren Klassen zählt
+ * `card.level` je Klasse – dann je Klasse und Klassenstufe eine Gruppe, geordnet nach der Charakterstufe, auf der sie
+ * erreicht wird („Stufe 7 · Kämpfer 3“), damit z. B. zwei Unterklassen-Wahlen nicht unter einem „3. Stufe“ landen.
+ * `order` = Klasse je Charakterstufe (buildView(e).levels → cls), `titleOf` = Name einer Klasse.
+ */
+export function cardGroups(cards: readonly WizardCard[], order: readonly (string | null)[], titleOf: (cls: string) => string): CardGroup[] {
+  const classes = new Set(order.filter((c): c is string => !!c));
+  const charLevelOf = (cls: string | null | undefined, level: number): number => {
+    if (!cls || classes.size < 2) return level;
+    let n = 0;
+    for (let i = 0; i < order.length; i++) if (order[i] === cls && ++n === level) return i + 1;
+    return level;
+  };
+  const multi = classes.size > 1;
+  const groups = new Map<string, { at: number; title: string; cards: WizardCard[] }>();
+  for (const c of cards) {
+    const cls = multi && c.classPage && classes.has(c.classPage) ? c.classPage : null;
+    const at = charLevelOf(cls, c.level);
+    const key = cls ? `${cls}|${c.level}` : `|${c.level}`;
+    const g = groups.get(key) ?? { at, title: cls ? `Stufe ${at} · ${titleOf(cls)} ${c.level}` : levelText(c.level), cards: [] };
+    g.cards.push(c);
+    groups.set(key, g);
+  }
+  return [...groups.entries()].sort((a, b) => a[1].at - b[1].at).map(([key, g]) => ({ key, title: g.title, cards: g.cards }));
 }
 
 /** Fähigkeiten auf höheren Stufen (nur lesen), nach Stufe. */
@@ -380,11 +443,16 @@ export const signed = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? `−${-n
  * Klasse auf Stufe 1 wählen bzw. wechseln: wie chooseClassChanges, dazu fällt die Startausrüstung der bisherigen Klasse
  * weg (ihre Gegenstände werden Grabsteine, ihr Gold wird abgezogen), damit kein Kettenpanzer des Kämpfers am neuen
  * Sturmrufer hängt. Die übrigen Wahlen der alten Klasse bleiben gespeichert und gelten beim Zurückwechseln wieder.
+ * Neubau mit mehreren Stufen einer einzigen Klasse (Vertrag „Mehrere Stufen auf einmal“): auch `lvl/2…n` wechseln die
+ * Klasse, ihr Wurf fällt weg (er gehört zum Würfel der alten Klasse). Mit mehreren Klassen bleibt es bei `lvl/1`.
  */
 export function switchClassChanges(rules: RulesLookup, e: CharEntries, classPage: string): CharChanges {
-  const old = buildView(e).levels[0]?.cls ?? null;
-  const gear = old && old !== classPage && buildView(e).equip[old] ? equipChanges(rules, e, old, null) : {};
-  return { ...gear, ...chooseClassChanges(e, classPage) };
+  const v = buildView(e);
+  const old = v.levels[0]?.cls ?? null;
+  const gear = old && old !== classPage && v.equip[old] ? equipChanges(rules, e, old, null) : {};
+  const out: CharChanges = { ...gear, ...chooseClassChanges(e, classPage) };
+  if (old && old !== classPage && v.levels.every((l) => l.cls === old)) for (let n = 2; n <= v.levels.length; n++) out[B.level(n)] = { cls: classPage, hp: null };
+  return out;
 }
 
 /**

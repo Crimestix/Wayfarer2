@@ -4,7 +4,7 @@
  */
 import './levelRelease.css';
 import { BookOpen, Cast, Copy, UserRound, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { buildView, characterLevel, MAX_LEVEL } from '../domain/build';
 import { displayTitle } from '../domain/pages';
 import { ownCharBlock } from '../domain/charLink';
@@ -59,6 +59,9 @@ function devicesText(devices: PlayerAccount['devices']): string {
 function AccountRow({ account, working, onAsk, onCopy, onUnblock }: { account: PlayerAccount; working: boolean; onAsk: (a: PlayerAsk) => void; onCopy: (link: string) => void; onUnblock: () => void }) {
   const app = useApp();
   const ws = useWorkspace();
+  // Stufe und Freigabe je Figur kommen aus ihrer Seite: neu zeichnen, sobald ein Abgleich sie ändert (sonst stünde
+  // bei offenem Fenster noch „Stufe 1“, obwohl die Figur schon aufgestiegen ist).
+  useSyncExternalStore(ws.subscribe, ws.getVersion);
   const { link } = usePlayerLink(ws);
   const personal = link.personalLinkOf(account.id);
   return (

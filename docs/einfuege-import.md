@@ -144,13 +144,13 @@ Zauber-Grad-Zeile mit ≥ 2 Kopfzeilen **oder** Titel + ≥ 3 Überschriften). N
 | Art | Muster (en / de), meist in den ersten 3 Bausteinen |
 |---|---|
 | `spell` | Grad-Zeile: `Level n <Schule>`, `<Schule> Cantrip` / `<Schule> des n. Grades`, `<Schule>-Zaubertrick`, `Zaubertrick der <Schule>`, `n. Grad, <Schule>`; dazu ≥ 2 von Casting Time/Range/Components/Duration bzw. Zeitaufwand/Reichweite/Komponenten/Wirkungsdauer |
-| `subclass` | Zeile `<Klasse> Subclass` / `<Klasse>-Unterklasse` / `Unterklasse des/der <Klasse>` **oder** Titel `Path of / Circle of / College of / Oath of / Domain …` mit Teilen `Level n:`/`Stufe n:` und kleinste Stufe ≥ 2 |
+| `subclass` | Zeile `<Klasse> Subclass` / `<Klasse>-Unterklasse` / `Unterklasse des/der <Klasse>` **oder** Teile `Level n:`/`Stufe n:` (Überschrift H3–H5 oder Absatzanfang) mit kleinster Stufe ≥ 2 und kein Klassenkopf – **unabhängig vom Namen** („Battle Master“, „Thief“); Kopf in `hgroup.subitems-list-details-header` mit Teilen; Eintrag unter „X Subclasses“ mit Teilen |
 | `class` | `Core <Name> Traits` / `Hit Point Die` / `Trefferpunktwürfel` / Stufentabelle mit Spalte `Class Features`/`Klassenmerkmale`, Teile ab `Level 1:` |
 | `feat` | Zeile `Origin Feat`, `General Feat`, `Fighting Style Feat`, `Epic Boon Feat` / `Herkunftstalent`, `Allgemeines Talent`, `Kampfstil-Talent`, `Epische Gabe`; optional `(Prerequisite: …)` / `(Voraussetzung: …)` |
 | `background` | ≥ 2 Kopfzeilen von Ability Scores, Feat, Skill Proficiencies, Tool Proficiency, Equipment / Attributswerte, Talent, Fertigkeitsübungen, Werkzeugübung, Ausrüstung |
 | `species` | ≥ 2 Kopfzeilen von Creature Type, Size, Speed / Kreaturtyp, Größe, Bewegungsrate |
 | `item` | Zeile `<Art>, <Seltenheit>` mit Art Wondrous Item, Armor, Weapon, Ring, Potion, Rod, Scroll, Staff, Wand / Wundersamer Gegenstand, Rüstung, Waffe, Ring, Trank, Zepter, Schriftrolle, Stab, Zauberstab und Seltenheit Common…Artifact / gewöhnlich…Artefakt; optional `(Requires Attunement …)` / `(erfordert Einstimmung …)` |
-| `page` | sonst; `kindSure: 'unsure'` + Hinweis `kind-unsure`, wenn ein schwaches Muster da war (z. B. nur `Level 3:`-Teile) |
+| `page` | sonst; `kindSure: 'unsure'` + Hinweis `kind-unsure`, wenn ein schwaches Muster da war |
 
 ### 2.3 Teile, Einleitung, Elternname
 
@@ -160,7 +160,14 @@ Zauber-Grad-Zeile mit ≥ 2 Kopfzeilen **oder** Titel + ≥ 3 Überschriften). N
 - Spezies, Talent: Teile = Absätze, die mit einem fetten (oder fett-kursiven) Lauf enden auf `.` oder `:` beginnen
   (`style: 'lead'`); im PDF: `Name. Satz…` mit ≤ 5 Wörtern vor dem Punkt, nur wenn ≥ 2 solche Absätze folgen.
 - `intro` = alles vor dem ersten Teil.
-- `parentName` (nur Unterklasse) = gedruckter Klassenname aus der Unterklassen-Zeile.
+- `parentName` (nur Unterklasse), in dieser Reihenfolge: gedruckte Unterklassen-Zeile im Eintrag; `listParent`
+  (Überschrift „X Subclasses“/„X-Unterklassen“ davor oder ganze Klassenseite im selben Einfügen); häufigster
+  Klassenname im Text – zuerst das starke Zeichen „<Klasse> Level“ (Tabellenkopf „Fighter Level“, „your Rogue
+  level“, „Stufe als Kämpfer“, „Kämpferstufe“) im ganzen Eintrag, dann die Häufigkeit (Bard/Bards/Bard’s,
+  Fighter/Fighters, Kämpfer/Kämpfers, Barden …; ein Name in beiden Sprachen wie „Paladin“ zählt einmal; Sätze mit
+  „spell list“/„Zauberliste“ zählen nicht; erst Einleitung, dann ganzer Eintrag; nur eindeutig) + Hinweis „Klasse
+  aus dem Text geschlossen“ und Ziel unsicher (`parentSure: 'unsure'`); sonst – nennen alle anderen Unterklassen dieses
+  Einfügens dieselbe Klasse – deren Klasse + Hinweis. Sonst null.
 - `retypeEntry(entry, kind)` rechnet Teile/`parentName` für die neue Art neu; `joinWithPrevious` legt zwei Einträge
   zusammen (zweiter Titel wird `h` Ebene 2).
 
@@ -190,7 +197,7 @@ Feldnamen) + Hinweis `fieldset-missing`. Kein `origin`. `aliases` leer (Titel wi
 | `spell` | Werte (Feldliste spell: Grad, Schule, Zeitaufwand, Reichweite, Komponenten, Wirkungsdauer, Konzentration „Ja/Nein“, Ritual „Ja/Nein“); Verweiszeile **„Klassen: “** (fett) mit `pageLink` je Klassenname, der eindeutig eine lebende Seite im Regelwerk ist (Titel oder Zweitname, ohne Groß/klein), sonst schlichter Text; Text ohne `spell.consumed` (Absatz „Using a Higher-Level Spell Slot“/„Auf höheren Graden“ bleibt Text) | – |
 | `item` | Werte (Feldliste item: Kategorie, Seltenheit, Einstimmung, Gewicht, Preis); Text ohne die verbrauchte Kopfzeile | – |
 | `class` | Werte (Feldliste class), Baustein `class`, Stufen-Block aus der Stufentabelle (s. u.), Einleitung | je Teil eine Seite: Werte (Feldliste feature: „Stufe“), Baustein `feature` (falls erkannt), Text; Ordnung = Stufe·100 + Index |
-| `subclass` | Baustein `subclass`, Einleitung (Tabelle immer vorbereiteter Zauber bleibt auch als Text) | je Teil eine Seite wie bei `class` |
+| `subclass` | Baustein `subclass`, Stufen-Block `<id>-levels` wie beim SRD (Titel = Unterklasse, ab kleinster Stufe bis 20, eine Spalte „Merkmale“ `paste-c-merkmale` mit Verweisen auf die Merkmal-Unterseiten je Stufe), Einleitung (Tabelle immer vorbereiteter Zauber bleibt auch als Text) | je Teil eine Seite wie bei `class` |
 | `species` | Werte (Feldliste species), Baustein `species`, Einleitung, `h2` „Merkmale“ (de) / „Traits“ (en), je Teil ein Absatz `**Name:** Rest` (fett, wie SRD-Spezies) und direkt danach – wenn erkannt – Baustein `feature` mit Kennung `<id>-rule-<srdNameSlug(name)>` | – |
 | `background` | Werte (Feldliste background), Baustein `background`, Verweiszeile „Talent: “ mit Link, wenn das Talent eindeutig eine Seite ist; Text ohne verbrauchte Kopfzeilen | – |
 | `feat` | Werte (Feldliste feat: Kategorie, Voraussetzung, Wiederholbar), Baustein `feat` mit den Wirkungen/Wahlen der Teile; Text vollständig | – |
@@ -214,7 +221,7 @@ die SRD-Gruppe (`srd521-group-…`), wenn sie lebt.
 | `spell` | spells | „Zaubertricks“ (Grad 0) / „n. Grad“ → sonst oben |
 | `item` | items | Untergruppe nach Art unter „Magische Gegenstände“ (Wondrous/Wundersam → „Wundersame Gegenstände“, Ring → „Ringe“, Potion/Trank → „Tränke“, Armor → „Rüstungen“, Weapon → „Waffen“, Wand → „Zauberstäbe“, Staff → „Stäbe“, Rod → „Zepter“, Scroll → „Schriftrollen“) → „Magische Gegenstände“ → oben |
 | `class` | rules | „Klassen“ → oben |
-| `subclass` | rules | Seite der Klasse `parentName` mit Baustein `class` (sonst irgendeine mit dem Titel) → „Klassen“ + Hinweis `parent-missing` → oben |
+| `subclass` | rules | Unterklassen-Sammelseite der Klasse `parentName` (Unterseite der Klasse, Titel oder Zweitname endet auf „Subclass“/„-Unterklasse“, beim SRD „Kämpfer-Unterklasse“) → Seite der Klasse mit Baustein `class` (sonst irgendeine mit dem Titel; auch zweite Möglichkeit) → Klasse aus demselben Einfügen (§ 11) → „Klassen“ + Hinweis `parent-missing` → oben |
 | `species` | rules | „Spezies“ |
 | `background` | rules | „Hintergründe“ |
 | `feat` | rules | Kategorie-Gruppe („Herkunftstalente“, „Allgemeine Talente“, „Kampfstil-Talente“, „Epische-Gabe-Talente“) → „Talente“ |
@@ -519,3 +526,59 @@ Nachgeprüft und behoben (alle mit Tests, erfundene Texte):
   once per turn“ (4.2). „Talent: : Alert“ (4.2). `<pre>` und unsichtbare Elemente (1.1).
 - Doppel nach eigenem Titel/Ziel, Doppel im selben Einfügen (3.4). Hinweis beim Einfügen: kein Ziel unter der
   Rohtext-Seite, verdrängt kein „Zurücknehmen“; Rückfragen und Tastatur im Fenster (6).
+
+## 11. D&D-Beyond-Gerüst (Befund 16. 12. 2026)
+
+Befund des Spielleiters (echte Nutzung, englisch): Klasse nicht erkannt; Kämpfer-Unterklassen („Battle Master“ …,
+ohne „Path/College/Domain“ im Namen) nicht erkannt. Vorher (rot, erfundene Beispiele `EN_DDB_*`): Ausschnitt ab
+„Fighter Subclasses“ → drei Einträge `page` ohne Klasse; einzelne Unterklasse → `page`; ganze Klassenseite → **ein**
+Eintrag „X Class Details“, alle Unterklassen samt Merkmalen als Merkmale der Klasse.
+
+Aufbau einer 2024-Klassenseite (nur das Gerüst): `H1 „X Class Details“`; `TABLE` mit `CAPTION` (darin `H2 „Core X
+Traits“`), Zeilen `TH|TD` (Primary Ability, Hit Point Die „D10 per X level“, Saving Throw/Skill/Weapon/Tool
+Proficiencies, Armor Training, Starting Equipment); Einleitung; `H3 „Becoming a X...“` mit `H4`-Listen; Tabelle
+„X Features“ (Kopf zweizeilig, „Spell Slots per Spell Level“ mit `colspan`); `H2 „X Class Features“` mit `H4 „Level n:
+…“`; `H2 „X Subclasses“` + Einleitung; je Unterklasse `HGROUP.subitems-list-details-header > H2 Name + P Quelle`, dann
+`DIV.subitems-list-details-item` mit kursivem Leitsatz, Beschreibung, `H4 „Level n: …“`, manchmal `H3`-Kasten.
+
+Regeln (`pasteHtml.ts`, `pasteEntries.ts`, `pasteRules.ts`, `pastePages.ts`, `pastePlan.ts`):
+
+- **Gliederung:** `hgroup` wird ein eigener Fluss; mit Klasse `subitems-list-details-header` tragen die Überschriften
+  darin `sub` (starkes Zeichen „Unterklasse“), ein kurzer Absatz ohne Satzzeichen nach der Überschrift `source`.
+  Mehrere Kopfzeilen einer Tabelle werden Spalte für Spalte zu einer zusammengelegt (kein Wort geht verloren).
+- **Art:** siehe 2.2 – Teile `Level n:` ab Stufe ≥ 2 ohne Klassenkopf = Unterklasse, gleich wie sie heißt; greift
+  auch ohne Attribute (Klartext/PDF, Absätze „Level 3: …“ – nur ohne Überschriften und nur mit großem Anfang des
+  Namens). Sicher nur mit einem weiteren Zeichen (Quellenzeile, Klassenname im Text), sonst `subclass`/unsicher mit
+  Hinweis (ein Ort mit Geschossen „Level 2: Keller“ sieht genauso aus). Core-Traits-Tabelle oder Teile ab Stufe 1 =
+  Klasse.
+- **Grenzen:** eine Überschrift „X Subclasses“/„X-Unterklassen“/„Unterklassen des X“ beginnt eine Liste bis zur
+  nächsten höheren Überschrift; darin beginnen nur Überschriften auf der Ebene der Unterklassen-Titel einen Eintrag
+  (Merkmale und `H3`-Kästen nicht). In einem Eintrag bleibt eine höhere Überschrift zwischen den Merkmalen Text des
+  Merkmals davor; erst nach dem letzten Merkmal wird sie ein eigener Teil – ohne Stufe wird er keine Merkmal-Unterseite,
+  sondern ein Abschnitt (H2) im Text der Klasse/Unterklasse. Eine Überschrift mit Quellenzeile darunter, der Merkmale
+  folgen, beginnt einen Eintrag (Klartext: mehrere Unterklassen hintereinander, die erste wird H1, die nächsten H2).
+  Eine ganze Klassenseite endet am nächsten Titel derselben oder höheren Ebene (zweite Klassenseite im selben Text).
+- **Ganze Klassenseite:** die Listen-Überschrift samt Einleitung wird Text der Klasse (vor ihren Merkmalen, also auf
+  der Klassenseite), **kein** Merkmal; „Level 3: X Subclass“ bleibt Merkmal. Die Unterklassen danach sind eigene
+  Einträge mit `listParent` = Klasse. Steht der Klassenkopf ohne Titel vor „X Class Features“ (Auswahl ab der
+  Tabelle), gehört er zur Klasse danach.
+- **Liste ohne Klasse** (Ausschnitt ab „X Subclasses“): die Überschrift wird ein Eintrag `page` mit Einleitung, Hinweis
+  (abwählbar) und Ziel neben den Unterklassen.
+- **Titel:** „ Class Details“ fällt weg (bei einer Klasse auch „ Class Features“); „Fighter“ findet „Kämpfer“
+  (Zweitname) → Doppel → übersprungen, die Unterklassen kommen trotzdem einzeln.
+- **Klassenkopf:** die Tabelle „Core X Traits“ ist Kopf der Klasse (Trefferwürfel aus „D10 per X level“, Rettungswürfe,
+  Übungen, Rüstung) und fällt aus dem Text, wenn alle Zeilen ein erkanntes Etikett haben – sonst bleibt sie Text.
+  „Becoming a X...“ bleibt Text.
+- **Quellenzeile** („Player’s Handbook“): wird bei der Art-Erkennung übersprungen; im Klartext bleibt sie unter einem
+  Titel ein Absatz (`source`), keine Überschrift. Eine Art-Zeile („Wondrous Item (Book), Rare“, „General Feat“,
+  „Evocation Cantrip“, „Bard Subclass“) ist nie Quellenzeile, auch in einer `hgroup`. Keine Feldliste des SRD hat ein Feld
+  „Quelle“ – sie bleibt erste Zeile des Texts (nie verloren).
+- **Klasse im selben Einfügen** (`entriesToPages(entries, ctx)`, statt `entryToPages` je Eintrag): kennt die
+  Kampagne die Klasse nicht, kommt die Unterklasse (und die Listen-Seite) unter die neue Sammelseite („Tinkerer
+  Subclass“) bzw. die neue Klasse; `planPasteImport` erlaubt als Ziel Seiten, die derselbe Plan anlegt. Wird die
+  Klasse nicht angelegt, gilt die nächste Möglichkeit, die es gibt (z. B. „Klassen“).
+- **UI:** bei mehr als einer Unterklasse steht unter dem Ziel ein ruhiger Knopf „Für alle Unterklassen übernehmen“
+  (`targetForAllSubclasses`): das gültige Ziel dieses Eintrags wird die Wahl aller Unterklassen derselben erkannten
+  Klasse (`PasteDraftSet.parentName`); der Knopf erscheint erst ab zwei solchen Geschwistern (`subclassCount(sets, key)`).
+
+Tests: `pasteFlow.test.ts` („D&D-Beyond-Gerüst“ (a)–(d) und „Funde der zweiten Prüfung“), `pasteEntries.test.ts`, `pasteView.test.ts`.

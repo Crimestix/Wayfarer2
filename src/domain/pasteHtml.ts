@@ -9,6 +9,7 @@
  *   oder vor einem fetten „Etikett:“; unsichtbare Elemente (hidden, aria-hidden, display:none) fallen weg;
  *   leere Absätze, Bilder, Knöpfe, Links (nur ihr Text bleibt) und Leerraum fallen weg.
  */
+import { isKindLine, sourceLike } from './pastePlain';
 import type { HeadingLevel, PasteBlock, PasteHint, PasteHtmlNode, PasteInline } from './pasteTypes';
 
 /** Was `htmlTreeFromDom` vom Knoten braucht (DOM `Node`/`Element` erfüllt das). */
@@ -343,6 +344,21 @@ function span(attrs: Record<string, string>, name: 'colspan' | 'rowspan'): numbe
   return Number.isFinite(n) && n > 1 ? Math.min(n, 50) : 1;
 }
 
+function mergeHeads(rows: readonly PasteInline[][][]): PasteInline[][] {
+  if (rows.length === 1) return rows[0] ?? [];
+  const width = Math.max(...rows.map((r) => r.length));
+  return Array.from({ length: width }, (_x, j) => {
+    const out: PasteInline[] = [];
+    for (const r of rows) {
+      const c = r[j] ?? [];
+      if (!c.length) continue;
+      if (out.length) out.push({ text: ' ' });
+      out.push(...c.map((x) => ({ ...x })));
+    }
+    return normalizeInlines(out.map((x) => ({ text: x.text, b: x.b === true, i: x.i === true })));
+  });
+}
+
 function tableBlock(node: El, m: Marks, flow: Flow): void {
   let caption: string | undefined;
   for (const child of node.children) {
@@ -406,12 +422,30 @@ function tableBlock(node: El, m: Marks, flow: Flow): void {
     while (out.length < width) out.push([]);
     return out;
   };
-  const first = keep[0];
-  const head = first && first.head ? pad(first.cells) : null;
-  const rows = (head ? keep.slice(1) : keep).map((x) => pad(x.cells));
+  // Mehrere Kopfzeilen übereinander (D&D Beyond: „Spell Slots per Spell Level“ über „1 | 2 | 3“): zu einer
+  // Kopfzeile zusammengelegt, Spalte für Spalte – kein Wort geht verloren.
+  let heads = keep[0]?.head ? 1 : 0;
+  while (heads > 0 && heads < keep.length - 1 && keep[heads]?.head) heads++;
+  const head = heads ? mergeHeads(keep.slice(0, heads).map((x) => pad(x.cells))) : null;
+  const rows = keep.slice(heads).map((x) => pad(x.cells));
   const block: PasteBlock = { type: 'table', head, rows };
   if (caption) block.caption = caption;
   flow.blocks.push(block);
+}
+
+/**
+ * `hgroup` (Kopf einer Unterklasse bei D&D Beyond): Überschriften darin tragen `sub`, wenn die Gruppe die Klasse
+ * `subitems-list-details-header` hat; ein kurzer Absatz nach der Überschrift ist die Quellenzeile (`source`) – nie
+ * aber eine Art-Zeile („General Feat“, „Evocation Cantrip“, „Wondrous Item, Rare“), die erkennt die Art.
+ */
+function markGroup(blocks: readonly PasteBlock[], sub: boolean): void {
+  let seen = false;
+  for (const b of blocks) {
+    if (b.type === 'h') {
+      seen = true;
+      if (sub) b.sub = true;
+    } else if (b.type === 'p' && seen && sourceLike(plainOf(b.c)) && !isKindLine(plainOf(b.c))) b.source = true;
+  }
 }
 
 function walk(nodes: readonly PasteHtmlNode[], m: Marks, flow: Flow): void {
@@ -446,6 +480,14 @@ function walk(nodes: readonly PasteHtmlNode[], m: Marks, flow: Flow): void {
     }
     if (tag === 'hr') {
       flush(flow);
+      continue;
+    }
+    if (tag === 'hgroup') {
+      flush(flow);
+      const start = flow.blocks.length;
+      walk(node.children, marksFor(tag, node.attrs, m), flow);
+      flush(flow);
+      markGroup(flow.blocks.slice(start), (node.attrs.class ?? '').split(/\s+/).includes('subitems-list-details-header'));
       continue;
     }
     if (BLOCKISH.has(tag)) {

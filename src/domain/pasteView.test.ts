@@ -5,7 +5,7 @@ import { planPasteImport } from './pastePlan';
 import type { PasteBlock, PasteEntry } from './pasteTypes';
 import {
   chosenTarget, chosenTitle, joinInList, parseTargetKey, pasteCountText, pasteNearOf, pasteNoticeText, retypeInList, targetCandidates,
-  chosenDuplicate, pasteTwins, targetChoices, targetKey, willCreate,
+  chosenDuplicate, pasteTwins, subclassCount, targetChoices, targetForAllSubclasses, targetKey, willCreate,
 } from './pasteView';
 import type { Page, ShelfArea } from './types';
 
@@ -152,5 +152,18 @@ describe('Doppel nach eigener Wahl', () => {
     expect(pasteTwins(sets, {}, pages)).toEqual({ e1: 'Notiz' });
     expect(pasteTwins(sets, { e1: { title: 'Notiz 2' } }, pages)).toEqual({});
     expect(pasteTwins(sets, { e0: { include: false } }, pages)).toEqual({});
+  });
+});
+
+describe('Für alle Unterklassen übernehmen', () => {
+  it('das gültige Ziel des einen Eintrags wird die Wahl aller Unterklassen; andere Wahlen bleiben', () => {
+    const sub = (key: string, title: string): PasteEntry => ({ ...entry(key, 'subclass', title, [P('x')]), parentName: 'Lanternkeeper' });
+    const sets = setsFor([sub('e0', 'Glaswacht'), sub('e1', 'Rußwacht'), entry('e2', 'spell', 'Funke', [P('y')])]);
+    expect(subclassCount(sets)).toBe(2);
+    const own = { e0: { target: { area: 'rules' as const, parentId: 'grp-classes' } }, e1: { title: 'Eigener Titel' } };
+    const next = targetForAllSubclasses(sets, own, 'e0', pages);
+    expect(next['e1']).toEqual({ title: 'Eigener Titel', target: { area: 'rules', parentId: 'grp-classes' } });
+    expect(next['e2']).toBeUndefined();
+    expect(chosenTarget(sets[1]!, next['e1'], pages).label).toBe('Regelwerk › Klassen');
   });
 });

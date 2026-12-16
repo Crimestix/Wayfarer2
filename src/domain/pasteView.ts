@@ -38,7 +38,37 @@ export function parseTargetKey(key: string): Pick<PasteTarget, 'area' | 'parentI
 
 /** Das gültige Ziel eines Eintrags: eigene Wahl, sonst der Vorschlag. */
 export function chosenTarget(set: PasteDraftSet, choice: PasteChoice | undefined, pages: readonly Page[]): PasteTarget {
-  return choice?.target ? pasteTargetOf(pages, choice.target) : set.target;
+  const own = choice?.target;
+  if (!own) return set.target;
+  // Eine der Möglichkeiten des Entwurfs (auch eine Seite, die erst mit angelegt wird): deren Anzeige.
+  return set.targetOptions.find((t) => targetKey(t) === targetKey(own)) ?? pasteTargetOf(pages, own);
+}
+
+/** Gehören zwei Unterklassen zur selben Klasse (erkannte Klasse gleich, auch beide ohne)? */
+const sameClass = (a: PasteDraftSet, b: PasteDraftSet): boolean => (a.parentName ?? null) === (b.parentName ?? null);
+
+/**
+ * „Für alle Unterklassen übernehmen“: das gültige Ziel des Eintrags `key` wird die eigene Wahl aller Unterklassen
+ * dieses Einfügens, die zur selben Klasse gehören (Unterklassen einer anderen Klasse bleiben). Andere Wahlen (Titel,
+ * Häkchen) bleiben.
+ */
+export function targetForAllSubclasses(sets: readonly PasteDraftSet[], choices: PasteChoices, key: string, pages: readonly Page[]): PasteChoices {
+  const from = sets.find((s) => s.entryKey === key);
+  if (!from) return choices;
+  const t = chosenTarget(from, choices[key], pages);
+  const target = { area: t.area, parentId: t.parentId };
+  const next: PasteChoices = { ...choices };
+  for (const s of sets) if (s.kind === 'subclass' && sameClass(s, from)) next[s.entryKey] = { ...next[s.entryKey], target };
+  return next;
+}
+
+/**
+ * Wie viele Unterklassen derselben Klasse wie `key` hat dieses Einfügen (der Eintrag selbst mitgezählt)? Knopf
+ * „Für alle Unterklassen übernehmen“ erst ab zwei. Ohne `key`: alle Unterklassen.
+ */
+export function subclassCount(sets: readonly PasteDraftSet[], key?: string): number {
+  const from = key === undefined ? undefined : sets.find((s) => s.entryKey === key);
+  return sets.filter((s) => s.kind === 'subclass' && (!from || sameClass(s, from))).length;
 }
 
 /** Ziele zur Auswahl: die Möglichkeiten des Entwurfs, dazu eine eigene Wahl, wenn sie keine davon ist. */
