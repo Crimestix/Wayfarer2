@@ -20,6 +20,7 @@ import { cleanAliases, newPage } from './pages';
 import type { Ref } from './rooms';
 import { ENTRY_MARKS, sectionNodes, STATBLOCK, statblockNode } from './statblock';
 import { mergeFieldSetLayout, type StatField, type StatLayout, type StatPart, type StatTpl, type StatValue, type Stats } from './stats';
+import { ruleBlockNode, srdRuleBlocks, srdTemplateRuleBlock, type SrdRuleBlockOut } from './srdRules';
 import { sectionOf } from './tree';
 import type { DocNode, Page, Section, ShelfArea } from './types';
 import {
@@ -559,6 +560,12 @@ export function planSrdImport(
     return resolveIcon(p, seen);
   };
 
+  // Regelbausteine (Format 2): je Seite; eingebettete (Merkmale einer Spezies) stehen nach dem Absatz ihres Merkmals.
+  const rulesOf = new Map<string, SrdRuleBlockOut[]>();
+  for (const e of entries) for (const b of srdRuleBlocks(e)) rulesOf.set(b.pageId, [...(rulesOf.get(b.pageId) ?? []), b]);
+  const headRules = (pageId: string): DocNode[] => (rulesOf.get(pageId) ?? []).filter((b) => b.slug === undefined).map(ruleBlockNode);
+  const traitRules = (pageId: string, trait: string): DocNode[] => (rulesOf.get(pageId) ?? []).filter((b) => b.trait === trait).map(ruleBlockNode);
+
   for (const e of entries) {
     const what = e.category === 'equipment' ? { category: e.category, kind: e.kind } : { category: e.category };
     const kinds = templatesFor(what);
@@ -569,13 +576,21 @@ export function planSrdImport(
     const stats = statsBlock(pageId, fs, e);
     // Mit Abschnitten aus dem Eintrag (Wesen): Werte und Abschnitte stehen zusammen im Wertekasten.
     const content: DocNode[] = framesEntries(fs) && stats[0] ? [statblockNode(stats[0], sectionDocs(fs.layout, e))] : [...stats];
+    content.push(...headRules(pageId));
     if (e.category === 'classes') content.push(levelsBlock(pageId, e.table));
     // Verweiszeilen (fest lesbare Form, siehe FORMAT.md § 3).
     if (e.category === 'spells' && e.classes.length) content.push(refsLine(L.spellClasses, e.classes.map((id) => ({ id })), name));
     if (e.category === 'backgrounds') content.push(refsLine(L.backgroundFeat, [e.feat], name));
     // Waffen: Eigenschaften und Meisterschaft stehen schon als Verweiszeilen im Text (mit Reichweite wie gedruckt).
     content.push(...srdBlocksToDoc(e.body, name));
-    if (e.category === 'species' && e.traits.length) content.push(heading2(L.speciesTraits), ...srdTextItemsToDoc(e.traits, name));
+    if (e.category === 'species' && e.traits.length) {
+      content.push(heading2(L.speciesTraits));
+      for (const t of e.traits) {
+        const [first, ...rest] = srdTextItemsToDoc([t], name);
+        if (first) content.push(first);
+        content.push(...traitRules(pageId, t.name), ...rest);
+      }
+    }
     if (e.category === 'classes' && e.multiclass.length) content.push(heading2(L.multiclass), ...srdBlocksToDoc(e.multiclass, name));
     make(e.id, e.parent, { title: e.name, order: e.order, icon, area, aliases: [e.nameEn, ...(e.aliases ?? [])], content, kinds });
     if (e.category === 'classes') planClassParts(e, area);
@@ -588,14 +603,14 @@ export function planSrdImport(
       const pageId = srdPageId(f.id);
       make(f.id, parent, {
         title: f.name, order: f.order, icon: kinds[0]?.icon ?? 'file', area, aliases: [f.nameEn], kinds,
-        content: [...statsBlock(pageId, setFor({ part: 'feature' }), f), ...srdBlocksToDoc(f.body, name)],
+        content: [...statsBlock(pageId, setFor({ part: 'feature' }), f), ...headRules(pageId), ...srdBlocksToDoc(f.body, name)],
       });
     };
     for (const f of c.features) feature(f, c.id);
     c.subclasses.forEach((s: SrdSubclass, i) => {
       const kinds = templatesFor({ part: 'subclass' });
       const pageId = srdPageId(s.id);
-      const content: DocNode[] = [...statsBlock(pageId, setFor({ part: 'subclass' }), s)];
+      const content: DocNode[] = [...statsBlock(pageId, setFor({ part: 'subclass' }), s), ...headRules(pageId)];
       if (s.table) content.push(levelsBlock(pageId, s.table));
       if (s.summary) content.push(para(inlineNodes([{ type: 'i', text: s.summary }], name)));
       content.push(...srdBlocksToDoc(s.body, name));
@@ -628,6 +643,8 @@ export function planSrdImport(
             return kind ? sectionNodes(kind) : [];
           }))]
         : [...stats];
+    const rule = srdTemplateRuleBlock(t);
+    if (rule) content.push(ruleBlockNode(rule));
     if (t.levels) content.push(levelsBlock(pageId, { ...t.levels, title: '' }));
     content.push(...srdBlocksToDoc(t.body, name));
     make(t.id, t.parent, { title: t.name, order: i, icon: t.icon, area: null, isTemplate: true, content });

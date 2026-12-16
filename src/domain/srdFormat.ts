@@ -13,6 +13,7 @@
  * - Verweise zwischen Einträgen immer über Kennungen (`SrdId`), nie als bloßer Text.
  */
 
+import type { RuleBlock, RuleVariant } from './ruleBlocks';
 import type { StatPart, StatSectionKind } from './stats';
 
 // ---------------------------------------------------------------- Kennungen
@@ -20,8 +21,8 @@ import type { StatPart, StatSectionKind } from './stats';
 export const SRD_SOURCE = 'srd-5.2.1' as const;
 export type SrdSource = typeof SRD_SOURCE;
 
-/** Version des Dateiformats; jede Datei trägt sie. */
-export const SRD_FORMAT = 1 as const;
+/** Version des Dateiformats; jede Datei trägt sie. 2 = mit Regelbausteinen (`rules`, FORMAT.md § 12). */
+export const SRD_FORMAT = 2 as const;
 
 export const SRD_CATEGORIES = [
   'rules',
@@ -85,6 +86,19 @@ export function srdPageId(id: SrdId): string {
   return `srd521-${space ?? ''}-${(path ?? '').split('/').join('--')}`;
 }
 
+/**
+ * Slug eines deutschen Namens (Umlaute ausgeschrieben, höchstens 40 Zeichen): Kennung eines Merkmals einer Spezies im
+ * Regelbaustein (`SrdRuleOut.slug`) und der Möglichkeiten, die der Umsetzer aus dem Text liest. Gleich wie
+ * `optionSlug` in scripts/srd/regelbausteine.mjs.
+ */
+export function srdNameSlug(name: string): string {
+  return name
+    .replace(/ß/g, 'ss').replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue')
+    .replace(/Ä/g, 'Ae').replace(/Ö/g, 'Oe').replace(/Ü/g, 'Ue')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/g, '');
+}
+
 /** Kennung eines Feldes einer Feldliste (`srd521-f-<key>`) – gleiche Bedeutung, gleiche Kennung in allen Feldlisten. */
 export const srdFieldId = (key: string): string => `srd521-f-${key}`;
 /** Kennung einer Spalte im Baustein „Stufen“ (`srd521-c-<key>`) – gleiche Bedeutung, gleiche Kennung in allen Klassen. */
@@ -132,6 +146,20 @@ export interface SrdTextItem {
   /** Gebrauch, wie gedruckt: „3-mal täglich, im Hort 4-mal täglich“, „Aufladung 5–6“. */
   usage?: string;
   body: SrdBlock[];
+}
+
+// ---------------------------------------------------------------- Regelbausteine (Format 2)
+
+/**
+ * Ein Regelbaustein für den Charakterbau (Typ RuleBlock aus domain/ruleBlocks), wie ihn der Umsetzer
+ * scripts/srd/regelbausteine.mjs erzeugt. Seitenverweise stehen als SRD-Kennung (`srd-5.2.1:feats:alert`), Spalten
+ * des Stufen-Blocks als Schlüssel (`count: { column: 'cantrips' }`); die Übernahme macht daraus Seiten- und
+ * Spaltenkennungen (srdRuleForPage in domain/srdRules). `slug` nur bei Merkmalen einer Spezies: srdNameSlug ihres
+ * Namens – der Baustein steht dann im Text direkt nach dem Absatz des Merkmals.
+ */
+export interface SrdRuleOut {
+  slug?: string;
+  rule: RuleBlock;
 }
 
 // ---------------------------------------------------------------- Einträge
@@ -339,6 +367,8 @@ export interface SrdFeature {
   levels: number[];
   order: number;
   body: SrdBlock[];
+  /** Regelbaustein `feature` (Format 2). */
+  rules?: SrdRuleOut[];
 }
 
 export interface SrdSubclass {
@@ -352,6 +382,8 @@ export interface SrdSubclass {
   /** Zeilen mit Merkmalen (Spalte `features`) und z. B. Schwurzaubern (Spalte `spells`). */
   table: SrdLevelTable | null;
   features: SrdFeature[];
+  /** Regelbaustein `subclass` (Format 2). */
+  rules?: SrdRuleOut[];
 }
 
 export interface SrdSpellList {
@@ -388,6 +420,8 @@ export interface SrdClass extends SrdEntryBase<'classes'> {
   features: SrdFeature[];
   subclasses: SrdSubclass[];
   spellList: SrdSpellList | null;
+  /** Regelbaustein `class` (Format 2). */
+  rules?: SrdRuleOut[];
 }
 
 export interface SrdSpecies extends SrdEntryBase<'species'> {
@@ -396,6 +430,8 @@ export interface SrdSpecies extends SrdEntryBase<'species'> {
   speed: string;
   /** Merkmale der Spezies – Abschnitte im Text der Seite (keine eigenen Seiten). */
   traits: SrdTextItem[];
+  /** Regelbaustein `species` und je Merkmal einer `feature` mit `slug` (Format 2). */
+  rules?: SrdRuleOut[];
 }
 
 export interface SrdBackground extends SrdEntryBase<'backgrounds'> {
@@ -405,6 +441,8 @@ export interface SrdBackground extends SrdEntryBase<'backgrounds'> {
   skills: string;
   tool: string;
   equipment: string;
+  /** Regelbaustein `background` (Format 2). */
+  rules?: SrdRuleOut[];
 }
 
 export type SrdFeatCategory = 'origin' | 'general' | 'fighting-style' | 'epic-boon';
@@ -415,6 +453,8 @@ export interface SrdFeat extends SrdEntryBase<'feats'> {
   categoryText: string;
   prerequisite: string;
   repeatable: boolean;
+  /** Regelbaustein `feat` (Format 2). */
+  rules?: SrdRuleOut[];
 }
 
 export interface SrdEntryOf {
@@ -545,6 +585,8 @@ export interface SrdTemplateSpec {
   body: SrdBlock[];
   /** Übernommene Einträge dieser Ziele bekommen die Vorlage als Art (`kindIds`). */
   for: SrdTarget[];
+  /** Leerer Regelbaustein dieser Variante nach dem Werte-Block (Format 2), damit neue Seiten aus der Vorlage ihn haben. */
+  rule?: RuleVariant;
 }
 
 /** Inhalt von `content/srd-5.2.1/de/structure.json`. */
@@ -847,6 +889,7 @@ export function validateSrdStructure(raw: unknown): SrdProblem[] {
       if (!Array.isArray(t['sections'])) out.push({ at: String(t['id']), text: 'sections: Liste erwartet' });
       else for (const k of t['sections']) if (!isStr(k) || !kinds.has(k)) out.push({ at: String(t['id']), text: `Abschnitt „${String(k)}“ fehlt in der Anordnung der Feldliste` });
     }
+    if (t['rule'] !== undefined && !(['class', 'subclass', 'species', 'background', 'feat', 'feature'] as readonly unknown[]).includes(t['rule'])) out.push({ at: String(t['id']), text: `rule unbekannt: ${String(t['rule'])}` });
     checkBlocks(t['body'], `${String(t['id'])}.body`, out);
   }
   return out;

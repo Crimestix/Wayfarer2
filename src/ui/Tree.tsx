@@ -1,8 +1,9 @@
 import {
-  ArrowUpRight, ChevronRight, Columns2, ChevronsDownUp, ChevronsUpDown, Copy, Ellipsis, EyeOff, Eye, FolderInput, House, LayoutTemplate, ListChecks, Pencil, Pin, PinOff, Plus, Shapes, Tags, Trash, Unlink,
+  ArrowUpRight, ChevronRight, Columns2, ChevronsDownUp, ChevronsUpDown, Copy, Ellipsis, EyeOff, Eye, FolderInput, House, LayoutTemplate, ListChecks, Pencil, Pin, PinOff, Plus, Shapes, Tags, Trash, Unlink, UserRound, UserRoundX,
 } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { AREA_INFO } from '../domain/areas';
+import { RULES_AREAS } from '../domain/rulesPackage';
 import { toggleQuickLink } from '../domain/home';
 import { keyLabel } from '../domain/keys';
 import { displayTitle, MAIN_TAB_NAME, makeId } from '../domain/pages';
@@ -188,6 +189,22 @@ export function Tree({ section, expanded, setExpanded, rootId = null, showCurren
     else app.requestNewPage({ parentId: page.id, section, at });
   };
 
+  /** Regelwerk, Zauber, Gegenstände: „Für Spieler ausblenden“ – die Seite samt Unterseiten geht nie ins Regelpaket. */
+  const playerHiddenEntry = (page: Page): MenuEntry[] => {
+    if (!(RULES_AREAS as readonly string[]).includes(section)) return [];
+    if (page.playerHidden)
+      return [{ label: 'Für Spieler einblenden', icon: <UserRound size={15} />, onSelect: () => ws.update(page.id, ({ playerHidden: _gone, ...p }) => p, { immediate: true }) }];
+    const by = ancestors(tree, page.id).find((a) => a.playerHidden);
+    return [
+      {
+        label: 'Für Spieler ausblenden',
+        icon: <UserRoundX size={15} />,
+        hint: by ? 'schon über Oberseite' : undefined,
+        onSelect: () => ws.update(page.id, (p) => ({ ...p, playerHidden: true }), { immediate: true }),
+      },
+    ];
+  };
+
   const menuEntries = (page: Page): MenuEntry[] => {
     const at = menu?.at ?? { x: 0, y: 0 };
     const kind = storyKindOf(page);
@@ -216,6 +233,7 @@ export function Tree({ section, expanded, setExpanded, rootId = null, showCurren
       page.hidden
         ? { label: 'Wieder zeigen', icon: <Eye size={15} />, onSelect: () => ws.update(page.id, (p) => ({ ...p, hidden: false }), { immediate: true }) }
         : { label: 'Verbergen', icon: <EyeOff size={15} />, onSelect: () => ws.update(page.id, (p) => ({ ...p, hidden: true }), { immediate: true }) },
+      ...playerHiddenEntry(page),
       ...(section !== 'templates'
         ? [{ label: 'Als Vorlage speichern', icon: <LayoutTemplate size={15} />, onSelect: () => ws.put(withOwnQuestions(ws, duplicate(tree, page.id, Date.now(), makeId, { asTemplate: true })), { immediate: true }) }]
         : []),
@@ -483,6 +501,7 @@ export function Tree({ section, expanded, setExpanded, rootId = null, showCurren
             )}
             {placement && <ArrowUpRight size={13} className="tree-ref-mark" aria-label="Verweis-Eintrag" />}
             {page.hidden && <EyeOff size={13} className="tree-hidden-mark" aria-label="verborgen" />}
+            {page.playerHidden && <UserRoundX size={13} className="tree-hidden-mark" aria-label="für Spieler ausgeblendet" />}
             <span className="tree-actions">
               <button
                 type="button"

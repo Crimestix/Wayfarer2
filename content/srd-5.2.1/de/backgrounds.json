@@ -1,5 +1,5 @@
 {
- "format": 1,
+ "format": 2,
  "source": "srd-5.2.1",
  "lang": "de",
  "category": "backgrounds",
@@ -25,7 +25,79 @@
    },
    "skills": "Motiv erkennen und Religion",
    "tool": "Kalligrafiewerkzeug",
-   "equipment": "Wähle A oder B aus: (A) Kalligrafiewerkzeug, Buch (Gebete), Heiliges Symbol, Pergament (10 Blätter), Robe und 8 GM oder (B) 50 GM"
+   "equipment": "Wähle A oder B aus: (A) Kalligrafiewerkzeug, Buch (Gebete), Heiliges Symbol, Pergament (10 Blätter), Robe und 8 GM oder (B) 50 GM",
+   "rules": [
+    {
+     "rule": {
+      "variant": "background",
+      "choices": [],
+      "effects": [
+       {
+        "t": "prof",
+        "what": "skill",
+        "ids": [
+         "insight",
+         "religion"
+        ]
+       },
+       {
+        "t": "prof",
+        "what": "tool",
+        "ids": [
+         "calligraphers-supplies"
+        ]
+       }
+      ],
+      "abilities": [
+       "int",
+       "wis",
+       "cha"
+      ],
+      "feat": {
+       "page": "srd-5.2.1:feats:magic-initiate",
+       "param": "srd-5.2.1:classes:cleric"
+      },
+      "equipment": [
+       {
+        "id": "A",
+        "items": [
+         {
+          "page": "srd-5.2.1:equipment:calligraphers-supplies",
+          "name": "Kalligrafiewerkzeug",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:book",
+          "name": "Buch (Gebete)",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:holy-symbol",
+          "name": "Heiliges Symbol",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:parchment",
+          "name": "Pergament (10 Blätter)",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:robe",
+          "name": "Robe",
+          "qty": 1
+         }
+        ],
+        "gold": 8
+       },
+       {
+        "id": "B",
+        "items": [],
+        "gold": 50
+       }
+      ]
+     }
+    }
+   ]
   },
   {
    "id": "srd-5.2.1:backgrounds:criminal",
@@ -47,7 +119,78 @@
    },
    "skills": "Fingerfertigkeit und Heimlichkeit",
    "tool": "Diebeswerkzeug",
-   "equipment": "Wähle A oder B aus: (A) Zwei Dolche, Diebeswerkzeug, Brechstange, zwei Beutel, Reisekleidung und 16 GM oder (B) 50 GM"
+   "equipment": "Wähle A oder B aus: (A) Zwei Dolche, Diebeswerkzeug, Brechstange, zwei Beutel, Reisekleidung und 16 GM oder (B) 50 GM",
+   "rules": [
+    {
+     "rule": {
+      "variant": "background",
+      "choices": [],
+      "effects": [
+       {
+        "t": "prof",
+        "what": "skill",
+        "ids": [
+         "sleight-of-hand",
+         "stealth"
+        ]
+       },
+       {
+        "t": "prof",
+        "what": "tool",
+        "ids": [
+         "thieves-tools"
+        ]
+       }
+      ],
+      "abilities": [
+       "dex",
+       "con",
+       "int"
+      ],
+      "feat": {
+       "page": "srd-5.2.1:feats:alert"
+      },
+      "equipment": [
+       {
+        "id": "A",
+        "items": [
+         {
+          "page": "srd-5.2.1:equipment:dagger",
+          "name": "Dolch",
+          "qty": 2
+         },
+         {
+          "page": "srd-5.2.1:equipment:thieves-tools",
+          "name": "Diebeswerkzeug",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:crowbar",
+          "name": "Brechstange",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:pouch",
+          "name": "Beutel",
+          "qty": 2
+         },
+         {
+          "page": "srd-5.2.1:equipment:clothes-travelers",
+          "name": "Kleidung, Reise",
+          "qty": 1
+         }
+        ],
+        "gold": 16
+       },
+       {
+        "id": "B",
+        "items": [],
+        "gold": 50
+       }
+      ]
+     }
+    }
+   ]
   },
   {
    "id": "srd-5.2.1:backgrounds:soldier",
@@ -69,7 +212,87 @@
    },
    "skills": "Athletik und Einschüchtern",
    "tool": "Wähle eine Art von Spielset aus (siehe „Ausrüstung“)",
-   "equipment": "Wähle A oder B aus: (A) Speer, Kurzbogen, 20 Pfeile, Spielset (wie oben), Heilerausrüstung, Köcher, Reisekleidung und 14 GM oder (B) 50 GM"
+   "equipment": "Wähle A oder B aus: (A) Speer, Kurzbogen, 20 Pfeile, Spielset (wie oben), Heilerausrüstung, Köcher, Reisekleidung und 14 GM oder (B) 50 GM",
+   "rules": [
+    {
+     "rule": {
+      "variant": "background",
+      "choices": [],
+      "effects": [
+       {
+        "t": "prof",
+        "what": "skill",
+        "ids": [
+         "athletics",
+         "intimidation"
+        ]
+       },
+       {
+        "t": "prof",
+        "what": "tool",
+        "ids": [
+         "gaming-set"
+        ]
+       }
+      ],
+      "abilities": [
+       "str",
+       "dex",
+       "con"
+      ],
+      "feat": {
+       "page": "srd-5.2.1:feats:savage-attacker"
+      },
+      "equipment": [
+       {
+        "id": "A",
+        "items": [
+         {
+          "page": "srd-5.2.1:equipment:spear",
+          "name": "Speer",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:shortbow",
+          "name": "Kurzbogen",
+          "qty": 1
+         },
+         {
+          "name": "Pfeile",
+          "qty": 20
+         },
+         {
+          "page": "srd-5.2.1:equipment:gaming-set",
+          "name": "Spielset",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:healers-kit",
+          "name": "Heilerausrüstung",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:quiver",
+          "name": "Köcher",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:clothes-travelers",
+          "name": "Kleidung, Reise",
+          "qty": 1
+         }
+        ],
+        "gold": 14
+       },
+       {
+        "id": "B",
+        "items": [],
+        "gold": 50
+       }
+      ]
+     }
+    }
+   ]
   },
   {
    "id": "srd-5.2.1:backgrounds:sage",
@@ -92,7 +315,79 @@
    },
    "skills": "Arkane Kunde und Geschichte",
    "tool": "Kalligrafiewerkzeug",
-   "equipment": "Wähle A oder B aus: (A) Kampfstab, Kalligrafiewerkzeug, Buch (Geschichte), Pergament (8 Blätter), Robe und 8 GM oder (B) 50 GM"
+   "equipment": "Wähle A oder B aus: (A) Kampfstab, Kalligrafiewerkzeug, Buch (Geschichte), Pergament (8 Blätter), Robe und 8 GM oder (B) 50 GM",
+   "rules": [
+    {
+     "rule": {
+      "variant": "background",
+      "choices": [],
+      "effects": [
+       {
+        "t": "prof",
+        "what": "skill",
+        "ids": [
+         "arcana",
+         "history"
+        ]
+       },
+       {
+        "t": "prof",
+        "what": "tool",
+        "ids": [
+         "calligraphers-supplies"
+        ]
+       }
+      ],
+      "abilities": [
+       "con",
+       "int",
+       "wis"
+      ],
+      "feat": {
+       "page": "srd-5.2.1:feats:magic-initiate",
+       "param": "srd-5.2.1:classes:wizard"
+      },
+      "equipment": [
+       {
+        "id": "A",
+        "items": [
+         {
+          "page": "srd-5.2.1:equipment:quarterstaff",
+          "name": "Kampfstab",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:calligraphers-supplies",
+          "name": "Kalligrafiewerkzeug",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:book",
+          "name": "Buch (Geschichte)",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:parchment",
+          "name": "Pergament (8 Blätter)",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:robe",
+          "name": "Robe",
+          "qty": 1
+         }
+        ],
+        "gold": 8
+       },
+       {
+        "id": "B",
+        "items": [],
+        "gold": 50
+       }
+      ]
+     }
+    }
+   ]
   }
  ]
 }

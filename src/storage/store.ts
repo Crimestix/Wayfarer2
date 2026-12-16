@@ -124,6 +124,7 @@ export function revivePage(raw: unknown): Page | null {
     stage: revivePinRef(r.stage),
     window: reviveWindow(r.window),
     ...withOrigin(reviveOrigin(r.origin)),
+    ...(r.playerHidden === true ? { playerHidden: true as const } : {}),
     createdAt: typeof r.createdAt === 'number' ? r.createdAt : now,
     updatedAt: typeof r.updatedAt === 'number' ? r.updatedAt : now,
   };

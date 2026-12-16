@@ -10,7 +10,8 @@ import { addHistory, characterBlock, charPageId, isCharPageId, partyOffers, type
 import type { PlayerAccount, PushMessage } from './playerProtocol';
 
 export { splitEntries } from './charOutbox';
-import { STATE, COINS } from './sheet';
+import { parseBuildPath } from './build';
+import { ABILITIES, STATE, COINS } from './sheet';
 import type { StatField } from './stats';
 import type { Page, SidebarBlock } from './types';
 
@@ -144,7 +145,7 @@ const ITEM_LABELS: Record<string, string> = { ref: 'Verweis', name: 'Name', qty:
 /** Beschriftung eines Pfades für den Verlauf: „Stärke“, „Inventar · Seil · Menge“ … */
 export function pathLabel(path: string, fields: readonly StatField[], e: CharEntries): string {
   const p = parseCharPath(path);
-  if (!p) return path;
+  if (!p) return buildPathLabel(path) ?? path;
   switch (p.kind) {
     case 'name':
       return 'Name';
@@ -160,6 +161,35 @@ export function pathLabel(path: string, fields: readonly StatField[], e: CharEnt
       const name = e[`inv/${p.item}/name`]?.v;
       return `Inventar · ${typeof name === 'string' && name.trim() ? name.trim() : 'Gegenstand'} · ${ITEM_LABELS[p.key] ?? p.key}`;
     }
+  }
+}
+
+/** Wahlen des Charakterbaus für den Verlauf („Attribute · Grundwert Stärke“); null = kein Pfad des Charakterbaus. */
+export function buildPathLabel(path: string): string | null {
+  const b = parseBuildPath(path);
+  if (!b) return null;
+  const ab = (k: string) => ABILITIES.find((a) => a.key === k)?.label ?? k;
+  switch (b.kind) {
+    case 'level':
+      return `Charakterbau · Klasse auf Stufe ${b.n}`;
+    case 'subclass':
+      return 'Charakterbau · Unterklasse';
+    case 'species':
+      return 'Charakterbau · Spezies';
+    case 'background':
+      return 'Charakterbau · Hintergrund';
+    case 'abilityMethod':
+      return 'Attribute · Verfahren';
+    case 'abilityBase':
+      return `Attribute · Grundwert ${ab(b.ability)}`;
+    case 'abilityBonus':
+      return `Attribute · Zusatzbonus ${ab(b.ability)}`;
+    case 'abilityRolls':
+      return 'Attribute · Würfe';
+    case 'choice':
+      return `Charakterbau · Wahl (Stufe ${b.level})`;
+    case 'equip':
+      return 'Charakterbau · Startausrüstung';
   }
 }
 

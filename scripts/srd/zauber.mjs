@@ -777,7 +777,7 @@ for (const x of entries) {
 for (const list of byLevel.values()) list.sort((a, b) => a.name.localeCompare(b.name, 'de')).forEach((x, k) => (x.order = k + 1));
 entries.sort((a, b) => (a.parent < b.parent ? -1 : a.parent > b.parent ? 1 : a.order - b.order || (a.id < b.id ? -1 : 1)));
 
-const file = { format: 1, source: SOURCE, lang: 'de', category: 'spells', entries };
+const file = { format: 2, source: SOURCE, lang: 'de', category: 'spells', entries };
 writeFileSync(OUT, JSON.stringify(file, null, 1) + '\n');
 
 const perLevel = [...byLevel].sort((a, b) => a[0] - b[0]).map(([l, xs]) => `${l}: ${xs.length}`).join(', ');

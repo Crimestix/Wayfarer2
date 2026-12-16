@@ -18,7 +18,8 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { inlineBlock, replaceInlineBlockInPage } from '../domain/blocks';
 import { jsonBytes, stampClock, type CharEntries, type Stamp, type StampClock } from '../domain/charDoc';
 import { charPages, dropFromOutbox, knownRevs, missingCharImages, nextRootOrder, ownCharBlock, ownerName, pendingPushes, unsecuredChars, withCharImage, withLost } from '../domain/charLink';
-import { ackOutbox, applyCharToPage, characterFieldSet, charPageId, commitLocalEntries, ensureCharPage, pageChangeEntries, sheetFieldSet, statsBlockId } from '../domain/charPage';
+import { ackOutbox, applyCharToPage, characterFieldSet, charPageId, commitLocalEntries, ensureCharPage, pageChangeEntries, refreshDerivedStats, sheetFieldSet, statsBlockId, type DeriveValues } from '../domain/charPage';
+import { characterDerived } from '../domain/campaignRules';
 import {
   FIELDSET_LIMIT,
   isImageHash,
@@ -34,16 +35,20 @@ import {
   type PlayerAccount,
   type PlayerDevice,
   type RefusedMessage,
+  type RulesRelease,
   type ShownItem,
 } from '../domain/playerProtocol';
 import { fitWithin, normalizeServiceUrl, personalLink, revivePlayerLink, reviveShownFor, type PlayerLinkConfig, type ShownFor } from '../domain/playerShare';
 import { reconnectDelay, SILENCE_MS } from '../domain/playerSession';
+import { buildRulesPackage, RULES_BLOB_LIMIT, RULES_BLOB_TYPE, withChunkHashes, type RulesBuild, type RulesLookup } from '../domain/rulesPackage';
+import { makeRelease, reviveSavedRules, type SavedRules } from '../domain/rulesRelease';
 import { stampChanges, type CharChanges } from '../domain/sheet';
 import type { Page } from '../domain/types';
 import { fieldSetsOf } from '../editor/fieldSets';
 import { flushEditors, reloadEditors } from '../editor/flush';
 import { writeInlineBlock } from '../editor/inlineWrite';
 import type { Workspace } from '../storage/workspace';
+import { campaignRulesOf } from './campaignRulesOf';
 
 const SETTING = 'players';
 const SHOWN_SETTING = 'playersShown';
@@ -51,6 +56,8 @@ const SHOWN_SETTING = 'playersShown';
 const KEYS_SETTING = 'playersKeys';
 /** Bilder der Figuren: Prüfsumme beim Dienst → Datei im Kampagnenordner. */
 const IMAGES_SETTING = 'playersImages';
+/** Letzte Freigabe des Regelwerks (Fingerabdruck + Freigabe) – für „Regelwerk geändert – neu freigeben“. */
+const RULES_SETTING = 'playersRules';
 
 export type LinkStatus = 'off' | 'connecting' | 'online' | 'offline' | 'refused';
 
@@ -72,9 +79,15 @@ export interface LinkState {
   images: Record<string, string>;
   /** Letzter Hinweis zu den Figuren (abgelehnt, nicht speicherbar …); null = alles gut. */
   problem: string | null;
+  /** Freigegebenes Regelwerk laut Dienst; null = keines; undefined = unbekannt (noch kein hello, alter Dienst). */
+  rules?: RulesRelease | null;
+  /** Was Weltwerk zuletzt freigegeben hat (in der Kampagne gemerkt). */
+  savedRules: SavedRules | null;
+  /** Freigabe läuft: was gerade geschieht („Packe …“, „Lade 2 von 3 …“); null = nichts. */
+  releasing: string | null;
 }
 
-const EMPTY: LinkState = { config: null, status: 'off', players: [], accounts: [], shown: null, history: [], shownFor: null, busy: false, keys: {}, images: {}, problem: null };
+const EMPTY: LinkState = { config: null, status: 'off', players: [], accounts: [], shown: null, history: [], shownFor: null, busy: false, keys: {}, images: {}, problem: null, savedRules: null, releasing: null };
 
 const UNREACHABLE = 'Der Dienst ist gerade nicht erreichbar. Ist das Internet da?';
 const NOT_SECURED =
@@ -90,9 +103,15 @@ const REFUSED_TEXT: Record<RefusedMessage['reason'], string> = {
   level: 'Der Dienst hat eine Stufe nicht angenommen.',
 };
 
-async function sha256(data: ArrayBuffer): Promise<string> {
+async function sha256(data: ArrayBuffer | Uint8Array<ArrayBuffer>): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', data);
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Text als gzip (CompressionStream – WebView2 und Safari ab 16.4). */
+async function gzip(text: string): Promise<Uint8Array<ArrayBuffer>> {
+  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
 /** Bild verkleinern (höchstens 1600 Pixel) und als JPEG fassen; durchsichtige Stellen werden dunkel wie die App. */
@@ -211,6 +230,7 @@ export class PlayerLink {
   private inflight = new Map<string, { key: string; at: number }>();
   private lastFieldSet: string | null = null;
   private captureTimer = 0;
+  private mirrorTimer = 0;
   private unsubscribe: (() => void) | null = null;
   private fetchingImages = new Set<string>();
   /** Bilder, die der Dienst nicht (mehr) hat – nicht immer wieder versuchen, und kein Hindernis beim Löschen. */
@@ -247,6 +267,7 @@ export class PlayerLink {
     this.unsubscribe?.();
     this.unsubscribe = null;
     window.clearTimeout(this.captureTimer);
+    window.clearTimeout(this.mirrorTimer);
     // Was der Spielleiter gerade noch an einer Figur geändert hat, kommt jetzt in den Ausgang (geht beim nächsten Öffnen hinaus).
     try {
       this.captureLocal();
@@ -262,8 +283,9 @@ export class PlayerLink {
       const shownFor = reviveShownFor(readJson(await this.ws.store.loadSetting(SHOWN_SETTING)));
       const keys = stringMap(readJson(await this.ws.store.loadSetting(KEYS_SETTING)));
       const images = stringMap(readJson(await this.ws.store.loadSetting(IMAGES_SETTING)));
+      const savedRules = reviveSavedRules(readJson(await this.ws.store.loadSetting(RULES_SETTING)));
       this.loaded = true;
-      this.set({ keys, images });
+      this.set({ keys, images, savedRules });
       if (config) {
         this.set({ config, shownFor });
         this.connect();
@@ -366,6 +388,7 @@ export class PlayerLink {
     this.set({ ...EMPTY, config, images: this.state.images });
     await this.saveKeys({});
     await this.saveShownFor(null);
+    await this.saveRules(null);
     this.connect();
   }
 
@@ -379,6 +402,7 @@ export class PlayerLink {
     this.set({ ...EMPTY, images: this.state.images });
     await this.saveKeys({});
     await this.saveShownFor(null);
+    await this.saveRules(null);
   }
 
   /** Alles sichern, dann den Tisch löschen – gelingt eins davon nicht, ein Fehler, und Weltwerk bleibt beim Tisch. */
@@ -533,7 +557,7 @@ export class PlayerLink {
           this.set({ status: 'refused' });
           break;
         case 'hello':
-          this.set({ shown: m.shown, history: m.history });
+          this.set({ shown: m.shown, history: m.history, ...(m.rules !== undefined ? { rules: m.rules } : {}) });
           this.onHello(m.serverTime, m.chars);
           break;
         case 'shown':
@@ -548,6 +572,10 @@ export class PlayerLink {
           void this.drain();
           break;
         case 'fieldSet':
+          break;
+        case 'rules':
+          this.set({ rules: m.rules });
+          this.rulesReply?.(m.rules);
           break;
       }
     };
@@ -666,6 +694,87 @@ export class PlayerLink {
     await this.post('geraet-trennen', { device });
   }
 
+  // ---------------------------------------------------------------- Regelwerk freigeben
+
+  private async saveRules(savedRules: SavedRules | null): Promise<void> {
+    this.set({ savedRules });
+    await this.ws.store.saveSetting(RULES_SETTING, JSON.stringify(savedRules));
+  }
+
+  /** Ein Blob unter regeln/<hash>: fragen, ob er schon da ist (HEAD 200), sonst hochladen. */
+  private async putRulesBlob(cfg: PlayerLinkConfig, bytes: Uint8Array<ArrayBuffer>): Promise<{ hash: string; bytes: number }> {
+    if (bytes.byteLength > RULES_BLOB_LIMIT) throw new Error('Ein Teil des Regelwerks ist zu groß für den Dienst. Blende große Seiten für Spieler aus und versuche es noch einmal.');
+    const hash = await sha256(bytes);
+    const at = `${cfg.url}/api/t/${cfg.table}/regeln/${hash}`;
+    const auth = { Authorization: `Bearer ${cfg.key}` };
+    const head = await call(at, { method: 'HEAD', headers: auth });
+    if (head.status !== 200) {
+      const put = await call(at, { method: 'PUT', headers: { ...auth, 'Content-Type': RULES_BLOB_TYPE }, body: bytes });
+      if (!put.ok) throw new Error(put.status === 404 || put.status === 405 ? 'Der Dienst kennt das Regelwerk noch nicht – er muss erst erneuert werden.' : await failText(put));
+    }
+    return { hash, bytes: bytes.byteLength };
+  }
+
+  /**
+   * Regelwerk freigeben: jedes Stück als gzip unter seiner Prüfsumme hochladen (nur, was fehlt), dann das Verzeichnis
+   * mit den Prüfsummen, dann dem Dienst die Freigabe melden. Er nimmt sie nur an, wenn alle Teile da sind.
+   */
+  async releaseRules(build: RulesBuild, attempt = 1): Promise<void> {
+    const cfg = this.state.config;
+    if (!cfg) throw new Error('Noch kein Tisch für Spieler eingerichtet.');
+    if (this.state.releasing) return;
+    try {
+      const chunks: { hash: string; bytes: number }[] = [];
+      for (const [i, chunk] of build.chunks.entries()) {
+        this.set({ releasing: `Lade Teil ${i + 1} von ${build.chunks.length + 1} …` });
+        chunks.push(await this.putRulesBlob(cfg, await gzip(JSON.stringify(chunk))));
+      }
+      this.set({ releasing: `Lade Teil ${build.chunks.length + 1} von ${build.chunks.length + 1} …` });
+      const at = Date.now();
+      const index = await this.putRulesBlob(cfg, await gzip(JSON.stringify({ ...withChunkHashes(build.index, chunks), at })));
+      const release = makeRelease(index, chunks, at, build.index.pages.length);
+      const reply = this.awaitRulesReply();
+      if (!this.send({ t: 'rules', rules: release })) throw new Error('Gerade keine Verbindung zum Dienst – die Teile liegen schon dort. Versuche es gleich noch einmal.');
+      const answer = await reply;
+      // Der Dienst antwortet mit der gültigen Freigabe; eine andere heißt: abgelehnt (etwa ein Teil inzwischen weg).
+      if (answer !== undefined && answer?.index !== release.index) {
+        if (attempt < 2) {
+          this.set({ releasing: null });
+          return await this.releaseRules(build, attempt + 1);
+        }
+        throw new Error('Der Dienst hat die Freigabe nicht angenommen – ein Teil fehlt dort. Versuche es gleich noch einmal.');
+      }
+      await this.saveRules({ fingerprint: build.fingerprint, release });
+      this.set({ rules: release });
+    } finally {
+      this.set({ releasing: null });
+    }
+  }
+
+  private rulesReply: ((rules: RulesRelease | null) => void) | null = null;
+
+  /** Auf die Antwort des Dienstes zur Freigabe warten (höchstens 8 s; undefined = keine Antwort gekommen). */
+  private awaitRulesReply(): Promise<RulesRelease | null | undefined> {
+    return new Promise((resolve) => {
+      const timer = window.setTimeout(() => {
+        this.rulesReply = null;
+        resolve(undefined);
+      }, 8000);
+      this.rulesReply = (rules) => {
+        window.clearTimeout(timer);
+        this.rulesReply = null;
+        resolve(rules);
+      };
+    });
+  }
+
+  /** Freigabe zurückziehen: die Spieler-App bekommt kein Regelwerk mehr (was sie schon hat, behält sie offline). */
+  async withdrawRules(): Promise<void> {
+    if (!this.send({ t: 'rules', rules: null })) throw new Error('Gerade keine Verbindung zum Dienst. Versuche es gleich noch einmal.');
+    await this.saveRules(null);
+    this.set({ rules: null });
+  }
+
   // ---------------------------------------------------------------- Figuren: Seiten beobachten
 
   /** Änderungen an Figuren-Seiten erkennen (Werte-Block, Titel) – gebündelt kurz nach der letzten Änderung. */
@@ -680,9 +789,55 @@ export class PlayerLink {
       window.clearTimeout(this.captureTimer);
       this.captureTimer = window.setTimeout(() => {
         this.captureLocal();
+        this.refreshMirrors();
         this.uploadFieldSet();
       }, 700);
     });
+    // Beim Öffnen: Werte-Blöcke gebauter Figuren nach dem aktuellen Regelwerk spiegeln.
+    this.refreshMirrors();
+  }
+
+  /** Werte aus dem Charakterbau (nach dem Regelwerk der eigenen Seiten) für den Werte-Block einer gebauten Figur. */
+  private derive: DeriveValues = (e, fields) => characterDerived(campaignRulesOf(this.ws), fields, e)?.values ?? null;
+
+  private releasedCheck: { lookup: RulesLookup; fingerprint: string; same: boolean } | null = null;
+
+  /**
+   * Die Ableitung, wie die Spieler-App sie hat: nur, wenn das Regelwerk der Seiten genau das freigegebene ist (sonst
+   * null). Damit vergleicht pageChangeEntries einen Wert des Spielleiters – ist das Regelwerk seit der Freigabe
+   * geändert oder gar nicht freigegeben, geht jeder seiner Werte als eigener Wert hinaus (Entscheidung 2), statt still
+   * wegzufallen, weil er zufällig der neuen, noch nicht freigegebenen Regel gleicht. Geprüft wird neu nur, wenn sich
+   * eine Regelseite geändert hat.
+   */
+  private deriveAsReleased: DeriveValues = (e, fields) => {
+    const saved = this.state.savedRules;
+    if (!saved || this.state.rules === null) return null;
+    const lookup = campaignRulesOf(this.ws);
+    const c = this.releasedCheck;
+    if (!c || c.lookup !== lookup || c.fingerprint !== saved.fingerprint) {
+      this.releasedCheck = { lookup, fingerprint: saved.fingerprint, same: buildRulesPackage(this.ws.all(), { now: 0 }).fingerprint === saved.fingerprint };
+    }
+    return this.releasedCheck?.same ? this.derive(e, fields) : null;
+  };
+
+  /**
+   * Werte-Blöcke gebauter Figuren nachziehen, wenn sich das Regelwerk geändert hat (eine Klasse bekommt einen anderen
+   * Trefferwürfel …). Nur der Spiegel – Einträge entstehen dabei keine, und die Seite gilt danach als gesehen.
+   */
+  private refreshMirrors(): void {
+    window.clearTimeout(this.mirrorTimer);
+    if (!this.running) return;
+    // Tippt er gerade (auch im Regelwerk), kommt der Spiegel kurz danach – nie mitten in ein Feld hinein.
+    if (typingNow()) {
+      this.mirrorTimer = window.setTimeout(() => this.refreshMirrors(), 1500);
+      return;
+    }
+    const sets = fieldSetsOf(this.ws);
+    for (const { page } of charPages(this.ws.all())) {
+      if (!ownCharBlock(page) || this.snaps.get(page.id) !== page) continue;
+      const next = refreshDerivedStats(page, sets, this.derive);
+      if (next) this.writeCharPage(page, next);
+    }
   }
 
   /**
@@ -700,12 +855,12 @@ export class PlayerLink {
         this.snaps.set(page.id, page);
         continue;
       }
-      const entries = pageChangeEntries(snap, page, fieldSetsOf(this.ws), this.clock());
+      const entries = pageChangeEntries(snap, page, fieldSetsOf(this.ws), this.clock(), this.deriveAsReleased);
       if (Object.keys(entries).length === 0) {
         this.snaps.set(page.id, page);
         continue;
       }
-      const r = commitLocalEntries(page, entries, fieldSetsOf(this.ws));
+      const r = commitLocalEntries(page, entries, fieldSetsOf(this.ws), this.derive);
       if (r.ok) {
         this.writeCharPage(page, r.page);
         any = true;
@@ -864,7 +1019,7 @@ export class PlayerLink {
       const rev = ownCharBlock(page)?.char.rev;
       return rev === undefined ? null : { char: m.char, rev };
     }
-    const r = applyCharToPage(cur, { e: m.e, rev: m.rev, owner: m.owner, full: m.full }, sets);
+    const r = applyCharToPage(cur, { e: m.e, rev: m.rev, owner: m.owner, full: m.full }, sets, this.derive);
     if (r.needsFull) this.needsResync = true;
     if (!r.ok) {
       this.set({ problem: `Auf der Seite „${cur.title || 'Figur'}“ steht der Baustein der Figur mehrfach – die neuen Werte warten beim Dienst.` });
@@ -958,7 +1113,7 @@ export class PlayerLink {
     this.captureLocal(pageId);
     const cur = this.ws.get(pageId);
     if (!cur || !ownCharBlock(cur)) return;
-    const r = commitLocalEntries(cur, entries, fieldSetsOf(this.ws));
+    const r = commitLocalEntries(cur, entries, fieldSetsOf(this.ws), this.derive);
     if (!r.ok) return;
     this.writeCharPage(cur, r.page);
     if (r.image !== undefined) void this.fetchImage(pageId, r.image);

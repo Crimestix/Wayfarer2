@@ -1,5 +1,5 @@
 {
- "format": 1,
+ "format": 2,
  "source": "srd-5.2.1",
  "lang": "de",
  "category": "classes",
@@ -504,6 +504,18 @@
         "Wann immer der Kampfrausch verlängert wird, währt er bis zum Ende deines nächsten Zugs. Du kannst einen Kampfrausch bis zu zehn Minuten lang aufrechterhalten."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         1
+        ]
+       }
+      }
      ]
     },
     {
@@ -520,6 +532,28 @@
        "c": [
         "Wenn du keine Rüstung trägst, entspricht deine Basis-Rüstungsklasse 10 plus deinem Geschicklichkeitsmodifikator plus deinem Konstitutionsmodifikator. Von diesem Vorzug profitierst du auch, wenn du einen Schild verwendest."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [
+         {
+          "t": "acBase",
+          "base": 10,
+          "abilities": [
+           "dex",
+           "con"
+          ],
+          "shield": true
+         }
+        ],
+        "levels": [
+         1
+        ]
+       }
       }
      ]
     },
@@ -544,6 +578,31 @@
         "Wenn du bestimmte Barbarenstufen erreichst, erhältst du das Attribut zum Verwenden der Meisterschaftseigenschaften von mehr Waffenarten, wie in der Spalte „Waffenbeherrschung“ der Tabelle „Barbarenmerkmale“ dargestellt."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "mastery",
+          "label": "Waffenmeisterschaft",
+          "count": {
+           "column": "weapon-mastery"
+          },
+          "from": {
+           "from": "weapons",
+           "mastery": true,
+           "melee": true
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         1
+        ]
+       }
+      }
      ]
     },
     {
@@ -560,6 +619,18 @@
        "c": [
         "Du bekommst du einen untrüglichen Sinn dafür, ob die Dinge so sind, wie sie sein sollten, sodass du Gefahren besser ausweichen kannst. Du bist bei Geschicklichkeitsrettungswürfen im Vorteil, sofern du nicht kampfunfähig bist."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         2
+        ]
+       }
       }
      ]
     },
@@ -578,6 +649,18 @@
         "Du kannst deine Verteidigung völlig außer Acht lassen und mit noch mehr Wildheit angreifen. Bei deinem ersten Angriffswurf in deinem Zug kannst du beschließen, einen Rücksichtslosen Angriff auszuführen. Damit sind deine Angriffswürfe, die Stärke erfordern, bis zum Beginn deines nächsten Zugs im Vorteil, doch Angriffswürfe gegen dich sind in dieser Zeit ebenfalls im Vorteil."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         2
+        ]
+       }
+      }
      ]
     },
     {
@@ -594,6 +677,18 @@
        "c": [
         "Du erhältst eine Barbaren-Unterklasse deiner Wahl. Die Unterklasse Pfad des Berserkers wird nach der Beschreibung dieser Klasse erläutert. Unterklassen sind Spezialisierungen, die dir auf bestimmten Barbarenstufen Merkmale gewähren. Du erhältst für den Rest deiner Laufbahn alle Merkmale deiner Unterklasse, die zu deiner aktuellen Barbarenstufe oder den niedrigeren Stufen gehören."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         3
+        ]
+       }
       }
      ]
     },
@@ -617,6 +712,18 @@
        "c": [
         "Außerdem kannst du während deines Kampfrauschs Urmacht kanalisieren, wenn du bestimmte Aufgaben auszuführen versuchst. Wann immer du einen Attributswurf unter Verwendung einer der folgenden Fertigkeiten ausführst, kannst du ihn auch dann als Stärkewurf ausführen, wenn er sonst ein anderes Attribut erfordert: Akrobatik, Einschüchtern, Heimlichkeit, Überlebenskunst oder Wahrnehmung. Wenn du dieses Attribut verwendest, repräsentiert deine Stärke die Urmacht, die in dir kreist, um deine Beweglichkeit, deine Haltung und deine Sinne zu optimieren."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         3
+        ]
+       }
       }
      ]
     },
@@ -644,6 +751,32 @@
         " (siehe „Talente“) oder ein anderes Talent deiner Wahl, für das du qualifiziert bist. Du erhältst dieses Merkmal auf der 8., 12. und 16. Barbarenstufe erneut."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "feat",
+          "label": "Talent",
+          "count": 1,
+          "from": {
+           "from": "pages",
+           "variant": "feat",
+           "featCategory": "general"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         4,
+         8,
+         12,
+         16
+        ]
+       }
+      }
      ]
     },
     {
@@ -661,6 +794,29 @@
         "Deine Bewegungsrate erhöht sich um drei Meter, sofern du keine schwere Rüstung trägst."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [
+         {
+          "t": "speed",
+          "mode": "walk",
+          "meters": 3,
+          "op": "add"
+         },
+         {
+          "t": "note",
+          "text": "Gilt nicht in schwerer Rüstung."
+         }
+        ],
+        "levels": [
+         5
+        ]
+       }
+      }
      ]
     },
     {
@@ -677,6 +833,18 @@
        "c": [
         "Du kannst jetzt zweimal angreifen, wenn du in deinem Zug eine Angriffsaktion ausführst."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         5
+        ]
+       }
       }
      ]
     },
@@ -706,6 +874,20 @@
         }
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         6,
+         10,
+         14
+        ]
+       }
+      }
      ]
     },
     {
@@ -723,6 +905,18 @@
         "Als Teil der Bonusaktion, mit der du dich in Kampfrausch versetzt, kannst du bis zur Hälfte deiner Bewegungsrate zurücklegen."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         7
+        ]
+       }
+      }
      ]
     },
     {
@@ -739,6 +933,18 @@
        "c": [
         "Deine Instinkte sind derart geschärft, dass du bei Initiativewürfen im Vorteil bist."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         7
+        ]
+       }
       }
      ]
     },
@@ -779,6 +985,18 @@
         "Die Bewegungsrate des Ziels ist bis zum Beginn deines nächsten Zugs um 4,5 Meter verringert. Es kann immer nur ein Schenkelhieb wirken – jeweils der letzte."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         9
+        ]
+       }
+      }
      ]
     },
     {
@@ -801,6 +1019,18 @@
        "c": [
         "Jedes Mal, wenn du dieses Merkmal nutzt, erhöht sich der SG um 5. Nach einer kurzen oder langen Rast sinkt der SG wieder auf 10."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         11
+        ]
+       }
       }
      ]
     },
@@ -841,6 +1071,18 @@
         "Vor Beginn deines nächsten Zugs erhält der nächste Angriffswurf, den eine andere Kreatur gegen das Ziel ausführt, einen Bonus von +5. Ein Angriffswurf kann nur jeweils einen Bonus durch Entzweiender Hieb erhalten."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         13
+        ]
+       }
+      }
      ]
     },
     {
@@ -864,6 +1106,18 @@
         "Außerdem ist dein Kampfrausch so wild, dass er nun zehn Minuten lang erhalten bleibt, ohne dass du ihn zwischen den Runden verlängern musst. Deine Kampfrausch endet vorzeitig, wenn du bewusstlos (nicht nur kampfunfähig) wirst oder schwere Rüstung anlegst."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         15
+        ]
+       }
+      }
      ]
     },
     {
@@ -880,6 +1134,18 @@
        "c": [
         "Der zusätzliche Schaden deines Brutalen Hiebs wird auf 2W10 erhöht. Außerdem kannst du zwei verschiedene Effekte von Brutaler Hieb verwenden, wann immer du dieses Merkmal einsetzt."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         17
+        ]
+       }
       }
      ]
     },
@@ -898,6 +1164,18 @@
         "Wenn das Gesamtergebnis deines Stärkewurfs oder Stärkerettungswurfs unter deinem Stärkewert liegt, kannst du diesen statt des Gesamtergebnisses verwenden."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         18
+        ]
+       }
+      }
      ]
     },
     {
@@ -915,6 +1193,29 @@
         "Du erhältst ein Epische-Gabe-Talent (siehe „Talente“) oder ein anderes Talent deiner Wahl, für das du qualifiziert bist. Gabe des Unwiderstehlichen Angriffs wird empfohlen."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "feat",
+          "label": "Epische Gabe",
+          "count": 1,
+          "from": {
+           "from": "pages",
+           "variant": "feat",
+           "featCategory": "epic-boon"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         19
+        ]
+       }
+      }
      ]
     },
     {
@@ -931,6 +1232,31 @@
        "c": [
         "Du verkörperst Urmacht. Deine Werte für Stärke und Konstitution werden um 4 erhöht (auf höchstens 25)."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [
+         {
+          "t": "ability",
+          "ability": "str",
+          "amount": 4,
+          "max": 25
+         },
+         {
+          "t": "ability",
+          "ability": "con",
+          "amount": 4,
+          "max": 25
+         }
+        ],
+        "levels": [
+         20
+        ]
+       }
       }
      ]
     }
@@ -1011,6 +1337,18 @@
           "Wenn du im Kampfrausch deinen Rücksichtslosen Angriff einsetzt, fügst du dem ersten Ziel, das du in deinem Zug mit einem stärkebasierten Angriff triffst, zusätzlichen Schaden zu. Ermittle den zusätzlichen Schaden, indem du mit einer Anzahl von W6 in Höhe deines Kampfrausch-Schadensbonus würfelst und ihre Summe hinzufügst. Der Schaden ist vom selben Typ wie jener der Waffe oder des waffenlosen Angriffs, die für den Angriff verwendet wurden."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           3
+          ]
+         }
+        }
        ]
       },
       {
@@ -1028,6 +1366,18 @@
           "Im Kampfrausch bist du gegen die Zustände Bezaubert und Verängstigt immun. Wenn du zu Beginn des Kampfrauschs bezaubert oder verängstigt bist, endet der Zustand."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           6
+          ]
+         }
+        }
        ]
       },
       {
@@ -1044,6 +1394,18 @@
          "c": [
           "Wenn du Schaden durch eine Kreatur erleidest, die sich im Abstand von bis zu 1,5 Metern von dir befindet, kannst du als Reaktion einen Nahkampfangriff gegen diese Kreatur ausführen und dazu eine Waffe oder einen waffenlosen Angriff verwenden."
          ]
+        }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           10
+          ]
+         }
         }
        ]
       },
@@ -1068,12 +1430,119 @@
           "Wenn du dieses Merkmal verwendet hast, kannst du dies erst nach einer langen Rast erneut tun, sofern du nicht eine Anwendung deines Kampfrauschs zum Wiederherstellen verbrauchst (keine Aktion erforderlich)."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           14
+          ]
+         }
+        }
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "subclass",
+        "choices": [],
+        "effects": []
+       }
       }
      ]
     }
    ],
-   "spellList": null
+   "spellList": null,
+   "rules": [
+    {
+     "rule": {
+      "variant": "class",
+      "choices": [
+       {
+        "id": "skills",
+        "label": "Fertigkeiten",
+        "count": 2,
+        "from": {
+         "from": "skills",
+         "only": [
+          "athletics",
+          "intimidation",
+          "animal-handling",
+          "nature",
+          "survival",
+          "perception"
+         ]
+        }
+       }
+      ],
+      "effects": [
+       {
+        "t": "prof",
+        "what": "save",
+        "ids": [
+         "str",
+         "con"
+        ]
+       },
+       {
+        "t": "prof",
+        "what": "armor",
+        "ids": [
+         "light",
+         "medium",
+         "shield"
+        ]
+       },
+       {
+        "t": "prof",
+        "what": "weapon",
+        "ids": [
+         "simple",
+         "martial"
+        ]
+       }
+      ],
+      "hitDie": 12,
+      "primary": [
+       "str"
+      ],
+      "spellcasting": null,
+      "subclassLevel": 3,
+      "equipment": [
+       {
+        "id": "A",
+        "items": [
+         {
+          "page": "srd-5.2.1:equipment:greataxe",
+          "name": "Zweihandaxt",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:handaxe",
+          "name": "Beil",
+          "qty": 4
+         },
+         {
+          "page": "srd-5.2.1:equipment:explorers-pack",
+          "name": "Entdeckerausrüstung",
+          "qty": 1
+         }
+        ],
+        "gold": 15
+       },
+       {
+        "id": "B",
+        "items": [],
+        "gold": 75
+       }
+      ]
+     }
+    }
+   ]
   },
   {
    "id": "srd-5.2.1:classes:bard",
@@ -1648,6 +2117,18 @@
         "Dein Bardische-Inspiration-Würfel verändert sich, wenn du bestimmte Bardenstufen erreichst, wie in der Spalte „Bardenwürfel“ der Tabelle „Bardenmerkmale“ dargestellt. Der Würfel wird auf der 5. Stufe zu W8, auf der 10. Stufe zu W10 und auf der 15. Stufe zu W12."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         1
+        ]
+       }
+      }
      ]
     },
     {
@@ -1761,6 +2242,45 @@
         "Du kannst ein Musikinstrument als Zauberfokus für deine Bardenzauber verwenden."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "cantrips",
+          "label": "Zaubertricks",
+          "count": {
+           "column": "cantrips"
+          },
+          "from": {
+           "from": "spells",
+           "minLevel": 0,
+           "maxLevel": 0,
+           "mode": "known"
+          }
+         },
+         {
+          "id": "prepared",
+          "label": "Vorbereitete Zauber",
+          "count": {
+           "column": "prepared"
+          },
+          "from": {
+           "from": "spells",
+           "minLevel": 1,
+           "maxLevel": 9,
+           "mode": "prepared"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         1
+        ]
+       }
+      }
      ]
     },
     {
@@ -1783,6 +2303,18 @@
        "c": [
         "Beispiel: Wenn du einen Stärkewurf (Athletik) ausführst und in Athletik nicht geübt bist, kannst du dem Ergebnis die Hälfte deines Übungsbonus hinzufügen."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         2
+        ]
+       }
       }
      ]
     },
@@ -1808,6 +2340,29 @@
         "Auf der 9. Stufe erhältst du Expertise in zwei weiteren Fertigkeiten deiner Wahl, in denen du geübt bist."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "expertise",
+          "label": "Expertise",
+          "count": 2,
+          "from": {
+           "from": "skills",
+           "expertise": true
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         2,
+         9
+        ]
+       }
+      }
      ]
     },
     {
@@ -1824,6 +2379,18 @@
        "c": [
         "Du erhältst eine Barden-Unterklasse deiner Wahl. Die Unterklasse Schule des Wissens wird nach der Beschreibung dieser Klasse erläutert. Unterklassen sind Spezialisierungen, die dir auf bestimmten Bardenstufen Merkmale gewähren. Du erhältst für den Rest deiner Laufbahn alle Merkmale deiner Unterklasse, die zu deiner aktuellen Bardenstufe oder den niedrigeren Stufen gehören."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         3
+        ]
+       }
       }
      ]
     },
@@ -1851,6 +2418,32 @@
         " (siehe „Talente“) oder ein anderes Talent deiner Wahl, für das du qualifiziert bist. Du erhältst dieses Merkmal auf der 8., 12. und 16. Bardenstufe erneut."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "feat",
+          "label": "Talent",
+          "count": 1,
+          "from": {
+           "from": "pages",
+           "variant": "feat",
+           "featCategory": "general"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         4,
+         8,
+         12,
+         16
+        ]
+       }
+      }
      ]
     },
     {
@@ -1873,6 +2466,18 @@
        "c": [
         "Außerdem kannst du einen Zauberplatz verbrauchen (keine Aktion erforderlich), um eine verbrauchte Anwendung von Bardische Inspiration zurückzuerhalten."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         5
+        ]
+       }
       }
      ]
     },
@@ -1898,6 +2503,19 @@
         }
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         6,
+         14
+        ]
+       }
+      }
      ]
     },
     {
@@ -1914,6 +2532,18 @@
        "c": [
         "Du kannst Musiknoten oder Worte der Macht verwenden, um Effekte zu unterbrechen, die den Verstand beeinflussen. Wenn du oder eine Kreatur im Abstand von bis zu neun Metern von dir bei einem Rettungswurf gegen einen Effekt scheitert, der die Zustände Bezaubert oder Verängstigt bewirkt, kannst du eine Reaktion ausführen, um den Rettungswurf erneut auszuführen. Bei diesem neuen Rettungswurf bist du im Vorteil."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         7
+        ]
+       }
       }
      ]
     },
@@ -1932,6 +2562,18 @@
         "Du hast die Geheimnisse verschiedener magischer Traditionen erfahren. Wann immer du eine Bardenstufe (einschließlich dieser Stufe) erreichst und sich die Anzahl vorbereiteter Zauber in der Tabelle „Bardenmerkmale“ erhöht, kannst du beliebige deiner vorbereiteten Zauber von den Zauberlisten des Barden, des Druiden, des Klerikers und des Magiers auswählen. Die ausgewählten Zauber zählen bei dir als Bardenzauber (die Zauberlisten findest du in den Abschnitten der Klassen). Wann immer du außerdem einen für diese Klasse vorbereiteten Zauber ersetzt, kannst du ihn mit einem Zauber von diesen Listen ersetzen."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         10
+        ]
+       }
+      }
      ]
     },
     {
@@ -1949,6 +2591,18 @@
         "Wenn du die Initiative auswürfelst, erhältst du verbrauchte Anwendungen Bardischer Inspiration zurück, bis du zwei Anwendungen hast (sofern du weniger als zwei hast)."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         18
+        ]
+       }
+      }
      ]
     },
     {
@@ -1965,6 +2619,29 @@
        "c": [
         "Du erhältst ein Epische-Gabe-Talent (siehe „Talente“) oder ein anderes Talent deiner Wahl, für das du qualifiziert bist. Gabe der Zaubererinnerung wird empfohlen."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "feat",
+          "label": "Epische Gabe",
+          "count": 1,
+          "from": {
+           "from": "pages",
+           "variant": "feat",
+           "featCategory": "epic-boon"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         19
+        ]
+       }
       }
      ]
     },
@@ -1988,6 +2665,18 @@
         },
         " und Wort der Macht: Tod stets vorbereitet. Wenn du einen der Zauber wirkst, kannst du damit auf eine zweite Kreatur zielen, wenn diese sich im Abstand von bis zu drei Metern vom ersten Ziel befindet."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         20
+        ]
+       }
       }
      ]
     }
@@ -2061,6 +2750,18 @@
           "Du lernst, mit Verstand und Schlagfertigkeit für übernatürliche Ablenkung und Verwirrung zu sorgen oder auf anderen Wegen Einfluss und Selbstsicherheit anderer zu schwächen. Wenn eine Kreatur im Abstand von bis zu 18 Metern von dir, die du sehen kannst, einen Schadenswurf ausführt oder einen Attributs- oder Angriffswurf besteht, kannst du eine Reaktion ausführen, um eine Anwendung deiner Bardischen Inspiration zu verbrauchen. Würfle mit deinem Bardische-Inspiration-Würfel und ziehe das Ergebnis von dem der Kreatur ab, um Schaden zu verringern oder den Erfolg möglicherweise in einen Misserfolg zu verwandeln."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           3
+          ]
+         }
+        }
        ]
       },
       {
@@ -2077,6 +2778,27 @@
          "c": [
           "Du erhältst Übung im Umgang mit drei Fertigkeiten deiner Wahl."
          ]
+        }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [
+           {
+            "id": "skills",
+            "label": "Fertigkeiten",
+            "count": 3,
+            "from": {
+             "from": "skills"
+            }
+           }
+          ],
+          "effects": [],
+          "levels": [
+           3
+          ]
+         }
         }
        ]
       },
@@ -2107,6 +2829,18 @@
           "Wann immer du eine Bardenstufe erhältst, kannst du einen der Zauber mit einem anderen Zauber ersetzen, der diese Voraussetzungen erfüllt."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           6
+          ]
+         }
+        }
        ]
       },
       {
@@ -2124,7 +2858,28 @@
           "Wenn du bei einem Attributs- oder Angriffswurf scheiterst, kannst du eine Anwendung von Bardische Inspiration verbrauchen, mit dem Bardische-Inspiration-Würfel würfeln, das Ergebnis dem W20 hinzufügen und so aus dem Misserfolg möglicherweise einen Erfolg machen. Misslingt der Wurf, so wird die Bardische Inspiration nicht verbraucht."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           14
+          ]
+         }
+        }
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "subclass",
+        "choices": [],
+        "effects": []
+       }
       }
      ]
     }
@@ -2314,7 +3069,98 @@
       ]
      }
     ]
-   }
+   },
+   "rules": [
+    {
+     "rule": {
+      "variant": "class",
+      "choices": [
+       {
+        "id": "skills",
+        "label": "Fertigkeiten",
+        "count": 3,
+        "from": {
+         "from": "skills"
+        }
+       }
+      ],
+      "effects": [
+       {
+        "t": "prof",
+        "what": "save",
+        "ids": [
+         "dex",
+         "cha"
+        ]
+       },
+       {
+        "t": "prof",
+        "what": "armor",
+        "ids": [
+         "light"
+        ]
+       },
+       {
+        "t": "prof",
+        "what": "weapon",
+        "ids": [
+         "simple"
+        ]
+       },
+       {
+        "t": "prof",
+        "what": "tool",
+        "ids": [
+         "musical-instrument"
+        ]
+       },
+       {
+        "t": "note",
+        "text": "Drei Musikinstrumente deiner Wahl."
+       }
+      ],
+      "hitDie": 8,
+      "primary": [
+       "cha"
+      ],
+      "spellcasting": "cha",
+      "subclassLevel": 3,
+      "equipment": [
+       {
+        "id": "A",
+        "items": [
+         {
+          "page": "srd-5.2.1:equipment:leather-armor",
+          "name": "Lederrüstung",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:dagger",
+          "name": "Dolch",
+          "qty": 2
+         },
+         {
+          "page": "srd-5.2.1:equipment:musical-instrument",
+          "name": "Musikinstrument",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:entertainers-pack",
+          "name": "Unterhaltungskünstler-Ausrüstung",
+          "qty": 1
+         }
+        ],
+        "gold": 19
+       },
+       {
+        "id": "B",
+        "items": [],
+        "gold": 90
+       }
+      ]
+     }
+    }
+   ]
   },
   {
    "id": "srd-5.2.1:classes:druid",
@@ -2946,6 +3792,45 @@
         "Du kannst einen Druidischen Fokus als Zauberfokus für deine Druidenzauber verwenden."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "cantrips",
+          "label": "Zaubertricks",
+          "count": {
+           "column": "cantrips"
+          },
+          "from": {
+           "from": "spells",
+           "minLevel": 0,
+           "maxLevel": 0,
+           "mode": "known"
+          }
+         },
+         {
+          "id": "prepared",
+          "label": "Vorbereitete Zauber",
+          "count": {
+           "column": "prepared"
+          },
+          "from": {
+           "from": "spells",
+           "minLevel": 1,
+           "maxLevel": 9,
+           "mode": "prepared"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         1
+        ]
+       }
+      }
      ]
     },
     {
@@ -2974,6 +3859,31 @@
        "c": [
         "Du kannst Druidisch verwenden, um verborgene Botschaften zu hinterlassen. Jeder, der dieser Sprache mächtig ist, findet eine solche Botschaft automatisch. Andere erkennen sie nur, wenn sie einen SG-15-Intelligenzwurf (Nachforschungen) bestehen, und können den Inhalt nicht ohne magische Hilfe entschlüsseln."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [
+         {
+          "t": "prof",
+          "what": "language",
+          "ids": [
+           "druidic"
+          ]
+         },
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:speak-with-animals",
+          "mode": "prepared"
+         }
+        ],
+        "levels": [
+         1
+        ]
+       }
       }
      ]
     },
@@ -3013,6 +3923,73 @@
         " ",
         "Du wurdest für den Kampf ausgebildet, daher hast du Übung im Umgang mit Kriegswaffen und Vertrautheit mit mittelschwerer Rüstung."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "order",
+          "label": "Urtümliche Ordnung",
+          "count": 1,
+          "from": {
+           "from": "list",
+           "options": [
+            {
+             "id": "magician",
+             "label": "Magier",
+             "effects": [
+              {
+               "t": "note",
+               "text": "Bonus auf Intelligenzwürfe (Arkane Kunde, Naturkunde) in Höhe des Weisheitsmodifikators (mindestens +1)."
+              }
+             ],
+             "choices": [
+              {
+               "id": "order-cantrip",
+               "label": "Zusätzlicher Zaubertrick",
+               "count": 1,
+               "from": {
+                "from": "spells",
+                "classPage": "srd-5.2.1:classes:druid",
+                "minLevel": 0,
+                "maxLevel": 0,
+                "mode": "known"
+               }
+              }
+             ]
+            },
+            {
+             "id": "warden",
+             "label": "Wächter",
+             "effects": [
+              {
+               "t": "prof",
+               "what": "weapon",
+               "ids": [
+                "martial"
+               ]
+              },
+              {
+               "t": "prof",
+               "what": "armor",
+               "ids": [
+                "medium"
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         1
+        ]
+       }
       }
      ]
     },
@@ -3194,6 +4171,18 @@
         "Deine Fähigkeit, mit Gegenständen zu interagieren, wird von den Gliedmaßen der Tiergestalt bestimmt statt von deinen. Außerdem entscheidest du, ob deine Ausrüstung an Ort und Stelle zu Boden fällt, mit deiner neuen Gestalt verschmilzt oder von ihr getragen wird. Getragene Ausrüstung funktioniert wie gewohnt, aber der SL entscheidet je nach Größe und Gestalt der Kreatur, ob die Ausrüstung ihr etwas nutzt. Deine Ausrüstung verändert weder Größe noch Form, um sich an die neue Gestalt anzupassen. Jede Ausrüstung, die in der neuen Gestalt nicht getragen werden kann, muss entweder zu Boden fallen oder mit der Gestalt verschmelzen. Ausrüstung, die mit der Gestalt verschmilzt, hat keinen Effekt, solange du diese Gestalt beibehältst."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         2
+        ]
+       }
+      }
      ]
     },
     {
@@ -3229,6 +4218,18 @@
         "Wenn du den Zauber auf diese Art wirkst, ist der Vertraute ein Feenwesen und verschwindet nach einer langen Rast."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         2
+        ]
+       }
+      }
      ]
     },
     {
@@ -3245,6 +4246,18 @@
        "c": [
         "Du erhältst eine Druiden-Unterklasse deiner Wahl. Die Unterklasse Zirkel des Landes wird nach der Beschreibung dieser Klasse erläutert. Unterklassen sind Spezialisierungen, die dir auf bestimmten Druidenstufen Merkmale gewähren. Du erhältst für den Rest deiner Laufbahn alle Merkmale deiner Unterklasse, die zu deiner aktuellen Druidenstufe oder den niedrigeren Stufen gehören."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         3
+        ]
+       }
       }
      ]
     },
@@ -3272,6 +4285,32 @@
         " (siehe „Talente“) oder ein anderes Talent deiner Wahl, für das du qualifiziert bist. Du erhältst dieses Merkmal auf der 8., 12. und 16. Druidenstufe erneut."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "feat",
+          "label": "Talent",
+          "count": 1,
+          "from": {
+           "from": "pages",
+           "variant": "feat",
+           "featCategory": "general"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         4,
+         8,
+         12,
+         16
+        ]
+       }
+      }
      ]
     },
     {
@@ -3294,6 +4333,18 @@
        "c": [
         "Außerdem kannst du eine Anwendung von Tiergestalt verbrauchen (keine Aktion erforderlich) um dir einen Zauberplatz des 1. Grades zu geben. Dies kannst du erst nach einer langen Rast wiederholen."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         5
+        ]
+       }
       }
      ]
     },
@@ -3322,6 +4373,20 @@
          "id": "srd-5.2.1:classes:druid/circle-of-the-land/natures-sanctuary"
         }
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         6,
+         10,
+         14
+        ]
+       }
       }
      ]
     },
@@ -3362,6 +4427,18 @@
         "Einmal in jedem deiner Züge kannst du, wenn du eine Kreatur mit einem Angriffswurf triffst, den du mit einer Waffe oder in Tiergestalt mit dem Angriff des Tieres ausführst, dem Ziel zusätzlich 1W8 Blitz-, Feuer-, Kälte- oder Schallschaden (nach deiner Wahl) zufügen."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         7
+        ]
+       }
+      }
      ]
     },
     {
@@ -3401,6 +4478,18 @@
         "Der zusätzliche Schaden deines Urschlags erhöht sich auf 2W8."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         15
+        ]
+       }
+      }
      ]
     },
     {
@@ -3418,6 +4507,18 @@
         "Wenn du Tiergestalt verwendest, kannst du in Tiergestalt Zauber wirken, sofern diese weder Materialkomponenten mit angegebenen Kosten erfordern noch Materialkomponenten verbrauchen."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         18
+        ]
+       }
+      }
      ]
     },
     {
@@ -3434,6 +4535,29 @@
        "c": [
         "Du erhältst ein Epische-Gabe-Talent (siehe „Talente“) oder ein anderes Talent deiner Wahl, für das du qualifiziert bist. Gabe des Dimensionsreisens wird empfohlen."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "feat",
+          "label": "Epische Gabe",
+          "count": 1,
+          "from": {
+           "from": "pages",
+           "variant": "feat",
+           "featCategory": "epic-boon"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         19
+        ]
+       }
       }
      ]
     },
@@ -3484,6 +4608,18 @@
         " ",
         "Die Urmagie, die du wirkst, lässt dich langsamer altern. Wenn zehn Jahre vergehen, altert dein Körper nur um ein Jahr."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         20
+        ]
+       }
       }
      ]
     }
@@ -3861,6 +4997,202 @@
           ]
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [
+           {
+            "id": "land",
+            "label": "Art des Landes",
+            "count": 1,
+            "from": {
+             "from": "list",
+             "options": [
+              {
+               "id": "gemaessigtes-land",
+               "label": "Gemäßigtes Land",
+               "effects": [
+                {
+                 "t": "spell",
+                 "spell": "srd-5.2.1:spells:misty-step",
+                 "mode": "prepared",
+                 "level": 3
+                },
+                {
+                 "t": "spell",
+                 "spell": "srd-5.2.1:spells:sleep",
+                 "mode": "prepared",
+                 "level": 3
+                },
+                {
+                 "t": "spell",
+                 "spell": "srd-5.2.1:spells:shocking-grasp",
+                 "mode": "prepared",
+                 "level": 3
+                },
+                {
+                 "t": "spell",
+                 "spell": "srd-5.2.1:spells:lightning-bolt",
+                 "mode": "prepared",
+                 "level": 5
+                },
+                {
+                 "t": "spell",
+                 "spell": "srd-5.2.1:spells:freedom-of-movement",
+                 "mode": "prepared",
+                 "level": 7
+                },
+                {
+                 "t": "spell",
+                 "spell": "srd-5.2.1:spells:tree-stride",
+                 "mode": "prepared",
+                 "level": 9
+                }
+               ]
+              },
+              {
+               "id": "polares-land",
+               "label": "Polares Land",
+               "effects": [
+                {
+                 "t": "spell",
+                 "spell": "srd-5.2.1:spells:ray-of-frost",
+                 "mode": "prepared",
+                 "level": 3
+                },
+                {
+                 "t": "spell",
+                 "spell": "srd-5.2.1:spells:fog-cloud",
+                 "mode": "prepared",
+                 "level": 3
+                },
+                {
+                 "t": "spell",
+                 "spell": "srd-5.2.1:spells:hold-person",
+                 "mode": "prepared",
+                 "level": 3
+                },
+                {
+                 "t": "spell",
+                 "spell": "srd-5.2.1:spells:sleet-storm",
+                 "mode": "prepared",
+                 "level": 5
+                },
+                {
+                 "t": "spell",
+                 "spell": "srd-5.2.1:spells:ice-storm",
+                 "mode": "prepared",
+                 "level": 7
+                },
+                {
+                 "t": "spell",
+                 "spell": "srd-5.2.1:spells:cone-of-cold",
+                 "mode": "prepared",
+                 "level": 9
+                }
+               ]
+              },
+              {
+               "id": "trockenes-land",
+               "label": "Trockenes Land",
+               "effects": [
+                {
+                 "t": "spell",
+                 "spell": "srd-5.2.1:spells:burning-hands",
+                 "mode": "prepared",
+                 "level": 3
+                },
+                {
+                 "t": "spell",
+                 "spell": "srd-5.2.1:spells:fire-bolt",
+                 "mode": "prepared",
+                 "level": 3
+                },
+                {
+                 "t": "spell",
+                 "spell": "srd-5.2.1:spells:blur",
+                 "mode": "prepared",
+                 "level": 3
+                },
+                {
+                 "t": "spell",
+                 "spell": "srd-5.2.1:spells:fireball",
+                 "mode": "prepared",
+                 "level": 5
+                },
+                {
+                 "t": "spell",
+                 "spell": "srd-5.2.1:spells:blight",
+                 "mode": "prepared",
+                 "level": 7
+                },
+                {
+                 "t": "spell",
+                 "spell": "srd-5.2.1:spells:wall-of-stone",
+                 "mode": "prepared",
+                 "level": 9
+                }
+               ]
+              },
+              {
+               "id": "tropisches-land",
+               "label": "Tropisches Land",
+               "effects": [
+                {
+                 "t": "spell",
+                 "spell": "srd-5.2.1:spells:web",
+                 "mode": "prepared",
+                 "level": 3
+                },
+                {
+                 "t": "spell",
+                 "spell": "srd-5.2.1:spells:acid-splash",
+                 "mode": "prepared",
+                 "level": 3
+                },
+                {
+                 "t": "spell",
+                 "spell": "srd-5.2.1:spells:ray-of-sickness",
+                 "mode": "prepared",
+                 "level": 3
+                },
+                {
+                 "t": "spell",
+                 "spell": "srd-5.2.1:spells:stinking-cloud",
+                 "mode": "prepared",
+                 "level": 5
+                },
+                {
+                 "t": "spell",
+                 "spell": "srd-5.2.1:spells:polymorph",
+                 "mode": "prepared",
+                 "level": 7
+                },
+                {
+                 "t": "spell",
+                 "spell": "srd-5.2.1:spells:insect-plague",
+                 "mode": "prepared",
+                 "level": 9
+                }
+               ]
+              }
+             ]
+            }
+           }
+          ],
+          "effects": [
+           {
+            "t": "note",
+            "text": "Nach jeder langen Rast neu wählbar."
+           }
+          ],
+          "levels": [
+           3
+          ]
+         }
+        }
        ]
       },
       {
@@ -3884,6 +5216,18 @@
           "Schaden und Heilung werden um jeweils 1W6 erhöht, wenn du die 10. (3W6) und die 14. (4W6) Druidenstufe erreichst."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           3
+          ]
+         }
+        }
        ]
       },
       {
@@ -3906,6 +5250,18 @@
          "c": [
           "Außerdem kannst du dir nach einer kurzen Rast verbrauchte Zauberplätze aussuchen, die du zurückerhältst. Die Zauberplätze dürfen zusammen nur eine Gradzahl besitzen, die höchstens der Hälfte deiner Druidenstufe entspricht (aufgerundet), und keiner von ihnen darf den 6. Grad oder höher aufweisen. Beispiel: Wenn du ein Druide der 6. Stufe bist, kannst du Zauberplätze zurückerhalten, deren Grade sich auf bis zu 3 addieren. Du kannst also entweder einen Zauberplatz des 3. Grades, zwei Zauberplätze des 1. und einen Zauberplatz des 2. Grades oder drei Zauberplätze des 1. Grades zurückerhalten. Du kannst dieses Merkmal erst nach einer langen Rast erneut verwenden."
          ]
+        }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           6
+          ]
+         }
         }
        ]
       },
@@ -3970,6 +5326,18 @@
           ]
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           10
+          ]
+         }
+        }
        ]
       },
       {
@@ -3993,7 +5361,28 @@
           "Als Bonusaktion kannst du den Würfel um bis zu 18 Meter an einen Punkt auf dem Boden im Abstand von bis zu 36 Metern von dir verschieben."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           14
+          ]
+         }
+        }
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "subclass",
+        "choices": [],
+        "effects": []
+       }
       }
      ]
     }
@@ -4178,7 +5567,115 @@
       ]
      }
     ]
-   }
+   },
+   "rules": [
+    {
+     "rule": {
+      "variant": "class",
+      "choices": [
+       {
+        "id": "skills",
+        "label": "Fertigkeiten",
+        "count": 2,
+        "from": {
+         "from": "skills",
+         "only": [
+          "arcana",
+          "medicine",
+          "animal-handling",
+          "insight",
+          "nature",
+          "religion",
+          "survival",
+          "perception"
+         ]
+        }
+       }
+      ],
+      "effects": [
+       {
+        "t": "prof",
+        "what": "save",
+        "ids": [
+         "int",
+         "wis"
+        ]
+       },
+       {
+        "t": "prof",
+        "what": "armor",
+        "ids": [
+         "light",
+         "shield"
+        ]
+       },
+       {
+        "t": "prof",
+        "what": "weapon",
+        "ids": [
+         "simple"
+        ]
+       },
+       {
+        "t": "prof",
+        "what": "tool",
+        "ids": [
+         "herbalism-kit"
+        ]
+       }
+      ],
+      "hitDie": 8,
+      "primary": [
+       "wis"
+      ],
+      "spellcasting": "wis",
+      "subclassLevel": 3,
+      "equipment": [
+       {
+        "id": "A",
+        "items": [
+         {
+          "page": "srd-5.2.1:equipment:leather-armor",
+          "name": "Lederrüstung",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:shield",
+          "name": "Schild",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:sickle",
+          "name": "Sichel",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:druidic-focus",
+          "name": "Druidischer Fokus (Kampfstab)",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:explorers-pack",
+          "name": "Entdeckerausrüstung",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:herbalism-kit",
+          "name": "Kräuterkundeausrüstung",
+          "qty": 1
+         }
+        ],
+        "gold": 9
+       },
+       {
+        "id": "B",
+        "items": [],
+        "gold": 50
+       }
+      ]
+     }
+    }
+   ]
   },
   {
    "id": "srd-5.2.1:classes:warlock",
@@ -4720,6 +6217,45 @@
         " ",
         "Du kannst einen arkanen Fokus als Zauberfokus für deine Hexenmeisterzauber verwenden."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "cantrips",
+          "label": "Zaubertricks",
+          "count": {
+           "column": "cantrips"
+          },
+          "from": {
+           "from": "spells",
+           "minLevel": 0,
+           "maxLevel": 0,
+           "mode": "known"
+          }
+         },
+         {
+          "id": "prepared",
+          "label": "Vorbereitete Zauber",
+          "count": {
+           "column": "prepared"
+          },
+          "from": {
+           "from": "spells",
+           "minLevel": 1,
+           "maxLevel": 5,
+           "mode": "prepared"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         1
+        ]
+       }
       }
      ]
     },
@@ -5577,6 +7113,194 @@
         "Du kannst diese Anrufung mehr als einmal erhalten. Wähle bei Wiederholung einen anderen passenden Zaubertrick aus."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "invocations",
+          "label": "Schauerliche Anrufungen",
+          "count": {
+           "column": "invocations"
+          },
+          "from": {
+           "from": "list",
+           "options": [
+            {
+             "id": "aufsteigender-schritt",
+             "label": "Aufsteigender Schritt",
+             "effects": [],
+             "text": "Voraussetzung: Ab 5. Hexenmeisterstufe"
+            },
+            {
+             "id": "ausserweltlicher-sprung",
+             "label": "Außerweltlicher Sprung",
+             "effects": [],
+             "text": "Voraussetzung: Ab 2. Hexenmeisterstufe"
+            },
+            {
+             "id": "duerstende-klinge",
+             "label": "Dürstende Klinge",
+             "effects": [],
+             "text": "Voraussetzung: Ab 5. Hexenmeisterstufe, Anrufung Pakt der Klinge"
+            },
+            {
+             "id": "gabe-der-beschuetzer",
+             "label": "Gabe der Beschützer",
+             "effects": [],
+             "text": "Voraussetzung: Ab 9. Hexenmeisterstufe, Anrufung Pakt des Buches"
+            },
+            {
+             "id": "gabe-des-kettenmeisters",
+             "label": "Gabe des Kettenmeisters",
+             "effects": [],
+             "text": "Voraussetzung: Ab 5. Hexenmeisterstufe, Anrufung Pakt der Kette"
+            },
+            {
+             "id": "gabe-der-tiefen",
+             "label": "Gabe der Tiefen",
+             "effects": [],
+             "text": "Voraussetzung: Ab 5. Hexenmeisterstufe"
+            },
+            {
+             "id": "gedankenblick",
+             "label": "Gedankenblick",
+             "effects": [],
+             "text": "Voraussetzung: Ab 5. Hexenmeisterstufe"
+            },
+            {
+             "id": "grabesfluestern",
+             "label": "Grabesflüstern",
+             "effects": [],
+             "text": "Voraussetzung: Ab 7. Hexenmeisterstufe"
+            },
+            {
+             "id": "hexensicht",
+             "label": "Hexensicht",
+             "effects": [],
+             "text": "Voraussetzung: Ab 15. Hexenmeisterstufe"
+            },
+            {
+             "id": "lebenstrinker",
+             "label": "Lebenstrinker",
+             "effects": [],
+             "text": "Voraussetzung: Ab 9. Hexenmeisterstufe, Anrufung Pakt der Klinge"
+            },
+            {
+             "id": "lektionen-der-aeltesten",
+             "label": "Lektionen der Ältesten",
+             "effects": [],
+             "text": "Voraussetzung: Ab 2. Hexenmeisterstufe"
+            },
+            {
+             "id": "maske-der-vielen-gesichter",
+             "label": "Maske der vielen Gesichter",
+             "effects": [],
+             "text": "Voraussetzung: Ab 2. Hexenmeisterstufe"
+            },
+            {
+             "id": "meister-der-myriaden-formen",
+             "label": "Meister der myriaden Formen",
+             "effects": [],
+             "text": "Voraussetzung: Ab 5. Hexenmeisterstufe"
+            },
+            {
+             "id": "mit-den-schatten-verschmelzen",
+             "label": "Mit den Schatten verschmelzen",
+             "effects": [],
+             "text": "Voraussetzung: Ab 5. Hexenmeisterstufe"
+            },
+            {
+             "id": "neblige-visionen",
+             "label": "Neblige Visionen",
+             "effects": [],
+             "text": "Voraussetzung: Ab 2. Hexenmeisterstufe"
+            },
+            {
+             "id": "pakt-des-buches",
+             "label": "Pakt des Buches",
+             "effects": []
+            },
+            {
+             "id": "pakt-der-kette",
+             "label": "Pakt der Kette",
+             "effects": []
+            },
+            {
+             "id": "pakt-der-klinge",
+             "label": "Pakt der Klinge",
+             "effects": []
+            },
+            {
+             "id": "qualvoller-strahl",
+             "label": "Qualvoller Strahl",
+             "effects": [],
+             "text": "Voraussetzung: Ab 2. Hexenmeisterstufe, ein Hexenmeisterzaubertrick, der Schaden bewirkt"
+            },
+            {
+             "id": "schattenruestung",
+             "label": "Schattenrüstung",
+             "effects": []
+            },
+            {
+             "id": "schauerliches-niederstrecken",
+             "label": "Schauerliches Niederstrecken",
+             "effects": [],
+             "text": "Voraussetzung: Ab 5. Hexenmeisterstufe, Anrufung Pakt der Klinge"
+            },
+            {
+             "id": "schauerlicher-verstand",
+             "label": "Schauerlicher Verstand",
+             "effects": []
+            },
+            {
+             "id": "teufelssicht",
+             "label": "Teufelssicht",
+             "effects": [],
+             "text": "Voraussetzung: Ab 2. Hexenmeisterstufe"
+            },
+            {
+             "id": "unheimlicher-speer",
+             "label": "Unheimlicher Speer",
+             "effects": [],
+             "text": "Voraussetzung: Ab 2. Hexenmeisterstufe, ein Hexenmeisterzaubertrick, der Schaden bewirkt"
+            },
+            {
+             "id": "unholdische-vitalitaet",
+             "label": "Unholdische Vitalität",
+             "effects": [],
+             "text": "Voraussetzung: Ab 2. Hexenmeisterstufe"
+            },
+            {
+             "id": "verschlingende-klinge",
+             "label": "Verschlingende Klinge",
+             "effects": [],
+             "text": "Voraussetzung: Ab 12. Hexenmeisterstufe, Anrufung Dürstende Klinge"
+            },
+            {
+             "id": "visionen-von-fernen-gefilden",
+             "label": "Visionen von fernen Gefilden",
+             "effects": [],
+             "text": "Voraussetzung: Ab 9. Hexenmeisterstufe"
+            },
+            {
+             "id": "zurueckdraengender-strahl",
+             "label": "Zurückdrängender Strahl",
+             "effects": [],
+             "text": "Voraussetzung: Ab 2. Hexenmeisterstufe, ein Hexenmeisterzaubertrick, der Schaden über einen Angriffswurf bewirkt"
+            }
+           ]
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         1
+        ]
+       }
+      }
      ]
     },
     {
@@ -5593,6 +7317,18 @@
        "c": [
         "Du kannst eine Minute lang einen esoterischen Ritus ausführen. Danach erhältst du verbrauchte Paktmagie-Zauberplätze zurück, jedoch höchstens eine Anzahl in Höhe der Hälfte deines Maximums (aufgerundet). Du kannst dieses Merkmal erst nach einer langen Rast erneut verwenden."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         2
+        ]
+       }
       }
      ]
     },
@@ -5616,6 +7352,18 @@
        "c": [
         "Unterklassen sind Spezialisierungen, die dir auf bestimmten Hexenmeisterstufen Merkmale gewähren. Du erhältst für den Rest deiner Laufbahn alle Merkmale deiner Unterklasse, die zu deiner aktuellen Hexenmeisterstufe oder den niedrigeren Stufen gehören."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         3
+        ]
+       }
       }
      ]
     },
@@ -5642,6 +7390,32 @@
         },
         " (siehe „Talente“) oder ein anderes Talent deiner Wahl, für das du qualifiziert bist. Du erhältst dieses Merkmal auf der 8., 12. und 16. Hexenmeisterstufe erneut."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "feat",
+          "label": "Talent",
+          "count": 1,
+          "from": {
+           "from": "pages",
+           "variant": "feat",
+           "featCategory": "general"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         4,
+         8,
+         12,
+         16
+        ]
+       }
       }
      ]
     },
@@ -5671,6 +7445,20 @@
         }
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         6,
+         10,
+         14
+        ]
+       }
+      }
      ]
     },
     {
@@ -5699,6 +7487,18 @@
        "c": [
         "Du kannst den Zauber erst nach einer langen Rast erneut auf diese Art wirken."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         9
+        ]
+       }
       }
      ]
     },
@@ -5738,6 +7538,21 @@
         "Wann immer du eine Hexenmeisterstufe erhältst, kannst du einen deiner Arkanum-Zauber durch einen anderen Hexenmeisterzauber des gleichen Grades ersetzen."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         11,
+         13,
+         15,
+         17
+        ]
+       }
+      }
      ]
     },
     {
@@ -5755,6 +7570,29 @@
         "Du erhältst ein Epische-Gabe-Talent (siehe „Talente“) oder ein anderes Talent deiner Wahl, für das du qualifiziert bist. Gabe des Schicksals wird empfohlen."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "feat",
+          "label": "Epische Gabe",
+          "count": 1,
+          "from": {
+           "from": "pages",
+           "variant": "feat",
+           "featCategory": "epic-boon"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         19
+        ]
+       }
+      }
      ]
     },
     {
@@ -5771,6 +7609,18 @@
        "c": [
         "Wenn du Magische Raffinesse einsetzt, erhältst du alle verbrauchten Paktmagie-Zauberplätze zurück."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         20
+        ]
+       }
       }
      ]
     }
@@ -5890,6 +7740,18 @@
           "Wenn du die Trefferpunkte eines Gegners auf 0 verringerst, erhältst du temporäre Trefferpunkte in Höhe deines Charismamodifikator plus deiner Hexenmeisterstufe (mindestens 1 temporärer Trefferpunkt). Du erhältst diesen Vorzug ebenfalls, wenn jemand anders die Trefferpunkte eines Gegners im Abstand von bis zu drei Metern von dir auf 0 verringert."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           3
+          ]
+         }
+        }
        ]
       },
       {
@@ -6005,6 +7867,18 @@
           ]
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           3
+          ]
+         }
+        }
        ]
       },
       {
@@ -6028,6 +7902,18 @@
           "Die Anzahl der möglichen Anwendungen dieses Merkmals entspricht deinem Charismamodifikator (mindestens einmal), doch du kannst es nicht öfter als einmal pro Würfelwurf anwenden. Du erhältst alle verbrauchten Anwendungen nach einer langen Rast zurück."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           6
+          ]
+         }
+        }
        ]
       },
       {
@@ -6044,6 +7930,18 @@
          "c": [
           "Wähle eine Schadensart außer Energie aus, wann immer du eine kurze oder lange Rast beendest. Du bist gegen diese Schadensart resistent, bis du mit diesem Merkmal eine andere auswählst."
          ]
+        }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           10
+          ]
+         }
         }
        ]
       },
@@ -6074,7 +7972,28 @@
           "Du kannst dieses Merkmal erst nach einer langen Rast erneut verwenden, es sei denn, du verbrauchst einen Paktmagie-Zauberplatz (keine Aktion erforderlich), um die Anwendung wiederherzustellen."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           14
+          ]
+         }
+        }
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "subclass",
+        "choices": [],
+        "effects": []
+       }
       }
      ]
     }
@@ -6207,7 +8126,106 @@
       ]
      }
     ]
-   }
+   },
+   "rules": [
+    {
+     "rule": {
+      "variant": "class",
+      "choices": [
+       {
+        "id": "skills",
+        "label": "Fertigkeiten",
+        "count": 2,
+        "from": {
+         "from": "skills",
+         "only": [
+          "arcana",
+          "intimidation",
+          "history",
+          "investigation",
+          "nature",
+          "religion",
+          "deception"
+         ]
+        }
+       }
+      ],
+      "effects": [
+       {
+        "t": "prof",
+        "what": "save",
+        "ids": [
+         "wis",
+         "cha"
+        ]
+       },
+       {
+        "t": "prof",
+        "what": "armor",
+        "ids": [
+         "light"
+        ]
+       },
+       {
+        "t": "prof",
+        "what": "weapon",
+        "ids": [
+         "simple"
+        ]
+       }
+      ],
+      "hitDie": 8,
+      "primary": [
+       "cha"
+      ],
+      "spellcasting": "cha",
+      "subclassLevel": 3,
+      "equipment": [
+       {
+        "id": "A",
+        "items": [
+         {
+          "page": "srd-5.2.1:equipment:leather-armor",
+          "name": "Lederrüstung",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:sickle",
+          "name": "Sichel",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:dagger",
+          "name": "Dolch",
+          "qty": 2
+         },
+         {
+          "page": "srd-5.2.1:equipment:arcane-focus",
+          "name": "Arkaner Fokus (Kugel)",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:book",
+          "name": "Buch (okkulte Überlieferungen)",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:scholars-pack",
+          "name": "Gelehrtenausrüstung",
+          "qty": 1
+         }
+        ],
+        "gold": 15
+       },
+       {
+        "id": "B",
+        "items": [],
+        "gold": 100
+       }
+      ]
+     }
+    }
+   ]
   },
   {
    "id": "srd-5.2.1:classes:fighter",
@@ -6610,6 +8628,18 @@
         "Wenn du bestimmte Kämpferstufen erreichst, erhältst du mehr Anwendungen dieses Merkmals, wie in der Spalte „Durchschnaufen“ der Tabelle „Kämpfermerkmale“ dargestellt."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         1
+        ]
+       }
+      }
      ]
     },
     {
@@ -6632,6 +8662,29 @@
        "c": [
         "Wann immer du eine Kämpferstufe erhältst, kannst du das ausgewählte Talent durch ein anderes Kampfstil-Talent ersetzen."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "style",
+          "label": "Kampfstil",
+          "count": 1,
+          "from": {
+           "from": "pages",
+           "variant": "feat",
+           "featCategory": "fighting-style"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         1
+        ]
+       }
       }
      ]
     },
@@ -6656,6 +8709,30 @@
         "Wenn du bestimmte Kämpferstufen erreichst, erhältst du das Attribut zum Verwenden der Meisterschaftseigenschaften von mehr Waffenarten, wie in der Spalte „Waffenbeherrschung“ der Tabelle „Kämpfermerkmale“ dargestellt."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "mastery",
+          "label": "Waffenmeisterschaft",
+          "count": {
+           "column": "weapon-mastery"
+          },
+          "from": {
+           "from": "weapons",
+           "mastery": true
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         1
+        ]
+       }
+      }
      ]
     },
     {
@@ -6672,6 +8749,18 @@
        "c": [
         "Du hast auf dem Schlachtfeld sowie anderswo einen ausgeprägten Sinn für Taktik. Wenn du bei einem Attributswurf scheiterst, kannst du eine Anwendung von Durchschnaufen verbrauchen, um einen Erfolg anzustreben. Anstatt Trefferpunkte zurückzuerhalten, würfelst du mit 1W10, fügst das Ergebnis dem Attributswurf hinzu und machst so aus dem Misserfolg möglicherweise einen Erfolg. Misslingt der Wurf dennoch, so wird diese Anwendung von Durchschnaufen nicht verbraucht."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         2
+        ]
+       }
       }
      ]
     },
@@ -6697,6 +8786,19 @@
         "Du kannst dieses Merkmal erst nach einer kurzen oder langen Rast erneut verwenden. Ab 17. Stufe kannst du Tatendrang zweimal vor einer Rast, jedoch nur einmal pro Zug einsetzen."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         2,
+         17
+        ]
+       }
+      }
      ]
     },
     {
@@ -6713,6 +8815,18 @@
        "c": [
         "Du erhältst eine Kämpfer-Unterklasse deiner Wahl. Die Unterklasse Champion wird nach der Beschreibung dieser Klasse erläutert. Unterklassen sind Spezialisierungen, die dir auf bestimmten Kämpferstufen Merkmale gewähren. Du erhältst für den Rest deiner Laufbahn alle Merkmale deiner Unterklasse, die zu deiner aktuellen Kämpferstufe oder den niedrigeren Stufen gehören."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         3
+        ]
+       }
       }
      ]
     },
@@ -6742,6 +8856,34 @@
         " (siehe „Talente“) oder ein anderes Talent deiner Wahl, für das du qualifiziert bist. Du erhältst dieses Merkmal auf der 6., 8., 12., 14. und 16. Kämpferstufe erneut."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "feat",
+          "label": "Talent",
+          "count": 1,
+          "from": {
+           "from": "pages",
+           "variant": "feat",
+           "featCategory": "general"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         4,
+         6,
+         8,
+         12,
+         14,
+         16
+        ]
+       }
+      }
      ]
     },
     {
@@ -6759,6 +8901,18 @@
         "Wann immer du Durchschnaufen mit einer Bonusaktion aktivierst, kannst du bis zur Hälfte deiner Bewegungsrate nutzen, ohne Gelegenheitsangriffe zu provozieren."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         5
+        ]
+       }
+      }
      ]
     },
     {
@@ -6775,6 +8929,18 @@
        "c": [
         "Du kannst jetzt zweimal angreifen, wenn du in deinem Zug eine Angriffsaktion ausführst."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         5
+        ]
+       }
       }
      ]
     },
@@ -6808,6 +8974,21 @@
         }
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         7,
+         10,
+         15,
+         18
+        ]
+       }
+      }
      ]
     },
     {
@@ -6824,6 +9005,18 @@
        "c": [
         "Wenn du mit einer Waffe angreifst, deren Meisterschaftseigenschaft du nutzen kannst, so kannst du die Eigenschaft bei diesem Angriff durch eine der Eigenschaften Auslaugen, Stoßen oder Verlangsamen ersetzen."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         9
+        ]
+       }
       }
      ]
     },
@@ -6850,6 +9043,20 @@
         "Du kannst dieses Merkmal ab der 13. Stufe zweimal vor einer langen Rast und ab der 17. Stufe dreimal vor einer langen Rast anwenden."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         9,
+         13,
+         17
+        ]
+       }
+      }
      ]
     },
     {
@@ -6866,6 +9073,18 @@
        "c": [
         "Du kannst jetzt dreimal angreifen, wenn du in deinem Zug eine Angriffsaktion ausführst."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         11
+        ]
+       }
       }
      ]
     },
@@ -6884,6 +9103,18 @@
         "Du studierst deine Gegner und lernst aus jedem Angriff, den du ausführst. Wenn du bei einem Angriffswurf gegen eine Kreatur scheiterst, bist du bei deinem nächsten Angriffswurf gegen diese Kreatur vor Ende deines nächsten Zugs im Vorteil."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         13
+        ]
+       }
+      }
      ]
     },
     {
@@ -6901,6 +9132,29 @@
         "Du erhältst ein Epische-Gabe-Talent (siehe „Talente“) oder ein anderes Talent deiner Wahl, für das du qualifiziert bist. Gabe der Kampffertigkeit wird empfohlen."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "feat",
+          "label": "Epische Gabe",
+          "count": 1,
+          "from": {
+           "from": "pages",
+           "variant": "feat",
+           "featCategory": "epic-boon"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         19
+        ]
+       }
+      }
      ]
     },
     {
@@ -6917,6 +9171,18 @@
        "c": [
         "Du kannst jetzt viermal angreifen, wenn du in deinem Zug eine Angriffsaktion ausführst."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         20
+        ]
+       }
       }
      ]
     }
@@ -7012,6 +9278,18 @@
           "Außerdem kannst du sofort nach Erzielen eines kritischen Treffers bis zur Hälfte deiner Bewegungsrate zurücklegen, ohne Gelegenheitsangriffe zu provozieren."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           3
+          ]
+         }
+        }
        ]
       },
       {
@@ -7028,6 +9306,18 @@
          "c": [
           "Deine Angriffswürfe mit Waffen und deine waffenlosen Angriffe bewirken kritische Treffer, wenn du mit dem W20 eine 19 oder eine 20 würfelst."
          ]
+        }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           3
+          ]
+         }
         }
        ]
       },
@@ -7046,6 +9336,29 @@
           "Du erhältst ein weiteres Kampfstil-Talent deiner Wahl."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [
+           {
+            "id": "style",
+            "label": "Kampfstil",
+            "count": 1,
+            "from": {
+             "from": "pages",
+             "variant": "feat",
+             "featCategory": "fighting-style"
+            }
+           }
+          ],
+          "effects": [],
+          "levels": [
+           7
+          ]
+         }
+        }
        ]
       },
       {
@@ -7063,6 +9376,18 @@
           "Der Nervenkitzel der Schlacht treibt dich zum Sieg. Im Kampf kannst du dir selbst Heldische Inspiration geben, wann immer du deinen Zug ohne diese beginnst."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           10
+          ]
+         }
+        }
        ]
       },
       {
@@ -7079,6 +9404,18 @@
          "c": [
           "Deine Angriffswürfe mit Waffen und deine waffenlosen Angriffe bewirken ab sofort kritische Treffer, wenn du mit dem W20 ein Ergebnis von 18–20 würfelst."
          ]
+        }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           15
+          ]
+         }
         }
        ]
       },
@@ -7119,12 +9456,174 @@
           "Zu Beginn jedes deiner Züge erhältst du Trefferpunkte in Höhe von 5 plus deinem Konstitutionsmodifikator zurück, wenn du blutig bist und mindestens 1 Trefferpunkt hast."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           18
+          ]
+         }
+        }
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "subclass",
+        "choices": [],
+        "effects": []
+       }
       }
      ]
     }
    ],
-   "spellList": null
+   "spellList": null,
+   "rules": [
+    {
+     "rule": {
+      "variant": "class",
+      "choices": [
+       {
+        "id": "skills",
+        "label": "Fertigkeiten",
+        "count": 2,
+        "from": {
+         "from": "skills",
+         "only": [
+          "acrobatics",
+          "athletics",
+          "intimidation",
+          "history",
+          "animal-handling",
+          "insight",
+          "survival",
+          "persuasion",
+          "perception"
+         ]
+        }
+       }
+      ],
+      "effects": [
+       {
+        "t": "prof",
+        "what": "save",
+        "ids": [
+         "str",
+         "con"
+        ]
+       },
+       {
+        "t": "prof",
+        "what": "armor",
+        "ids": [
+         "light",
+         "medium",
+         "heavy",
+         "shield"
+        ]
+       },
+       {
+        "t": "prof",
+        "what": "weapon",
+        "ids": [
+         "simple",
+         "martial"
+        ]
+       }
+      ],
+      "hitDie": 10,
+      "primary": [
+       "str",
+       "dex"
+      ],
+      "spellcasting": null,
+      "subclassLevel": 3,
+      "equipment": [
+       {
+        "id": "A",
+        "items": [
+         {
+          "page": "srd-5.2.1:equipment:chain-mail",
+          "name": "Kettenpanzer",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:greatsword",
+          "name": "Zweihandschwert",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:flail",
+          "name": "Flegel",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:javelin",
+          "name": "Wurfspeer",
+          "qty": 8
+         },
+         {
+          "page": "srd-5.2.1:equipment:dungeoneers-pack",
+          "name": "Gewölbeforscherausrüstung",
+          "qty": 1
+         }
+        ],
+        "gold": 4
+       },
+       {
+        "id": "B",
+        "items": [
+         {
+          "page": "srd-5.2.1:equipment:studded-leather-armor",
+          "name": "Beschlagene Lederrüstung",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:scimitar",
+          "name": "Krummsäbel",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:shortsword",
+          "name": "Kurzschwert",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:longbow",
+          "name": "Langbogen",
+          "qty": 1
+         },
+         {
+          "name": "Pfeile",
+          "qty": 20
+         },
+         {
+          "page": "srd-5.2.1:equipment:quiver",
+          "name": "Köcher",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:dungeoneers-pack",
+          "name": "Gewölbeforscherausrüstung",
+          "qty": 1
+         }
+        ],
+        "gold": 11
+       },
+       {
+        "id": "C",
+        "items": [],
+        "gold": 155
+       }
+      ]
+     }
+    }
+   ]
   },
   {
    "id": "srd-5.2.1:classes:cleric",
@@ -7757,6 +10256,45 @@
         "Du kannst ein heiliges Symbol als Zauberfokus für deine Klerikerzauber verwenden."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "cantrips",
+          "label": "Zaubertricks",
+          "count": {
+           "column": "cantrips"
+          },
+          "from": {
+           "from": "spells",
+           "minLevel": 0,
+           "maxLevel": 0,
+           "mode": "known"
+          }
+         },
+         {
+          "id": "prepared",
+          "label": "Vorbereitete Zauber",
+          "count": {
+           "column": "prepared"
+          },
+          "from": {
+           "from": "spells",
+           "minLevel": 1,
+           "maxLevel": 9,
+           "mode": "prepared"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         1
+        ]
+       }
+      }
      ]
     },
     {
@@ -7795,6 +10333,73 @@
         " ",
         "Du kennst einen zusätzlichen Zaubertrick aus der Zauberliste des Klerikers. Außerdem gibt dir deine mystische Verbindung mit dem Göttlichen einen Bonus auf deine Intelligenzwürfe (Arkane Kunde oder Religion). Dieser Bonus entspricht deinem Weisheitsmodifikator (mindestens +1)."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "order",
+          "label": "Göttliche Ordnung",
+          "count": 1,
+          "from": {
+           "from": "list",
+           "options": [
+            {
+             "id": "protector",
+             "label": "Beschützer",
+             "effects": [
+              {
+               "t": "prof",
+               "what": "weapon",
+               "ids": [
+                "martial"
+               ]
+              },
+              {
+               "t": "prof",
+               "what": "armor",
+               "ids": [
+                "heavy"
+               ]
+              }
+             ]
+            },
+            {
+             "id": "thaumaturge",
+             "label": "Thaumaturg",
+             "effects": [
+              {
+               "t": "note",
+               "text": "Bonus auf Intelligenzwürfe (Arkane Kunde, Religion) in Höhe des Weisheitsmodifikators (mindestens +1)."
+              }
+             ],
+             "choices": [
+              {
+               "id": "order-cantrip",
+               "label": "Zusätzlicher Zaubertrick",
+               "count": 1,
+               "from": {
+                "from": "spells",
+                "classPage": "srd-5.2.1:classes:cleric",
+                "minLevel": 0,
+                "maxLevel": 0,
+                "mode": "known"
+               }
+              }
+             ]
+            }
+           ]
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         1
+        ]
+       }
       }
      ]
     },
@@ -7853,6 +10458,18 @@
         "Als magische Aktion präsentierst du dein heiliges Symbol und rügst untote Kreaturen. Jeder Untote deiner Wahl im Abstand von bis zu neun Metern von dir muss einen Weisheitsrettungswurf ausführen. Misslingt der Wurf, so ist die Kreatur eine Minute lang verängstigt und kampfunfähig. Während dieser Dauer versucht sie in ihren Zügen, sich so weit wie möglich von dir zu entfernen. Dieser Effekt endet vorzeitig, wenn die Kreatur Schaden erleidet, wenn du kampfunfähig wirst oder wenn du stirbst."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         2
+        ]
+       }
+      }
      ]
     },
     {
@@ -7869,6 +10486,18 @@
        "c": [
         "Du erhältst eine Kleriker-Unterklasse deiner Wahl. Die Unterklasse Domäne des Lebens wird nach der Beschreibung dieser Klasse erläutert. Unterklassen sind Spezialisierungen, die dir auf bestimmten Klerikerstufen Merkmale gewähren. Du erhältst für den Rest deiner Laufbahn alle Merkmale deiner Unterklasse, die zu deiner aktuellen Klerikerstufe oder den niedrigeren Stufen gehören."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         3
+        ]
+       }
       }
      ]
     },
@@ -7896,6 +10525,32 @@
         " (siehe „Talente“) oder ein anderes Talent deiner Wahl, für das du qualifiziert bist. Du erhältst dieses Merkmal auf der 8., 12. und 16. Klerikerstufe erneut."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "feat",
+          "label": "Talent",
+          "count": 1,
+          "from": {
+           "from": "pages",
+           "variant": "feat",
+           "featCategory": "general"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         4,
+         8,
+         12,
+         16
+        ]
+       }
+      }
      ]
     },
     {
@@ -7912,6 +10567,18 @@
        "c": [
         "Wann immer du Untote vertreiben einsetzt, kannst du mit einer Anzahl von W8 in Höhe deines Weisheitsmodifikators (mindestens 1W8) würfeln. Jeder Untote, dessen Rettungswurf gegen diesen Einsatz von Untote vertreiben misslingt, erleidet gleißenden Schaden in Höhe des Gesamtergebnisses. Dieser Schaden beendet nicht den Effekt von Untote vertreiben."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         5
+        ]
+       }
       }
      ]
     },
@@ -7936,6 +10603,19 @@
          "id": "srd-5.2.1:classes:cleric/life-domain/supreme-healing"
         }
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         6,
+         17
+        ]
+       }
       }
      ]
     },
@@ -7976,6 +10656,18 @@
         "Füge dem Schaden, den du mit Klerikerzaubertricks bewirkst, deinen Weisheitsmodifikator hinzu."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         7
+        ]
+       }
+      }
      ]
     },
     {
@@ -7992,6 +10684,18 @@
        "c": [
         "Du kannst deine Gottheit oder dein Pantheon anrufen, damit sie beziehungsweise es in deinem Sinne eingreift. Wähle als magische Aktion einen beliebigen Klerikerzauber des höchstens 5. Grades aus, den zu wirken keine Reaktion erfordert. Als Teil derselben Aktion wirkst du diesen Zauber, ohne einen Zauberplatz zu verbrauchen oder Materialkomponenten zu benötigen. Du kannst dieses Merkmal erst nach einer langen Rast erneut verwenden."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         10
+        ]
+       }
       }
      ]
     },
@@ -8032,6 +10736,18 @@
         "Wenn du einen Klerikerzaubertrick wirkst und einer Kreatur damit Schaden zufügst, kannst du dir selbst oder einer anderen Kreatur im Abstand von bis zu 18 Metern von dir Lebenskraft geben, die eine Anzahl von temporären Trefferpunkten in doppelter Höhe deines Weisheitsmodifikators gewährt."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         14
+        ]
+       }
+      }
      ]
     },
     {
@@ -8048,6 +10764,29 @@
        "c": [
         "Du erhältst ein Epische-Gabe-Talent (siehe „Talente“) oder ein anderes Talent deiner Wahl, für das du qualifiziert bist. Gabe des Schicksals wird empfohlen."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "feat",
+          "label": "Epische Gabe",
+          "count": 1,
+          "from": {
+           "from": "pages",
+           "variant": "feat",
+           "featCategory": "epic-boon"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         19
+        ]
+       }
       }
      ]
     },
@@ -8071,6 +10810,18 @@
         },
         " auswählen. In diesem Fall kannst du Göttliche Intervention erst nach 2W4 langen Rasten erneut einsetzen."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         20
+        ]
+       }
       }
      ]
     }
@@ -8287,6 +11038,18 @@
           ]
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           3
+          ]
+         }
+        }
        ]
       },
       {
@@ -8303,6 +11066,18 @@
          "c": [
           "Wenn ein Zauber, den du mit einem Zauberplatz wirkst, Trefferpunkte bei einer Kreatur wiederherstellt, erhält diese Kreatur in dem Zug, in dem du den Zauber wirkst, zusätzliche Trefferpunkte zurück. Die zusätzlichen Trefferpunkte betragen 2 plus Zauberplatzgrad."
          ]
+        }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           3
+          ]
+         }
         }
        ]
       },
@@ -8321,6 +11096,18 @@
           "Als magische Aktion zeigst du dein heiliges Symbol und verbrauchst eine Anwendung von Göttliche Macht fokussieren, um heilende Energie zu beschwören, mit der sich eine Anzahl von Trefferpunkten in Höhe des Fünffachen deiner Klerikerstufe wiederherstellen lässt. Wähle Kreaturen im Abstand von bis zu neun Metern von dir aus, die blutig sind (auch du selbst kannst ein Ziel sein), und teile diese Trefferpunkte unter ihnen auf. Dieses Merkmal kann keine Trefferpunkte über die Hälfte des Trefferpunktemaximums hinaus wiederherstellen."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           3
+          ]
+         }
+        }
        ]
       },
       {
@@ -8337,6 +11124,18 @@
          "c": [
           "Die Heilzauber, die du auf andere wirkst, wirken auch auf dich. Sofort, nachdem du einen Zauber mit einem Zauberplatz gewirkt hast, der Trefferpunkte bei mindestens einer Kreatur außer dir selbst wiederherstellt, erhältst du Trefferpunkte in Höhe von 2 plus Zauberplatzgrad zurück."
          ]
+        }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           6
+          ]
+         }
         }
        ]
       },
@@ -8355,7 +11154,28 @@
           "Wenn du normalerweise mit mindestens einen Würfel würfeln würdest, um mit einem Zauber oder Göttliche Macht fokussieren Trefferpunkte einer Kreatur wiederherzustellen, so verwendest du stattdessen die höchstmöglichen Ergebnisse der Würfel. Anstatt beispielsweise mit einem Zauber 2W6 Trefferpunkte bei einer Kreatur wiederherzustellen, stellst du 12 Trefferpunkte wieder her."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           17
+          ]
+         }
+        }
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "subclass",
+        "choices": [],
+        "effects": []
+       }
       }
      ]
     }
@@ -8525,7 +11345,101 @@
       ]
      }
     ]
-   }
+   },
+   "rules": [
+    {
+     "rule": {
+      "variant": "class",
+      "choices": [
+       {
+        "id": "skills",
+        "label": "Fertigkeiten",
+        "count": 2,
+        "from": {
+         "from": "skills",
+         "only": [
+          "history",
+          "medicine",
+          "insight",
+          "religion",
+          "persuasion"
+         ]
+        }
+       }
+      ],
+      "effects": [
+       {
+        "t": "prof",
+        "what": "save",
+        "ids": [
+         "wis",
+         "cha"
+        ]
+       },
+       {
+        "t": "prof",
+        "what": "armor",
+        "ids": [
+         "light",
+         "medium",
+         "shield"
+        ]
+       },
+       {
+        "t": "prof",
+        "what": "weapon",
+        "ids": [
+         "simple"
+        ]
+       }
+      ],
+      "hitDie": 8,
+      "primary": [
+       "wis"
+      ],
+      "spellcasting": "wis",
+      "subclassLevel": 3,
+      "equipment": [
+       {
+        "id": "A",
+        "items": [
+         {
+          "page": "srd-5.2.1:equipment:chain-shirt",
+          "name": "Kettenhemd",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:shield",
+          "name": "Schild",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:mace",
+          "name": "Streitkolben",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:holy-symbol",
+          "name": "Heiliges Symbol",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:priests-pack",
+          "name": "Priesterausrüstung",
+          "qty": 1
+         }
+        ],
+        "gold": 7
+       },
+       {
+        "id": "B",
+        "items": [],
+        "gold": 110
+       }
+      ]
+     }
+    }
+   ]
   },
   {
    "id": "srd-5.2.1:classes:wizard",
@@ -9209,6 +12123,45 @@
         }
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "cantrips",
+          "label": "Zaubertricks",
+          "count": {
+           "column": "cantrips"
+          },
+          "from": {
+           "from": "spells",
+           "minLevel": 0,
+           "maxLevel": 0,
+           "mode": "known"
+          }
+         },
+         {
+          "id": "prepared",
+          "label": "Vorbereitete Zauber",
+          "count": {
+           "column": "prepared"
+          },
+          "from": {
+           "from": "spells",
+           "minLevel": 1,
+           "maxLevel": 9,
+           "mode": "prepared"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         1
+        ]
+       }
+      }
      ]
     },
     {
@@ -9238,6 +12191,18 @@
         "Du kannst dieses Merkmal erst nach einer langen Rast erneut verwenden."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         1
+        ]
+       }
+      }
      ]
     },
     {
@@ -9254,6 +12219,18 @@
        "c": [
         "Du kannst jeden Zauber als Ritual wirken, sofern er als Ritual gekennzeichnet und in deinem Zauberbuch enthalten ist. Ein solcher Zauber muss nicht vorbereitet sein, doch du musst ihn aus dem Buch lesen, um ihn auf diese Art zu wirken."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         1
+        ]
+       }
       }
      ]
     },
@@ -9272,6 +12249,36 @@
         "Beim Studium der Magie hast du dich noch auf ein weiteres Fachgebiet spezialisiert. Wähle eine der folgenden Fertigkeiten aus, sofern du Übung darin hast: Arkane Kunde, Geschichte, Heilkunde, Nachforschungen, Naturkunde oder Religion. Du hast Expertise in der ausgewählten Fertigkeit."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "expertise",
+          "label": "Expertise",
+          "count": 1,
+          "from": {
+           "from": "skills",
+           "expertise": true,
+           "only": [
+            "arcana",
+            "history",
+            "medicine",
+            "investigation",
+            "nature",
+            "religion"
+           ]
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         2
+        ]
+       }
+      }
      ]
     },
     {
@@ -9288,6 +12295,18 @@
        "c": [
         "Du erhältst eine Magier-Unterklasse deiner Wahl. Die Unterklasse Hervorrufer wird nach der Beschreibung dieser Klasse erläutert. Unterklassen sind Spezialisierungen, die dir auf bestimmten Magierstufen Merkmale gewähren. Du erhältst für den Rest deiner Laufbahn alle Merkmale deiner Unterklasse, die zu deiner aktuellen Magierstufe oder den niedrigeren Stufen gehören."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         3
+        ]
+       }
       }
      ]
     },
@@ -9315,6 +12334,32 @@
         " (siehe „Talente“) oder ein anderes Talent deiner Wahl, für das du qualifiziert bist. Du erhältst dieses Merkmal auf der 8., 12. und 16. Magierstufe erneut."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "feat",
+          "label": "Talent",
+          "count": 1,
+          "from": {
+           "from": "pages",
+           "variant": "feat",
+           "featCategory": "general"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         4,
+         8,
+         12,
+         16
+        ]
+       }
+      }
      ]
     },
     {
@@ -9331,6 +12376,18 @@
        "c": [
         "Wann immer du eine kurze Rast beendest, kannst du dein Zauberbuch studieren und einen der Magierzauber ab dem 1. Grad, die du für dein Merkmal Zauberwirken vorbereitet hast, durch einen anderen Zauber ab dem 1. Grad aus dem Buch ersetzen."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         5
+        ]
+       }
       }
      ]
     },
@@ -9360,6 +12417,20 @@
         }
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         6,
+         10,
+         14
+        ]
+       }
+      }
      ]
     },
     {
@@ -9383,6 +12454,18 @@
         "Wann immer du eine lange Rast beendest, kannst du dein Zauberbuch studieren und einen dieser Zauber durch einen passenden Zauber des gleichen Grades aus dem Buch ersetzen."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         18
+        ]
+       }
+      }
      ]
     },
     {
@@ -9400,6 +12483,29 @@
         "Du erhältst ein Epische-Gabe-Talent (siehe „Talente“) oder ein anderes Talent deiner Wahl, für das du qualifiziert bist. Gabe der Zaubererinnerung wird empfohlen."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "feat",
+          "label": "Epische Gabe",
+          "count": 1,
+          "from": {
+           "from": "pages",
+           "variant": "feat",
+           "featCategory": "epic-boon"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         19
+        ]
+       }
+      }
      ]
     },
     {
@@ -9416,6 +12522,18 @@
        "c": [
         "Wähle zwei Zauber des 3. Grades aus deinem Zauberbuch als Lieblingszauber aus. Du hast diese Zauber stets vorbereitet und kannst sie jeweils einmal auf dem 3. Grad wirken, ohne einen Zauberplatz zu verbrauchen. Du kannst dies erst nach einer kurzen oder langen Rast erneut tun. Um einen der Zauber auf einem höheren Grad zu wirken, musst du einen Zauberplatz verbrauchen."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         20
+        ]
+       }
       }
      ]
     }
@@ -9503,6 +12621,18 @@
           "Wann immer außerdem ein neuer Zauberplatzgrad in dieser Klasse verfügbar wird, kannst du deinem Zauberbuch gratis einen Magierzauber der Schule der Hervorrufungsmagie hinzufügen. Der Grad des ausgewählten Zaubers muss dem der verfügbaren Zauberplätze entsprechen."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           3
+          ]
+         }
+        }
        ]
       },
       {
@@ -9519,6 +12649,18 @@
          "c": [
           "Deine Schadenszaubertricks wirken auch auf Kreaturen, welche die volle Wucht deiner magischen Angriffe zu vermeiden versuchen. Wenn du einen Zaubertrick auf eine Kreatur wirkst und dein Angriffswurf misslingt, oder wenn das Ziel einen Rettungswurf gegen den Zaubertrick besteht, erleidet das Ziel dennoch die Hälfte des Schadens (sofern der Zaubertrick Schaden bewirkt), jedoch keine zusätzliche Effekte."
          ]
+        }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           3
+          ]
+         }
         }
        ]
       },
@@ -9537,6 +12679,18 @@
           "Du kannst innerhalb der Effekte deiner Hervorrufungszauber Bereiche von relativer Sicherheit erzeugen. Wenn du einen Hervorrufungszauber wirkst, der andere Kreaturen betrifft, die du sehen kannst, so kannst du eine Anzahl dieser Kreaturen in Höhe von 1 plus Zaubergrad auswählen. Die ausgewählten Kreaturen bestehen ihren Rettungswurf gegen deinen Zauber automatisch und erleiden keinen Schaden, wenn sie normalerweise die Hälfte des Schadens erleiden würden."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           6
+          ]
+         }
+        }
        ]
       },
       {
@@ -9553,6 +12707,18 @@
          "c": [
           "Wann immer du einen Magierzauber von der Schule der Hervorrufungsmagie wirkst, kannst du dem Schadenswurf des Zaubers deinen Intelligenzmodifikator hinzufügen."
          ]
+        }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           10
+          ]
+         }
         }
        ]
       },
@@ -9583,7 +12749,28 @@
           "Wann immer du dieses Merkmal vor Ende einer langen Rast erneut verwendest, erhöht sich der nekrotische Schaden um weitere 1W12 pro Zaubergrad."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           14
+          ]
+         }
+        }
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "subclass",
+        "choices": [],
+        "effects": []
+       }
       }
      ]
     }
@@ -9861,7 +13048,93 @@
       ]
      }
     ]
-   }
+   },
+   "rules": [
+    {
+     "rule": {
+      "variant": "class",
+      "choices": [
+       {
+        "id": "skills",
+        "label": "Fertigkeiten",
+        "count": 2,
+        "from": {
+         "from": "skills",
+         "only": [
+          "arcana",
+          "history",
+          "medicine",
+          "insight",
+          "investigation",
+          "nature",
+          "religion"
+         ]
+        }
+       }
+      ],
+      "effects": [
+       {
+        "t": "prof",
+        "what": "save",
+        "ids": [
+         "int",
+         "wis"
+        ]
+       },
+       {
+        "t": "prof",
+        "what": "weapon",
+        "ids": [
+         "simple"
+        ]
+       }
+      ],
+      "hitDie": 6,
+      "primary": [
+       "int"
+      ],
+      "spellcasting": "int",
+      "subclassLevel": 3,
+      "equipment": [
+       {
+        "id": "A",
+        "items": [
+         {
+          "page": "srd-5.2.1:equipment:dagger",
+          "name": "Dolch",
+          "qty": 2
+         },
+         {
+          "page": "srd-5.2.1:equipment:arcane-focus",
+          "name": "Arkaner Fokus (Kampfstab)",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:robe",
+          "name": "Robe",
+          "qty": 1
+         },
+         {
+          "name": "Zauberbuch",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:scholars-pack",
+          "name": "Gelehrtenausrüstung",
+          "qty": 1
+         }
+        ],
+        "gold": 5
+       },
+       {
+        "id": "B",
+        "items": [],
+        "gold": 55
+       }
+      ]
+     }
+    }
+   ]
   },
   {
    "id": "srd-5.2.1:classes:monk",
@@ -10321,6 +13594,18 @@
         "Du kannst für deine Angriffs- und Schadenswürfe mit waffenlosen Angriffen oder Mönchswaffen deinen Geschicklichkeitsmodifikator statt des Stärkemodifikators verwenden. Außerdem kannst du, wenn du die Packen- oder die Stoßen-Option deines waffenlosen Angriffs verwendest, deinen Geschicklichkeitsmodifikator statt des Stärkemodifikators verwenden, um den Rettungswurf-SG zu bestimmen."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         1
+        ]
+       }
+      }
      ]
     },
     {
@@ -10337,6 +13622,28 @@
        "c": [
         "Solange du weder Rüstung noch Schild trägst, entspricht deine Basis-Rüstungsklasse 10 plus deinem Geschicklichkeitsmodifikator plus deinem Weisheitsmodifikator."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [
+         {
+          "t": "acBase",
+          "base": 10,
+          "abilities": [
+           "dex",
+           "wis"
+          ],
+          "shield": false
+         }
+        ],
+        "levels": [
+         1
+        ]
+       }
       }
      ]
     },
@@ -10406,6 +13713,18 @@
         "Du kannst die Spurt-Aktion als Bonusaktion ausführen. Alternativ kannst du 1 Fokuspunkt verbrauchen, um sowohl die Rückzug- als auch die Spurt-Aktion als Bonusaktion auszuführen, und deine Sprungdistanz ist in diesem Zug verdoppelt."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         2
+        ]
+       }
+      }
      ]
     },
     {
@@ -10422,6 +13741,57 @@
        "c": [
         "Deine Bewegungsrate erhöht sich um drei Meter, sofern du weder Rüstung noch Schild trägst. Dieser Bonus erhöht sich, wenn du bestimmte Mönchsstufen erreichst, wie in der Tabelle „Mönchsmerkmale“ angegeben."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [
+         {
+          "t": "speed",
+          "mode": "walk",
+          "meters": 3,
+          "op": "add"
+         },
+         {
+          "t": "speed",
+          "mode": "walk",
+          "meters": 1.5,
+          "op": "add",
+          "level": 6
+         },
+         {
+          "t": "speed",
+          "mode": "walk",
+          "meters": 1.5,
+          "op": "add",
+          "level": 10
+         },
+         {
+          "t": "speed",
+          "mode": "walk",
+          "meters": 1.5,
+          "op": "add",
+          "level": 14
+         },
+         {
+          "t": "speed",
+          "mode": "walk",
+          "meters": 1.5,
+          "op": "add",
+          "level": 18
+         },
+         {
+          "t": "note",
+          "text": "Gilt nur ohne Rüstung und Schild."
+         }
+        ],
+        "levels": [
+         2
+        ]
+       }
       }
      ]
     },
@@ -10446,6 +13816,18 @@
         "Du kannst dieses Merkmal erst nach einer langen Rast erneut verwenden."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         2
+        ]
+       }
+      }
      ]
     },
     {
@@ -10469,6 +13851,18 @@
         "Wird der Schaden auf 0 verringert, so kannst du 1 Fokuspunkt verbrauchen, um einen Teil der Angriffsenergie umzuleiten. Wenn der Angriff ein Nahkampfangriff war, wähle dazu eine Kreatur im Abstand von bis zu 1,5 Metern von dir aus, die du sehen kannst. Wenn der Angriff ein Fernkampfangriff war, wähle eine Kreatur im Abstand von bis zu 18 Metern von dir aus, die du sehen kannst und die nicht über vollständige Deckung verfügt. Diese Kreatur muss einen Geschicklichkeitsrettungswurf bestehen, oder sie erleidet Schaden in Höhe von zwei Würfen mit deinem Kampfkünste-Würfel plus deinem Geschicklichkeitsmodifikator. Die Schadensart entspricht der des Angriffs."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         3
+        ]
+       }
+      }
      ]
     },
     {
@@ -10491,6 +13885,18 @@
        "c": [
         "Unterklassen sind Spezialisierungen, die dir auf bestimmten Mönchsstufen Merkmale gewähren. Du erhältst für den Rest deiner Laufbahn alle Merkmale deiner Unterklasse, die zu deiner aktuellen Mönchsstufe oder den niedrigeren Stufen gehören."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         3
+        ]
+       }
       }
      ]
     },
@@ -10518,6 +13924,32 @@
         " (siehe „Talente“) oder ein anderes Talent deiner Wahl, für das du qualifiziert bist. Du erhältst dieses Merkmal auf der 8., 12. und 16. Mönchsstufe erneut."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "feat",
+          "label": "Talent",
+          "count": 1,
+          "from": {
+           "from": "pages",
+           "variant": "feat",
+           "featCategory": "general"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         4,
+         8,
+         12,
+         16
+        ]
+       }
+      }
      ]
     },
     {
@@ -10534,6 +13966,18 @@
        "c": [
         "Wenn du stürzt, kannst du eine Reaktion ausführen, um den Sturzschaden um einen Betrag in Höhe des Fünffachen deiner Mönchsstufe zu verringern."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         4
+        ]
+       }
       }
      ]
     },
@@ -10558,6 +14002,18 @@
         "Misslingt der Wurf, so ist das Ziel bis zum Beginn deines nächsten Zugs betäubt. Bei einem erfolgreichen Rettungswurf ist die Bewegungsrate des Ziels bis zum Beginn deines nächsten Zugs halbiert, und der nächste Angriffswurf gegen das Ziel während dieser Dauer ist im Vorteil."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         5
+        ]
+       }
+      }
      ]
     },
     {
@@ -10575,6 +14031,18 @@
         "Du kannst jetzt zweimal angreifen, wenn du in deinem Zug eine Angriffsaktion ausführst."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         5
+        ]
+       }
+      }
      ]
     },
     {
@@ -10591,6 +14059,18 @@
        "c": [
         "Wann immer du mit deinem waffenlosen Angriff Schaden bewirkst, kannst du damit auch Energieschaden oder die normale Schadensart (nach deiner Wahl) bewirken."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         6
+        ]
+       }
       }
      ]
     },
@@ -10620,6 +14100,20 @@
         }
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         6,
+         11,
+         17
+        ]
+       }
+      }
      ]
     },
     {
@@ -10643,6 +14137,18 @@
         "Du erhältst den Vorzug dieses Merkmals nicht, wenn du kampfunfähig bist."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         7
+        ]
+       }
+      }
      ]
     },
     {
@@ -10659,6 +14165,18 @@
        "c": [
         "Sofern du weder Rüstung noch Schild trägst, erhältst du die Fähigkeit, dich in deinem Zug an vertikalen Oberflächen oder auf Flüssigkeiten zu bewegen, ohne zu stürzen."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         9
+        ]
+       }
       }
      ]
     },
@@ -10710,6 +14228,18 @@
         "Wenn du einen Fokuspunkt verbrauchst, um Windschritt einzusetzen, kannst du eine bereitwillige Kreatur im Abstand von bis zu 1,5 Metern von dir und von höchstens großer Größe auswählen. Diese Kreatur bewegt sich bis zum Ende deines Zugs mit dir. Die Bewegung der Kreatur provoziert keine Gelegenheitsangriffe."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         10
+        ]
+       }
+      }
      ]
     },
     {
@@ -10733,6 +14263,18 @@
         "Außerdem erhältst du keine Erschöpfungsstufen, wenn du keine Nahrung und keine Flüssigkeit zu dir nimmst."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         10
+        ]
+       }
+      }
      ]
     },
     {
@@ -10749,6 +14291,18 @@
        "c": [
         "Du kannst jetzt dein Merkmal Angriffe umleiten auch gegen Angriffe einsetzen, die eine beliebige andere Schadensart als Hieb-, Stich- oder Wuchtschaden bewirken."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         13
+        ]
+       }
       }
      ]
     },
@@ -10773,6 +14327,18 @@
         "Außerdem kannst du, wann immer du bei einem Rettungswurf scheiterst, 1 Fokuspunkt verbrauchen, um erneut zu würfeln. In diesem Fall musst du das neue Ergebnis verwenden."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         14
+        ]
+       }
+      }
      ]
     },
     {
@@ -10789,6 +14355,18 @@
        "c": [
         "Wenn du die Initiative auswürfelst und nicht Unglaublicher Stoffwechsel verwendest, erhältst du verbrauchte Fokuspunkte zurück, bis du 4 davon hast, sofern du höchstens 3 Punkte hast."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         15
+        ]
+       }
       }
      ]
     },
@@ -10807,6 +14385,18 @@
         "Zu Beginn deines Zugs kannst du 3 Fokuspunkte verbrauchen, um dich eine Minute lang – oder bis du kampfunfähig wirst – vor Schaden zu schützen. In dieser Zeit bist du gegen alle Schadensarten außer Energieschaden resistent."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         18
+        ]
+       }
+      }
      ]
     },
     {
@@ -10824,6 +14414,29 @@
         "Du erhältst ein Epische-Gabe-Talent (siehe „Talente“) oder ein anderes Talent deiner Wahl, für das du qualifiziert bist. Gabe des Unwiderstehlichen Angriffs wird empfohlen."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "feat",
+          "label": "Epische Gabe",
+          "count": 1,
+          "from": {
+           "from": "pages",
+           "variant": "feat",
+           "featCategory": "epic-boon"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         19
+        ]
+       }
+      }
      ]
     },
     {
@@ -10840,6 +14453,31 @@
        "c": [
         "Du hast Körper und Geist auf neue Höhen weiterentwickelt. Deine Werte für Geschicklichkeit und Weisheit werden um 4 erhöht (auf höchstens 25)."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [
+         {
+          "t": "ability",
+          "ability": "dex",
+          "amount": 4,
+          "max": 25
+         },
+         {
+          "t": "ability",
+          "ability": "wis",
+          "amount": 4,
+          "max": 25
+         }
+        ],
+        "levels": [
+         20
+        ]
+       }
       }
      ]
     }
@@ -10953,6 +14591,18 @@
           "Das Ziel muss einen Geschicklichkeitsrettungswurf bestehen, oder es wird umgestoßen."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           3
+          ]
+         }
+        }
        ]
       },
       {
@@ -10982,6 +14632,18 @@
           "Die Anzahl der möglichen Anwendungen dieses Merkmals entspricht deinem Weisheitsmodifikator (mindestens einmal). Du erhältst alle verbrauchten Anwendungen nach einer langen Rast zurück."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           6
+          ]
+         }
+        }
        ]
       },
       {
@@ -10998,6 +14660,18 @@
          "c": [
           "Wenn du eine andere Bonusaktion als Windschritt ausführst, kannst du Windschritt sofort nach der Bonusaktion ebenfalls ausführen."
          ]
+        }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           11
+          ]
+         }
         }
        ]
       },
@@ -11028,12 +14702,145 @@
           "Du kannst dieses Merkmal immer nur auf jeweils eine Kreatur wirken. Du kannst die Vibrationen auch harmlos beenden (keine Aktion erforderlich)."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           17
+          ]
+         }
+        }
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "subclass",
+        "choices": [],
+        "effects": []
+       }
       }
      ]
     }
    ],
-   "spellList": null
+   "spellList": null,
+   "rules": [
+    {
+     "rule": {
+      "variant": "class",
+      "choices": [
+       {
+        "id": "skills",
+        "label": "Fertigkeiten",
+        "count": 2,
+        "from": {
+         "from": "skills",
+         "only": [
+          "acrobatics",
+          "athletics",
+          "history",
+          "stealth",
+          "insight",
+          "religion"
+         ]
+        }
+       },
+       {
+        "id": "tools",
+        "label": "Werkzeug",
+        "count": 1,
+        "from": {
+         "from": "tools",
+         "only": [
+          "alchemists-supplies",
+          "brewers-supplies",
+          "calligraphers-supplies",
+          "carpenters-tools",
+          "cartographers-tools",
+          "cobblers-tools",
+          "cooks-utensils",
+          "glassblowers-tools",
+          "jewelers-tools",
+          "leatherworkers-tools",
+          "masons-tools",
+          "painters-supplies",
+          "potters-tools",
+          "smiths-tools",
+          "tinkers-tools",
+          "weavers-tools",
+          "woodcarvers-tools",
+          "musical-instrument"
+         ]
+        }
+       }
+      ],
+      "effects": [
+       {
+        "t": "prof",
+        "what": "save",
+        "ids": [
+         "str",
+         "dex"
+        ]
+       },
+       {
+        "t": "prof",
+        "what": "weapon",
+        "ids": [
+         "simple",
+         "srd-5.2.1:equipment:scimitar",
+         "srd-5.2.1:equipment:shortsword",
+         "srd-5.2.1:equipment:hand-crossbow"
+        ]
+       }
+      ],
+      "hitDie": 8,
+      "primary": [
+       "dex",
+       "wis"
+      ],
+      "spellcasting": null,
+      "subclassLevel": 3,
+      "equipment": [
+       {
+        "id": "A",
+        "items": [
+         {
+          "page": "srd-5.2.1:equipment:spear",
+          "name": "Speer",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:dagger",
+          "name": "Dolch",
+          "qty": 5
+         },
+         {
+          "name": "Handwerkszeug oder Musikinstrument",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:explorers-pack",
+          "name": "Entdeckerausrüstung",
+          "qty": 1
+         }
+        ],
+        "gold": 11
+       },
+       {
+        "id": "B",
+        "items": [],
+        "gold": 50
+       }
+      ]
+     }
+    }
+   ]
   },
   {
    "id": "srd-5.2.1:classes:paladin",
@@ -11496,6 +15303,18 @@
         "Du kannst auch 5 Trefferpunkte aus dem Vorrat an Heilkraft verbrauchen, um den Zustand Vergiftet von der Kreatur zu entfernen. Diese Punkte werden nicht als Trefferpunkte der Kreatur wiederhergestellt."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         1
+        ]
+       }
+      }
      ]
     },
     {
@@ -11518,6 +15337,28 @@
        "c": [
         "Wann immer du eine lange Rast beendest, kannst du die Art der ausgewählten Waffen ändern. Beispiel: Du könntest beschließen, die Meisterschaftseigenschaft von Hellebarden und Flegeln zu verwenden."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "mastery",
+          "label": "Waffenmeisterschaft",
+          "count": 2,
+          "from": {
+           "from": "weapons",
+           "mastery": true
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         1
+        ]
+       }
       }
      ]
     },
@@ -11609,6 +15450,32 @@
         "Du kannst ein heiliges Symbol als Zauberfokus für deine Paladinzauber verwenden."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "prepared",
+          "label": "Vorbereitete Zauber",
+          "count": {
+           "column": "prepared"
+          },
+          "from": {
+           "from": "spells",
+           "minLevel": 1,
+           "maxLevel": 5,
+           "mode": "prepared"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         1
+        ]
+       }
+      }
      ]
     },
     {
@@ -11637,6 +15504,66 @@
         "Du erlernst zwei Klerikerzaubertricks deiner Wahl (eine Liste der Klerikerzauber findest du im Abschnitt zur Klerikerklasse). Göttliche Führung und Heilige Flamme werden empfohlen. Die ausgewählten Zaubertricks zählen für dich als Paladinzauber, und dein Attribut zum Wirken dieser Zauber ist Charisma. Wann immer du eine Paladinstufe erhältst, kannst du einen dieser Zaubertricks durch einen anderen Klerikerzaubertrick ersetzen."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "style",
+          "label": "Kampfstil",
+          "count": 1,
+          "from": {
+           "from": "list",
+           "options": [
+            {
+             "id": "feat",
+             "label": "Kampfstil-Talent",
+             "effects": [],
+             "choices": [
+              {
+               "id": "style-feat",
+               "label": "Kampfstil",
+               "count": 1,
+               "from": {
+                "from": "pages",
+                "variant": "feat",
+                "featCategory": "fighting-style"
+               }
+              }
+             ]
+            },
+            {
+             "id": "blessed-warrior",
+             "label": "Gesegneter Krieger",
+             "effects": [],
+             "choices": [
+              {
+               "id": "blessed-cantrips",
+               "label": "Zaubertricks",
+               "count": 2,
+               "from": {
+                "from": "spells",
+                "classPage": "srd-5.2.1:classes:cleric",
+                "minLevel": 0,
+                "maxLevel": 0,
+                "mode": "known",
+                "ability": "cha"
+               }
+              }
+             ]
+            }
+           ]
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         2
+        ]
+       }
+      }
      ]
     },
     {
@@ -11659,6 +15586,18 @@
         },
         " stets vorbereitet. Du kannst diesen Zauber wirken, ohne einen Zauberplatz zu verbrauchen, kannst ihn aber erst nach einer langen Rast erneut auf diese Art wirken."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         2
+        ]
+       }
       }
      ]
     },
@@ -11705,6 +15644,18 @@
         },
         " wirken."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         3
+        ]
+       }
       }
      ]
     },
@@ -11755,6 +15706,18 @@
         }
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         3
+        ]
+       }
+      }
      ]
     },
     {
@@ -11781,6 +15744,32 @@
         " (siehe „Talente“) oder ein anderes Talent deiner Wahl, für das du qualifiziert bist. Du erhältst dieses Merkmal auf der 8., 12. und 16. Paladinstufe erneut."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "feat",
+          "label": "Talent",
+          "count": 1,
+          "from": {
+           "from": "pages",
+           "variant": "feat",
+           "featCategory": "general"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         4,
+         8,
+         12,
+         16
+        ]
+       }
+      }
      ]
     },
     {
@@ -11797,6 +15786,18 @@
        "c": [
         "Du kannst jetzt zweimal angreifen, wenn du in deinem Zug eine Angriffsaktion ausführst."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         5
+        ]
+       }
       }
      ]
     },
@@ -11827,6 +15828,18 @@
         "Du kannst den Zauber auch einmal wirken, ohne einen Zauberplatz zu verbrauchen. Diese Fähigkeit erhältst du nach einer langen Rast zurück."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         5
+        ]
+       }
+      }
      ]
     },
     {
@@ -11856,6 +15869,18 @@
         "Wenn ein anderer Paladin anwesend ist, kann eine Kreatur nur von jeweils einer Aura des Schutzes (nach ihrer Wahl) profitieren."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         6
+        ]
+       }
+      }
      ]
     },
     {
@@ -11884,6 +15909,20 @@
         }
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         7,
+         15,
+         20
+        ]
+       }
+      }
      ]
     },
     {
@@ -11900,6 +15939,18 @@
        "c": [
         "Als magische Aktion kannst du eine Anwendung von Göttliche Macht fokussieren dieser Klasse verbrauchen, um Gegnern gehörige Ehrfurcht einzuflößen. Wenn du dein heiliges Symbol oder deine heilige Waffe präsentierst, kannst du auf eine Anzahl von Kreaturen in Höhe deines Charismamodifikators (mindestens eine Kreatur) im Abstand von bis zu 18 Metern von dir zielen, die du sehen kannst. Jedes Ziel muss einen Weisheitsrettungswurf bestehen, oder es ist eine Minute lang – oder bis es Schaden erleidet – verängstigt. Solange es auf diese Art verängstigt ist, kann es in seinen Zügen nur eine der folgenden Handlungen ausführen: sich bewegen, eine Aktion ausführen, eine Bonusaktion ausführen."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         9
+        ]
+       }
       }
      ]
     },
@@ -11918,6 +15969,18 @@
         "Du und deine Verbündeten innerhalb deiner Aura des Schutzes seid gegen den Zustand Verängstigt immun. Wenn ein verängstigter Verbündeter die Aura betritt, hat der Zustand keine Wirkung auf ihn, solange er sich innerhalb der Aura aufhält."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         10
+        ]
+       }
+      }
      ]
     },
     {
@@ -11934,6 +15997,18 @@
        "c": [
         "Deine Schläge haben jetzt übernatürliche Macht. Wenn du ein Ziel mit einer Nahkampfwaffe oder einem waffenlosen Angriff triffst, erleidet es zusätzlich 1W8 gleißenden Schaden."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         11
+        ]
+       }
       }
      ]
     },
@@ -11952,6 +16027,18 @@
         "Wenn du Handauflegen auf eine Kreatur wirkst, kannst du zusätzlich mindestens einen der folgenden Zustände von der Kreatur entfernen: Betäubt, Bezaubert, Blind, Gelähmt, Taub oder Verängstigt. Du musst für jeden dieser Zustände, den du entfernen willst, 5 Trefferpunkte aus dem Vorrat an Heilkraft von Handauflegen verbrauchen. Diese Punkte werden nicht als Trefferpunkte der Kreatur wiederhergestellt."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         14
+        ]
+       }
+      }
      ]
     },
     {
@@ -11969,6 +16056,18 @@
         "Deine Aura des Schutzes ist nun eine Ausströmung von neun Metern."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         18
+        ]
+       }
+      }
      ]
     },
     {
@@ -11985,6 +16084,29 @@
        "c": [
         "Du erhältst ein Epische-Gabe-Talent (siehe „Talente“) oder ein anderes Talent deiner Wahl, für das du qualifiziert bist. Gabe des Wahren Blicks wird empfohlen."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "feat",
+          "label": "Epische Gabe",
+          "count": 1,
+          "from": {
+           "from": "pages",
+           "variant": "feat",
+           "featCategory": "epic-boon"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         19
+        ]
+       }
       }
      ]
     }
@@ -12164,6 +16286,18 @@
           "Du kannst diesen Effekt vorzeitig beenden (keine Aktion erforderlich). Der Effekt endet auch, wenn du die Waffe nicht trägst."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           3
+          ]
+         }
+        }
        ]
       },
       {
@@ -12285,6 +16419,18 @@
           ]
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           3
+          ]
+         }
+        }
        ]
       },
       {
@@ -12302,6 +16448,18 @@
           "Du und deine Verbündeten innerhalb deiner Aura des Schutzes seid gegen den Zustand Bezaubert immun. Wenn ein bezauberter Verbündeter die Aura betritt, hat der Zustand keine Wirkung auf ihn, solange er sich innerhalb der Aura aufhält."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           7
+          ]
+         }
+        }
        ]
       },
       {
@@ -12318,6 +16476,18 @@
          "c": [
           "Dein magisches Niederstrecken strahlt nun schützende Energie aus. Wann immer du Göttliches Niederstrecken wirkst, habt du und deine Verbündeten Teildeckung, solange sie sich in deiner Aura des Schutzes aufhalten. Die Aura behält diesen Vorzug bis zum Beginn deines nächsten Zugs bei."
          ]
+        }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           15
+          ]
+         }
         }
        ]
       },
@@ -12369,7 +16539,28 @@
           "Die Aura ist von hellem Licht erfüllt, bei dem es sich um Sonnenlicht handelt."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           20
+          ]
+         }
+        }
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "subclass",
+        "choices": [],
+        "effects": []
+       }
       }
      ]
     }
@@ -12443,7 +16634,110 @@
       ]
      }
     ]
-   }
+   },
+   "rules": [
+    {
+     "rule": {
+      "variant": "class",
+      "choices": [
+       {
+        "id": "skills",
+        "label": "Fertigkeiten",
+        "count": 2,
+        "from": {
+         "from": "skills",
+         "only": [
+          "athletics",
+          "intimidation",
+          "medicine",
+          "insight",
+          "religion",
+          "persuasion"
+         ]
+        }
+       }
+      ],
+      "effects": [
+       {
+        "t": "prof",
+        "what": "save",
+        "ids": [
+         "wis",
+         "cha"
+        ]
+       },
+       {
+        "t": "prof",
+        "what": "armor",
+        "ids": [
+         "light",
+         "medium",
+         "heavy",
+         "shield"
+        ]
+       },
+       {
+        "t": "prof",
+        "what": "weapon",
+        "ids": [
+         "simple",
+         "martial"
+        ]
+       }
+      ],
+      "hitDie": 10,
+      "primary": [
+       "str",
+       "cha"
+      ],
+      "spellcasting": "cha",
+      "subclassLevel": 3,
+      "equipment": [
+       {
+        "id": "A",
+        "items": [
+         {
+          "page": "srd-5.2.1:equipment:chain-mail",
+          "name": "Kettenpanzer",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:shield",
+          "name": "Schild",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:longsword",
+          "name": "Langschwert",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:javelin",
+          "name": "Wurfspeer",
+          "qty": 6
+         },
+         {
+          "page": "srd-5.2.1:equipment:holy-symbol",
+          "name": "Heiliges Symbol",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:priests-pack",
+          "name": "Priesterausrüstung",
+          "qty": 1
+         }
+        ],
+        "gold": 9
+       },
+       {
+        "id": "B",
+        "items": [],
+        "gold": 150
+       }
+      ]
+     }
+    }
+   ]
   },
   {
    "id": "srd-5.2.1:classes:rogue",
@@ -12792,6 +17086,35 @@
         "Du hast verschiedene Sprachen in den Gemeinschaften gelernt, in denen du dir deine Schurkentalente zugelegt hast. Du beherrschst die Diebessprache und eine andere Sprache deiner Wahl, die du aus den Sprachentabellen unter „Charaktererstellung“ auswählen kannst."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "languages",
+          "label": "Sprachen",
+          "count": 1,
+          "from": {
+           "from": "languages"
+          }
+         }
+        ],
+        "effects": [
+         {
+          "t": "prof",
+          "what": "language",
+          "ids": [
+           "thieves-cant"
+          ]
+         }
+        ],
+        "levels": [
+         1
+        ]
+       }
+      }
      ]
     },
     {
@@ -12815,6 +17138,29 @@
        "c": [
         "Auf der 6. Schurkenstufe erhältst du Expertise in zwei weiteren Fertigkeiten deiner Wahl, in denen du geübt bist."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "expertise",
+          "label": "Expertise",
+          "count": 2,
+          "from": {
+           "from": "skills",
+           "expertise": true
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         1,
+         6
+        ]
+       }
       }
      ]
     },
@@ -12845,6 +17191,18 @@
         "Der zusätzliche Schaden wird erhöht, wenn du weitere Schurkenstufen erhältst, wie in der Spalte „Hinterhältiger Angriff“ der Tabelle „Schurkenmerkmale“ dargestellt."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         1
+        ]
+       }
+      }
      ]
     },
     {
@@ -12868,6 +17226,28 @@
         "Wann immer du eine lange Rast beendest, kannst du die Art der ausgewählten Waffen ändern. Beispiel: Du könntest beschließen, die Meisterschaftseigenschaft von Krummsäbeln und Kurzschwertern zu verwenden."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "mastery",
+          "label": "Waffenmeisterschaft",
+          "count": 2,
+          "from": {
+           "from": "weapons",
+           "mastery": true
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         1
+        ]
+       }
+      }
      ]
     },
     {
@@ -12884,6 +17264,18 @@
        "c": [
         "Dank deiner Auffassungsgabe und deiner Beweglichkeit kannst du dich besonders schnell bewegen und rasch handeln. In deinem Zug kannst du eine der folgenden Aktionen als Bonusaktion ausführen: Rückzug, Spurt oder Verstecken."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         2
+        ]
+       }
       }
      ]
     },
@@ -12902,6 +17294,18 @@
         "Du erhältst eine Schurken-Unterklasse deiner Wahl. Die Unterklasse Dieb wird nach der Beschreibung dieser Klasse erläutert. Unterklassen sind Spezialisierungen, die dir auf bestimmten Schurkenstufen Merkmale gewähren. Du erhältst für den Rest deiner Laufbahn alle Merkmale deiner Unterklasse, die zu deiner aktuellen Schurkenstufe oder den niedrigeren Stufen gehören."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         3
+        ]
+       }
+      }
      ]
     },
     {
@@ -12918,6 +17322,18 @@
        "c": [
         "Als Bonusaktion bewirkst du, dass dein nächster Angriffswurf im aktuellen Zug im Vorteil ist. Du kannst dieses Merkmal nur anwenden, wenn du dich in diesem Zug noch nicht bewegt hast. Nach der Bonusaktion beträgt deine Bewegungsrate bis zum Ende des Zugs 0."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         3
+        ]
+       }
       }
      ]
     },
@@ -12945,6 +17361,33 @@
         },
         " (siehe „Talente“) oder ein anderes Talent deiner Wahl, für das du qualifiziert bist. Du erhältst dieses Merkmal auf der 8., 10., 12. und 16. Schurkenstufe erneut."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "feat",
+          "label": "Talent",
+          "count": 1,
+          "from": {
+           "from": "pages",
+           "variant": "feat",
+           "featCategory": "general"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         4,
+         8,
+         10,
+         12,
+         16
+        ]
+       }
       }
      ]
     },
@@ -13008,6 +17451,18 @@
         "Sofort nach dem Angriff nutzt du bis zur Hälfte deiner Bewegungsrate, ohne Gelegenheitsangriffe zu provozieren."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         5
+        ]
+       }
+      }
      ]
     },
     {
@@ -13024,6 +17479,18 @@
        "c": [
         "Trifft dich ein Angreifer, den du sehen kannst, mit einem Angriffswurf, so kannst du eine Reaktion ausführen, um den Schaden des Angriffs zu halbieren (abgerundet)."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         5
+        ]
+       }
       }
      ]
     },
@@ -13042,6 +17509,18 @@
         "Du kannst bestimmten Gefahren geschickt ausweichen. Bist du einem Effekt ausgesetzt, der dir einen Geschicklichkeitsrettungswurf erlaubt, um den Schaden zu halbieren, so erleidest du stattdessen bei einem Erfolg gar keinen und bei einem Misserfolg den halben Schaden. Du kannst dieses Merkmal nicht einsetzen, wenn du kampfunfähig bist."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         7
+        ]
+       }
+      }
      ]
     },
     {
@@ -13058,6 +17537,18 @@
        "c": [
         "Wann immer du einen Attributswurf ausführst, der eine deiner Übungen in Fertigkeiten oder im Umgang mit Werkzeug nutzt, kannst du ein W20-Ergebnis von 9 oder darunter als 10 werten."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         7
+        ]
+       }
       }
      ]
     },
@@ -13087,6 +17578,20 @@
         }
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         9,
+         13,
+         17
+        ]
+       }
+      }
      ]
     },
     {
@@ -13103,6 +17608,18 @@
        "c": [
         "Wenn du mit Hinterhältiger Angriff Schaden bewirkst, kannst du bis zu zwei der folgenden Effekte von Raffinierter Schlag hinzufügen, sofern du die jeweiligen Würfelkosten bezahlst."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         11
+        ]
+       }
       }
      ]
     },
@@ -13154,6 +17671,18 @@
         "Das Ziel muss einen Geschicklichkeitsrettungswurf bestehen, oder es ist bis zum Ende seines nächsten Zugs blind."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         14
+        ]
+       }
+      }
      ]
     },
     {
@@ -13170,6 +17699,18 @@
        "c": [
         "Dein raffinierter Verstand ist außergewöhnlich schwierig zu kontrollieren. Du erhältst Übung in Weisheits- und Charismarettungswürfen."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         15
+        ]
+       }
       }
      ]
     },
@@ -13188,6 +17729,18 @@
         "Du kannst derart gut ausweichen, dass Angreifer kaum noch die Oberhand gegen dich gewinnen. Kein Angriffswurf gegen dich kann im Vorteil sein, solange du nicht kampfunfähig bist."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         18
+        ]
+       }
+      }
      ]
     },
     {
@@ -13204,6 +17757,29 @@
        "c": [
         "Du erhältst ein Epische-Gabe-Talent (siehe „Talente“) oder ein anderes Talent deiner Wahl, für das du qualifiziert bist. Gabe des Nachtgeists wird empfohlen."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "feat",
+          "label": "Epische Gabe",
+          "count": 1,
+          "from": {
+           "from": "pages",
+           "variant": "feat",
+           "featCategory": "epic-boon"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         19
+        ]
+       }
       }
      ]
     },
@@ -13227,6 +17803,18 @@
        "c": [
         "Du kannst dieses Merkmal erst nach einer kurzen oder langen Rast erneut verwenden."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         20
+        ]
+       }
       }
      ]
     }
@@ -13330,6 +17918,18 @@
           "Führe einen Geschicklichkeitswurf (Fingerfertigkeit) aus, um mit Diebeswerkzeug ein Schloss zu knacken, eine Falle zu entschärfen oder um einen Taschendiebstahl auszuführen."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           3
+          ]
+         }
+        }
        ]
       },
       {
@@ -13369,6 +17969,18 @@
           "Du kannst deine Sprungdistanz anhand deiner Geschicklichkeit anstatt deiner Stärke bestimmen."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           3
+          ]
+         }
+        }
        ]
       },
       {
@@ -13385,6 +17997,18 @@
          "c": [
           "Du erhältst bei Raffinierter Schlag folgende Option: Heimlicher Angriff (Kosten: 1W6): Wenn du aufgrund der Verstecken-Aktion unsichtbar bist, wird die Unsichtbarkeit nicht durch diesen Angriff beendet, sofern du den Zug hinter Dreivierteldeckung oder vollständiger Deckung beendest."
          ]
+        }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           9
+          ]
+         }
         }
        ]
       },
@@ -13436,6 +18060,18 @@
           "Du kannst alle Zauberschriftrollen verwenden, und dein Attribut zum Wirken der Zauber ist Intelligenz. Zaubertricks und Zauber des 1. Grades kannst du zuverlässig wirken. Wenn die Schriftrolle einen Zauber höheren Grades enthält, musst du zunächst einen Intelligenzwurf (Arkane Kunde) bestehen (SG 10 plus Zaubergrad). Bei einem Erfolg wirkst du den Zauber von der Schriftrolle. Misslingt der Wurf, so löst die Schriftrolle sich auf."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           13
+          ]
+         }
+        }
        ]
       },
       {
@@ -13453,12 +18089,156 @@
           "Du bist versiert darin, Hinterhalte zu legen und rasch aus Gefahren zu entkommen. In der ersten Runde jedes Kampfs kannst du zwei Züge ausführen. Du führst den ersten Zug mit deiner normalen Initiative und den zweiten Zug mit deiner Initiative minus 10 aus."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           17
+          ]
+         }
+        }
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "subclass",
+        "choices": [],
+        "effects": []
+       }
       }
      ]
     }
    ],
-   "spellList": null
+   "spellList": null,
+   "rules": [
+    {
+     "rule": {
+      "variant": "class",
+      "choices": [
+       {
+        "id": "skills",
+        "label": "Fertigkeiten",
+        "count": 4,
+        "from": {
+         "from": "skills",
+         "only": [
+          "acrobatics",
+          "athletics",
+          "intimidation",
+          "sleight-of-hand",
+          "stealth",
+          "insight",
+          "investigation",
+          "deception",
+          "persuasion",
+          "perception"
+         ]
+        }
+       }
+      ],
+      "effects": [
+       {
+        "t": "prof",
+        "what": "save",
+        "ids": [
+         "dex",
+         "int"
+        ]
+       },
+       {
+        "t": "prof",
+        "what": "armor",
+        "ids": [
+         "light"
+        ]
+       },
+       {
+        "t": "prof",
+        "what": "weapon",
+        "ids": [
+         "simple",
+         "srd-5.2.1:equipment:scimitar",
+         "srd-5.2.1:equipment:shortsword",
+         "srd-5.2.1:equipment:whip",
+         "srd-5.2.1:equipment:rapier",
+         "srd-5.2.1:equipment:hand-crossbow"
+        ]
+       },
+       {
+        "t": "prof",
+        "what": "tool",
+        "ids": [
+         "thieves-tools"
+        ]
+       }
+      ],
+      "hitDie": 8,
+      "primary": [
+       "dex"
+      ],
+      "spellcasting": null,
+      "subclassLevel": 3,
+      "equipment": [
+       {
+        "id": "A",
+        "items": [
+         {
+          "page": "srd-5.2.1:equipment:leather-armor",
+          "name": "Lederrüstung",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:dagger",
+          "name": "Dolch",
+          "qty": 2
+         },
+         {
+          "page": "srd-5.2.1:equipment:shortsword",
+          "name": "Kurzschwert",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:shortbow",
+          "name": "Kurzbogen",
+          "qty": 1
+         },
+         {
+          "name": "Pfeile",
+          "qty": 20
+         },
+         {
+          "page": "srd-5.2.1:equipment:quiver",
+          "name": "Köcher",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:thieves-tools",
+          "name": "Diebeswerkzeug",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:burglars-pack",
+          "name": "Einbrecherausrüstung",
+          "qty": 1
+         }
+        ],
+        "gold": 8
+       },
+       {
+        "id": "B",
+        "items": [],
+        "gold": 100
+       }
+      ]
+     }
+    }
+   ]
   },
   {
    "id": "srd-5.2.1:classes:ranger",
@@ -13927,6 +18707,24 @@
         "Die Anzahl möglicher Anwendungen ohne Zauberplatz erhöht sich, wenn du bestimmte Waldläuferstufen erreichst, wie in der Spalte „Erzfeind“ der Tabelle „Waldläufermerkmale“ dargestellt."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:hunters-mark",
+          "mode": "prepared"
+         }
+        ],
+        "levels": [
+         1
+        ]
+       }
+      }
      ]
     },
     {
@@ -13949,6 +18747,28 @@
        "c": [
         "Wann immer du eine lange Rast beendest, kannst du die Art der ausgewählten Waffen ändern. Beispiel: Du könntest beschließen, die Meisterschaftseigenschaft von Krummsäbeln und Langschwertern zu verwenden."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "mastery",
+          "label": "Waffenmeisterschaft",
+          "count": 2,
+          "from": {
+           "from": "weapons",
+           "mastery": true
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         1
+        ]
+       }
       }
      ]
     },
@@ -14040,6 +18860,32 @@
         "Du kannst einen Druidischen Fokus als Zauberfokus für deine Waldläuferzauber verwenden."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "prepared",
+          "label": "Vorbereitete Zauber",
+          "count": {
+           "column": "prepared"
+          },
+          "from": {
+           "from": "spells",
+           "minLevel": 1,
+           "maxLevel": 5,
+           "mode": "prepared"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         1
+        ]
+       }
+      }
      ]
     },
     {
@@ -14079,6 +18925,36 @@
         "Du kennst zwei Sprachen deiner Wahl aus den Sprachentabellen unter „Charaktererstellung“."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "expertise",
+          "label": "Expertise",
+          "count": 1,
+          "from": {
+           "from": "skills",
+           "expertise": true
+          }
+         },
+         {
+          "id": "languages",
+          "label": "Sprachen",
+          "count": 2,
+          "from": {
+           "from": "languages"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         2
+        ]
+       }
+      }
      ]
     },
     {
@@ -14107,6 +18983,66 @@
         "Du erlernst zwei Druidenzaubertricks deiner Wahl (siehe Liste der Druidenzauber im Abschnitt zur Druidenklasse). Göttliche Führung und Sternenfunke werden empfohlen. Die ausgewählten Zaubertricks zählen für dich als Waldläuferzauber, und dein Attribut zum Wirken dieser Zauber ist Weisheit. Wann immer du eine Waldläuferstufe erhältst, kannst du einen dieser Zaubertricks durch einen anderen Waldläuferzaubertrick ersetzen."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "style",
+          "label": "Kampfstil",
+          "count": 1,
+          "from": {
+           "from": "list",
+           "options": [
+            {
+             "id": "feat",
+             "label": "Kampfstil-Talent",
+             "effects": [],
+             "choices": [
+              {
+               "id": "style-feat",
+               "label": "Kampfstil",
+               "count": 1,
+               "from": {
+                "from": "pages",
+                "variant": "feat",
+                "featCategory": "fighting-style"
+               }
+              }
+             ]
+            },
+            {
+             "id": "druidic-warrior",
+             "label": "Druidischer Krieger",
+             "effects": [],
+             "choices": [
+              {
+               "id": "druidic-cantrips",
+               "label": "Zaubertricks",
+               "count": 2,
+               "from": {
+                "from": "spells",
+                "classPage": "srd-5.2.1:classes:druid",
+                "minLevel": 0,
+                "maxLevel": 0,
+                "mode": "known",
+                "ability": "wis"
+               }
+              }
+             ]
+            }
+           ]
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         2
+        ]
+       }
+      }
      ]
     },
     {
@@ -14123,6 +19059,18 @@
        "c": [
         "Du erhältst eine Waldläufer-Unterklasse deiner Wahl. Die Unterklasse Jäger wird nach der Beschreibung dieser Klasse erläutert. Unterklassen sind Spezialisierungen, die dir auf bestimmten Waldläuferstufen Merkmale gewähren. Du erhältst für den Rest deiner Laufbahn alle Merkmale deiner Unterklasse, die zu deiner aktuellen Waldläuferstufe oder den niedrigeren Stufen gehören."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         3
+        ]
+       }
       }
      ]
     },
@@ -14150,6 +19098,32 @@
         " (siehe „Talente“) oder ein anderes Talent deiner Wahl, für das du qualifiziert bist. Du erhältst dieses Merkmal auf der 8., 12. und 16. Waldläuferstufe erneut."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "feat",
+          "label": "Talent",
+          "count": 1,
+          "from": {
+           "from": "pages",
+           "variant": "feat",
+           "featCategory": "general"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         4,
+         8,
+         12,
+         16
+        ]
+       }
+      }
      ]
     },
     {
@@ -14167,6 +19141,18 @@
         "Du kannst jetzt zweimal angreifen, wenn du in deinem Zug eine Angriffsaktion ausführst."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         5
+        ]
+       }
+      }
      ]
     },
     {
@@ -14183,6 +19169,29 @@
        "c": [
         "Deine Bewegungsrate erhöht sich um drei Meter, sofern du keine schwere Rüstung trägst. Außerdem hast du eine Kletterbewegungsrate und eine Schwimmbewegungsrate in Höhe deiner Bewegungsrate."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [
+         {
+          "t": "speed",
+          "mode": "walk",
+          "meters": 3,
+          "op": "add"
+         },
+         {
+          "t": "note",
+          "text": "Klettern und Schwimmen so schnell wie die Bewegungsrate; nicht in schwerer Rüstung."
+         }
+        ],
+        "levels": [
+         6
+        ]
+       }
       }
      ]
     },
@@ -14212,6 +19221,20 @@
         }
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         7,
+         11,
+         15
+        ]
+       }
+      }
      ]
     },
     {
@@ -14228,6 +19251,28 @@
        "c": [
         "Wähle zwei deiner Fertigkeiten aus, in denen du geübt bist, aber keine Expertise hast. Du erhältst Expertise in diesen Fertigkeiten."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "expertise",
+          "label": "Expertise",
+          "count": 2,
+          "from": {
+           "from": "skills",
+           "expertise": true
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         9
+        ]
+       }
       }
      ]
     },
@@ -14274,6 +19319,18 @@
         "Wann immer du eine kurze Rast beendest, wird deine Erschöpfungsstufe (sofern vorhanden) um 1 verringert."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         10
+        ]
+       }
+      }
      ]
     },
     {
@@ -14296,6 +19353,18 @@
         },
         " wird nicht unterbrochen, wenn du Schaden erleidest."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         13
+        ]
+       }
       }
      ]
     },
@@ -14320,6 +19389,18 @@
         "Die Anzahl der möglichen Anwendungen dieses Merkmals entspricht deinem Weisheitsmodifikator (mindestens einmal). Du erhältst alle verbrauchten Anwendungen nach einer langen Rast zurück."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         14
+        ]
+       }
+      }
      ]
     },
     {
@@ -14343,6 +19424,18 @@
         " markiert ist, im Vorteil."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         17
+        ]
+       }
+      }
      ]
     },
     {
@@ -14360,6 +19453,18 @@
         "Deine Verbindung mit den Kräften der Natur gewährt dir Blindsicht mit eine Reichweite von neun Metern."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         18
+        ]
+       }
+      }
      ]
     },
     {
@@ -14376,6 +19481,29 @@
        "c": [
         "Du erhältst ein Epische-Gabe-Talent (siehe „Talente“) oder ein anderes Talent deiner Wahl, für das du qualifiziert bist. Gabe des Dimensionsreisens wird empfohlen."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "feat",
+          "label": "Epische Gabe",
+          "count": 1,
+          "from": {
+           "from": "pages",
+           "variant": "feat",
+           "featCategory": "epic-boon"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         19
+        ]
+       }
       }
      ]
     },
@@ -14399,6 +19527,18 @@
         },
         " ist jetzt ein W10 statt eines W6."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         20
+        ]
+       }
       }
      ]
     }
@@ -14502,6 +19642,39 @@
           "Deine Hartnäckigkeit kann selbst die zähesten Gegner zermürben. Wenn du eine Kreatur mit einer Waffe triffst, bewirkt diese zusätzlich 1W8 Schaden, sofern das Ziel nicht mehr all seine Trefferpunkte hat. Du kannst diesen zusätzlichen Schaden nur einmal pro Zug bewirken."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [
+           {
+            "id": "prey",
+            "label": "Beute des Jägers",
+            "count": 1,
+            "from": {
+             "from": "list",
+             "options": [
+              {
+               "id": "hordenbrecher",
+               "label": "Hordenbrecher",
+               "effects": []
+              },
+              {
+               "id": "kolossschlaechter",
+               "label": "Kolossschlächter",
+               "effects": []
+              }
+             ]
+            }
+           }
+          ],
+          "effects": [],
+          "levels": [
+           3
+          ]
+         }
+        }
        ]
       },
       {
@@ -14518,6 +19691,18 @@
          "c": [
           "Du kannst die Kräfte der Natur beschwören, um bestimmte Stärken und Schwächen deiner Beute zu enthüllen. Wenn eine Kreatur mit deinem Zeichen des Jägers markiert ist, erkennst du, ob diese Kreatur Immunitäten, Resistenzen oder Anfälligkeiten hat, und wenn ja, welche."
          ]
+        }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           3
+          ]
+         }
         }
        ]
       },
@@ -14558,6 +19743,18 @@
           "Wenn eine Kreatur dich mit einem Angriffswurf trifft, ist sie in diesem Zug bei allen anderen Angriffswürfen gegen dich im Nachteil."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           7
+          ]
+         }
+        }
        ]
       },
       {
@@ -14574,6 +19771,18 @@
          "c": [
           "Einmal pro Zug kannst du, wenn du einer mit deinem Zeichen des Jägers markierten Kreatur Schaden zufügst, den zusätzlichen Schaden des Zaubers noch einer weiteren Kreatur im Abstand von bis zu neun Metern vom ersten Ziel zufügen, die du sehen kannst."
          ]
+        }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           11
+          ]
+         }
         }
        ]
       },
@@ -14592,7 +19801,28 @@
           "Wenn du Schaden erleidest, kannst du eine Reaktion ausführen, um dir bis zum Ende des aktuellen Zugs Resistenz gegen diesen Schaden und jeden anderen Schaden der gleichen Art zu verleihen."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           15
+          ]
+         }
+        }
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "subclass",
+        "choices": [],
+        "effects": []
+       }
       }
      ]
     }
@@ -14676,7 +19906,120 @@
       ]
      }
     ]
-   }
+   },
+   "rules": [
+    {
+     "rule": {
+      "variant": "class",
+      "choices": [
+       {
+        "id": "skills",
+        "label": "Fertigkeiten",
+        "count": 3,
+        "from": {
+         "from": "skills",
+         "only": [
+          "athletics",
+          "stealth",
+          "animal-handling",
+          "insight",
+          "investigation",
+          "nature",
+          "survival",
+          "perception"
+         ]
+        }
+       }
+      ],
+      "effects": [
+       {
+        "t": "prof",
+        "what": "save",
+        "ids": [
+         "str",
+         "dex"
+        ]
+       },
+       {
+        "t": "prof",
+        "what": "armor",
+        "ids": [
+         "light",
+         "medium",
+         "shield"
+        ]
+       },
+       {
+        "t": "prof",
+        "what": "weapon",
+        "ids": [
+         "simple",
+         "martial"
+        ]
+       }
+      ],
+      "hitDie": 10,
+      "primary": [
+       "dex",
+       "wis"
+      ],
+      "spellcasting": "wis",
+      "subclassLevel": 3,
+      "equipment": [
+       {
+        "id": "A",
+        "items": [
+         {
+          "page": "srd-5.2.1:equipment:studded-leather-armor",
+          "name": "Beschlagene Lederrüstung",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:scimitar",
+          "name": "Krummsäbel",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:shortsword",
+          "name": "Kurzschwert",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:longbow",
+          "name": "Langbogen",
+          "qty": 1
+         },
+         {
+          "name": "Pfeile",
+          "qty": 20
+         },
+         {
+          "page": "srd-5.2.1:equipment:quiver",
+          "name": "Köcher",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:druidic-focus",
+          "name": "Druidischer Fokus (Mistelzweig)",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:explorers-pack",
+          "name": "Entdeckerausrüstung",
+          "qty": 1
+         }
+        ],
+        "gold": 7
+       },
+       {
+        "id": "B",
+        "items": [],
+        "gold": 150
+       }
+      ]
+     }
+    }
+   ]
   },
   {
    "id": "srd-5.2.1:classes:sorcerer",
@@ -15301,6 +20644,45 @@
         "Du kannst einen arkanen Fokus als Zauberfokus für deine Zaubererzauber verwenden."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "cantrips",
+          "label": "Zaubertricks",
+          "count": {
+           "column": "cantrips"
+          },
+          "from": {
+           "from": "spells",
+           "minLevel": 0,
+           "maxLevel": 0,
+           "mode": "known"
+          }
+         },
+         {
+          "id": "prepared",
+          "label": "Vorbereitete Zauber",
+          "count": {
+           "column": "prepared"
+          },
+          "from": {
+           "from": "spells",
+           "minLevel": 1,
+           "maxLevel": 9,
+           "mode": "prepared"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         1
+        ]
+       }
+      }
      ]
     },
     {
@@ -15344,6 +20726,18 @@
        "c": [
         "Du kannst dieses Merkmal zweimal anwenden und erhältst alle verbrauchten Anwendungen nach einer langen Rast zurück."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         1
+        ]
+       }
       }
      ]
     },
@@ -15647,6 +21041,81 @@
         "Du kannst Zielsuchzauber auch dann einsetzen, wenn du beim Wirken des Zaubers schon eine andere Metamagie-Option verwendet hast."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "metamagic",
+          "label": "Metamagie",
+          "count": 2,
+          "from": {
+           "from": "list",
+           "options": [
+            {
+             "id": "bedachter-zauber",
+             "label": "Bedachter Zauber",
+             "effects": []
+            },
+            {
+             "id": "beschleunigter-zauber",
+             "label": "Beschleunigter Zauber",
+             "effects": []
+            },
+            {
+             "id": "gespiegelter-zauber",
+             "label": "Gespiegelter Zauber",
+             "effects": []
+            },
+            {
+             "id": "konzentrierter-zauber",
+             "label": "Konzentrierter Zauber",
+             "effects": []
+            },
+            {
+             "id": "maechtiger-zauber",
+             "label": "Mächtiger Zauber",
+             "effects": []
+            },
+            {
+             "id": "subtiler-zauber",
+             "label": "Subtiler Zauber",
+             "effects": []
+            },
+            {
+             "id": "verlaengerter-zauber",
+             "label": "Verlängerter Zauber",
+             "effects": []
+            },
+            {
+             "id": "verwandelter-zauber",
+             "label": "Verwandelter Zauber",
+             "effects": []
+            },
+            {
+             "id": "weitreichender-zauber",
+             "label": "Weitreichender Zauber",
+             "effects": []
+            },
+            {
+             "id": "zielsuchzauber",
+             "label": "Zielsuchzauber",
+             "effects": []
+            }
+           ]
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         2,
+         10,
+         17
+        ]
+       }
+      }
      ]
     },
     {
@@ -15776,6 +21245,18 @@
         ]
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         2
+        ]
+       }
+      }
      ]
     },
     {
@@ -15792,6 +21273,18 @@
        "c": [
         "Du erhältst eine Zauberer-Unterklasse deiner Wahl. Die Unterklasse Drakonische Zauberei wird nach der Beschreibung dieser Klasse erläutert. Unterklassen sind Spezialisierungen, die dir auf bestimmten Zaubererstufen Merkmale gewähren. Du erhältst für den Rest deiner Laufbahn alle Merkmale deiner Unterklasse, die zu deiner aktuellen Zaubererstufe oder den niedrigeren Stufen gehören."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         3
+        ]
+       }
       }
      ]
     },
@@ -15819,6 +21312,32 @@
         " (siehe „Talente“) oder ein anderes Talent deiner Wahl, für das du qualifiziert bist. Du erhältst dieses Merkmal auf der 8., 12. und 16. Zaubererstufe erneut."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "feat",
+          "label": "Talent",
+          "count": 1,
+          "from": {
+           "from": "pages",
+           "variant": "feat",
+           "featCategory": "general"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         4,
+         8,
+         12,
+         16
+        ]
+       }
+      }
      ]
     },
     {
@@ -15835,6 +21354,18 @@
        "c": [
         "Verbrauchte Zaubereipunkte erhältst du nach einer kurzen Rast zurück, jedoch höchstens eine Anzahl in Höhe der Hälfte deiner Zaubererstufe (abgerundet). Du kannst dieses Merkmal erst nach einer langen Rast erneut verwenden."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         5
+        ]
+       }
       }
      ]
     },
@@ -15864,6 +21395,20 @@
         }
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         6,
+         14,
+         18
+        ]
+       }
+      }
      ]
     },
     {
@@ -15887,6 +21432,18 @@
         "Außerdem kannst du, wenn dein Merkmal Intuitive Zauberei aktiv ist, bei jedem Zauber, den du wirkst, bis zu zwei deiner Metamagie-Optionen verwenden."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         7
+        ]
+       }
+      }
      ]
     },
     {
@@ -15904,6 +21461,29 @@
         "Du erhältst ein Epische-Gabe-Talent (siehe „Talente“) oder ein anderes Talent deiner Wahl, für das du qualifiziert bist. Gabe des Dimensionsreisens wird empfohlen."
        ]
       }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [
+         {
+          "id": "feat",
+          "label": "Epische Gabe",
+          "count": 1,
+          "from": {
+           "from": "pages",
+           "variant": "feat",
+           "featCategory": "epic-boon"
+          }
+         }
+        ],
+        "effects": [],
+        "levels": [
+         19
+        ]
+       }
+      }
      ]
     },
     {
@@ -15920,6 +21500,18 @@
        "c": [
         "Wenn dein Merkmal Intuitive Zauberei aktiv ist, kannst in jedem deiner Züge eine Metamagie-Option verwenden, ohne Zaubereipunkte zu verbrauchen."
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "feature",
+        "choices": [],
+        "effects": [],
+        "levels": [
+         20
+        ]
+       }
       }
      ]
     }
@@ -16045,6 +21637,32 @@
           "Außerdem sind Teile deines Körpers drachenartig mit Schuppen bedeckt. Solange du keine Rüstung trägst, entspricht deine Basis-Rüstungsklasse 10 plus deinem Geschicklichkeits- plus deinem Charismamodifikator."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [
+           {
+            "t": "hpPerLevel",
+            "amount": 1
+           },
+           {
+            "t": "acBase",
+            "base": 10,
+            "abilities": [
+             "dex",
+             "cha"
+            ],
+            "shield": true
+           }
+          ],
+          "levels": [
+           3
+          ]
+         }
+        }
        ]
       },
       {
@@ -16160,6 +21778,18 @@
           ]
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           3
+          ]
+         }
+        }
        ]
       },
       {
@@ -16182,6 +21812,18 @@
          "c": [
           "Du bist gegen diese Schadensart resistent, und wenn du einen Zauber wirkst, der Schaden dieser Art bewirkt, kannst du einem Schadenswurf dieses Zaubers deinen Charismamodifikator hinzufügen."
          ]
+        }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           6
+          ]
+         }
         }
        ]
       },
@@ -16206,6 +21848,18 @@
           "Du kannst dieses Merkmal erst nach einer langen Rast erneut verwenden, es sei denn, du verbrauchst 3 Zaubereipunkte (keine Aktion erforderlich), um die Anwendung wiederherzustellen."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           14
+          ]
+         }
+        }
        ]
       },
       {
@@ -16229,7 +21883,28 @@
           "Wann immer du beginnst, diesen Zauber zu wirken, kannst du ihn so verändern, dass er keine Konzentration erfordert. In diesem Fall beträgt die Wirkungsdauer des Zaubers eine Minute."
          ]
         }
+       ],
+       "rules": [
+        {
+         "rule": {
+          "variant": "feature",
+          "choices": [],
+          "effects": [],
+          "levels": [
+           18
+          ]
+         }
+        }
        ]
+      }
+     ],
+     "rules": [
+      {
+       "rule": {
+        "variant": "subclass",
+        "choices": [],
+        "effects": []
+       }
       }
      ]
     }
@@ -16428,7 +22103,88 @@
       ]
      }
     ]
-   }
+   },
+   "rules": [
+    {
+     "rule": {
+      "variant": "class",
+      "choices": [
+       {
+        "id": "skills",
+        "label": "Fertigkeiten",
+        "count": 2,
+        "from": {
+         "from": "skills",
+         "only": [
+          "arcana",
+          "intimidation",
+          "insight",
+          "religion",
+          "deception",
+          "persuasion"
+         ]
+        }
+       }
+      ],
+      "effects": [
+       {
+        "t": "prof",
+        "what": "save",
+        "ids": [
+         "con",
+         "cha"
+        ]
+       },
+       {
+        "t": "prof",
+        "what": "weapon",
+        "ids": [
+         "simple"
+        ]
+       }
+      ],
+      "hitDie": 6,
+      "primary": [
+       "cha"
+      ],
+      "spellcasting": "cha",
+      "subclassLevel": 3,
+      "equipment": [
+       {
+        "id": "A",
+        "items": [
+         {
+          "page": "srd-5.2.1:equipment:spear",
+          "name": "Speer",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:dagger",
+          "name": "Dolch",
+          "qty": 2
+         },
+         {
+          "page": "srd-5.2.1:equipment:arcane-focus",
+          "name": "Arkaner Fokus (Kristall)",
+          "qty": 1
+         },
+         {
+          "page": "srd-5.2.1:equipment:dungeoneers-pack",
+          "name": "Gewölbeforscherausrüstung",
+          "qty": 1
+         }
+        ],
+        "gold": 28
+       },
+       {
+        "id": "B",
+        "items": [],
+        "gold": 50
+       }
+      ]
+     }
+    }
+   ]
   }
  ]
 }

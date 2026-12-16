@@ -10,6 +10,13 @@ describe('Nachrichten des Dienstes', () => {
     expect(parseServerMessage('{"t":"bye","code":4003}')).toEqual({ t: 'bye', code: 4003 });
   });
 
+  it('hello: kaputte Freigabe heißt „keine Angabe“, nur null heißt „zurückgezogen“', () => {
+    const broken = parseServerMessage('{"t":"hello","name":"Ilka","shown":null,"history":[],"rules":{"index":42}}');
+    expect(broken && 'rules' in broken).toBe(false);
+    const none = parseServerMessage('{"t":"hello","name":"Ilka","shown":null,"history":[],"rules":null}');
+    expect(none).toMatchObject({ rules: null });
+  });
+
   it('liest hello mit Dienstzeit, Spieler, Figuren und Bogen; Kaputtes fällt einzeln weg', () => {
     const h = parseServerMessage(
       JSON.stringify({

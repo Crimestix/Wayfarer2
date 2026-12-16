@@ -68,7 +68,7 @@ const wolfClass: SrdClass = {
   ],
   spellList: null,
 };
-const file: SrdFile<'classes'> = { format: 1, source: 'srd-5.2.1', lang: 'de', category: 'classes', entries: [wolfClass] };
+const file: SrdFile<'classes'> = { format: 2, source: 'srd-5.2.1', lang: 'de', category: 'classes', entries: [wolfClass] };
 
 describe('Prüfung', () => {
   it('eine erfundene, gültige Datei hat keine Probleme', () => {

@@ -871,7 +871,7 @@ function bodyTable(L, i, spec, at) {
 
 // ---------------------------------------------------------------- Schreiben
 
-const file = { format: 1, source: SRC, lang: 'de', category: 'classes', entries: sortEntries(entries) };
+const file = { format: 2, source: SRC, lang: 'de', category: 'classes', entries: sortEntries(entries) };
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, 'classes.json'), JSON.stringify(file, null, 1) + '\n', 'utf8');
 

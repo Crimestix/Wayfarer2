@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { P, stampClock, type CharEntries, type StampClock } from '../src/domain/charDoc';
-import type { CharMeta, CharacterFieldSet, PlayerRef, RefusedMessage, ServerMessage, ShownItem } from '../src/domain/playerProtocol';
+import type { CharMeta, CharacterFieldSet, PlayerRef, RefusedMessage, RulesRelease, ServerMessage, ShownItem } from '../src/domain/playerProtocol';
 import { stampChanges, type CharChanges } from '../src/domain/sheet';
 import { hasOutbox, latestStamp, loadChars, loadTable, pushesOf, reupload, saveChar, saveTable, withAck, withLocal, withRefused, withServer, type LocalChar } from './charStore';
 import { deviceId, randomToken, TableLink, type LinkStatus, type PlayerInvite } from './session';
@@ -28,6 +28,8 @@ export interface TableState {
   /** Figuren laut letztem hello; null = noch keines (dann nichts anlegen, sonst entstünde ein Doppel). */
   serverChars: CharMeta[] | null;
   notice: string | null;
+  /** Freigegebenes Regelwerk laut Dienst: undefined = noch keine Antwort, null = keines (rulesCache merkt das Letzte). */
+  rules: RulesRelease | null | undefined;
 }
 
 const REFUSED_NOTICE: Record<RefusedMessage['reason'], string> = {
@@ -51,6 +53,7 @@ export function useTable(invite: PlayerInvite) {
     chars: [],
     serverChars: null,
     notice: null,
+    rules: undefined,
   });
   const chars = useRef(new Map<string, LocalChar>());
   const link = useRef<TableLink | null>(null);
@@ -130,6 +133,8 @@ export function useTable(invite: PlayerInvite) {
             fieldSet: m.fieldSet !== undefined ? m.fieldSet : s.fieldSet,
             serverChars: m.chars ?? s.serverChars ?? (m.player ? [] : null),
             chars: [...chars.current.values()],
+            // Ein Dienst ohne Regelwerk (ältere Fassung) schickt nichts: dann gilt „nicht freigegeben“.
+            rules: m.rules ?? null,
           }));
           return;
         }
@@ -162,6 +167,9 @@ export function useTable(invite: PlayerInvite) {
           setState((s) => ({ ...s, chars: [...chars.current.values()], notice: REFUSED_NOTICE[m.reason] || s.notice }));
           return;
         }
+        case 'rules':
+          setState((s) => ({ ...s, rules: m.rules }));
+          return;
         case 'fieldSet':
           remember({ fieldSet: m.fieldSet });
           setState((s) => ({ ...s, fieldSet: m.fieldSet }));

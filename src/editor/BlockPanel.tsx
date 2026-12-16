@@ -12,6 +12,7 @@ import { ScaleView } from '../ui/ScaleView';
 import { FieldsBlock, MeterBlock } from '../ui/Sidebar';
 import { Rooms } from './Blocks';
 import { CharacterBlockView } from './CharacterBlock';
+import { RuleBlockView } from './RuleBlock';
 import { EncounterBlock } from './EncounterBlock';
 import { LevelsBlock } from './LevelsBlock';
 import { StaticDoc } from './StaticDoc';
@@ -107,6 +108,12 @@ export function InlineBlockPanel({ pageId, blockId }: { pageId: string; blockId:
       return (
         <div className="ww-block">
           <CharacterBlockView block={block} pageId={page.id} />
+        </div>
+      );
+    case 'rule':
+      return (
+        <div className="ww-block">
+          <RuleBlockView data={block} set={write} pageId={page.id} />
         </div>
       );
     default:

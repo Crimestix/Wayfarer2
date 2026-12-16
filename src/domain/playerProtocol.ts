@@ -11,7 +11,10 @@
  * Einträge mit Stempel (siehe domain/charDoc). Der Dienst verschmilzt sie nur, er versteht sie nicht.
  */
 import { isStamp, reviveEntries, reviveLost, type CharEntries, type LostValue, type Stamp } from './charDoc';
+import type { RulesRelease } from './rulesPackage';
 import type { StatField, StatLayout } from './stats';
+
+export type { RulesRelease };
 
 /** Was gerade auf den Geräten der Spieler steht. */
 export interface ShownItem {
@@ -116,6 +119,8 @@ export interface HelloMessage {
   chars?: CharMeta[];
   /** Bogen der Spielerfigur; null = der Spielleiter hat (noch) keinen hochgeladen. */
   fieldSet?: CharacterFieldSet | null;
+  /** Freigegebenes Regelwerk (Charakterbau); null = keines. Fehlt bei alten Diensten. */
+  rules?: RulesRelease | null;
 }
 
 /** Einträge einer Figur. `full` = der ganze Stand (auf sync), sonst nur, was gerade gewonnen hat. */
@@ -173,7 +178,9 @@ export type ServerMessage =
   | RefusedMessage
   | LostMessage
   /** Der Bogen hat sich geändert (der Spielleiter hat die Feldliste neu hochgeladen). */
-  | { t: 'fieldSet'; fieldSet: CharacterFieldSet | null };
+  | { t: 'fieldSet'; fieldSet: CharacterFieldSet | null }
+  /** Das Regelwerk wurde (neu) freigegeben bzw. zurückgezogen (null) – an alle Geräte des Tisches. */
+  | { t: 'rules'; rules: RulesRelease | null };
 
 /** Änderung an einer Figur. `create` legt sie an (Spieler: für sich; Spielleiter: für `owner`). */
 export interface PushMessage {
@@ -196,7 +203,9 @@ export type ClientMessage =
    */
   | { t: 'stored'; revs: Record<string, number>; keys?: string[] }
   /** Nur Spielleiter: Bogen der Spielerfigur hochladen. */
-  | { t: 'fieldSet'; fieldSet: CharacterFieldSet | null };
+  | { t: 'fieldSet'; fieldSet: CharacterFieldSet | null }
+  /** Nur Spielleiter: Regelwerk freigeben (Verzeichnis und Stücke liegen schon unter regeln/<hash>) oder zurückziehen. */
+  | { t: 'rules'; rules: RulesRelease | null };
 
 /** Größte Figur beim Dienst (Bytes als JSON). */
 export const CHAR_LIMIT = 400_000;
@@ -231,6 +240,42 @@ export interface NewCode {
 
 /** Größtes Bild, das der Dienst annimmt (Bytes). Weltwerk verkleinert vorher. */
 export const IMAGE_LIMIT = 1_800_000;
+
+// ---------------------------------------------------------------- Regelwerk (Charakterbau)
+
+/**
+ * Grenzen des Dienstes für das Regelwerk. Dieselben Zahlen stehen in rulesPackage.ts (RULES_BLOB_LIMIT,
+ * RULES_BLOB_COUNT, RULES_BLOB_TYPE) – hier noch einmal, damit der Dienst rulesPackage nicht mitbauen muss (ein Test
+ * hält beide gleich).
+ */
+export const RULES_BLOB_MAX = 1_000_000;
+/** Höchstens so viele Regel-Blobs je Tisch und je Freigabe (Verzeichnis + Stücke). */
+export const RULES_BLOBS_MAX = 40;
+/** Höchstens so viele gepackte Bytes Regelwerk je Tisch (alte und neue Freigabe zusammen, während des Hochladens). */
+export const RULES_TABLE_MAX = 16_000_000;
+/** MIME-Art beim Hochladen. */
+export const RULES_MIME = 'application/gzip';
+
+/** Prüfsumme eines Regel-Blobs (SHA-256 der gepackten Bytes, hexadezimal, klein). */
+export const isRulesHash = (value: string | null | undefined): value is string => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
+
+/**
+ * Eine Freigabe vom Netz prüfen: Verzeichnis und Blobs als Prüfsummen, Zahlen ab 0. Die Blobs kommen ohne Doppel
+ * zurück, das Verzeichnis zuerst (fehlt es in der Liste, wird es vorn ergänzt). Zu viele Blobs oder Kaputtes → null.
+ */
+export function reviveRulesRelease(raw: unknown): RulesRelease | null {
+  if (!isObj(raw) || !isRulesHash(raw['index'] as string | undefined) || !Array.isArray(raw['blobs'])) return null;
+  const index = raw['index'] as string;
+  const at = raw['at'];
+  const pages = raw['pages'];
+  const bytes = raw['bytes'];
+  if (!isNum(at) || at < 0 || !isNum(pages) || pages < 0 || !isNum(bytes) || bytes < 0) return null;
+  if (raw['blobs'].length > RULES_BLOBS_MAX + 1 || !raw['blobs'].every((b) => isRulesHash(b as string | undefined))) return null;
+  const blobs = [index, ...(raw['blobs'] as string[]).filter((b) => b !== index)];
+  const unique = [...new Set(blobs)];
+  if (unique.length > RULES_BLOBS_MAX) return null;
+  return { index, at: Math.floor(at), pages: Math.floor(pages), bytes: Math.floor(bytes), blobs: unique };
+}
 
 /** Kennungen sind kurz, aus Buchstaben und Ziffern – alles andere wird abgewiesen. */
 export function isToken(value: string | null | undefined, min = 6, max = 64): value is string {
@@ -303,6 +348,12 @@ export function parseServerMessage(raw: string): ServerMessage | null {
         else delete h.chars;
       }
       if ('fieldSet' in m) h.fieldSet = m['fieldSet'] === null ? null : reviveCharacterFieldSet(m['fieldSet']);
+      // Kaputte Freigabe = keine Angabe (dann gilt das Gemerkte), nicht „zurückgezogen“ – wie bei der Nachricht 'rules'.
+      if ('rules' in m) {
+        const r = m['rules'] === null ? null : reviveRulesRelease(m['rules']);
+        if (r === null && m['rules'] !== null) delete h.rules;
+        else h.rules = r;
+      }
       return h;
     }
     case 'players': {
@@ -330,6 +381,12 @@ export function parseServerMessage(raw: string): ServerMessage | null {
     }
     case 'fieldSet':
       return { t: 'fieldSet', fieldSet: m['fieldSet'] === null ? null : reviveCharacterFieldSet(m['fieldSet']) };
+    case 'rules': {
+      // Kaputte Freigabe: lieber ignorieren als das Regelwerk auf dem Gerät für zurückgezogen halten.
+      if (m['rules'] === null) return { t: 'rules', rules: null };
+      const rules = reviveRulesRelease(m['rules']);
+      return rules ? { t: 'rules', rules } : null;
+    }
     case 'lost': {
       if (typeof m['char'] !== 'string' || !Array.isArray(m['lost'])) return null;
       const lost = m['lost'].flatMap((l) => reviveLost(l) ?? []);
@@ -369,6 +426,11 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     }
     case 'fieldSet':
       return { t: 'fieldSet', fieldSet: m['fieldSet'] === null ? null : reviveCharacterFieldSet(m['fieldSet']) };
+    case 'rules': {
+      if (m['rules'] === null) return { t: 'rules', rules: null };
+      const rules = reviveRulesRelease(m['rules']);
+      return rules ? { t: 'rules', rules } : null;
+    }
     default:
       return null;
   }

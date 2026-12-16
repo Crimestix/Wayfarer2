@@ -11122,3 +11122,135 @@ path.map-plain {
 .pl-problem {
   color: var(--text-2);
 }
+
+/* Regelbaustein (editor/RuleBlock): Lesemodus eine Zeile, Formular ruhig wie Werte und Stufen */
+.rb-kind {
+  font-weight: 600;
+  color: var(--text);
+}
+.rb-summary {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.rb-lines {
+  margin: 2px 0 0;
+  padding-left: 18px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.rb-section {
+  margin: 10px 0 2px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.rb-label {
+  color: var(--text-3);
+  font-size: 13px;
+}
+.rb-row > .rb-label:first-child {
+  min-width: 118px;
+}
+.rb-indent {
+  margin-left: 14px;
+}
+.rb-card {
+  margin: 4px 0;
+  padding: 4px 8px;
+  border-left: 2px solid var(--line-strong);
+}
+.rb-option {
+  margin: 4px 0;
+  padding: 2px 0 2px 8px;
+  border-left: 1px solid var(--line);
+}
+.rb-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.ww-block button.rb-chip {
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 12px;
+}
+.ww-block button.rb-chip[aria-pressed='true'] {
+  color: var(--gold);
+  border-color: var(--gold-line);
+  background: var(--gold-soft);
+}
+.ww-block button.rb-remove {
+  margin-left: auto;
+  padding: 2px 3px;
+  color: var(--text-3);
+}
+.rb-effect .rb-remove,
+.rb-picked .rb-remove {
+  margin-left: 0;
+}
+.rb-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.stats .rb-check input {
+  width: auto;
+}
+.rb-picked {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.rb-picked .page-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.rb-pages {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.rb-more {
+  display: inline-block;
+  font-size: 13px;
+}
+.rb-more summary {
+  cursor: pointer;
+  color: var(--text-2);
+}
+.rb-more[open] {
+  display: block;
+  padding: 2px 0;
+}
+
+/* Spieler am Tisch: Regelwerk freigeben */
+.pl-rules-state {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pl-rules-changed {
+  color: var(--text);
+}
+.pl-rules-hints {
+  font-size: 12px;
+  color: var(--text-3);
+  margin: 4px 0 8px;
+}
+.pl-rules-hints ul {
+  margin: 2px 0;
+  padding-left: 18px;
+}
+.pl-rules-hints summary {
+  cursor: pointer;
+}

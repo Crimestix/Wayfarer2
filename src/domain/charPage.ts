@@ -203,6 +203,30 @@ function projectValues(stats: Stats, e: CharEntries, paths: readonly string[], f
   return values ? { ...stats, values } : stats;
 }
 
+/**
+ * Was der Charakterbau zu den Feldern beiträgt (Feldkennung → Wert, siehe campaignRules.characterDerived) – null für
+ * eine Figur ohne Wahlen. Von außen hereingereicht, damit diese Datei das Regelwerk nicht kennen muss.
+ */
+export type DeriveValues = (e: CharEntries, fields: readonly StatField[]) => Record<string, StatValue> | null;
+
+/**
+ * Werte-Block einer gebauten Figur: je Feld (ohne Rechnungsfelder) der eigene Wert, sonst der aus dem Charakterbau –
+ * so zeigt Weltwerk (Werte-Block, Spieltisch, Begegnung) dieselben Zahlen wie der Bogen. Gespeichert als Eintrag wird
+ * davon nichts; ändert der Spielleiter ein Feld im Werte-Block, wird erst das ein eigener Wert (statsToEntries).
+ */
+function mirrorValues(stats: Stats, e: CharEntries, fields: readonly StatField[], derived: Record<string, StatValue>): Stats {
+  const values: Record<string, StatValue> = { ...stats.values };
+  for (const f of fields) {
+    if (f.type === 'formula') continue;
+    const entry = e[P.value(f.id)];
+    const own = entry ? sheetValue(entry.v) : undefined;
+    const v = own ?? derived[f.id];
+    if (v === undefined) delete values[f.id];
+    else values[f.id] = v;
+  }
+  return canonicalJson(values as unknown as Json) === canonicalJson(stats.values as unknown as Json) ? stats : { ...stats, values };
+}
+
 /** Fehlende Blöcke der Figur am Ende der Hauptseite ergänzen (nie Daten verlieren) – der Text davor bleibt. */
 function withBlocks(page: Page, doc: CharDoc, sets: readonly FieldSet[]): Page {
   const add: DocNode[] = [];
@@ -216,7 +240,7 @@ function withBlocks(page: Page, doc: CharDoc, sets: readonly FieldSet[]): Page {
  * Den Stand und die Einträge einer Figur in das Gerüst übernehmen: verschmelzen, Verdrängtes in den Verlauf, Werte in
  * den Werte-Block, Name in den Titel. Die Blöcke selbst werden nur mit replaceInlineBlockInPage ersetzt.
  */
-function absorb(page: Page, incoming: IncomingChar, sets: readonly FieldSet[], outbox: boolean): ApplyResult {
+function absorb(page: Page, incoming: IncomingChar, sets: readonly FieldSet[], outbox: boolean, derive?: DeriveValues): ApplyResult {
   const first = characterBlock(page);
   const statsBefore = statsBlockOf(page);
   const prepared = withBlocks(page, first?.char ?? { id: page.id.slice(CHAR_PAGE_PREFIX.length), owner: incoming.owner ?? '', rev: 0, e: {} }, sets);
@@ -236,7 +260,11 @@ function absorb(page: Page, incoming: IncomingChar, sets: readonly FieldSet[], o
   const nextBlock: CharacterBlock = { ...block, char, history: addHistory(block.history, lost) };
   if (outbox) nextBlock.outbox = mergeEntries(block.outbox ?? {}, incoming.e).merged;
   // Ein neu angelegter Werte-Block bekommt alle Werte, nicht nur die gerade geänderten.
-  const stats = projectValues(statsBlock.stats, merged, statsBefore ? changed : Object.keys(merged), fieldsFor(statsBlock.stats, sets));
+  const fields = fieldsFor(statsBlock.stats, sets);
+  const derived = derive?.(merged, fields) ?? null;
+  const stats = derived
+    ? mirrorValues(statsBlock.stats, merged, fields, derived)
+    : projectValues(statsBlock.stats, merged, statsBefore ? changed : Object.keys(merged), fields);
 
   let next: Page | null = replaceInlineBlockInPage(prepared, block.id, nextBlock);
   if (next && stats !== statsBlock.stats) next = replaceInlineBlockInPage(next, statsBlock.id, { ...statsBlock, stats });
@@ -259,16 +287,32 @@ function absorb(page: Page, incoming: IncomingChar, sets: readonly FieldSet[], o
  * Einträge vom Dienst (char, auch ganz bei sync) auf die Seite der Figur anwenden. Der Seitentext bleibt unberührt;
  * fehlen die Blöcke der Figur, kommen sie ans Ende. Rechnungsergebnisse werden nie gespeichert.
  */
-export function applyCharToPage(page: Page, incoming: IncomingChar, sets: readonly FieldSet[]): ApplyResult {
-  return absorb(page, incoming, sets, false);
+export function applyCharToPage(page: Page, incoming: IncomingChar, sets: readonly FieldSet[], derive?: DeriveValues): ApplyResult {
+  return absorb(page, incoming, sets, false, derive);
 }
 
 /**
  * Änderungen des Spielleiters (z. B. aus `pageChangeEntries`) übernehmen: wie applyCharToPage, zusätzlich in den
  * Ausgang, bis der Dienst sie bestätigt (`ackOutbox`).
  */
-export function commitLocalEntries(page: Page, entries: CharEntries, sets: readonly FieldSet[]): ApplyResult {
-  return absorb(page, { e: entries }, sets, true);
+export function commitLocalEntries(page: Page, entries: CharEntries, sets: readonly FieldSet[], derive?: DeriveValues): ApplyResult {
+  return absorb(page, { e: entries }, sets, true, derive);
+}
+
+/**
+ * Werte-Block einer gebauten Figur neu spiegeln, wenn sich nur das Regelwerk geändert hat (Einträge gleich). Die neue
+ * Seite, oder null, wenn nichts zu tun ist (Figur ohne Wahlen, Blöcke fehlen, Werte schon gleich).
+ */
+export function refreshDerivedStats(page: Page, sets: readonly FieldSet[], derive: DeriveValues): Page | null {
+  const block = characterBlock(page);
+  const statsBlock = statsBlockOf(page);
+  if (!block || !statsBlock) return null;
+  const fields = fieldsFor(statsBlock.stats, sets);
+  const derived = derive(block.char.e, fields);
+  if (!derived) return null;
+  const stats = mirrorValues(statsBlock.stats, block.char.e, fields, derived);
+  if (stats === statsBlock.stats) return null;
+  return replaceInlineBlockInPage(page, statsBlock.id, { ...statsBlock, stats });
 }
 
 /** Bestätigung des Dienstes: bestätigte Einträge verlassen den Ausgang; rev steigt mit. */
@@ -317,7 +361,7 @@ export function statsToEntries(old: Stats, next: Stats, fields: readonly StatFie
  * Was der Spielleiter auf der Seite einer Figur geändert hat, als Einträge: Titel → Name, Werte-Block → Werte. Der
  * übrige Text zählt nie (er geht nie hinaus). Leer, wenn nichts davon geändert ist.
  */
-export function pageChangeEntries(old: Page, next: Page, sets: readonly FieldSet[], s: Stamp): CharEntries {
+export function pageChangeEntries(old: Page, next: Page, sets: readonly FieldSet[], s: Stamp, derive?: DeriveValues): CharEntries {
   const out: CharEntries = {};
   if (next.title.trim() !== old.title.trim() && next.title.trim() !== '') {
     const known = characterBlock(next)?.char.e[P.name]?.v;
@@ -325,7 +369,20 @@ export function pageChangeEntries(old: Page, next: Page, sets: readonly FieldSet
   }
   const a = statsBlockOf(old);
   const b = statsBlockOf(next);
-  if (a && b && a.stats !== b.stats) Object.assign(out, statsToEntries(a.stats, b.stats, fieldsFor(b.stats, sets), s));
+  if (a && b && a.stats !== b.stats) {
+    const fields = fieldsFor(b.stats, sets);
+    const stats = statsToEntries(a.stats, b.stats, fields, s);
+    // Gebaute Figur: ein Wert gleich dem aus dem Charakterbau ist kein eigener Wert (wie valueChanges im Bogen).
+    const e = characterBlock(next)?.char.e ?? {};
+    const derived = derive?.(e, fields) ?? null;
+    for (const [path, entry] of Object.entries(stats)) {
+      const p = parseCharPath(path);
+      const rule = p?.kind === 'value' && derived ? derived[p.field] : undefined;
+      if (rule !== undefined && entry.v !== null && canonicalJson(entry.v) === canonicalJson(statJson(rule))) {
+        if (e[path] && e[path].v !== null) out[path] = { v: null, s };
+      } else out[path] = entry;
+    }
+  }
   return out;
 }
 

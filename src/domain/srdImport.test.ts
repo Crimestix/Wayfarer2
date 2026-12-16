@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { BlockData } from './blocks';
 import { formulaResults } from './formula';
 import { newPage } from './pages';
+import { emptyRule } from './ruleBlocks';
 import { ENTRY_MARKS, STATBLOCK } from './statblock';
 import { findFieldSets, boundDef, fieldsOf, layoutOf, lifeOf, reviveLayout, type Stats } from './stats';
 import { buildTree } from './tree';
@@ -18,7 +19,7 @@ import {
 const structure = Object.values(import.meta.glob('../../content/srd-5.2.1/de/structure.json', { eager: true, import: 'default' }))[0] as SrdStructure;
 
 const file = <C extends keyof SrdSnapshot>(category: C, entries: NonNullable<SrdSnapshot[C]>['entries']): SrdFile<C> =>
-  ({ format: 1, source: 'srd-5.2.1', lang: 'de', category, entries }) as SrdFile<C>;
+  ({ format: 2, source: 'srd-5.2.1', lang: 'de', category, entries }) as SrdFile<C>;
 
 const line = (score: number) => ({ score, mod: Math.floor((score - 10) / 2), save: Math.floor((score - 10) / 2) });
 
@@ -289,7 +290,8 @@ describe('Übernahme: Seiten aus dem Datenstand', () => {
   it('leere Vorlagen aus denselben Bausteinen, Werte an die Feldliste gebunden, ohne Werte', () => {
     const tpl = byId(pages, 'srd521-template-class');
     expect(tpl).toMatchObject({ isTemplate: true, area: null, parentId: null, title: 'Klasse' });
-    const [stats, levels] = blocks(tpl.content);
+    const [stats, rule, levels] = blocks(tpl.content);
+    expect(rule).toEqual({ kind: 'rule', id: 'srd521-template-class-rule', rule: emptyRule('class') });
     expect(stats?.kind === 'stats' && stats.stats).toMatchObject({ def: { page: 'srd521-page-field-sets', key: 'srd521-fs-class' }, values: {} });
     expect(stats?.kind === 'stats' && stats.stats.define).toBeUndefined();
     expect(levels?.kind === 'levels' && levels.levels.rows).toEqual([]);

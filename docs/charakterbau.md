@@ -357,3 +357,314 @@ Weltwerk bekommt:
 - **Umbenannte Felder brechen Rechnungen:** Aufbau und Sync nutzen Kennungen; rulesHints meldet Rechnungsfehler.
 - **Ein geändertes Regelwerk ändert bestehende Figuren:** die App zeigt nach einem neuen Stand „Geändert durch das Regelwerk: …“.
 - **Öffentliches Repository:** nur erfundene Testwelten und Namen.
+
+## Vertrag Charakterbau (Stand 16. 12. 2026)
+
+Auftrag des Spielleiters (16. 12.): „Den D&D-Beyond-Charakterersteller, nur in der eigenen Welt. Neue Klasse,
+Unterklasse, Spezies, Hintergrund, Talent oder Fähigkeit baue ich in Weltwerk mit interaktiven Blöcken wie /Fähigkeit,
+ohne Code. Was im Regelwerk steht, benutzt der Charakterersteller in der Spieler-App direkt.“ Dieser Abschnitt ist der
+Vertrag, auf dem alle Teile gebaut werden. Er geht dem Entwurf oben (Abschnitte 3–9) vor, wo beide sich widersprechen.
+
+**Abweichungen vom Entwurf oben, bewusst:**
+- Statt eines regelunabhängigen Bausteins „Aufbau“ gibt es **Regelbausteine je Sorte** (Klasse, Unterklasse,
+  Spezies, Hintergrund, Talent, Fähigkeit) mit 5E-Formularen (Entscheidung 4 erlaubt 5E-Wissen im Code).
+- Die 5E-Deutung des SRD geschieht **zur Bauzeit** im Umsetzer `scripts/srd/regelbausteine.mjs` (Daten von Hand in
+  `regelbausteine-daten.mjs`, kein Buchtext); der Schnappschuss ist seitdem **Format 2** (Feld `rules`, FORMAT.md § 12).
+  Weltwerk bildet die Bausteine nur noch generisch auf Seiten ab (`srdRuleBlocks` in src/domain/srdRules.ts). Es gibt
+  keine `ruleExtras.json`.
+- Pfade der Wahlen: siehe 3 (`lvl/<n>` je Charakterstufe statt `lvl/<i>` mit Unterklasse; Unterklasse unter `sub/…`).
+- Der Dienst muss für die Wahlen **nicht** geändert werden (alle Pfade passen in `isCharPath`); nur für das Regelpaket.
+
+### 1. Dateien (neu oder erweitert) und Arbeitspakete
+
+Festgelegt (Typen, Konstanten, Pfade, Signaturen): `src/domain/ruleBlocks.ts`, `src/domain/build.ts`,
+`src/domain/rulesPackage.ts`, `src/domain/character.ts`, `src/domain/srdRules.ts`, Testwelt
+`src/domain/__fixtures__/rulesWorld.ts`, Tests `src/domain/ruleBlocks.test.ts`; `BlockData` kennt `kind: 'rule'`
+(blocks.ts), `Page.playerHidden?: true` (types.ts), `HelloMessage.rules`, Nachricht `{t:'rules'}` in beide Richtungen und
+`RulesRelease` (playerProtocol.ts, nur Typen). Rümpfe mit `throw new Error('TODO …')` füllen die Pakete:
+
+| Paket | Inhalt | Dateien (nur diese anfassen) |
+|---|---|---|
+| A Ableitung | deriveCharacter, derivedFieldValues, sheetDerived, chooseClassChanges, equipChanges, finishBuildChanges; Bogen führt Ableitung und eigene Werte zusammen (5) | src/domain/character.ts(+test), src/domain/sheet.ts(+test), src/sheet/* |
+| B Weltwerk | Formulare der Regelbausteine, „/“-Menü, buildRulesPackage/playerDoc/isPlayerVisible, Freigeben, „Für Spieler ausblenden“, CharacterBlock mit Ableitung | src/domain/rulesPackage.ts(+test), src/editor/RuleBlock.tsx (neu), src/editor/Blocks.tsx, src/editor/commands.ts, src/editor/CharacterBlock.tsx, src/ui/Players.tsx, src/ui/playerLink.ts, src/ui/Tree.tsx (Menü), src/storage/store.ts (playerHidden) |
+| C SRD und Dienst | Umsetzer regelbausteine.mjs (Format 2), srdRuleBlocks, Übernahme mit Bausteinen, planRuleBackfill + Knopf; Dienst `regeln/<hash>`, Nachricht rules, Parser | scripts/srd/regelbausteine(-daten).mjs, content/srd-5.2.1/de/*.json, src/domain/srdRules.ts(+test gegen echten Schnappschuss), src/domain/srdImport.ts, src/ui/SrdImport.tsx, dienst/src/index.ts, src/domain/playerProtocol.ts (parse*), src/domain/playerProtocol.test.ts |
+| D Spieler-App | Regelpaket laden und offline halten, Bauassistent (8), Weg zum Bogen | spieler/rulesCache.ts (neu), spieler/screens/Build*.tsx (neu), spieler/main.tsx, spieler/session.ts, spieler/useTable.ts, spieler/styles.css |
+
+Wer eine Funktion eines anderen Pakets braucht, programmiert gegen die Signatur; die Testwelt dient als Eingabe.
+
+### 2. Regelbausteine (src/domain/ruleBlocks.ts)
+
+Block im Text: `{ kind: 'rule', id, rule: RuleBlock }` (Typ `RuleBlockData`). Lesen immer über `reviveRuleBlock` /
+`reviveRuleBlockData` – Unlesbares (z. B. aus einer neueren Fassung) bleibt unter `rule.rest` erhalten und wird beim
+Speichern mitgeschrieben (nie Daten verlieren). Der normale Seitentext bleibt der Regeltext, den Spieler in den
+Karten lesen.
+
+**Varianten** (`RuleVariant`), alle mit `choices: Choice[]` und `effects: Effect[]`:
+- `class`: `hitDie` (6/8/10/12), `primary` (nur Anzeige), `spellcasting` (Attribut oder null), `subclassLevel`
+  (Vorgabe 3), `equipment: EquipOption[]` (A/B … mit Gegenständen und Gold). Rettungswürfe, Rüstung, Waffen, Werkzeuge
+  sind Wirkungen `prof`; die Fertigkeitenwahl ist die Wahl mit Kennung `skills`. Das Formular zeigt sie trotzdem als
+  eigene Zeilen („Rettungswürfe: [Ges] [Wei]“, „Fertigkeiten: wähle [2] aus …“).
+- `subclass`: gilt ab `subclassLevel` der Elternklasse.
+- `species`: `size` (eine oder mehrere zur Wahl), `speed` (m), `creatureType`.
+- `background`: `abilities` (drei für +2/+1 oder +1/+1/+1), `feat` ({page, param?}), `equipment`.
+- `feat`: `category` (origin/general/fighting-style/epic-boon), `prerequisite` (Text, nur Hinweis), `minLevel?`,
+  `repeatable`.
+- `feature`: `levels` (erste = erhalten, weitere = Wahlen kommen wieder, z. B. [4, 8, 12]).
+
+**Wo Bausteine liegen** (keine neuen Seitentypen, der Baum bleibt frei):
+- Höchstens ein Kopf-Baustein (alles außer `feature`) je Seite; weitere ergeben einen Hinweis im Formular.
+- Unterklassen = Unterseiten der Klasse mit Kopf `subclass`.
+- Fähigkeiten einer Quelle (Klasse, Unterklasse, Spezies, Hintergrund, Talent) = `feature`-Bausteine **auf der Seite
+  selbst** (eingebettet, z. B. Merkmale der Spezies, die im SRD Abschnitte sind) und **auf Unterseiten** (rekursiv,
+  aber nicht in einen Zweig mit eigenem Kopf-Baustein hinein – also nicht in Unterklassen).
+- Seiten, die eine Verweis-Spalte des Stufen-Blocks (jede Spalte vom Typ `refs`) auf Stufe ≤ n nennt, aber keinen
+  `feature`-Baustein tragen, erscheinen als reine Textkarte dieser Stufe (ohne Wahlen). So funktioniert eine Klasse
+  auch ganz ohne Fähigkeits-Bausteine.
+
+**Stufen zählen** wie die Quelle: Klassenstufe für Klasse, Unterklasse, deren Fähigkeiten und dort gewährte Talente;
+sonst Charakterstufe. `Effect.level` = ab wann eine Wirkung gilt (fehlt = erste Stufe der Quelle).
+
+**Wahl** (`Choice`): `id` (/^[A-Za-z0-9_-]{1,40}$/, eindeutig auf der Seite über alle Bausteine, nie umbenennen – das
+Formular vergibt `c` + 8 Zeichen aus makeId), `label`, `count` (Zahl oder `{column}` = Zuwachs einer Spalte des
+Stufen-Blocks der Klasse, z. B. `srd521-c-cantrips`), `at?` (Stufen), `optional?`, `from` (`ChoiceFrom`):
+`list` (Möglichkeiten mit eigenen Wirkungen, `page?`, höchstens eine Ebene weiterer Wahlen) · `skills` (`only?`,
+`expertise?`) · `abilities` (`only?`, `amount`, `maxPer?`, `max?`) · `languages` (`only?`, `rare?`) · `tools` (`only?`) ·
+`weapons` (`categories?`, `mastery?`, `melee?` – nur Nahkampfwaffen, z. B. Barbar) · `pages` (`under?`, `kind?`, `variant?`, `featCategory?`) · `spells`
+(`classPage?` – fehlt = Klasse der Quelle bzw. `param` der Gewährung, `minLevel`, `maxLevel`, `mode`, `ability?`).
+
+**Wirkung** (`Effect`, diskriminiert über `t`): `prof` (what: skill/save/armor/weapon/tool/language, ids) ·
+`expertise` · `ability` (amount, max) · `acBase` (base + Attribute, shield) · `acBonus` (armored?) · `speed` (mode,
+meters, set/add) · `sense` (darkvision/blindsight/tremorsense/truesight, meters) · `resist` (damage[], immune?) ·
+`spell` (Seite, prepared/known, ability?) · `hpPerLevel` · `mastery` (Waffen-Seiten) · `grant` (Seite, param?) ·
+`note` (Hinweis zum Selbsteintragen). Kennungen außerhalb der Listen (eigene Sprache, eigenes Werkzeug) sind erlaubt
+und werden so gezeigt, wie sie geschrieben sind. **Was sich nicht fassen lässt, bleibt Text** und wird ein `note`.
+
+### 3. Wahlen der Figur (src/domain/build.ts)
+
+Einträge in charDoc neben `P` (name, img, notes, v/…, inv/…, st/…). Alle Pfade passen in `isCharPath`.
+
+| Pfad | Wert |
+|---|---|
+| `lvl/<n>` (n = 1, 2 …, lückenlos) | `{cls: Klassenseite, hp: Wurf ohne Kon \| null}` – Stufe 1: null (Höchstes des Würfels) |
+| `sub/<Klassenseite>` | Unterklassenseite |
+| `sp`, `bg` | Spezies-, Hintergrundseite |
+| `abil/method` | 'standard' \| 'pointbuy' \| 'roll' \| 'free' |
+| `abil/<str…cha>` | Grundwert vor Boni |
+| `abil/bonus-<str…cha>` | Zusatzbonus aus der Rechentafel |
+| `abil/rolls` | gewürfelte Summen (nur zum Ansehen) |
+| `choice/<Quellseite>/<Wahl>/<Stufe>` | string[] – Kennungen der Möglichkeiten (Attribute mit Wiederholung: `['wis','wis','con']`) |
+| `choice/<Seite>/<Wahl>/<Stufe>-<Mal>` | dasselbe für eine gewährte Seite (Talent …); `<Mal>` = `instanceTag(wer gewährt)` – dasselbe Talent zweimal hat je Mal eigene Wahlen, ein anderer Hintergrund mit demselben Talent beginnt leer |
+| `equip/<Quellseite>` | 'A' \| 'B' … \| 'gold' |
+| `st/built` | true nach „Zum Bogen“ |
+
+- Quellseite = Seite, die den Baustein mit der Wahl trägt (bei eingebetteten Fähigkeiten die Seite der Spezies …);
+  `_base` (BASE_SOURCE) für die zwei Standardsprachen jeder Figur.
+- Eingebaute Wahlen (bildet die Ableitung, nicht im Baustein): Unterklasse (`sub/…`), Größe `size` (Spezies mit
+  mehreren Größen), Attribute `abilities` des Hintergrunds (count 3, amount 1, maxPer 2), Sprachen `languages` (`_base`,
+  count 2, Standardsprachen; Gemeinsprache immer).
+- Aufstieg später (Entscheidung 3) hängt nur `lvl/<n+1>` an (mit `hp` = Würfelwurf, Entscheidung 7); Wahlen der neuen
+  Stufe bekommen ihre eigene `<Stufe>`. Stufe-1-Bau braucht keine Freigabe (der Dienst prüft heute keine Stufen).
+- Wechsel (andere Klasse, anderer Hintergrund): alte Wahlen bleiben gespeichert, erscheinen nur unter „Verwaiste
+  Wahlen“ (`Derived.orphaned`) und gelten wieder, wenn man zurückwechselt.
+- Startausrüstung: Gegenstände mit fester Kennung `equipItemId(Quelle, i)`; ein Wechsel macht die alten zu
+  Grabsteinen (Präfix `equipItemPrefix`) und verrechnet das Gold als Unterschied auf `st/gp`.
+
+### 4. Ableitung (src/domain/character.ts)
+
+`deriveCharacter(rules: RulesLookup, e: CharEntries): Derived` – rein. `rules` ist in der App das Verzeichnis des
+Regelpakets, in Weltwerk `rulesLookup(buildRulesPackage(ws.all(), {now: 0, texts: false}).index.pages)` (gemerkt je
+Stand der Seiten). 5E-Regeln (fest):
+- Stufe = Anzahl `lvl/*`. Klassenstufen über `classLevels`.
+- **TP**: Stufe 1 = Trefferwürfel der ersten Klasse + Kon-Mod; je weitere Stufe `hp` + Kon-Mod (mindestens 1; fehlt der
+  Wurf: nichts dazu, Hinweis „Stufe n: TP-Wurf fehlt“); plus `hpPerLevel` × Stufe. Wert `hp` = `{cur: max, max}`.
+  `hit-dice` als Text („1W8“, „2W8 + 1W10“).
+- **Attribute**: Grundwert + Boni (Hintergrund-Wahl, `ability`-Wirkungen, `abilities`-Wahlen) + Zusatzbonus; über der
+  Obergrenze (20 bzw. `max`) nur Hinweis. Rettungswurf-Übung aus `prof save` der ersten Klasse und aus anderen Quellen.
+- **Fertigkeiten**: Übung 1 aus `prof skill`/Wahlen, 2 bei Expertise. **Sprachen**, **Übungen** (Rüstung, Waffen,
+  Werkzeuge) als Text für die Felder `languages`/`proficiencies`.
+- **RK**: angelegte Rüstung aus dem Inventar (`inv/*/ref` → `RulesPage.item.armor`: base + Ges-Mod bis `dexMax`) –
+  sonst das Höchste aus 10 + Ges-Mod und allen `acBase`; Schild +2 (nicht bei `acBase.shield = false`); `acBonus` dazu
+  (`armored` nur mit Rüstung). Rüstung ohne Übung oder ohne genug Stärke: Hinweis.
+- **Bewegung** zu Fuß aus der Spezies, `speed set` (höchstes) und `add`; Text „9 m“ (deutsch, „10,5 m“). **Größe** aus
+  Spezies (bzw. Wahl `size`).
+- **Fähigkeiten** sammeln wie in 2; jede wird eine `GrantedFeature` mit Stufe und den Pfaden ihrer Wahlen.
+- **Wahlen**: Stufen = `at` ?? `FeatureRule.levels` ?? erste Stufe der Quelle; bei `count: {column}` jede Stufe ≤ n, auf
+  der die Spalte steigt (Anzahl = Zuwachs). Optionen: Fertigkeiten/Attribute/Sprachen/Werkzeuge aus den Listen in
+  ruleBlocks; Waffen = Seiten mit `item.weapon` (Hinweis = Meisterschaft); Seiten = Abfrage über Baum/Art/Variante;
+  Zauber = Seiten mit `spell.classes` ∋ Klasse und Grad im Bereich. Schon Gehabtes wird nie gesperrt, nur
+  `hint: „schon geübt (Hintergrund)“`. Voraussetzungen von Talenten: nur Hinweis.
+- Gewährte Seiten (`grant`, Talent des Hintergrunds, gewählte Seite, Möglichkeit mit `page`) bringen ihre Bausteine mit.
+  `param` (z. B. Klasse der Zauberliste) gilt für deren `spells`-Wahlen ohne `classPage`.
+- Fehlt eine Seite im Paket: Hinweis, nie Fehler. Unbekannte Pfade bleiben in den Einträgen.
+
+Für den Bogen: `sheetDerived(fields, d, rules): SheetDerived` (Werte nach Feldkennung über `derivedFieldValues` –
+findField wie im Bogen: `srd521-f-<key>`, sonst Name; nie Rechnungsfelder –, Kopfzeile, Sinne, Verteidigung,
+Merkmale, Zauber, Anzahl offener Wahlen, Hinweise).
+
+Eingaben des Assistenten → `CharChanges` (gestempelt wie heute mit `stampChanges`): `chooseClassChanges`,
+`choiceChanges(path, picked)`, `equipChanges(rules, e, source, pick)`, `finishBuildChanges(fields, d, e)` (setzt
+`st/built` und, wenn noch keine eigenen TP stehen, `v/<TP-Feld> = {cur: max, max}` – damit Spieltisch und Weltwerk die
+TP sofort sehen). Name, Bild, Attribute (`abil/*`), `sp`, `bg`, `sub/*` schreibt der Assistent direkt über `B`.
+
+### 5. Bogen: Ableitung und eigene Werte (src/domain/sheet.ts, Paket A)
+
+- `sheetModel(fieldSet, e, derived?: SheetDerived | null)`: gerechnet wird über `formulaResults` auf
+  `{...derived.values, ...eigene v/…}` – **eigene Werte gehen immer vor** (Entscheidung 2 bleibt).
+- `SheetCell.rule?: string` und `ProfCell.rule?: number`: der Wert der Ableitung, wenn ein eigener Wert davon abweicht.
+  Der Bogen zeigt dann unauffällig „Regel: 14“; Antippen = eigenen Wert entfernen (Grabstein, der Wert folgt wieder
+  dem Regelwerk).
+- `valueChanges(fieldSet, e, field, raw, derived?)` und `profChanges(p, to?)`: gleicht die Eingabe der Ableitung,
+  wird der eigene Wert gelöscht statt gespeichert (wie dropDerived bei Vorgabe-Rechnungen).
+- TP: ohne eigenen Vorrat gilt der der Ableitung (`set: true`); `HpState.rule?: number` = höchste TP der Ableitung,
+  wenn die eigenen abweichen (nach einem Aufstieg).
+- Kopfzeile: eigener Text `st/species|class|background` vor `derived.identity`. Sinne/Verteidigung/Merkmale aus
+  `SheetDerived` zusätzlich in ihren Abschnitten.
+- Ohne Regelpaket (`derived` null) bleibt alles wie heute (Bogen von Hand).
+- Weltwerk: der Werte-Block der Figurenseite spiegelt bei einer gebauten Figur **eigene Werte und, wo keiner steht,
+  die Werte der Ableitung** (Stä 15, RK 13, Bewegung 10 m … – Durchlauf 16. 12.). Dafür nimmt charPage eine Funktion
+  `DeriveValues = (e, fields) => Record<feldId, StatValue> | null` (in ui/playerLink: `characterDerived(campaignRulesOf(ws),
+  fields, e)?.values`), genutzt von `applyCharToPage`, `commitLocalEntries` und `pageChangeEntries`; eine Eingabe im
+  Werte-Block, die der Ableitung gleicht, wird kein eigener Wert (steht einer, wird er entfernt). Ändert sich nur das
+  Regelwerk, zieht `refreshDerivedStats` die Werte-Blöcke nach (nach jeder Änderung in der Kampagne, nie während er
+  tippt) – Einträge entstehen dabei keine. Ohne Wahlen (Figur von Hand) bleibt es bei den eigenen Werten. Der Baustein
+  `character` zeigt den Bogen mit `derived` aus den Seiten der Kampagne – dieselbe Rechnung wie auf dem Handy.
+- Eigene TP gehen vor: legt der Bogen TP an, bleiben sie nach einer Regeländerung stehen; der Bogen zeigt dann ruhig
+  „Regel: höchstens n TP“.
+
+### 6. Weltwerk (Paket B, Formulare: Paket B)
+
+- **„/“-Menü**: „Klasse“, „Unterklasse“, „Spezies“, „Hintergrund“, „Talent“, „Fähigkeit“ (Suchwörter auch Regel,
+  Merkmal, Feat) fügen `{kind:'rule', id: makeId(), rule: emptyRule(variant)}` ein. `KINDS` in Blocks.tsx bekommt
+  'rule', `reviveBlockData` nutzt `reviveRuleBlockData`, `blockName` „Klasse“ usw.
+- **Formular** `src/editor/RuleBlock.tsx`: ruhig, wie StatsBlock/LevelsBlock; nur Auswahllisten, Zahlenfelder,
+  Seitenwahl (Suche wie bei Verweisen), nie Code. Kopf je Variante; darunter „Wahlen“ (+ Wahl: Name, Anzahl oder
+  Spalte, Stufen, Quelle mit passenden Feldern) und „Wirkungen“ (+ Wirkung: Art aus EFFECT_NAMES, dann ihre Felder,
+  „ab Stufe“). Startausrüstung: Möglichkeiten A/B … mit Gegenständen (Seite oder Name, Menge) und Gold. Hinweise
+  (doppelte Kennungen, Trefferwürfel fehlt, Fähigkeit ohne Quelle darüber) nur ruhig, nie gesperrt. Ansicht in
+  Einbettung/Fläche: kurze Zusammenfassung („Klasse · W8 · Rettungswürfe Ges, Wei · 2 Fertigkeiten“).
+- **Vorlagen**: die SRD-Vorlagen Klasse, Unterklasse, Merkmal, Spezies, Hintergrund, Talent tragen einen leeren
+  Baustein ihrer Variante (bei Übernahme und Nachtragen) – eine neue Klasse aus der Vorlage hat /Klasse schon.
+- **„Für Spieler ausblenden“** im Rechtsklick-Menü des Baums (und „Für Spieler einblenden“): setzt/entfernt
+  `Page.playerHidden`; gilt samt Unterseiten; kleines Symbol im Baum. store.ts muss das Feld lesen und schreiben.
+- **„Regelwerk für Spieler freigeben“** im Dialog „Spieler am Tisch“ (Players.tsx): Zustand („Noch nicht
+  freigegeben“ / „Freigegeben am … · 1.361 Seiten · 0,5 MB“ / „Regelwerk geändert – neu freigeben“ über
+  `fingerprint`), Hinweise aus `RulesBuild.hints`, Knopf. Ablauf in ui/playerLink.ts: buildRulesPackage → je Stück
+  JSON → gzip (CompressionStream) → SHA-256 → HEAD `regeln/<hash>` → PUT falls 204/404 → Verzeichnis mit
+  `withChunkHashes` ebenso → WS `{t:'rules', rules: {index, at, pages, bytes, blobs}}`. Fingerabdruck und Freigabe
+  in den Einstellungen der Kampagne merken. „Zurückziehen“ = `{t:'rules', rules: null}`.
+- **„Regelbausteine nachtragen“** im Übernahme-Dialog (SrdImport.tsx) bei bestehenden Kampagnen: Liste aus
+  `planRuleBackfill` zeigen, Sicherung anlegen, anwenden; zweiter Lauf: „Alles schon da“.
+
+### 7. Regelpaket und Dienst (src/domain/rulesPackage.ts, Paket B baut, Paket C liefert aus)
+
+- Inhalt: Seiten der Bereiche Regelwerk, Zauber, Gegenstände; ohne Papierkorb, Vorlagen, `playerHidden` (samt
+  Unterseiten); Text über `playerDoc` (ohne `secret`, ohne Blöcke; Verweise nach außerhalb werden Text).
+- Verzeichnis `RulesIndex` (Seiten mit Baum, Arten, Regelbausteinen, Stufen-Block, Zauber/Gegenstand) + Stücke
+  `RulesChunk` (Text je Seite, ≤ RULES_CHUNK_LIMIT = 1,5 MB roh). Gemessen 16. 12.: SRD-Text 3,19 MB roh / 0,43 MB gzip.
+- **Dienst** (`dienst/src/index.ts`): Tabelle `regel(hash TEXT PRIMARY KEY, daten BLOB NOT NULL, am INTEGER NOT NULL)`
+  lazy; Weg `regeln/<sha256>`:
+  - `PUT` nur Spielleiter, `Content-Type: application/gzip`, ≤ RULES_BLOB_LIMIT (1 MB), Prüfsumme der Bytes muss passen,
+    höchstens RULES_BLOB_COUNT (40) Blobs je Freigabe und RULES_TABLE_MAX (16 MB gepackt) je Tisch, alte und neue
+    Freigabe zusammen, solange hochgeladen wird (vorher Ungenannte löschen); 201.
+  - Weltwerk wartet nach `{t:'rules'}` auf die Antwort des Dienstes (8 s); nennt sie ein anderes Verzeichnis, lädt es
+    einmal neu hoch und meldet sonst einen deutschen Fehler.
+  - `HEAD` Spielleiter: 200 vorhanden / 204 fehlt. `GET` Spielleiter und persönliche Spieler (nicht Gäste mit Code):
+    `Cache-Control: private, max-age=31536000, immutable`.
+  - Nachricht `{t:'rules', rules}` vom Spielleiter: nur annehmen, wenn alle `blobs` vorhanden sind; in meta `regeln`
+    speichern; alle Blobs löschen, die `blobs` nicht nennt; an **alle** Geräte `{t:'rules', rules}`. `hello` trägt
+    `rules` (null = keines). Tisch auflösen löscht auch `regel`.
+  - Parser: `parseServerMessage`/`parseClientMessage` lesen 'rules' (RulesRelease prüfen: index 64 hex, blobs ≤ 40 ×
+    64 hex, Zahlen).
+- **Spieler-App** `spieler/rulesCache.ts`: IndexedDB-Speicher „regeln“ (Hash → entpacktes JSON), letzte Freigabe
+  gemerkt; holt nur Fehlendes (DecompressionStream 'gzip'), offline aus dem Speicher; liefert `{release, index,
+  lookup: rulesLookup(index.pages), text(pageId): Promise<RulesText | null>}`. Neue Freigabe → ruhig „Regelwerk
+  aktualisiert“.
+
+### 8. Spieler-App: Bauassistent (Paket D, Vorbild Entscheidung 9)
+
+Mobil zuerst (iPhone), ruhige Weltwerk-Gestaltung (dunkel, Inter, Gold nur für Gewähltes), keine Bilder, Texte oder
+Marken von D&D Beyond. Jeder Schritt schreibt sofort Einträge (wie der Bogen, mit Ausgang); „später entscheiden“
+geht überall; nichts ist Pflicht.
+- Weg: ohne Figur „Charakter anlegen“ → Assistent. Figur ohne `st/built` → Assistent; sonst Bogen mit Knopf
+  „Charakterbau“ im Kopf. Ohne freigegebenes Regelwerk: Hinweis „Der Spielleiter hat das Regelwerk noch nicht
+  freigegeben“ und „Ohne Regelwerk weiter“ (Bogen von Hand wie bisher).
+- Oben immer Bild (antippen = wählen) und Name; Schrittleiste **Einstellungen · 1. Klasse · 2. Hintergrund · 3. Spezies ·
+  4. Attribute · 5. Ausrüstung · Was nun**, seitlich vor/zurück.
+- **Einstellungen**: Verfahren der Attribute (vorbelegt Standardreihe), Name.
+- **Klasse**: Liste mit Suche, gruppiert „Regelwerk“ (`RulesPage.source` gesetzt) und „Eigenes“; Zeile = Name, Quelle, Pfeil; Antippen → Vorschau-Karte mit Regeltext → „Klasse wählen“. Danach:
+  „Charakterstufe 1“, Kasten „Höchste TP / Trefferwürfel“, Klassenname mit ×; Merkmalskarten (Name, „1. Stufe“,
+  „2 Wahlen“, „!“ bei offenen) – aufgeklappt Regeltext (gekürzt, „Mehr zeigen“) und je Wahl ein Auswahlfeld (bei
+  mehreren: mehrere Felder untereinander; Waffenmeisterschaft zeigt die Eigenschaft darunter). Darunter „Auf höheren
+  Stufen (n)“ (zugeklappt, nur lesen). Unterklasse erst ab ihrer Stufe (beim Bau auf Stufe 1 nur als Vorschau).
+- **Hintergrund**: Auswahlfeld, Beschreibung, „Fertigkeiten: …“, „Werkzeuge: …“; Karten „Talent: …“ (mit dessen Wahlen)
+  und „Attributswerte“ (+2/+1 oder +1/+1/+1 aus den drei).
+- **Spezies**: Liste mit Suche wie bei Klassen; danach Name, Kurzbeschreibung, „Spezies ändern“; Karten je Merkmal
+  (Kreaturtyp, Größe, Bewegung, eingebettete Fähigkeiten), Karten mit Wahlen mit „!“.
+- **Attribute**: Verfahren; Standardreihe = sechs Auswahlfelder aus 15/14/13/12/10/8; Punktekauf = „Verbleibende Punkte
+  n / 27“ und Auswahlfelder 8–15; Würfeln = 4W6 (niedrigsten weg) in der App oder echte Würfe eintragen, dann zuordnen;
+  frei = Zahlenfelder. Darunter je Attribut die Rechentafel aus `AbilityBreakdown`: Gesamt, Modifikator, Grundwert,
+  Boni (je Quelle), Zusatzbonus, „Wert überschreiben“ (eigener Wert `v/<Feld>`).
+- **Ausrüstung**: je Quelle (erste Klasse, Hintergrund) „Startausrüstung“ mit A/B/… (Gegenstände + Gold) oder nur Gold;
+  darunter „Aktuelles Inventar (n)“ wie im Bogen.
+- **Was nun**: Zusammenfassung (Spezies Klasse Stufe, TP, RK), offene Wahlen als Liste (antippen = hin), Hinweise,
+  verwaiste Wahlen; „Zum Bogen“ (`finishBuildChanges`).
+
+### 9. SRD (Paket C)
+
+- Umsetzer `node scripts/srd/regelbausteine.mjs` (nach den anderen Umsetzern, ohne PDF, zweiter Lauf ändert nichts):
+  liest die Felder der Einträge (Trefferwürfel, Rettungswürfe, Fertigkeitenwahl samt Namen, Rüstung, Waffen, Werkzeuge,
+  Startausrüstung A/B mit Gold als Zahl, Zauberattribut, Stufe der Unterklasse, Stufen der Merkmale, Größe, Bewegung,
+  Dunkelsicht, Attribute/Talent/Fertigkeiten/Werkzeug/Ausrüstung der Hintergründe, Kategorie/Voraussetzung/wiederholbar
+  der Talente) und die Angaben in `regelbausteine-daten.mjs`: Kampfstil (Seiten der Kategorie fighting-style; Paladin
+  und Waldläufer mit der Alternative Gesegneter/Druidischer Krieger), Waffenmeisterschaft (Spalte oder gedruckte Anzahl),
+  Expertise, Attributswerterhöhung (Talent allgemein; das Talent selbst: zwei Attribute, höchstens 2 auf eines),
+  Zaubertricks und vorbereitete Zauber (Spalten), Göttliche/Urtümliche Ordnung, Druidisch, Diebessprache, Ungerüstete
+  Verteidigung, Anrufungen und Metamagie (Optionen aus den Überschriften), Zirkel des Landes, Abstammungen der Elfen,
+  Gnome, Tieflinge und Drachenblütigen, Riesische Abstammung, Scharfe Sinne, Geschickt, Vielseitig, Zwergische
+  Unverwüstlichkeit und Zähigkeit, Eingeweihter der Magie (Zauberliste über `param` des Hintergrunds), Begabt,
+  Verteidigung, epische Gaben. Was nicht aufgeht, wird ein Hinweis (`note`) und steht im Bericht.
+- Übernahme: Block `{kind:'rule', id: srdRuleBlockId(pageId[, slug]), rule}` direkt nach dem Werte-Block der Seite;
+  Merkmale einer Spezies direkt nach ihrem Absatz (das Regelpaket nimmt den fetten Namen als Titel der Karte); Vorlagen
+  bekommen einen leeren Baustein ihrer Variante. Zauber in einer Verweis-Spalte einer Unterklasse sind ab ihrer Stufe
+  stets vorbereitet (Ableitung). Zauber über dem höchsten Grad mit Plätzen tragen den Hinweis „Grad noch nicht erreicht“.
+- „Regelbausteine nachtragen“ (Dialog „Regelwerk übernehmen …“, `planRuleBackfill`): nur Seiten mit SRD-Herkunft,
+  nicht im Papierkorb, ohne Baustein; Text bleibt; unveränderte Seiten bekommen einen neuen Hash; zweiter Lauf leer.
+- Tests: `src/domain/srdRules.test.ts` über den echten Schnappschuss (alle 12 Klassen mit Trefferwürfel,
+  Rettungswürfen, Fertigkeitenwahl mit jedem Namen, Ausrüstung mit Gold; jede Unterklasse, jedes Merkmal, jede Spezies,
+  jeder Hintergrund, jedes Talent mit Baustein; Kämpfer/Mensch/Soldat und Kleriker/Elf/Akolyth durchgerechnet;
+  Nachtragen).
+
+### 10. Testwelt „Sturmrufer“ und Durchlauf
+
+In Tests: `RULES_WORLD` aus `src/domain/__fixtures__/rulesWorld.ts` (erfunden): Klasse **Sturmrufer** (W8, Rettungswürfe
+Ges/Wei, leichte Rüstung, einfache Waffen, wähle 2 aus Akrobatik/Athletik/Naturkunde/Wahrnehmung/Überlebenskunst,
+Zauberattribut Wei, Unterklasse ab 3, Ausrüstung A = Lederrüstung, Speer, Wetterfahne, 5 GM / B = 50 GM) mit
+Fähigkeiten **Sturmzeichen** (Stufe 1, wähle 1: Donner = Resistenz Schall, Blitz = Resistenz Blitz, Wind = +3 m
+Bewegung), **Himmelsgabe** (Stufe 1, Zaubertricks des Sturmrufers, Anzahl aus Spalte Zaubertricks: 2, auf Stufe 4 +1),
+**Sturmauge** (Stufe 2, Dunkelsicht 18 m), **Attributswerterhöhung** (4, 8: Talent allgemein); Unterklasse **Zirkel des
+Hagels** mit **Hagelschlag** (3, Hinweis); Spezies **Nebelvolk** (klein oder mittelgroß, 9 m, eingebettet Nebelblick =
+Dunkelsicht 18 m und Nebelgabe = wähle Flink +1,5 m oder Zäh +1 TP je Stufe); Hintergrund **Leuchtturmwärter** (Kon,
+Wei, Int; Talent Wachsam im Sturm; Wahrnehmung, Überlebenskunst; Navigationswerkzeug; A = Laterne, 2 Ölflaschen, 8 GM /
+B = 50 GM); Talente **Wachsam im Sturm** (Herkunft, Hinweis) und **Attributswerterhöhung** (allgemein, min. 4. Stufe,
+wiederholbar, 2 × +1, höchstens 2 auf eines); Zauber Funkenflug, Windstoß (Zaubertricks), Donnerruf (Grad 1);
+Gegenstände Lederrüstung (leicht, 11 + Ges), Speer (einfach, Meisterschaft Umstoßen).
+
+Erwartet für eine Figur Sturmrufer 1 / Nebelvolk / Leuchtturmwärter, Standardreihe Wei 15, Ges 14, Kon 13, Int 12,
+Stä 10, Cha 8, Hintergrund +2 Wei +1 Kon, Ausrüstung A angelegt: Wei 17, Kon 14, TP 8 + 2 = 10, RK 11 + 2 = 13,
+Rettungswürfe Ges/Wei geübt, Fertigkeiten Wahrnehmung, Überlebenskunst + 2 gewählte, Dunkelsicht 18 m, 2 Zaubertricks
+offen, Sprachen Gemeinsprache + 2 offen.
+
+**Durchlauf von Hand** (Rechner und Handy, vor dem Verschicken an Spieler): In Weltwerk im Regelwerk eine Seite
+„Sturmrufer“ anlegen, /Klasse einfügen und ausfüllen wie oben, Unterseiten „Sturmzeichen“ und „Himmelsgabe“ mit
+/Fähigkeit und ihren Wahlen, Unterseite „Zirkel des Hagels“ mit /Unterklasse; „Spieler am Tisch“ → „Regelwerk für
+Spieler freigeben“. Am Rechner (Browser) und am Handy mit dem persönlichen Link: Charakter anlegen → Klasse
+„Sturmrufer“ (und in einem zweiten Lauf eine SRD-Klasse, z. B. Kämpfer) → alle Wahlen → Hintergrund → Spezies →
+Attribute (einmal Punktekauf) → Ausrüstung A → Zum Bogen. Prüfen: Bogen zeigt die Zahlen oben; ein eigener Wert zeigt
+„Regel: …“; in Weltwerk steht die Figur in „Gruppe“ mit denselben Zahlen und den TP am Spieltisch; ohne Netz bleibt
+alles und geht später hinaus.
+
+### 11. Später (nicht in diesem Lauf)
+
+Aufstieg nach Freigabe (Entscheidung 3, Ablauf wie Phase 5 oben, Datenmodell steht), Mehrfachklasse (nur erste Klasse
+gibt Rettungswürfe und Ausrüstung – schon so festgelegt), Zauber-Reiter mit Plätzen, Angriffe, Rasten, Initiative-Boni
+(heute Hinweis), Grenzfall: dasselbe Talent zweimal auf derselben Stufe aus zwei Quellen teilt sich seine Wahlen.

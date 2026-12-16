@@ -2,12 +2,14 @@
  * Spieler am Tisch: „Spieler einladen …“ (Einrichten, Einladungslink, Geräte) und der Knopf „Zeigen“ an einer Seite.
  * Der Knopf erscheint erst, wenn ein Tisch eingerichtet ist – vorher ändert sich an Weltwerk nichts.
  */
-import { Cast, Copy, UserRound, X } from 'lucide-react';
-import { useState } from 'react';
+import { BookOpen, Cast, Copy, UserRound, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { displayTitle } from '../domain/pages';
 import { charPageId } from '../domain/charPage';
 import { inviteLink, shareImageLabels, shareImages } from '../domain/playerShare';
 import type { PlayerAccount } from '../domain/playerProtocol';
+import { buildRulesPackage, type RulesBuild } from '../domain/rulesPackage';
+import { releaseLine, releaseState, scopeText, type ReleaseState } from '../domain/rulesRelease';
 import type { Page } from '../domain/types';
 import { useApp, useWorkspace } from './context';
 import { Dialog, Menu, type MenuEntry } from './Menu';
@@ -276,6 +278,8 @@ export function PlayersDialog({ onClose }: { onClose: () => void }) {
         ))}
       </ul>
 
+      <RulesSection />
+
       <div className="pl-section">Gezeigt</div>
       <p className="dialog-text">
         {state.shown ? `Gerade: ${state.shown.title}` : 'Gerade wird nichts gezeigt.'}
@@ -355,6 +359,124 @@ export function PlayersDialog({ onClose }: { onClose: () => void }) {
         </div>
       )}
     </Dialog>
+  );
+}
+
+const RELEASE_TEXT: Record<ReleaseState, string> = {
+  none: 'Noch nicht freigegeben.',
+  released: '',
+  changed: 'Regelwerk geändert – neu freigeben, damit die Spieler den neuen Stand bekommen.',
+  lost: 'Der Dienst kennt die Freigabe nicht mehr – bitte neu freigeben.',
+  other: 'Beim Dienst liegt eine Freigabe von einem anderen Rechner. Gib hier neu frei, um sicher den Stand dieser Kampagne zu schicken.',
+};
+
+/** Wie viele Hinweise der Prüfung gleich zu sehen sind (der Rest aufklappbar). */
+const HINTS_SHOWN = 4;
+
+/**
+ * „Regelwerk für Spieler freigeben“: die Seiten aus Regelwerk, Zauber und Gegenstände – ohne Papierkorb, Vorlagen,
+ * Geheimnisse und „Für Spieler ausgeblendetes“ – gehen in die Spieler-App (für den Charakterbau und zum Nachlesen).
+ * Geprüft wird kurz nach dem Öffnen, damit der Dialog sofort da ist.
+ */
+function RulesSection() {
+  const app = useApp();
+  const ws = useWorkspace();
+  const { link, state } = usePlayerLink(ws);
+  const [build, setBuild] = useState<RulesBuild | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const version = ws.getVersion();
+  useEffect(() => {
+    const t = window.setTimeout(() => setBuild(buildRulesPackage(ws.all(), { now: 0 })), 30);
+    return () => window.clearTimeout(t);
+  }, [ws, version]);
+
+  const live = state.rules;
+  const status = releaseState(state.savedRules, live, build?.fingerprint ?? null);
+  const released = live ?? state.savedRules?.release ?? null;
+  const online = state.status === 'online';
+  const release = () => {
+    if (!build) return;
+    setError(null);
+    link.releaseRules(build).then(
+      () => app.notify({ text: 'Regelwerk freigegeben – die Spieler-App lädt es beim nächsten Öffnen.' }),
+      (e: unknown) => setError(e instanceof Error ? e.message : String(e)),
+    );
+  };
+  const withdraw = () => {
+    setError(null);
+    link.withdrawRules().then(
+      () => {
+        setAsking(false);
+        app.notify({ text: 'Freigabe zurückgezogen.' });
+      },
+      (e: unknown) => setError(e instanceof Error ? e.message : String(e)),
+    );
+  };
+  const hints = build?.hints ?? [];
+  return (
+    <>
+      <div className="pl-section">Regelwerk für Spieler</div>
+      <p className="dialog-text">
+        Für den Charakterbau in der Spieler-App: die Seiten aus Regelwerk, Zauber und Gegenstände. Geheimnisse, Vorlagen und Seiten, die du im Baum „Für Spieler ausblendest“,
+        gehen nicht mit.
+      </p>
+      <p className="dialog-text pl-rules-state">
+        {released && status !== 'none' && status !== 'lost' && <span>{releaseLine(released)}</span>}
+        {RELEASE_TEXT[status] && <span className={status === 'changed' || status === 'lost' ? 'pl-rules-changed' : undefined}>{RELEASE_TEXT[status]}</span>}
+      </p>
+      <p className="dialog-text pl-meta">{build ? `Jetzt: ${scopeText(build.index.pages)}` : 'Prüfe das Regelwerk …'}</p>
+      {hints.length > 0 && (
+        <div className="pl-rules-hints">
+          <small>Hinweise aus der Prüfung (nichts davon hindert die Freigabe):</small>
+          <ul>
+            {hints.slice(0, HINTS_SHOWN).map((h) => (
+              <li key={h}>{h}</li>
+            ))}
+          </ul>
+          {hints.length > HINTS_SHOWN && (
+            <details>
+              <summary>{hints.length - HINTS_SHOWN} weitere</summary>
+              <ul>
+                {hints.slice(HINTS_SHOWN).map((h) => (
+                  <li key={h}>{h}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      )}
+      {error && <p className="dialog-text danger-text">{error}</p>}
+      {asking ? (
+        <div className="dialog-actions">
+          <span className="dialog-text">Die Spieler-App bekommt danach kein Regelwerk mehr; was ein Gerät schon geladen hat, bleibt dort zum Nachlesen. Figuren bleiben.</span>
+          <button type="button" className="btn" onClick={() => setAsking(false)}>
+            Abbrechen
+          </button>
+          <button type="button" className="btn danger" disabled={!online} onClick={withdraw}>
+            Zurückziehen
+          </button>
+        </div>
+      ) : (
+        <div className="dialog-actions pl-actions">
+          {(live || state.savedRules) && (
+            <button type="button" className="btn" disabled={!online || state.releasing !== null} onClick={() => setAsking(true)}>
+              Freigabe zurückziehen …
+            </button>
+          )}
+          <span className="grow" />
+          <button
+            type="button"
+            className={`btn${status === 'released' ? '' : ' primary'}`}
+            disabled={!build || !online || state.releasing !== null}
+            title={online ? undefined : 'Erst, wenn der Dienst verbunden ist'}
+            onClick={release}
+          >
+            <BookOpen size={14} /> {state.releasing ?? (status === 'none' ? 'Regelwerk für Spieler freigeben' : 'Neu freigeben')}
+          </button>
+        </div>
+      )}
+    </>
   );
 }
 

@@ -4,13 +4,15 @@
  * was beim Abgleich verdrängt wurde, mit „zurückholen“.
  */
 import { History, RotateCcw } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { characterDerived } from '../domain/campaignRules';
 import { sameJson } from '../domain/charDoc';
 import { lostBy, ownCharBlock, pathLabel, valueText } from '../domain/charLink';
 import { characterFieldSet, characterSetHint, restoreEntries, sheetFieldSet, type CharacterBlock } from '../domain/charPage';
 import { charName } from '../domain/playerTable';
 import { makeId } from '../domain/pages';
 import { CharacterSheet } from '../sheet/CharacterSheet';
+import { campaignRulesOf } from '../ui/campaignRulesOf';
 import { useApp, useWorkspace } from '../ui/context';
 import { usePlayerLink } from '../ui/playerLink';
 import { useFieldSets } from './fieldSets';
@@ -34,6 +36,9 @@ export function CharacterBlockView({ block, pageId, readOnly = false }: { block:
   const fieldSet = sheetFieldSet(set);
   const e = block.char.e;
   const waiting = block.outbox ? Object.keys(block.outbox).length : 0;
+  // Dieselbe Rechnung wie in der Spieler-App – mit dem Regelwerk aus den eigenen Seiten (nicht erst nach der Freigabe).
+  const rules = campaignRulesOf(ws);
+  const derived = useMemo(() => characterDerived(rules, fieldSet?.fields ?? [], e), [rules, fieldSet, e]);
 
   const imageUrl = (hash: string): string | null => {
     const file = state.images[hash];
@@ -93,6 +98,7 @@ export function CharacterBlockView({ block, pageId, readOnly = false }: { block:
         imageUrl={imageUrl}
         newId={makeId}
         missingHint={characterSetHint(sets) ?? undefined}
+        derived={derived}
         onChange={(changes) => {
           if (editable && pageId) link.editChar(pageId, changes);
         }}

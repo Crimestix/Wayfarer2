@@ -267,3 +267,21 @@ it('übernimmt eine Spielerfigur aus der Zwischenablage nur mit lesbaren Einträ
   expect(reviveBlockData(good)).toMatchObject({ kind: 'character', id: 'pc-a-char', char: { id: 'a', rev: 2 } });
   expect(reviveBlockData({ ...good, char: { id: 'a' } })).toBeNull();
 });
+
+it('legt mit „/Klasse“ und „/Fähigkeit“ Regelbausteine an, die die Zwischenablage überstehen – auch mit Unbekanntem', () => {
+  for (const [q, variant] of [['klasse', 'class'], ['fähigkeit', 'feature'], ['talent', 'feat'], ['spezies', 'species'], ['hintergrund', 'background'], ['unterklasse', 'subclass']] as const) {
+    const a = create();
+    run(a, q);
+    const data = a.state.doc.firstChild?.attrs.data as { kind: string; rule: { variant: string } };
+    expect(data.kind, q).toBe('rule');
+    expect(data.rule.variant, q).toBe(variant);
+    a.destroy();
+  }
+  const a = create({ type: 'doc', content: [{ type: 'wwBlock', attrs: { data: { kind: 'rule', id: 'r1', rule: { variant: 'feature', levels: [2], choices: [], effects: [{ t: 'neu', x: 1 }] } } } }] });
+  const html = a.getHTML();
+  a.destroy();
+  const b = create();
+  b.commands.setContent(html);
+  expect(b.state.doc.firstChild?.attrs.data).toEqual({ kind: 'rule', id: 'r1', rule: { variant: 'feature', levels: [2], choices: [], effects: [], rest: { effects: [{ t: 'neu', x: 1 }] } } });
+  b.destroy();
+});

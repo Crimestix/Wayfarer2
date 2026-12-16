@@ -1,5 +1,5 @@
 {
- "format": 1,
+ "format": 2,
  "source": "srd-5.2.1",
  "lang": "de",
  "category": "feats",
@@ -43,7 +43,31 @@
    "featCategory": "epic-boon",
    "categoryText": "Epische-Gabe-Talent",
    "prerequisite": "min. 19. Stufe",
-   "repeatable": false
+   "repeatable": false,
+   "rules": [
+    {
+     "rule": {
+      "variant": "feat",
+      "choices": [
+       {
+        "id": "ability",
+        "label": "Attributswert",
+        "count": 1,
+        "from": {
+         "from": "abilities",
+         "amount": 1,
+         "max": 30
+        }
+       }
+      ],
+      "effects": [],
+      "category": "epic-boon",
+      "prerequisite": "min. 19. Stufe",
+      "repeatable": false,
+      "minLevel": 19
+     }
+    }
+   ]
   },
   {
    "id": "srd-5.2.1:feats:boon-of-combat-prowess",
@@ -84,7 +108,31 @@
    "featCategory": "epic-boon",
    "categoryText": "Epische-Gabe-Talent",
    "prerequisite": "min. 19. Stufe",
-   "repeatable": false
+   "repeatable": false,
+   "rules": [
+    {
+     "rule": {
+      "variant": "feat",
+      "choices": [
+       {
+        "id": "ability",
+        "label": "Attributswert",
+        "count": 1,
+        "from": {
+         "from": "abilities",
+         "amount": 1,
+         "max": 30
+        }
+       }
+      ],
+      "effects": [],
+      "category": "epic-boon",
+      "prerequisite": "min. 19. Stufe",
+      "repeatable": false,
+      "minLevel": 19
+     }
+    }
+   ]
   },
   {
    "id": "srd-5.2.1:feats:boon-of-the-night-spirit",
@@ -135,7 +183,31 @@
    "featCategory": "epic-boon",
    "categoryText": "Epische-Gabe-Talent",
    "prerequisite": "min. 19. Stufe",
-   "repeatable": false
+   "repeatable": false,
+   "rules": [
+    {
+     "rule": {
+      "variant": "feat",
+      "choices": [
+       {
+        "id": "ability",
+        "label": "Attributswert",
+        "count": 1,
+        "from": {
+         "from": "abilities",
+         "amount": 1,
+         "max": 30
+        }
+       }
+      ],
+      "effects": [],
+      "category": "epic-boon",
+      "prerequisite": "min. 19. Stufe",
+      "repeatable": false,
+      "minLevel": 19
+     }
+    }
+   ]
   },
   {
    "id": "srd-5.2.1:feats:boon-of-fate",
@@ -176,7 +248,31 @@
    "featCategory": "epic-boon",
    "categoryText": "Epische-Gabe-Talent",
    "prerequisite": "min. 19. Stufe",
-   "repeatable": false
+   "repeatable": false,
+   "rules": [
+    {
+     "rule": {
+      "variant": "feat",
+      "choices": [
+       {
+        "id": "ability",
+        "label": "Attributswert",
+        "count": 1,
+        "from": {
+         "from": "abilities",
+         "amount": 1,
+         "max": 30
+        }
+       }
+      ],
+      "effects": [],
+      "category": "epic-boon",
+      "prerequisite": "min. 19. Stufe",
+      "repeatable": false,
+      "minLevel": 19
+     }
+    }
+   ]
   },
   {
    "id": "srd-5.2.1:feats:boon-of-irresistible-offense",
@@ -227,7 +323,35 @@
    "featCategory": "epic-boon",
    "categoryText": "Epische-Gabe-Talent",
    "prerequisite": "min. 19. Stufe",
-   "repeatable": false
+   "repeatable": false,
+   "rules": [
+    {
+     "rule": {
+      "variant": "feat",
+      "choices": [
+       {
+        "id": "ability",
+        "label": "Attributswert",
+        "count": 1,
+        "from": {
+         "from": "abilities",
+         "amount": 1,
+         "max": 30,
+         "only": [
+          "str",
+          "dex"
+         ]
+        }
+       }
+      ],
+      "effects": [],
+      "category": "epic-boon",
+      "prerequisite": "min. 19. Stufe",
+      "repeatable": false,
+      "minLevel": 19
+     }
+    }
+   ]
   },
   {
    "id": "srd-5.2.1:feats:boon-of-truesight",
@@ -268,7 +392,37 @@
    "featCategory": "epic-boon",
    "categoryText": "Epische-Gabe-Talent",
    "prerequisite": "min. 19. Stufe",
-   "repeatable": false
+   "repeatable": false,
+   "rules": [
+    {
+     "rule": {
+      "variant": "feat",
+      "choices": [
+       {
+        "id": "ability",
+        "label": "Attributswert",
+        "count": 1,
+        "from": {
+         "from": "abilities",
+         "amount": 1,
+         "max": 30
+        }
+       }
+      ],
+      "effects": [
+       {
+        "t": "sense",
+        "sense": "truesight",
+        "meters": 18
+       }
+      ],
+      "category": "epic-boon",
+      "prerequisite": "min. 19. Stufe",
+      "repeatable": false,
+      "minLevel": 19
+     }
+    }
+   ]
   },
   {
    "id": "srd-5.2.1:feats:boon-of-spell-recall",
@@ -309,7 +463,36 @@
    "featCategory": "epic-boon",
    "categoryText": "Epische-Gabe-Talent",
    "prerequisite": "min. 19. Stufe, Merkmal Zauberwirken",
-   "repeatable": false
+   "repeatable": false,
+   "rules": [
+    {
+     "rule": {
+      "variant": "feat",
+      "choices": [
+       {
+        "id": "ability",
+        "label": "Attributswert",
+        "count": 1,
+        "from": {
+         "from": "abilities",
+         "amount": 1,
+         "max": 30,
+         "only": [
+          "int",
+          "wis",
+          "cha"
+         ]
+        }
+       }
+      ],
+      "effects": [],
+      "category": "epic-boon",
+      "prerequisite": "min. 19. Stufe, Merkmal Zauberwirken",
+      "repeatable": false,
+      "minLevel": 19
+     }
+    }
+   ]
   },
   {
    "id": "srd-5.2.1:feats:archery",
@@ -330,7 +513,24 @@
    "featCategory": "fighting-style",
    "categoryText": "Kampfstil-Talent",
    "prerequisite": "Kampfstil-Merkmal",
-   "repeatable": false
+   "repeatable": false,
+   "rules": [
+    {
+     "rule": {
+      "variant": "feat",
+      "choices": [],
+      "effects": [
+       {
+        "t": "note",
+        "text": "+2 auf Angriffswürfe mit Fernkampfwaffen."
+       }
+      ],
+      "category": "fighting-style",
+      "prerequisite": "Kampfstil-Merkmal",
+      "repeatable": false
+     }
+    }
+   ]
   },
   {
    "id": "srd-5.2.1:feats:great-weapon-fighting",
@@ -351,7 +551,19 @@
    "featCategory": "fighting-style",
    "categoryText": "Kampfstil-Talent",
    "prerequisite": "Kampfstil-Merkmal",
-   "repeatable": false
+   "repeatable": false,
+   "rules": [
+    {
+     "rule": {
+      "variant": "feat",
+      "choices": [],
+      "effects": [],
+      "category": "fighting-style",
+      "prerequisite": "Kampfstil-Merkmal",
+      "repeatable": false
+     }
+    }
+   ]
   },
   {
    "id": "srd-5.2.1:feats:defense",
@@ -372,7 +584,25 @@
    "featCategory": "fighting-style",
    "categoryText": "Kampfstil-Talent",
    "prerequisite": "Kampfstil-Merkmal",
-   "repeatable": false
+   "repeatable": false,
+   "rules": [
+    {
+     "rule": {
+      "variant": "feat",
+      "choices": [],
+      "effects": [
+       {
+        "t": "acBonus",
+        "amount": 1,
+        "armored": true
+       }
+      ],
+      "category": "fighting-style",
+      "prerequisite": "Kampfstil-Merkmal",
+      "repeatable": false
+     }
+    }
+   ]
   },
   {
    "id": "srd-5.2.1:feats:two-weapon-fighting",
@@ -393,7 +623,19 @@
    "featCategory": "fighting-style",
    "categoryText": "Kampfstil-Talent",
    "prerequisite": "Kampfstil-Merkmal",
-   "repeatable": false
+   "repeatable": false,
+   "rules": [
+    {
+     "rule": {
+      "variant": "feat",
+      "choices": [],
+      "effects": [],
+      "category": "fighting-style",
+      "prerequisite": "Kampfstil-Merkmal",
+      "repeatable": false
+     }
+    }
+   ]
   },
   {
    "id": "srd-5.2.1:feats:ability-score-improvement",
@@ -424,7 +666,32 @@
    "featCategory": "general",
    "categoryText": "Allgemeines Talent",
    "prerequisite": "min. 4. Stufe",
-   "repeatable": true
+   "repeatable": true,
+   "rules": [
+    {
+     "rule": {
+      "variant": "feat",
+      "choices": [
+       {
+        "id": "asi",
+        "label": "Attributswerte (+2 oder +1/+1)",
+        "count": 2,
+        "from": {
+         "from": "abilities",
+         "amount": 1,
+         "maxPer": 2,
+         "max": 20
+        }
+       }
+      ],
+      "effects": [],
+      "category": "general",
+      "prerequisite": "min. 4. Stufe",
+      "repeatable": true,
+      "minLevel": 4
+     }
+    }
+   ]
   },
   {
    "id": "srd-5.2.1:feats:grappler",
@@ -485,7 +752,35 @@
    "featCategory": "general",
    "categoryText": "Allgemeines Talent",
    "prerequisite": "min. 4. Stufe, min. Stärke oder Geschicklichkeit 13",
-   "repeatable": false
+   "repeatable": false,
+   "rules": [
+    {
+     "rule": {
+      "variant": "feat",
+      "choices": [
+       {
+        "id": "ability",
+        "label": "Attributswert",
+        "count": 1,
+        "from": {
+         "from": "abilities",
+         "amount": 1,
+         "max": 20,
+         "only": [
+          "str",
+          "dex"
+         ]
+        }
+       }
+      ],
+      "effects": [],
+      "category": "general",
+      "prerequisite": "min. 4. Stufe, min. Stärke oder Geschicklichkeit 13",
+      "repeatable": false,
+      "minLevel": 4
+     }
+    }
+   ]
   },
   {
    "id": "srd-5.2.1:feats:skilled",
@@ -516,7 +811,33 @@
    "featCategory": "origin",
    "categoryText": "Herkunftstalent",
    "prerequisite": "",
-   "repeatable": true
+   "repeatable": true,
+   "rules": [
+    {
+     "rule": {
+      "variant": "feat",
+      "choices": [
+       {
+        "id": "skills",
+        "label": "Fertigkeiten",
+        "count": 3,
+        "from": {
+         "from": "skills"
+        }
+       }
+      ],
+      "effects": [
+       {
+        "t": "note",
+        "text": "Statt einer Fertigkeit darf es auch ein Werkzeug sein – dann selbst eintragen."
+       }
+      ],
+      "category": "origin",
+      "prerequisite": "",
+      "repeatable": true
+     }
+    }
+   ]
   },
   {
    "id": "srd-5.2.1:feats:magic-initiate",
@@ -577,7 +898,72 @@
    "featCategory": "origin",
    "categoryText": "Herkunftstalent",
    "prerequisite": "",
-   "repeatable": true
+   "repeatable": true,
+   "rules": [
+    {
+     "rule": {
+      "variant": "feat",
+      "choices": [
+       {
+        "id": "cantrips",
+        "label": "Zaubertricks",
+        "count": 2,
+        "from": {
+         "from": "spells",
+         "minLevel": 0,
+         "maxLevel": 0,
+         "mode": "known"
+        }
+       },
+       {
+        "id": "spell",
+        "label": "Zauber des 1. Grades",
+        "count": 1,
+        "from": {
+         "from": "spells",
+         "minLevel": 1,
+         "maxLevel": 1,
+         "mode": "prepared"
+        }
+       },
+       {
+        "id": "ability",
+        "label": "Zauberattribut",
+        "count": 1,
+        "from": {
+         "from": "list",
+         "options": [
+          {
+           "id": "int",
+           "label": "Intelligenz",
+           "effects": []
+          },
+          {
+           "id": "wis",
+           "label": "Weisheit",
+           "effects": []
+          },
+          {
+           "id": "cha",
+           "label": "Charisma",
+           "effects": []
+          }
+         ]
+        }
+       }
+      ],
+      "effects": [
+       {
+        "t": "note",
+        "text": "Zauberliste: Druide, Kleriker oder Magier – die Zauber kommen alle aus derselben Liste."
+       }
+      ],
+      "category": "origin",
+      "prerequisite": "",
+      "repeatable": true
+     }
+    }
+   ]
   },
   {
    "id": "srd-5.2.1:feats:alert",
@@ -618,7 +1004,24 @@
    "featCategory": "origin",
    "categoryText": "Herkunftstalent",
    "prerequisite": "",
-   "repeatable": false
+   "repeatable": false,
+   "rules": [
+    {
+     "rule": {
+      "variant": "feat",
+      "choices": [],
+      "effects": [
+       {
+        "t": "note",
+        "text": "Übungsbonus auf die Initiative."
+       }
+      ],
+      "category": "origin",
+      "prerequisite": "",
+      "repeatable": false
+     }
+    }
+   ]
   },
   {
    "id": "srd-5.2.1:feats:savage-attacker",
@@ -639,7 +1042,19 @@
    "featCategory": "origin",
    "categoryText": "Herkunftstalent",
    "prerequisite": "",
-   "repeatable": false
+   "repeatable": false,
+   "rules": [
+    {
+     "rule": {
+      "variant": "feat",
+      "choices": [],
+      "effects": [],
+      "category": "origin",
+      "prerequisite": "",
+      "repeatable": false
+     }
+    }
+   ]
   }
  ]
 }

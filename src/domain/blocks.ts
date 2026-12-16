@@ -6,6 +6,7 @@ import type { CharDoc, CharEntries, LostValue } from './charDoc';
 import { pageDocs } from './pages';
 import type { Encounter } from './encounter';
 import type { Levels } from './levels';
+import type { RuleBlockData } from './ruleBlocks';
 import type { Inn, Ref } from './rooms';
 import type { ScaleData } from './scale';
 import type { Stats } from './stats';
@@ -27,7 +28,12 @@ export type BlockData =
    * Spielers (`owner`, zum Anzeigen – seine Kennung steht in `char.owner`), Verdrängtes (`history`, höchstens 200,
    * neuestes zuerst) und der Ausgang (`outbox`: Änderungen des Spielleiters, die der Dienst noch nicht bestätigt hat).
    */
-  | { kind: 'character'; id: string; char: CharDoc; owner: string; history: LostValue[]; outbox?: CharEntries };
+  | { kind: 'character'; id: string; char: CharDoc; owner: string; history: LostValue[]; outbox?: CharEntries }
+  /**
+   * Regelbaustein (Klasse, Unterklasse, Spezies, Hintergrund, Talent, Fähigkeit) für den Charakterbau – siehe
+   * domain/ruleBlocks und docs/charakterbau.md („Vertrag Charakterbau“). Lesen immer über reviveRuleBlock.
+   */
+  | RuleBlockData;
 
 /** Blöcke einer Seite, die sich einbetten oder als Fläche zeigen lassen: Seitenleiste, Skalen und Blöcke im Text (ohne Einbettungen). */
 export function blockSources(p: Pick<Page, 'blocks' | 'content' | 'tabs'>): BlockData[] {

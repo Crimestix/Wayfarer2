@@ -1,0 +1,659 @@
+import { describe, expect, it } from 'vitest';
+import { B, BASE_SOURCE, buildView, equipItemId } from './build';
+import { mergeEntries, P, viewOf, type CharEntries } from './charDoc';
+import {
+  abilityMethodChanges,
+  abilityMethodHints,
+  abilityScoreChanges,
+  chooseClassChanges,
+  choicesAt,
+  choiceSlotChanges,
+  clearClassChanges,
+  deriveCharacter,
+  derivedFieldValues,
+  equipChanges,
+  equipLabel,
+  finishBuildChanges,
+  openChoices,
+  openPrerequisite,
+  pointBuyCost,
+  pointBuySpent,
+  roll4d6,
+  ruleList,
+  sheetDerived,
+  standardArrayLeft,
+  toggleChoiceChanges,
+  type Derived,
+} from './character';
+import type { CharacterFieldSet } from './playerProtocol';
+import type { RuleBlock } from './ruleBlocks';
+import { rulesLookup, type RulesPage } from './rulesPackage';
+import { profChanges, sheetModel, stampChanges, valueChanges, type CharChanges } from './sheet';
+import type { SrdStructure } from './srdFormat';
+import { srdFieldId } from './srdFormat';
+import { srdStatField } from './srdImport';
+import {
+  ASI_FEAT,
+  EINGEWEIHTER,
+  FULL_WORLD,
+  GELEHRTER,
+  HAGEL,
+  LEUCHTTURM,
+  NEBELVOLK,
+  RULES_WORLD,
+  STEINVOLK,
+  STURMRUFER,
+  WACHSAM,
+  WAECHTER,
+} from './__fixtures__/rulesWorld';
+
+const structure = Object.values(import.meta.glob('../../content/srd-5.2.1/de/structure.json', { eager: true, import: 'default' }))[0] as SrdStructure;
+const spec = structure.fieldSets.find((f) => f.id === 'srd-5.2.1:fieldset:character');
+if (!spec) throw new Error('Feldliste Spielerfigur fehlt');
+const SET: CharacterFieldSet = { title: spec.name, fields: spec.fields.map(srdStatField), layout: null };
+const id = srdFieldId;
+
+const rules = rulesLookup(FULL_WORLD);
+
+let t = 0;
+/** Änderungen nacheinander anwenden (jede mit einem späteren Stempel) – wie der Assistent. */
+function apply(e: CharEntries, ...all: CharChanges[]): CharEntries {
+  for (const changes of all) e = mergeEntries(e, stampChanges(changes, { at: ++t, n: 0, by: 'g1' })).merged;
+  return e;
+}
+
+/** Das (einzige) Mal einer Wahl einer gewährten Seite. */
+const grantedChoice = (d: Derived, page: string, choiceId: string, level: number) => {
+  const all = choicesAt(d, page, choiceId, level);
+  if (all.length !== 1) throw new Error(`Wahl ${page}/${choiceId}/${level}: ${all.length} Male`);
+  return all[0]!;
+};
+
+const choiceOf = (d: Derived, path: string) => {
+  const c = d.choices.find((x) => x.path === path);
+  if (!c) throw new Error(`Wahl ${path} fehlt (${d.choices.map((x) => x.path).join(', ')})`);
+  return c;
+};
+
+/** Sturmrufer 1 / Nebelvolk / Leuchtturmwärter, Standardreihe, +2 Wei +1 Kon, Ausrüstung A (docs §10). */
+function sturmrufer(): CharEntries {
+  let e = apply({}, { [P.name]: 'Testfigur' }, chooseClassChanges({}, STURMRUFER), { [B.species]: NEBELVOLK, [B.background]: LEUCHTTURM });
+  e = apply(e, abilityMethodChanges(e, 'standard'), {
+    [B.abilityBase('wis')]: 15,
+    [B.abilityBase('dex')]: 14,
+    [B.abilityBase('con')]: 13,
+    [B.abilityBase('int')]: 12,
+    [B.abilityBase('str')]: 10,
+    [B.abilityBase('cha')]: 8,
+  });
+  e = apply(e, { [B.choice(LEUCHTTURM, 'abilities', 1)]: ['wis', 'wis', 'con'] });
+  return apply(e, equipChanges(rules, e, STURMRUFER, 'A'));
+}
+
+describe('Ableitung: Testfigur Sturmrufer (docs §10)', () => {
+  const e = sturmrufer();
+  const d = deriveCharacter(rules, e);
+
+  it('Attribute mit Hintergrund +2/+1', () => {
+    expect(d.abilities.wis).toMatchObject({ base: 15, total: 17, mod: 3, max: 20 });
+    expect(d.abilities.con).toMatchObject({ base: 13, total: 14, mod: 2 });
+    expect(d.abilities.wis.bonuses).toEqual([
+      { source: LEUCHTTURM, title: 'Leuchtturmwärter', amount: 1 },
+      { source: LEUCHTTURM, title: 'Leuchtturmwärter', amount: 1 },
+    ]);
+    expect(d.values.wis).toBe(17);
+    expect(d.values.str).toBe(10);
+  });
+
+  it('TP Stufe 1 = Trefferwürfel + Kon-Mod, RK mit Lederrüstung', () => {
+    expect(d.hp).toEqual({ max: 10, hitDice: '1W8', perLevel: [{ level: 1, amount: 10, rolled: false }] });
+    expect(d.values.hp).toEqual({ cur: 10, max: 10 });
+    expect(d.values['hit-dice']).toBe('1W8');
+    expect(d.values.ac).toBe(13);
+    expect(d.values.level).toBe(1);
+  });
+
+  it('Rettungswürfe, Fertigkeiten, Sprachen, Übungen', () => {
+    expect(d.proficiencies.saves).toEqual(['dex', 'wis']);
+    expect(d.values['dex-save-prof']).toBe(1);
+    expect(d.values['str-save-prof']).toBeUndefined();
+    expect(d.proficiencies.skills).toEqual(['perception', 'survival']);
+    expect(d.values.languages).toBe('Gemeinsprache');
+    expect(d.values.proficiencies).toBe('Rüstung: Leichte Rüstung; Waffen: Einfache Waffen; Werkzeuge: Navigationswerkzeug');
+    expect(d.values.size).toBeUndefined(); // Nebelvolk: klein oder mittelgroß – noch offen
+    expect(d.values.speed).toBe('9 m');
+  });
+
+  it('Sinne, Kopfzeile, gewährte Fähigkeiten mit Stufe', () => {
+    expect(d.senses).toEqual([{ sense: 'darkvision', meters: 18 }]);
+    expect(d.identity).toEqual({ species: 'Nebelvolk', class: 'Sturmrufer 1', background: 'Leuchtturmwärter' });
+    const titles = d.features.map((f) => `${f.title}@${f.level}`);
+    expect(titles).toEqual(expect.arrayContaining(['Sturmrufer@1', 'Sturmzeichen@1', 'Himmelsgabe@1', 'Wachsam im Sturm@1', 'Nebelblick@1', 'Nebelgabe@1']));
+    expect(titles).not.toContain('Sturmauge@2');
+    expect(d.features.find((f) => f.title === 'Nebelgabe')).toMatchObject({ page: NEBELVOLK, block: `${NEBELVOLK}-rule-nebelgabe`, step: 'species' });
+    expect(d.features.find((f) => f.title === 'Sturmzeichen')).toMatchObject({ page: 'tw-sturmzeichen', block: null, step: 'class' });
+    // Auf höheren Stufen: Sturmauge (2) und die Attributswerterhöhung (4); die Unterklasse kommt nicht vor.
+    expect(d.upcoming.map((f) => `${f.title}@${f.level}`)).toEqual(['Sturmauge@2', 'Attributswerterhöhung@4']);
+    expect(d.choices.some((c) => c.path === B.subclass(STURMRUFER))).toBe(false);
+  });
+
+  it('offene Wahlen: 2 Fertigkeiten, Zeichen, 2 Zaubertricks, Nebelgabe, Größe, 2 Sprachen, Hintergrund-Ausrüstung', () => {
+    const open = openChoices(d).map((c) => `${c.path}:${c.missing}`);
+    expect(open).toEqual([
+      `${B.choice(STURMRUFER, 'skills', 1)}:2`,
+      `${B.choice('tw-sturmzeichen', 'zeichen', 1)}:1`,
+      `${B.choice('tw-himmelsgabe', 'zaubertricks', 1)}:2`,
+      `${B.choice(NEBELVOLK, 'gabe', 1)}:1`,
+      `${B.choice(NEBELVOLK, 'size', 1)}:1`,
+      `${B.choice(BASE_SOURCE, 'languages', 1)}:2`,
+      `${B.equip(LEUCHTTURM)}:1`,
+    ]);
+    expect(openChoices(d, 'species')).toHaveLength(2);
+    expect(choiceOf(d, B.equip(STURMRUFER))).toMatchObject({ picked: ['A'], missing: 0, step: 'equipment' });
+    expect(choiceOf(d, B.choice(LEUCHTTURM, 'abilities', 1))).toMatchObject({ count: 3, missing: 0, step: 'background' });
+  });
+
+  it('Möglichkeiten mit ruhigen Hinweisen statt Sperren', () => {
+    const skills = choiceOf(d, B.choice(STURMRUFER, 'skills', 1));
+    expect(skills.options.map((o) => o.label)).toEqual(['Akrobatik', 'Athletik', 'Naturkunde', 'Überlebenskunst', 'Wahrnehmung']);
+    expect(skills.options.find((o) => o.id === 'perception')?.hint).toBe('schon geübt (Leuchtturmwärter)');
+    expect(skills.options.find((o) => o.id === 'nature')?.hint).toBeUndefined();
+    const langs = choiceOf(d, B.choice(BASE_SOURCE, 'languages', 1));
+    expect(langs.options.find((o) => o.id === 'common')?.hint).toBe('schon bekannt (Grundlage)');
+    expect(langs.options.some((o) => o.id === 'abyssal')).toBe(false); // seltene Sprachen nur mit `rare`
+    expect(choiceOf(d, B.choice(NEBELVOLK, 'size', 1)).options.map((o) => o.label)).toEqual(['Klein', 'Mittelgroß']);
+  });
+
+  it('Zauber einer Klasse: nur Zaubertricks des Sturmrufers, Anzahl aus der Spalte', () => {
+    const c = choiceOf(d, B.choice('tw-himmelsgabe', 'zaubertricks', 1));
+    expect(c.count).toBe(2);
+    expect(c.options.map((o) => `${o.label} (${o.note})`)).toEqual(['Funkenflug (Zaubertrick)', 'Windstoß (Zaubertrick)']);
+  });
+
+  it('Zauberwahl ohne passende Zauber: Hinweis mit dem Grund statt still leerer Felder', () => {
+    const world = FULL_WORLD.filter((p) => !p.spell);
+    const d = deriveCharacter(rulesLookup(world), sturmrufer());
+    expect(d.hints.some((h) => h.includes('gibt es nichts zur Auswahl') && h.includes('Werte-Block mit „Grad“'))).toBe(true);
+    expect(deriveCharacter(rules, sturmrufer()).hints.some((h) => h.includes('nichts zur Auswahl'))).toBe(false);
+  });
+
+  it('Hinweise aus Wirkungen „Hinweis“, nie Fehler', () => {
+    expect(d.hints).toContain('Wachsam im Sturm: Initiative-Bonus selbst eintragen.');
+    expect(d.features.find((f) => f.page === WACHSAM)?.notes).toEqual(['Initiative-Bonus selbst eintragen.']);
+  });
+});
+
+describe('Rundreise: Wahlen → Ableitung', () => {
+  it('alle Wahlen beantworten → nichts offen, Wirkungen gelten', () => {
+    let e = sturmrufer();
+    const d0 = deriveCharacter(rules, e);
+    e = apply(
+      e,
+      choiceSlotChanges(choiceOf(d0, B.choice(STURMRUFER, 'skills', 1)), 0, 'nature'),
+      { [B.choice(STURMRUFER, 'skills', 1)]: ['nature', 'acrobatics'] },
+      { [B.choice('tw-sturmzeichen', 'zeichen', 1)]: ['wind'] },
+      { [B.choice('tw-himmelsgabe', 'zaubertricks', 1)]: ['tw-funkenflug', 'tw-windstoss'] },
+      { [B.choice(NEBELVOLK, 'gabe', 1)]: ['zaeh'] },
+      { [B.choice(NEBELVOLK, 'size', 1)]: ['small'] },
+      { [B.choice(BASE_SOURCE, 'languages', 1)]: ['elvish', 'dwarvish'] },
+    );
+    e = apply(e, equipChanges(rules, e, LEUCHTTURM, 'B'));
+    const d = deriveCharacter(rules, e);
+    expect(openChoices(d)).toEqual([]);
+    expect(d.proficiencies.skills).toEqual(['acrobatics', 'nature', 'perception', 'survival']);
+    expect(d.values['skill-nature-prof']).toBe(1);
+    expect(d.values.speed).toBe('12 m'); // 9 + Wind 3
+    expect(d.values.size).toBe('Klein');
+    expect(d.hp.max).toBe(11); // 8 + 2 + Zäh 1 je Stufe
+    expect(d.values.languages).toBe('Gemeinsprache, Zwergisch, Elfisch'); // Reihenfolge wie im Buch
+    expect(d.spells.map((s) => `${s.page}:${s.mode}:${s.ability}`)).toEqual(['tw-funkenflug:known:wis', 'tw-windstoss:known:wis']);
+    expect(d.orphaned).toEqual([]);
+    // Gleiche Eingabe → gleiches Ergebnis.
+    expect(deriveCharacter(rules, e)).toEqual(d);
+  });
+
+  it('Klasse wechseln: alte Wahlen bleiben gespeichert und gelten beim Zurückwechseln wieder', () => {
+    let e = apply(sturmrufer(), { [B.choice(STURMRUFER, 'skills', 1)]: ['nature', 'acrobatics'] });
+    e = apply(e, chooseClassChanges(e, WAECHTER));
+    const d = deriveCharacter(rules, e);
+    expect(d.classes.map((c) => c.title)).toEqual(['Wächter']);
+    expect(d.orphaned).toEqual([
+      { path: B.choice(STURMRUFER, 'skills', 1), picked: ['nature', 'acrobatics'] },
+      { path: B.equip(STURMRUFER), picked: ['A'] },
+    ]);
+    expect(e[B.choice(STURMRUFER, 'skills', 1)]?.v).toEqual(['nature', 'acrobatics']);
+    e = apply(e, chooseClassChanges(e, STURMRUFER));
+    expect(deriveCharacter(rules, e).proficiencies.skills).toContain('nature');
+    expect(chooseClassChanges(e, STURMRUFER)).toEqual({});
+    expect(buildView(apply(e, clearClassChanges(e))).levels).toEqual([]);
+  });
+
+  it('ohne Klasse: Spezies und Hintergrund zählen schon (Stufe 1), TP und Stufe fehlen', () => {
+    const e = apply({}, { [B.species]: NEBELVOLK });
+    const d = deriveCharacter(rules, e);
+    expect(d.level).toBe(0);
+    expect(d.values.level).toBeUndefined();
+    expect(d.values.hp).toBeUndefined();
+    expect(d.senses).toEqual([{ sense: 'darkvision', meters: 18 }]);
+    expect(d.values.ac).toBe(10);
+  });
+
+  it('leere Figur: nur die Sprachen sind offen, keine Werte', () => {
+    const d = deriveCharacter(rules, {});
+    expect(d.values).toEqual({});
+    expect(openChoices(d).map((c) => c.path)).toEqual([B.choice(BASE_SOURCE, 'languages', 1)]);
+  });
+});
+
+describe('Attribute: Verfahren und Obergrenzen', () => {
+  it('Einstellungen: ohne gewähltes Verfahren gilt die Standardreihe und wird beim ersten Wert mitgespeichert', () => {
+    let e: CharEntries = {};
+    expect(abilityScoreChanges(e, 'str', 15)).toEqual({ [B.abilityMethod]: 'standard', [B.abilityBase('str')]: 15 });
+    e = apply(e, abilityScoreChanges(e, 'str', 15), abilityScoreChanges({}, 'dex', 15));
+    expect(buildView(e).method).toBe('standard');
+    expect(abilityMethodHints(e).some((h) => h.startsWith('Standardreihe'))).toBe(true);
+    e = apply(e, abilityMethodChanges(e, 'free'));
+    expect(abilityScoreChanges(e, 'str', 17)).toEqual({ [B.abilityBase('str')]: 17 });
+  });
+
+  it('Punktekauf: Kosten je Wert, 27 Punkte', () => {
+    expect([8, 9, 10, 11, 12, 13, 14, 15].map((n) => pointBuyCost(n))).toEqual([0, 1, 2, 3, 4, 5, 7, 9]);
+    expect(pointBuyCost(16)).toBeNull();
+    expect(pointBuyCost(7)).toBeNull();
+    expect(pointBuySpent({ str: 15, dex: 15, con: 15 })).toBe(27);
+    expect(pointBuySpent({ str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 })).toBe(27);
+    expect(pointBuySpent({})).toBe(0);
+    expect(pointBuySpent({ str: 16 })).toBeNull();
+  });
+
+  it('Punktekauf: Leeres beginnt bei 8, zu viele Punkte ergeben nur einen Hinweis', () => {
+    let e = apply({}, abilityMethodChanges({}, 'pointbuy'));
+    expect(buildView(e).base).toEqual({ str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8 });
+    expect(abilityMethodHints(e)).toEqual([]);
+    e = apply(e, { [B.abilityBase('str')]: 15, [B.abilityBase('dex')]: 15, [B.abilityBase('con')]: 15, [B.abilityBase('int')]: 9 });
+    expect(abilityMethodHints(e)).toEqual(['Punktekauf: 1 Punkte zu viel.']);
+    expect(deriveCharacter(rules, e).abilities.int.total).toBe(9);
+    e = apply(e, { [B.abilityBase('int')]: 16 });
+    expect(abilityMethodHints(e)).toEqual(['Punktekauf: Werte nur von 8 bis 15.']);
+  });
+
+  it('Standardreihe: freie Werte und doppelte als Hinweis', () => {
+    expect(standardArrayLeft({ str: 15, dex: 8 })).toEqual([14, 13, 12, 10]);
+    let e = apply({}, { [B.abilityMethod]: 'standard', [B.abilityBase('str')]: 15, [B.abilityBase('dex')]: 15 });
+    expect(abilityMethodHints(e)).toEqual(['Standardreihe: Geschicklichkeit 15 passt nicht (15, 14, 13, 12, 10, 8 je einmal).', 'Noch 4 Attribute ohne Wert.']);
+    // Verfahren wechseln löscht keine Werte.
+    e = apply(e, abilityMethodChanges(e, 'free'));
+    expect(buildView(e).base).toEqual({ str: 15, dex: 15 });
+  });
+
+  it('Würfeln: 4W6, der niedrigste fällt weg; zugeordnete Werte müssen zu den Würfen passen', () => {
+    const seq = [0.0, 0.99, 0.5, 0.2];
+    let i = 0;
+    expect(roll4d6(() => seq[i++]!)).toEqual({ dice: [1, 6, 4, 2], total: 12 });
+    expect(roll4d6(() => 0.9999)).toEqual({ dice: [6, 6, 6, 6], total: 18 });
+    const e = apply({}, { [B.abilityMethod]: 'roll', [B.abilityRolls]: [12, 15, 9, 11, 13, 10], [B.abilityBase('str')]: 15, [B.abilityBase('dex')]: 17 });
+    expect(abilityMethodHints(e)).toContain('Würfeln: Geschicklichkeit 17 ist keiner der Würfe.');
+  });
+
+  it('Obergrenze 20: darüber nur ein Hinweis, der Wert bleibt', () => {
+    const e = apply(sturmrufer(), { [B.abilityBase('wis')]: 19 });
+    const d = deriveCharacter(rules, e);
+    expect(d.abilities.wis.total).toBe(21);
+    expect(d.hints).toContain('Weisheit 21 liegt über der Obergrenze 20.');
+  });
+
+  it('+2/+1 oder +1/+1/+1: dreimal dasselbe ergibt einen Hinweis, Fremdes wird ignoriert', () => {
+    const e = apply(sturmrufer(), { [B.choice(LEUCHTTURM, 'abilities', 1)]: ['wis', 'wis', 'wis'] });
+    const d = deriveCharacter(rules, e);
+    expect(d.abilities.wis.total).toBe(18);
+    expect(d.hints).toContain('Leuchtturmwärter: Weisheit 3-mal gewählt (höchstens 2).');
+    const e2 = apply(sturmrufer(), { [B.choice(LEUCHTTURM, 'abilities', 1)]: ['con', 'int', 'wis'] });
+    expect(deriveCharacter(rules, e2).abilities).toMatchObject({ con: { total: 14 }, int: { total: 13 }, wis: { total: 16 } });
+    const bg = choiceOf(deriveCharacter(rules, e2), B.choice(LEUCHTTURM, 'abilities', 1));
+    expect(bg.options.map((o) => o.id)).toEqual(['con', 'wis', 'int']);
+  });
+
+  it('Regel geändert: Gewähltes außerhalb der neuen Liste wirkt nicht, gilt als offen und ergibt einen Hinweis', () => {
+    const e = apply(sturmrufer(), { [B.choice(LEUCHTTURM, 'abilities', 1)]: ['wis', 'wis', 'con'] });
+    const world: RulesPage[] = FULL_WORLD.map((p) =>
+      p.id === LEUCHTTURM ? { ...p, rules: p.rules.map((r) => (r.rule.variant === 'background' ? { ...r, rule: { ...r.rule, abilities: ['int', 'cha', 'str'] } } : r)) } : p,
+    );
+    const d = deriveCharacter(rulesLookup(world), e);
+    expect(d.abilities.wis.bonuses).toEqual([]);
+    expect(d.abilities.con.bonuses).toEqual([]);
+    expect(choiceOf(d, B.choice(LEUCHTTURM, 'abilities', 1)).missing).toBe(3);
+    expect(d.hints.some((h) => h.includes('Weisheit, Konstitution gehört nicht mehr zur Wahl'))).toBe(true);
+    // gespeichert bleibt es
+    expect(e[B.choice(LEUCHTTURM, 'abilities', 1)]?.v).toEqual(['wis', 'wis', 'con']);
+  });
+
+  it('Zusatzbonus der Rechentafel zählt mit', () => {
+    const e = apply(sturmrufer(), { [B.abilityBonus('cha')]: 2 });
+    expect(deriveCharacter(rules, e).abilities.cha).toMatchObject({ base: 8, other: 2, total: 10, mod: 0 });
+  });
+});
+
+/** Figur auf Stufe n (Aufstieg später – das Datenmodell trägt ihn schon). */
+function levels(e: CharEntries, cls: string[], hp: (number | null)[] = []): CharEntries {
+  const ch: CharChanges = {};
+  cls.forEach((c, i) => (ch[B.level(i + 1)] = { cls: c, hp: i === 0 ? null : hp[i - 1] ?? null }));
+  return apply(e, ch);
+}
+
+describe('Stufen, Trefferpunkte, Mehrfachklasse', () => {
+  const base = apply({}, { [B.abilityBase('con')]: 14, [B.abilityBase('dex')]: 12, [B.abilityBase('str')]: 16 });
+
+  it('weitere Stufen: Wurf + Kon-Mod (mindestens 1), fehlender Wurf ergibt einen Hinweis', () => {
+    const d = deriveCharacter(rules, levels(base, [STURMRUFER, STURMRUFER, STURMRUFER], [5, null]));
+    expect(d.hp.perLevel).toEqual([
+      { level: 1, amount: 10, rolled: false },
+      { level: 2, amount: 7, rolled: true },
+    ]);
+    expect(d.hp.max).toBe(17);
+    expect(d.hints).toContain('Stufe 3: TP-Wurf fehlt.');
+    const low = deriveCharacter(rules, levels(apply({}, { [B.abilityBase('con')]: 3 }), [STURMRUFER, STURMRUFER], [1]));
+    expect(low.hp.perLevel.map((x) => x.amount)).toEqual([4, 1]);
+  });
+
+  it('Rettungswürfe nur von der ersten Klasse; Trefferwürfel je Klasse', () => {
+    const d = deriveCharacter(rules, levels(base, [STURMRUFER, WAECHTER], [6]));
+    expect(d.proficiencies.saves).toEqual(['dex', 'wis']);
+    expect(d.hp.hitDice).toBe('1W8 + 1W10');
+    expect(d.identity.class).toBe('Sturmrufer 1 / Wächter 1');
+    // Ausrüstung nur von der ersten Klasse.
+    expect(d.equipment.map((x) => x.source)).toEqual([STURMRUFER]);
+  });
+
+  it('Fähigkeiten auf höheren Stufen, Spalten-Zuwachs, Unterklasse ab ihrer Stufe', () => {
+    const e = levels(base, [STURMRUFER, STURMRUFER, STURMRUFER, STURMRUFER], [5, 5, 5]);
+    let d = deriveCharacter(rules, e);
+    expect(d.senses).toEqual([{ sense: 'darkvision', meters: 18 }]); // Sturmauge, Stufe 2
+    const tricks = d.choices.filter((c) => c.path.startsWith(`choice/tw-himmelsgabe/zaubertricks/`)).map((c) => `${c.level}:${c.count}`);
+    expect(tricks).toEqual(['1:2', '4:1']);
+    expect(grantedChoice(d, 'tw-sturmrufer-asi', 'talent', 4).options.map((o) => o.label)).toEqual(['Attributswerterhöhung']);
+    const sub = choiceOf(d, B.subclass(STURMRUFER));
+    expect(sub).toMatchObject({ level: 3, missing: 1, step: 'class' });
+    expect(sub.options.map((o) => o.id)).toEqual([HAGEL]);
+    d = deriveCharacter(rules, apply(e, { [B.subclass(STURMRUFER)]: HAGEL, [grantedChoice(d, 'tw-sturmrufer-asi', 'talent', 4).path]: [ASI_FEAT] }));
+    expect(d.classes[0]?.subclass).toEqual({ page: HAGEL, title: 'Zirkel des Hagels' });
+    expect(d.features.map((f) => f.title)).toEqual(expect.arrayContaining(['Zirkel des Hagels', 'Hagelschlag']));
+    expect(d.hints).toContain('Hagelschlag: Schaden selbst eintragen.');
+    // Das gewählte Talent bringt seine Wahl mit, auf der Stufe der Gewährung.
+    const asi = grantedChoice(d, ASI_FEAT, 'werte', 4);
+    expect(asi).toMatchObject({ count: 2, missing: 2, source: ASI_FEAT });
+  });
+
+  it('Voraussetzung eines Talents: nur Hinweis', () => {
+    const e = apply(sturmrufer(), { [B.choice(LEUCHTTURM, 'abilities', 1)]: ['wis', 'con', 'int'] });
+    // Talent mit min. 4. Stufe über eine Seiten-Wahl einer Stufe-1-Figur (Kampfstil des Wächters ist leer erlaubt).
+    const world: RulesPage[] = FULL_WORLD.map((p) =>
+      p.id === 'tw-srd-kampfstil' ? { ...p, rules: [{ id: 'x', rule: { variant: 'feature', levels: [1], effects: [], choices: [{ id: 'stil', label: 'Talent', count: 1, from: { from: 'pages', variant: 'feat' } }] } }] } : p,
+    );
+    const w = rulesLookup(world);
+    let e2 = apply(e, chooseClassChanges(e, WAECHTER));
+    const opts = choiceOf(deriveCharacter(w, e2), B.choice('tw-srd-kampfstil', 'stil', 1)).options;
+    expect(opts.find((o) => o.id === ASI_FEAT)?.hint).toBe('Voraussetzung: min. 4. Stufe');
+    e2 = apply(e2, { [B.choice('tw-srd-kampfstil', 'stil', 1)]: [ASI_FEAT] });
+    expect(deriveCharacter(w, e2).hints).toContain('Talent „Attributswerterhöhung“: Voraussetzung min. 4. Stufe.');
+  });
+});
+
+describe('Rüstungsklasse', () => {
+  const dex = (n: number) => ({ [B.abilityBase('dex')]: n, [B.abilityBase('str')]: 10 });
+
+  it('ohne Rüstung 10 + Ges; „RK ohne Rüstung“ der Spezies, wenn besser; mit Schild +2', () => {
+    let e = apply({}, chooseClassChanges({}, WAECHTER), dex(14));
+    expect(deriveCharacter(rules, e).values.ac).toBe(12);
+    e = apply(e, { [B.species]: STEINVOLK });
+    expect(deriveCharacter(rules, e).values.ac).toBe(15); // 13 + 2
+    e = apply(e, { [P.item('s1', 'name')]: 'Schild', [P.item('s1', 'ref')]: 'tw-srd-schild', [P.item('s1', 'eq')]: true });
+    expect(deriveCharacter(rules, e).values.ac).toBe(17);
+  });
+
+  it('schwere Rüstung ohne Ges, Kampfstil Verteidigung nur mit Rüstung, Stärke als Hinweis', () => {
+    let e = apply({}, chooseClassChanges({}, WAECHTER), dex(16));
+    e = apply(e, equipChanges(rules, e, WAECHTER, 'A'));
+    let d = deriveCharacter(rules, e);
+    expect(d.values.ac).toBe(18); // 16 + Schild 2, Ges zählt nicht
+    expect(d.hints).toContain('Kettenpanzer: braucht Stärke 13, sonst 3 m weniger Bewegung.');
+    e = apply(e, { [B.choice('tw-srd-kampfstil', 'stil', 1)]: ['tw-srd-verteidigung'] });
+    d = deriveCharacter(rules, e);
+    expect(d.values.ac).toBe(19);
+    // Rüstung abgelegt: Verteidigung zählt nicht, Schild schon.
+    e = apply(e, { [P.item(equipItemId(WAECHTER, 0), 'eq')]: null });
+    expect(deriveCharacter(rules, e).values.ac).toBe(15);
+  });
+
+  it('Rüstung ohne Übung: Hinweis, nie gesperrt', () => {
+    let e = apply({}, chooseClassChanges({}, STURMRUFER), dex(12));
+    e = apply(e, { [P.item('k', 'name')]: 'Kettenpanzer', [P.item('k', 'ref')]: 'tw-srd-kettenpanzer', [P.item('k', 'eq')]: true });
+    const d = deriveCharacter(rules, e);
+    expect(d.values.ac).toBe(16);
+    expect(d.hints).toContain('Kettenpanzer: ohne Übung in Schwere Rüstung.');
+  });
+});
+
+describe('Startausrüstung', () => {
+  it('A ins Inventar (Rüstung angelegt) und Gold zu den Münzen; Wechsel ersetzt genau diese Gegenstände', () => {
+    let e = apply({ }, chooseClassChanges({}, STURMRUFER), { [P.state('gp')]: 3 });
+    e = apply(e, equipChanges(rules, e, STURMRUFER, 'A'));
+    let inv = viewOf(e).inventory;
+    expect(inv.map((i) => `${i.name}×${i.qty}${i.equipped ? '*' : ''}:${i.ref ?? '-'}`)).toEqual(['Lederrüstung×1*:tw-lederruestung', 'Speer×1:tw-speer', 'Wetterfahne×1:-']);
+    expect(viewOf(e).state['gp']).toBe(8);
+    expect(equipChanges(rules, e, STURMRUFER, 'A')).toEqual({});
+    // Eigener Gegenstand bleibt beim Wechsel.
+    e = apply(e, { [P.item('own', 'name')]: 'Glücksbringer', [P.item('own', 'qty')]: 1 });
+    e = apply(e, equipChanges(rules, e, STURMRUFER, 'B'));
+    inv = viewOf(e).inventory;
+    expect(inv.map((i) => i.name)).toEqual(['Glücksbringer']);
+    expect(viewOf(e).state['gp']).toBe(53);
+    e = apply(e, equipChanges(rules, e, STURMRUFER, null));
+    expect(viewOf(e).state['gp']).toBe(3);
+    expect(buildView(e).equip).toEqual({});
+  });
+
+  it('Nur Gold ist eine eigene Möglichkeit, wenn die letzte Gegenstände hat; Gold nie unter 0', () => {
+    const d = deriveCharacter(rules, apply({}, chooseClassChanges({}, STURMRUFER)));
+    expect(d.equipment).toEqual([
+      { source: STURMRUFER, pick: null, options: [{ id: 'A', label: 'A: Lederrüstung, Speer, Wetterfahne, 5 GM', gold: 5 }, { id: 'B', label: 'B: 50 GM', gold: 50 }] },
+    ]);
+    const w = deriveCharacter(rules, apply({}, { [B.background]: GELEHRTER }));
+    expect(w.equipment[0]?.options.map((o) => o.id)).toEqual(['A', 'B']);
+    let e = apply({}, chooseClassChanges({}, STURMRUFER));
+    e = apply(e, equipChanges(rules, e, STURMRUFER, 'B'));
+    e = apply(e, { [P.state('gp')]: 10 }); // ausgegeben
+    e = apply(e, equipChanges(rules, e, STURMRUFER, 'A'));
+    expect(viewOf(e).state['gp']).toBeUndefined(); // 10 − 50 + 5 < 0 → 0 (gelöscht)
+  });
+});
+
+describe('Wahlen aus Seiten, Waffen und Zauber', () => {
+  it('Seiten einer Art (Runen) und gewählte Seiten bringen ihre Wirkungen mit', () => {
+    let e = apply({}, { [B.species]: STEINVOLK });
+    const c = choiceOf(deriveCharacter(rules, e), B.choice(STEINVOLK, 'rune', 1));
+    expect(c.options.map((o) => o.label)).toEqual(['Frostrune', 'Glutrune']);
+    e = apply(e, { [B.choice(STEINVOLK, 'rune', 1)]: ['tw-rune-glut'] });
+    const d = deriveCharacter(rules, e);
+    expect(d.resist).toEqual([
+      { damage: 'fire', immune: false },
+      { damage: 'poison', immune: false },
+    ]);
+    expect(d.features.map((f) => f.title)).toEqual(expect.arrayContaining(['Steinhaut', 'Runenzeichen', 'Glutrune']));
+    expect(d.values.speed).toBe('7,5 m');
+    expect(d.values.size).toBe('Mittelgroß');
+    expect(d.values.languages).toBe('Gemeinsprache, Zwergisch');
+    expect(choiceOf(d, B.choice(BASE_SOURCE, 'languages', 1)).options.find((o) => o.id === 'dwarvish')?.hint).toBe('schon bekannt (Steinvolk)');
+  });
+
+  it('Kampfstil aus einer Talentkategorie, Waffenmeisterschaft mit Anzahl aus der Spalte', () => {
+    const d = deriveCharacter(rules, apply({}, chooseClassChanges({}, WAECHTER)));
+    expect(choiceOf(d, B.choice('tw-srd-kampfstil', 'stil', 1)).options.map((o) => o.label)).toEqual(['Schütze', 'Verteidigung']);
+    const m = choiceOf(d, B.choice('tw-srd-meisterschaft', 'waffen', 1));
+    expect(m.count).toBe(3);
+    expect(m.options.map((o) => `${o.label}: ${o.note}`)).toEqual(['Dolch: Meisterschaft: Einkerben', 'Langklinge: Meisterschaft: Auslaugen', 'Speer: Meisterschaft: Umstoßen']);
+    // Textkarte aus dem Stufen-Block (Seite ohne Baustein) und „auf höheren Stufen“.
+    expect(d.features.find((f) => f.page === 'tw-srd-zweiter-atem')).toMatchObject({ title: 'Zweiter Atem', level: 1, block: null, choices: [] });
+    expect(d.upcoming.map((f) => f.title)).toEqual(['Zusatzangriff']);
+    const e = apply({}, chooseClassChanges({}, WAECHTER), { [B.choice('tw-srd-meisterschaft', 'waffen', 1)]: ['tw-srd-langklinge', 'tw-speer'] });
+    expect(deriveCharacter(rules, e).masteries).toEqual(['tw-srd-langklinge', 'tw-speer']);
+    expect(deriveCharacter(rules, e).proficiencies.weapons).toEqual(['simple', 'martial']);
+  });
+
+  it('Talent des Hintergrunds mit Zauberliste einer anderen Klasse (Parameter)', () => {
+    let e = apply({}, { [B.background]: GELEHRTER });
+    let d = deriveCharacter(rules, e);
+    expect(grantedChoice(d, EINGEWEIHTER, 'tricks', 1).options.map((o) => o.label)).toEqual(['Funkenflug', 'Windstoß']);
+    expect(grantedChoice(d, EINGEWEIHTER, 'zauber', 1).options.map((o) => `${o.label} (${o.note})`)).toEqual(['Donnerruf (1. Grad)']);
+    expect(choiceOf(d, B.choice(GELEHRTER, 'werkzeug', 1)).options.map((o) => o.label)).toEqual(['Kalligrafiewerkzeug', 'Kartografenwerkzeug']);
+    e = apply(e, { [grantedChoice(d, EINGEWEIHTER, 'tricks', 1).path]: ['tw-funkenflug'], [grantedChoice(d, EINGEWEIHTER, 'zauber', 1).path]: ['tw-donnerruf'] });
+    d = deriveCharacter(rules, e);
+    expect(d.spells).toEqual([
+      { page: 'tw-funkenflug', mode: 'known', ability: 'wis', source: EINGEWEIHTER },
+      { page: 'tw-donnerruf', mode: 'prepared', ability: 'wis', source: EINGEWEIHTER },
+    ]);
+    expect(grantedChoice(d, EINGEWEIHTER, 'tricks', 1).missing).toBe(1);
+  });
+
+  it('Expertise nur als Hinweis auf geübte Fertigkeiten', () => {
+    const extra: RuleBlock = { variant: 'feature', levels: [1], effects: [], choices: [{ id: 'kunde', label: 'Kunde', count: 1, from: { from: 'skills', expertise: true } }] };
+    const world = FULL_WORLD.map((p) => (p.id === LEUCHTTURM ? { ...p, rules: [...p.rules, { id: 'kunde', title: 'Kunde', rule: extra }] } : p));
+    const w = rulesLookup(world);
+    let e = apply({}, { [B.background]: LEUCHTTURM });
+    const c = choiceOf(deriveCharacter(w, e), B.choice(LEUCHTTURM, 'kunde', 1));
+    expect(c.options.find((o) => o.id === 'perception')?.hint).toBeUndefined();
+    expect(c.options.find((o) => o.id === 'arcana')?.hint).toBe('noch nicht geübt');
+    e = apply(e, { [B.choice(LEUCHTTURM, 'kunde', 1)]: ['perception'] });
+    const d = deriveCharacter(w, e);
+    expect(d.proficiencies.expertise).toEqual(['perception']);
+    expect(d.values['skill-perception-prof']).toBe(2);
+  });
+
+  it('fehlende Seiten ergeben Hinweise, nie Fehler', () => {
+    const e = apply({}, chooseClassChanges({}, 'gibt-es-nicht'), { [B.species]: 'auch-nicht' });
+    const d = deriveCharacter(rules, e);
+    expect(d.hints).toEqual(expect.arrayContaining(['Klasse „gibt-es-nicht“ fehlt im freigegebenen Regelwerk.', 'Spezies „auch-nicht“ fehlt im freigegebenen Regelwerk.']));
+    expect(d.classes).toEqual([]);
+    expect(d.level).toBe(1);
+  });
+
+  it('Kreise beim Gewähren enden ruhig', () => {
+    const world: RulesPage[] = [
+      { id: 'a', title: 'A', icon: 'file', parentId: null, order: 0, area: 'rules', kindIds: [], levels: null, rules: [{ id: 'a1', rule: { variant: 'feat', category: 'origin', prerequisite: '', repeatable: false, choices: [], effects: [{ t: 'grant', page: 'b' }] } }] },
+      { id: 'b', title: 'B', icon: 'file', parentId: null, order: 0, area: 'rules', kindIds: [], levels: null, rules: [{ id: 'b1', rule: { variant: 'feat', category: 'origin', prerequisite: '', repeatable: false, choices: [], effects: [{ t: 'grant', page: 'a' }] } }] },
+      { id: 'bg', title: 'Hg', icon: 'file', parentId: null, order: 0, area: 'rules', kindIds: [], levels: null, rules: [{ id: 'bg1', rule: { variant: 'background', abilities: [], feat: { page: 'a' }, equipment: [], choices: [], effects: [] } }] },
+    ];
+    const d = deriveCharacter(rulesLookup(world), apply({}, { [B.background]: 'bg' }));
+    expect(d.features.map((f) => f.title)).toEqual(['A', 'B']);
+  });
+});
+
+describe('Eingaben des Assistenten', () => {
+  it('Auswahlfelder je Stück und Häkchen-Listen', () => {
+    const c = { path: 'choice/x/y/1', picked: ['a'], count: 2 };
+    expect(choiceSlotChanges(c, 1, 'b')).toEqual({ 'choice/x/y/1': ['a', 'b'] });
+    expect(choiceSlotChanges(c, 0, null)).toEqual({ 'choice/x/y/1': null });
+    expect(choiceSlotChanges({ ...c, picked: ['a', 'b'] }, 0, 'c')).toEqual({ 'choice/x/y/1': ['c', 'b'] });
+    expect(toggleChoiceChanges(c, 'a')).toEqual({ 'choice/x/y/1': null });
+    expect(toggleChoiceChanges({ ...c, picked: ['a', 'b'] }, 'c')).toEqual({ 'choice/x/y/1': ['b', 'c'] });
+  });
+
+  it('Liste der Klassen mit Suche, gruppiert nach Eigenes und Regelwerk', () => {
+    expect(ruleList(rules, 'class').map((g) => `${g.group}: ${g.pages.map((p) => p.title).join(', ')}`)).toEqual(['Eigenes: Sturmrufer', 'Regelwerk: Wächter']);
+    expect(ruleList(rules, 'class', 'wach').map((g) => g.pages.map((p) => p.title))).toEqual([['Wächter']]);
+    expect(ruleList(rules, 'species').flatMap((g) => g.pages.map((p) => p.title))).toEqual(['Nebelvolk', 'Steinvolk']);
+    expect(ruleList(rulesLookup(RULES_WORLD), 'background').map((g) => g.group)).toEqual(['Eigenes']);
+  });
+
+  it('„Zum Bogen“ setzt st/built und die TP, wenn noch keine eigenen stehen', () => {
+    const e = sturmrufer();
+    const d = deriveCharacter(rules, e);
+    expect(finishBuildChanges(SET.fields, d, e)).toEqual({ [B.built]: true, [P.value(id('hp'))]: { cur: 10, max: 10 } });
+    const own = apply(e, { [P.value(id('hp'))]: { cur: 4, max: 12 } });
+    expect(finishBuildChanges(SET.fields, d, own)).toEqual({ [B.built]: true });
+    expect(buildView(apply(e, finishBuildChanges(SET.fields, d, e))).built).toBe(true);
+  });
+});
+
+describe('Ableitung im Bogen', () => {
+  const e = sturmrufer();
+  const d = deriveCharacter(rules, e);
+  const sd = sheetDerived(SET.fields, d, rules);
+
+  it('Werte nach Feldkennung; Rechnungsfelder bekommen nie einen Wert', () => {
+    const v = derivedFieldValues(SET.fields, d);
+    expect(v[id('wis')]).toBe(17);
+    expect(v[id('hp')]).toEqual({ cur: 10, max: 10 });
+    expect(v[id('ac')]).toBe(13);
+    expect(v[id('level')]).toBe(1);
+    expect(v[id('speed')]).toBe('9 m');
+    expect(v[id('wis-save-prof')]).toBe(1);
+    expect(v[id('skill-perception-prof')]).toBe(1);
+    expect(v[id('wis-mod')]).toBeUndefined();
+    expect(v[id('pb')]).toBeUndefined();
+    // Eigene Feldliste: über den Namen; TP als Zahl.
+    const own = derivedFieldValues([{ id: 'a', name: 'Wei', type: 'number' }, { id: 'b', name: 'Trefferpunkte', type: 'number' }, { id: 'c', name: 'RK', type: 'formula', expr: '10' }], d);
+    expect(own).toEqual({ a: 17, b: 10 });
+  });
+
+  it('Bogen rechnet auf der Ableitung: Modifikatoren, Rettungswürfe, Fertigkeiten, TP, Kopfzeile', () => {
+    const m = sheetModel(SET, e, sd);
+    const wis = m.abilities.find((a) => a.key === 'wis')!;
+    expect(wis.score?.text).toBe('17');
+    expect(wis.mod?.text).toBe('+3');
+    expect(wis.save?.text).toBe('+5');
+    expect(wis.saveProf).toMatchObject({ level: 1, auto: 1 });
+    expect(wis.saveProf?.rule).toBeUndefined();
+    expect(m.skills.find((s) => s.key === 'perception')?.value?.text).toBe('+5');
+    expect(m.singles.ac?.text).toBe('13');
+    expect(m.singles.ac?.rule).toBeUndefined();
+    expect(m.hp).toMatchObject({ set: true, cur: 10, max: 10 });
+    expect(m.texts.class).toBe('Sturmrufer 1');
+    expect(m.derived?.senses).toEqual(['Dunkelsicht 18 m']);
+    expect(m.derived?.features.map((f) => f.title)).toContain('Sturmzeichen');
+    expect(m.derived?.open).toBe(7);
+  });
+
+  it('eigene Werte gehen vor und zeigen „Regel: …“; Eingabe gleich der Regel löscht den eigenen Wert', () => {
+    let own = apply(e, { [P.value(id('ac'))]: 15, [P.state('class')]: 'Sturmruferin' });
+    let m = sheetModel(SET, own, sd);
+    expect(m.singles.ac).toMatchObject({ text: '15', input: '15', rule: '13' });
+    expect(m.texts.class).toBe('Sturmruferin');
+    const ac = m.singles.ac!.field;
+    expect(valueChanges(SET, own, ac, '13', sd)).toEqual({ [P.value(id('ac'))]: null });
+    expect(valueChanges(SET, e, ac, '13', sd)).toEqual({});
+    expect(valueChanges(SET, e, ac, '14', sd)).toEqual({ [P.value(id('ac'))]: 14 });
+    // Übung: abweichend von der Regel; zurück auf die Regel löscht.
+    own = apply(own, { [P.value(id('wis-save-prof'))]: 0 });
+    m = sheetModel(SET, own, sd);
+    const save = m.abilities.find((a) => a.key === 'wis')!.saveProf!;
+    expect(save).toMatchObject({ level: 0, auto: 1, rule: 1 });
+    expect(profChanges(save)).toEqual({ [P.value(id('wis-save-prof'))]: null });
+    // TP: eigene nach Schaden, Regel nur bei anderen höchsten TP.
+    own = apply(own, { [P.value(id('hp'))]: { cur: 4, max: 10 } });
+    expect(sheetModel(SET, own, sd).hp).toMatchObject({ cur: 4, max: 10 });
+    expect(sheetModel(SET, own, sd).hp?.rule).toBeUndefined();
+    own = apply(own, { [P.value(id('hp'))]: { cur: 4, max: 12 } });
+    expect(sheetModel(SET, own, sd).hp?.rule).toBe(10);
+  });
+
+  it('ohne Ableitung bleibt der Bogen wie bisher', () => {
+    const m = sheetModel(SET, e);
+    expect(m.derived).toBeNull();
+    expect(m.abilities.find((a) => a.key === 'wis')?.score?.text).toBe('10');
+    expect(m.hp?.set).toBe(false);
+  });
+});
+
+describe('Beschriftungen im Assistenten', () => {
+  it('Voraussetzung: erfüllte Stufe und Kampfstil aus einem Kampfstil-Merkmal fallen weg, der Rest bleibt', () => {
+    expect(openPrerequisite('min. 4. Stufe, Stärke 13+', 4, false)).toBe('Stärke 13+');
+    expect(openPrerequisite('Kampfstil-Merkmal', undefined, true)).toBe('');
+    expect(openPrerequisite('Kampfstil-Merkmal', undefined, false)).toBe('Kampfstil-Merkmal');
+  });
+
+  it('Startausrüstung: ein Gegenstand nur mit Seite zeigt den Seitentitel, nie eine Lücke', () => {
+    const o = { id: 'A', items: [{ page: 'tw-leder', name: '', qty: 1 }, { name: 'Fackel', qty: 2 }], gold: 10 };
+    expect(equipLabel(o, (id) => (id === 'tw-leder' ? 'Lederrüstung' : undefined))).toBe('A: Lederrüstung, 2 × Fackel, 10 GM');
+    expect(equipLabel(o)).toBe('A: Gegenstand, 2 × Fackel, 10 GM');
+  });
+});

@@ -9,6 +9,7 @@
  * Bogen nicht kennt, steht unter „Weitere Werte“. Gerechnet wird nur über `formulaResults` – Ergebnisse werden nie
  * gespeichert. Laufendes (temporäre TP, Todesrettungswürfe, Inspiration, Münzen) liegt unter `st/…`.
  */
+import type { SheetDerived } from './character';
 import { P, viewOf, type CharEntries, type CharView, type InventoryItem, type Json, type Stamp } from './charDoc';
 import { dropDerived, formulaResults, shownValue, type FormulaResult } from './formula';
 import type { CharacterFieldSet } from './playerProtocol';
@@ -144,6 +145,8 @@ export interface SheetCell {
   editable: boolean;
   /** Ruhiger Hinweis (Rechnung ohne Ergebnis, außerhalb der Grenzen). */
   hint?: string;
+  /** Wert nach dem Regelwerk (Charakterbau), wenn ein eigener Wert davon abweicht – der Bogen zeigt „Regel: 14“. */
+  rule?: string;
 }
 
 /** Übung (0 = keine, 1 = geübt, 2 = Expertise), umschaltbar bis `max`. */
@@ -151,6 +154,10 @@ export interface ProfCell {
   field: StatField;
   level: number;
   max: number;
+  /** Stufe ohne eigenen Wert (nach dem Regelwerk, sonst die Vorgabe) – wird nie gespeichert. */
+  auto?: number;
+  /** Stufe nach dem Regelwerk, wenn der eigene Wert davon abweicht. */
+  rule?: number;
 }
 
 export interface AbilityRow {
@@ -179,6 +186,8 @@ export interface HpState {
   cur: number;
   max: number;
   temp: number;
+  /** Höchste TP nach dem Regelwerk, wenn die eigenen davon abweichen (z. B. nach einem Aufstieg). */
+  rule?: number;
 }
 
 export interface SheetModel {
@@ -203,6 +212,8 @@ export interface SheetModel {
   senses: { key: string; label: string; text: string }[];
   /** Hinweise der Rechnungen, ohne Doppel. */
   hints: string[];
+  /** Was der Charakterbau beiträgt (Merkmale, Sinne, Verteidigung, Zauber, offene Wahlen, Hinweise); null = Bogen von Hand. */
+  derived: SheetDerived | null;
 }
 
 /** Die Werte einer Figur als Werte-Block (für die Rechnungen); Felder aus der Feldliste. */
@@ -214,13 +225,22 @@ export function sheetStats(view: CharView, fields: readonly StatField[]): Stats 
 
 const intOf = (v: Json | undefined): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0);
 
-function cellOf(stats: Stats, field: StatField, results: Record<string, FormulaResult>): SheetCell {
+/** Eigene Werte und Werte der Ableitung (Charakterbau) – gerechnet wird auf beiden, eigene gehen vor. */
+interface Layers {
+  own: Record<string, StatValue>;
+  derived: Record<string, StatValue>;
+}
+
+const NO_LAYERS: Layers = { own: {}, derived: {} };
+
+function cellOf(stats: Stats, field: StatField, results: Record<string, FormulaResult>, layers: Layers = { own: stats.values, derived: {} }): SheetCell {
   const value = valueOf(stats, field);
   const result = results[field.id];
   const shown = shownValue(field, value, result);
-  const own = stats.values[field.id];
+  const own = layers.own[field.id];
+  const rule = layers.derived[field.id];
   // Hinweis: Rechnung ohne Ergebnis (auch die Vorgabe-Rechnung einer leeren Zahl), sonst außerhalb der Grenzen.
-  const autoHint = field.type === 'number' && own === undefined && result && 'hint' in result ? result.hint : undefined;
+  const autoHint = field.type === 'number' && stats.values[field.id] === undefined && result && 'hint' in result ? result.hint : undefined;
   const hint = shown.hint ?? autoHint ?? outOfRange(field, value) ?? undefined;
   const cell: SheetCell = {
     field,
@@ -229,35 +249,48 @@ function cellOf(stats: Stats, field: StatField, results: Record<string, FormulaR
     editable: field.type !== 'formula',
   };
   if (hint) cell.hint = hint;
+  if (own !== undefined && rule !== undefined && field.type !== 'formula' && !sameValue(own, rule)) cell.rule = shownValue(field, rule).text;
   return cell;
 }
 
-function profOf(stats: Stats, field: StatField): ProfCell {
-  const v = valueOf(stats, field);
-  const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v.trim()) : 0;
+function profOf(stats: Stats, field: StatField, layers: Layers = NO_LAYERS): ProfCell {
   const max = field.max !== undefined && field.max >= 1 ? Math.floor(field.max) : 1;
-  return { field, level: Number.isFinite(n) ? Math.min(max, Math.max(0, Math.round(n))) : 0, max };
+  const levelOf = (v: StatValue | undefined): number => {
+    const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v.trim()) : 0;
+    return Number.isFinite(n) ? Math.min(max, Math.max(0, Math.round(n))) : 0;
+  };
+  const cell: ProfCell = { field, level: levelOf(valueOf(stats, field)), max };
+  const derived = layers.derived[field.id];
+  if (derived !== undefined) {
+    cell.auto = levelOf(derived);
+    const own = layers.own[field.id];
+    if (own !== undefined && levelOf(own) !== cell.auto) cell.rule = cell.auto;
+  }
+  return cell;
 }
 
 /**
  * Was der Bogen zeigt. Ohne Feldliste (`fieldSet` null) bleiben Kopf, TP-freie Teile, Inventar und Notizen – die
  * Werte fehlen dann, nichts geht verloren (sie stehen weiter in den Einträgen).
  */
-export function sheetModel(fieldSet: CharacterFieldSet | null, e: CharEntries): SheetModel {
+export function sheetModel(fieldSet: CharacterFieldSet | null, e: CharEntries, derived: SheetDerived | null = null): SheetModel {
   const view = viewOf(e);
   const fields = fieldSet?.fields ?? [];
-  const stats = sheetStats(view, fields);
+  const ownStats = sheetStats(view, fields);
+  const layers: Layers = { own: ownStats.values, derived: derived?.values ?? {} };
+  // Gerechnet wird auf der Ableitung mit den eigenen Werten darüber (eigene gehen immer vor, Entscheidung 2).
+  const stats: Stats = { ...ownStats, values: { ...layers.derived, ...layers.own } };
   const results = formulaResults(stats, fields);
   const used = new Set<string>();
   const cell = (f: StatField | null): SheetCell | null => {
     if (!f) return null;
     used.add(f.id);
-    return cellOf(stats, f, results);
+    return cellOf(stats, f, results, layers);
   };
   const prof = (f: StatField | null): ProfCell | null => {
     if (!f) return null;
     used.add(f.id);
-    return profOf(stats, f);
+    return profOf(stats, f, layers);
   };
 
   const singles = {} as Record<SingleKey, SheetCell | null>;
@@ -294,14 +327,20 @@ export function sheetModel(fieldSet: CharacterFieldSet | null, e: CharEntries): 
     if (v && typeof v === 'object') hp = { field: hpField, set: true, cur: v.cur, max: v.max, temp };
     else if (typeof v === 'number') hp = { field: hpField, set: true, cur: v, max: v, temp };
     else hp = { field: hpField, set: false, cur: 0, max: 0, temp };
+    const own = layers.own[hpField.id];
+    const rule = layers.derived[hpField.id];
+    const ruleMax = rule === undefined ? undefined : typeof rule === 'object' ? rule.max : typeof rule === 'number' ? rule : undefined;
+    if (own !== undefined && ruleMax !== undefined && ruleMax !== hp.max) hp.rule = ruleMax;
   }
 
-  const rest = fields.filter((f) => !used.has(f.id)).map((f) => cellOf(stats, f, results));
+  const rest = fields.filter((f) => !used.has(f.id)).map((f) => cellOf(stats, f, results, layers));
   const texts: Partial<Record<TextKey, string>> = {};
   for (const k of TEXT_KEYS) {
     const v = view.state[k];
     if (typeof v === 'string' && v.trim() !== '') texts[k] = v;
   }
+  // Kopfzeile: eigener Text vor dem Charakterbau.
+  if (derived) for (const t of IDENTITY) if (texts[t.key] === undefined && derived.identity[t.key].trim() !== '') texts[t.key] = derived.identity[t.key];
   const passiveOf = (skill: string): string => {
     const t = skills.find((s) => s.key === skill)?.value?.text ?? '';
     const n = Number(t.replace('−', '-').replace('+', ''));
@@ -331,6 +370,7 @@ export function sheetModel(fieldSet: CharacterFieldSet | null, e: CharEntries): 
     texts,
     senses,
     hints,
+    derived,
   };
 }
 
@@ -349,10 +389,13 @@ const toJson = (v: StatValue | undefined): Json => (v === undefined ? null : typ
  * den eigenen Wert. Danach fallen eigene Werte weg, die genau ihrer Vorgabe-Rechnung entsprechen (`dropDerived`).
  * Liefert nur, was sich ändert.
  */
-export function valueChanges(fieldSet: CharacterFieldSet | null, e: CharEntries, field: StatField, raw: string): CharChanges {
+export function valueChanges(fieldSet: CharacterFieldSet | null, e: CharEntries, field: StatField, raw: string, derived: SheetDerived | null = null): CharChanges {
   const fields = fieldSet?.fields ?? [field];
   const stats = sheetStats(viewOf(e), fields);
   const next = dropDerived(setStatValue(stats, field, raw, null), fields);
+  // Gleicht der eingetragene Wert dem Regelwerk, wird er nicht gespeichert – der Wert folgt dann wieder dem Charakterbau.
+  // Nur dieses Feld: andere eigene Werte (etwa die TP, die „Zum Bogen“ für den Spieltisch einträgt) bleiben stehen.
+  if (derived && sameValue(next.values[field.id], derived.values[field.id])) delete next.values[field.id];
   const out: CharChanges = {};
   const ids = new Set([...Object.keys(stats.values), ...Object.keys(next.values)]);
   for (const id of ids) if (!sameValue(stats.values[id], next.values[id])) out[P.value(id)] = toJson(next.values[id]);
@@ -362,7 +405,8 @@ export function valueChanges(fieldSet: CharacterFieldSet | null, e: CharEntries,
 /** Übung umschalten: 0 → 1 (→ 2 bei Expertise) → 0. Die Vorgabe (meist 0) wird nicht gespeichert, sondern gelöscht. */
 export function profChanges(p: ProfCell, to?: number): CharChanges {
   const next = to ?? (p.level + 1) % (p.max + 1);
-  const dflt = typeof p.field.dflt === 'number' ? p.field.dflt : 0;
+  // Ohne eigenen Wert gilt das Regelwerk (bzw. die Vorgabe): diese Stufe wird nicht gespeichert, sondern gelöscht.
+  const dflt = p.auto ?? (typeof p.field.dflt === 'number' ? p.field.dflt : 0);
   return { [P.value(p.field.id)]: next === dflt ? null : next };
 }
 

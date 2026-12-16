@@ -16,6 +16,7 @@ import {
   NO_CHARACTER_SET_HINT,
   pageChangeEntries,
   partyOffers,
+  refreshDerivedStats,
   restoreEntries,
   reviveCharacterBlock,
   sheetFieldSet,
@@ -273,6 +274,45 @@ describe('Seite → Einträge', () => {
     expect(pageChangeEntries(p, renamed, SETS, stamp(40))).toEqual({ name: en('Wren die Schnelle', 40, 'sl') });
     const hurt = commitLocalEntries(p, { [P.value('hp')]: en({ cur: 3, max: 12 }, 41, 'sl') }, SETS).page;
     expect(pageChangeEntries(p, hurt, SETS, stamp(42))).toEqual({ 'v/hp': en({ cur: 3, max: 12 }, 42, 'sl') });
+  });
+});
+
+describe('Gebaute Figur: Werte aus dem Charakterbau im Werte-Block', () => {
+  // Erfundene Ableitung: Stä 15 und TP 12/12, sobald eine Klasse gewählt ist.
+  const derive = (e: Record<string, Entry>) => (e['lvl/1'] && e['lvl/1'].v !== null ? { str: 15, hp: { cur: 12, max: 12 }, init: 2 } : null);
+
+  it('spiegelt die Regelwerte, eigene Werte gehen vor, Einträge entstehen keine', () => {
+    const page = make(doc({ 'v/dex': en(14, 1) }));
+    const r = applyCharToPage(page, { e: { 'lvl/1': en({ cls: 'k', hp: null }, 2), 'v/str': en(17, 2) } }, SETS, derive);
+    expect(statsOf(r.page).values).toMatchObject({ str: 17, hp: { cur: 12, max: 12 }, dex: 14, init: 2 });
+    expect(characterBlock(r.page)?.char.e['v/hp']).toBeUndefined();
+    // Eigener Wert weg (Grabstein): die Regel steht wieder da.
+    const back = applyCharToPage(r.page, { e: { 'v/str': en(null, 3) } }, SETS, derive);
+    expect(statsOf(back.page).values['str']).toBe(15);
+  });
+
+  it('ohne Wahlen bleibt alles wie bisher (nur eigene Werte)', () => {
+    const r = applyCharToPage(make(), { e: { 'v/dex': en(12, 2) } }, SETS, derive);
+    expect(statsOf(r.page).values).toEqual({ dex: 12 });
+  });
+
+  it('eine Eingabe gleich der Regel wird kein eigener Wert, eine andere schon', () => {
+    const built = applyCharToPage(make(), { e: { 'lvl/1': en({ cls: 'k', hp: null }, 2) } }, SETS, derive).page;
+    const edit = (v: number): Page => {
+      const b = inlineBlock(built, statsBlockId(built.id));
+      if (b?.kind !== 'stats') throw new Error('kein Werte-Block');
+      const stats = { ...b.stats, values: { ...b.stats.values, str: v } };
+      return { ...built, content: { ...built.content, content: (built.content.content ?? []).map((n) => (n.attrs?.['data'] === b ? { ...n, attrs: { ...n.attrs, data: { ...b, stats } } } : n)) } };
+    };
+    expect(pageChangeEntries(built, edit(16), SETS, stamp(5), derive)).toEqual({ 'v/str': { v: 16, s: stamp(5) } });
+  });
+
+  it('refreshDerivedStats zieht nach, wenn sich nur das Regelwerk ändert – sonst null', () => {
+    const built = applyCharToPage(make(), { e: { 'lvl/1': en({ cls: 'k', hp: null }, 2) } }, SETS, derive).page;
+    expect(refreshDerivedStats(built, SETS, derive)).toBeNull();
+    const next = refreshDerivedStats(built, SETS, () => ({ str: 9 }));
+    expect(next && statsOf(next).values['str']).toBe(9);
+    expect(refreshDerivedStats(make(), SETS, derive)).toBeNull();
   });
 });
 

@@ -24,7 +24,12 @@ import {
   type PlayerRef,
   type PushMessage,
   type RefusedMessage,
+  type RulesRelease,
   type ShownItem,
+  RULES_BLOB_MAX,
+  RULES_BLOBS_MAX,
+  RULES_MIME,
+  RULES_TABLE_MAX,
 } from './playerProtocol';
 
 /** Wer schreibt: der Spielleiter oder ein angemeldeter Spieler. */
@@ -136,6 +141,8 @@ export function helloMessage(input: {
   docs: readonly Pick<CharDoc, 'id' | 'owner' | 'rev'>[];
   who: Who;
   fieldSet: CharacterFieldSet | null;
+  /** Freigegebenes Regelwerk; fehlt = keines. */
+  rules?: RulesRelease | null;
 }): HelloMessage {
   return {
     t: 'hello',
@@ -146,6 +153,7 @@ export function helloMessage(input: {
     player: input.player,
     chars: charMetas(input.docs, input.who),
     fieldSet: input.fieldSet,
+    rules: input.rules ?? null,
   };
 }
 
@@ -346,4 +354,96 @@ export function playerAccounts(
 export function charName(e: CharEntries): string {
   const v = e['name']?.v;
   return typeof v === 'string' ? v : '';
+}
+
+// ---------------------------------------------------------------- Regelwerk (Charakterbau)
+
+/**
+ * So lange bleibt ein hochgeladener Regel-Blob liegen, auch wenn ihn (noch) keine Freigabe nennt – die Zeit zwischen
+ * dem Hochladen der Stücke und der Nachricht `rules`. Danach räumt der Dienst ihn beim nächsten Hochladen bzw.
+ * Freigeben weg.
+ */
+export const RULES_FRESH_MS = 60 * 60 * 1000;
+
+/** Was der Dienst über einen Regel-Blob weiß (ohne die Bytes). */
+export interface RulesBlobRow {
+  hash: string;
+  bytes: number;
+  /** Hochgeladen oder zuletzt vom Spielleiter angefragt (ms). */
+  at: number;
+}
+
+/** Fängt mit den gzip-Zeichen an? (Schützt vor versehentlich ungepacktem JSON.) */
+export const isGzip = (data: Uint8Array): boolean => data.length >= 18 && data[0] === 0x1f && data[1] === 0x8b;
+
+/**
+ * Welche Blobs wegfallen: nicht in der gültigen Freigabe genannt und älter als RULES_FRESH_MS. `keep` hält weitere
+ * fest (z. B. eine Freigabe, die gerade angenommen wird).
+ */
+export function rulesBlobsToDrop(rows: readonly RulesBlobRow[], release: RulesRelease | null, now: number, keep: readonly string[] = []): string[] {
+  const named = new Set([...(release?.blobs ?? []), ...keep]);
+  return rows.filter((r) => !named.has(r.hash) && r.at < now - RULES_FRESH_MS).map((r) => r.hash);
+}
+
+export type RulesUploadRefusal = 'type' | 'size' | 'gzip' | 'count' | 'total';
+
+/**
+ * Darf ein Regel-Blob hinzukommen? `rows` = was nach dem Aufräumen noch liegt. Schon vorhandene Blobs gehen immer
+ * (nur `at` wird erneuert). Die Prüfsumme prüft der Dienst selbst (braucht crypto).
+ */
+export function mayStoreRulesBlob(
+  rows: readonly RulesBlobRow[],
+  upload: { hash: string; type: string; data: Uint8Array },
+): { ok: true; exists: boolean } | { ok: false; reason: RulesUploadRefusal } {
+  if (upload.type.split(';')[0]?.trim().toLowerCase() !== RULES_MIME) return { ok: false, reason: 'type' };
+  if (upload.data.length === 0 || upload.data.length > RULES_BLOB_MAX) return { ok: false, reason: 'size' };
+  if (!isGzip(upload.data)) return { ok: false, reason: 'gzip' };
+  if (rows.some((r) => r.hash === upload.hash)) return { ok: true, exists: true };
+  if (rows.length >= RULES_BLOBS_MAX * 2) return { ok: false, reason: 'count' };
+  const total = rows.reduce((n, r) => n + r.bytes, 0);
+  if (total + upload.data.length > RULES_TABLE_MAX) return { ok: false, reason: 'total' };
+  return { ok: true, exists: false };
+}
+
+/** Deutsche Antwort und Status für eine Ablehnung beim Hochladen. */
+export function rulesUploadError(reason: RulesUploadRefusal): { status: number; text: string } {
+  switch (reason) {
+    case 'type':
+      return { status: 415, text: 'Nur gepacktes Regelwerk (application/gzip).' };
+    case 'size':
+      return { status: 413, text: 'Dieses Stück des Regelwerks ist zu groß.' };
+    case 'gzip':
+      return { status: 400, text: 'Das Stück ist nicht gepackt.' };
+    case 'count':
+      return { status: 507, text: 'Der Tisch hat gerade zu viele Stücke des Regelwerks. In einer Stunde noch einmal freigeben.' };
+    case 'total':
+      return { status: 507, text: 'Das Regelwerk ist für den Tisch zu groß.' };
+  }
+}
+
+/**
+ * Eine Freigabe annehmen? Nur, wenn jeder genannte Blob beim Dienst liegt. Zurückziehen (null) geht immer.
+ * `drop` = was danach wegfällt: alles, was die neue Freigabe nicht nennt und nicht frisch ist.
+ */
+export function acceptRelease(
+  release: RulesRelease | null,
+  rows: readonly RulesBlobRow[],
+  now: number,
+): { ok: true; release: RulesRelease | null; drop: string[] } | { ok: false; missing: string[] } {
+  if (release) {
+    const have = new Set(rows.map((r) => r.hash));
+    const missing = release.blobs.filter((b) => !have.has(b));
+    if (missing.length || release.blobs.length > RULES_BLOBS_MAX) return { ok: false, missing };
+  }
+  return { ok: true, release, drop: rulesBlobsToDrop(rows, release, now) };
+}
+
+/**
+ * Darf `who` diesen Blob holen? Der Spielleiter alles, was liegt; persönliche Spieler nur Blobs der gültigen
+ * Freigabe (so sieht kein Spieler ein halb hochgeladenes, noch nicht freigegebenes Regelwerk). Gäste nie.
+ */
+export function mayReadRulesBlob(who: Who | null, release: RulesRelease | null, hash: string): boolean {
+  if (!who) return false;
+  if (who.role === 'sl') return true;
+  return release?.blobs.includes(hash) ?? false;
 }

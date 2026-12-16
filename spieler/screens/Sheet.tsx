@@ -1,9 +1,11 @@
 /**
- * „Bogen“: ohne Figur „Charakter anlegen“ (Name, Bild optional), danach immer der gemeinsame Charakterbogen aus
- * src/sheet mit der Feldliste „Spielerfigur“ des Spielleiters.
+ * „Bogen“: ohne Figur „Charakter anlegen“ (Name, Bild optional), danach der Bauassistent (screens/Build) bzw. der
+ * gemeinsame Charakterbogen aus src/sheet mit der Feldliste „Spielerfigur“ des Spielleiters und der Ableitung aus dem
+ * freigegebenen Regelwerk.
  */
 import { useState } from 'react';
 import { imageChanges, type CharChanges } from '../../src/domain/sheet';
+import type { SheetDerived } from '../../src/domain/character';
 import type { CharacterFieldSet } from '../../src/domain/playerProtocol';
 import { inviteImageUrl } from '../../src/domain/playerSession';
 import { CharacterSheet } from '../../src/sheet/CharacterSheet';
@@ -13,7 +15,7 @@ import { pickImageFile, randomToken, uploadImage, type PlayerInvite } from '../s
 const MISSING_HINT = 'Der Spielleiter hat den Bogen noch nicht bereitgestellt. Name, Notizen und Inventar gehen schon – die Werte erscheinen, sobald er da ist.';
 
 /** Bild wählen und hochladen; meldet die Prüfsumme oder eine Meldung. */
-async function chooseImage(invite: PlayerInvite): Promise<{ hash: string } | { error: string } | null> {
+export async function chooseImage(invite: PlayerInvite): Promise<{ hash: string } | { error: string } | null> {
   const file = await pickImageFile();
   if (!file) return null;
   return uploadImage(invite, file);
@@ -94,12 +96,18 @@ export function Sheet({
   fieldSet,
   onChange,
   onNotice,
+  derived,
+  onBuild,
 }: {
   invite: PlayerInvite;
   char: LocalChar;
   fieldSet: CharacterFieldSet | null;
   onChange: (changes: CharChanges) => void;
   onNotice: (text: string) => void;
+  /** Ableitung aus dem Regelwerk (null = Bogen von Hand). */
+  derived: SheetDerived | null;
+  /** Bauassistent öffnen. */
+  onBuild: () => void;
 }) {
   return (
     <section className="sheet-pane">
@@ -117,6 +125,8 @@ export function Sheet({
         }}
         newId={() => randomToken(14)}
         missingHint={MISSING_HINT}
+        derived={derived}
+        onBuild={onBuild}
       />
     </section>
   );

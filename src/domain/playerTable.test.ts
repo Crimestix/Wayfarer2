@@ -136,7 +136,7 @@ describe('sync und hello', () => {
 
   it('hello nennt Dienstzeit, Spieler, Figuren und Bogen', () => {
     const h = helloMessage({ name: 'Ilka', shown: null, history: [], now: NOW, player: { id: 'spieler1', name: 'Ilka' }, docs, who: me, fieldSet: null });
-    expect(h).toEqual({ t: 'hello', name: 'Ilka', shown: null, history: [], serverTime: NOW, player: { id: 'spieler1', name: 'Ilka' }, chars: [{ id: 'figur1', owner: 'spieler1', rev: 3 }], fieldSet: null });
+    expect(h).toEqual({ t: 'hello', name: 'Ilka', shown: null, history: [], serverTime: NOW, player: { id: 'spieler1', name: 'Ilka' }, chars: [{ id: 'figur1', owner: 'spieler1', rev: 3 }], fieldSet: null, rules: null });
   });
 });
 

@@ -17,6 +17,7 @@ import { reviveCharacterBlock } from '../domain/charPage';
 import { charName } from '../domain/playerTable';
 import { resetEncounter, reviveEncounter } from '../domain/encounter';
 import { reviveLevels } from '../domain/levels';
+import { reviveRuleBlockData, RULE_VARIANT_NAMES } from '../domain/ruleBlocks';
 import { displayTitle, makeId } from '../domain/pages';
 import { addRoom, bookingLine, cancelLine, editRoom, parseInn, parseNewRoom, quote, remaining, reserve, type Inn, type Ref, type Room } from '../domain/rooms';
 import { stepLabel } from '../domain/scale';
@@ -29,6 +30,7 @@ import { MeterView } from '../ui/Meter';
 import { CharacterBlockView } from './CharacterBlock';
 import { EncounterBlock } from './EncounterBlock';
 import { LevelsBlock } from './LevelsBlock';
+import { RuleBlockView } from './RuleBlock';
 import { formSafe } from './formSafe';
 import { PopOut } from './PopOut';
 import { adoptHere, canAdoptHere } from './Statblock';
@@ -86,7 +88,7 @@ function ColumnView({ node, updateAttributes, getPos, editor }: NodeViewProps) {
 
 export type { BlockData };
 
-const KINDS = new Set(['image', 'fields', 'meter', 'scale', 'inn', 'embed', 'stats', 'encounter', 'levels', 'character']);
+const KINDS = new Set(['image', 'fields', 'meter', 'scale', 'inn', 'embed', 'stats', 'encounter', 'levels', 'character', 'rule']);
 
 /** Daten eines Blocks aus der Zwischenablage – nur, was wie ein Block aussieht. */
 export function reviveBlockData(raw: unknown): BlockData | null {
@@ -99,6 +101,8 @@ export function reviveBlockData(raw: unknown): BlockData | null {
   if (r.kind === 'levels') return { id: r.id, kind: 'levels', levels: reviveLevels((raw as { levels?: unknown }).levels) };
   // Eine Figur nur, wenn ihre Einträge lesbar sind – sonst lieber kein Baustein als ein kaputter.
   if (r.kind === 'character') return reviveCharacterBlock(raw);
+  // Regelbaustein: Unlesbares bleibt unter `rest` erhalten (nie Daten verlieren).
+  if (r.kind === 'rule') return reviveRuleBlockData(raw);
   return raw as BlockData;
 }
 
@@ -210,6 +214,8 @@ export function blockName(b: BlockData): string {
       return b.levels.title.trim() || 'Stufen';
     case 'character':
       return named('Spielerfigur', charName(b.char.e));
+    case 'rule':
+      return RULE_VARIANT_NAMES[b.rule.variant] ?? 'Regelbaustein';
     default:
       return '';
   }
@@ -281,6 +287,7 @@ function Embed({ source, set }: { source?: Ref; set: (s?: Ref) => void }) {
       {b?.kind === 'encounter' && <EncounterBlock enc={b.enc} />}
       {b?.kind === 'levels' && <LevelsBlock levels={b.levels} />}
       {b?.kind === 'character' && source && <CharacterBlockView block={b} pageId={source.page} readOnly />}
+      {b?.kind === 'rule' && source && <RuleBlockView data={b} pageId={source.page} />}
     </div>
   );
 }
@@ -310,6 +317,7 @@ function BlockView({ node, updateAttributes, getPos, editor, extension }: NodeVi
       {b?.kind === 'encounter' && <EncounterBlock enc={b.enc} set={(enc) => change({ ...b, enc })} at={pageId ? { pageId, blockId: b.id } : undefined} />}
       {b?.kind === 'levels' && <LevelsBlock levels={b.levels} set={(levels) => change({ ...b, levels })} pageId={pageId} />}
       {b?.kind === 'character' && <CharacterBlockView block={b} pageId={pageId} readOnly={!editor.isEditable} />}
+      {b?.kind === 'rule' && <RuleBlockView data={b} set={editor.isEditable ? change : undefined} pageId={pageId} />}
     </NodeViewWrapper>
   );
 }

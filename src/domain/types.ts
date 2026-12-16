@@ -118,6 +118,11 @@ export interface Page {
    * Übernehmen. Fehlt bei allem, was der Spielleiter selbst anlegt; Kopien und Seiten aus Vorlagen erben sie nie.
    */
   origin?: PageOrigin;
+  /**
+   * „Für Spieler ausblenden“: die Seite und alle ihre Unterseiten gehen nie ins Regelpaket (domain/rulesPackage).
+   * Fehlt = sichtbar, wenn der Bereich freigegeben wird.
+   */
+  playerHidden?: true;
   createdAt: number;
   updatedAt: number;
 }

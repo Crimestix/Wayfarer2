@@ -1,0 +1,285 @@
+import { describe, expect, it } from 'vitest';
+import type { BlockData } from './blocks';
+import { B } from './build';
+import { mergeEntries, P, type CharEntries } from './charDoc';
+import { abilityMethodChanges, chooseClassChanges, choicesAt, deriveCharacter, equipChanges, openChoices } from './character';
+import { reviveRuleBlock, SKILL_KEYS, type RuleBlock } from './ruleBlocks';
+import { buildRulesPackage, rulesLookup } from './rulesPackage';
+import { stampChanges, type CharChanges } from './sheet';
+import {
+  checkSrdLinks, collectSrdRefs, ownSrdIds, SRD_CATEGORIES, SRD_FORMAT, srdNameSlug, validateSrdFile, validateSrdStructure,
+  type SrdClass, type SrdEntry, type SrdStructure,
+} from './srdFormat';
+import { canonical, planSrdImport, srdPageHash, untouchedSinceImport, type SrdSnapshot } from './srdImport';
+import { planRuleBackfill, srdRuleBlocks, srdRuleForPage, validateSrdRules } from './srdRules';
+import { SKILLS } from './sheet';
+import type { DocNode, Page } from './types';
+
+const files = import.meta.glob('../../content/srd-5.2.1/de/*.json', { eager: true, import: 'default' });
+const byName = (name: string): unknown => files[`../../content/srd-5.2.1/de/${name}.json`];
+const snapshot = Object.fromEntries(SRD_CATEGORIES.map((c) => [c, byName(c)])) as SrdSnapshot;
+const structure = byName('structure') as SrdStructure;
+const entries = (c: (typeof SRD_CATEGORIES)[number]): SrdEntry[] => (snapshot[c]?.entries ?? []) as SrdEntry[];
+const classes = entries('classes') as SrdClass[];
+const head = (rules: { rule: RuleBlock; slug?: string }[] | undefined) => rules?.find((r) => r.slug === undefined)?.rule;
+
+describe('Datenstand Format 2: Regelbausteine', () => {
+  it('jede Datei ist Format 2 und ohne Probleme, alle Verweise (auch in Bausteinen) haben ein Ziel', () => {
+    expect(SRD_FORMAT).toBe(2);
+    for (const c of SRD_CATEGORIES) expect(validateSrdFile(byName(c), c)).toEqual([]);
+    expect(validateSrdStructure(structure)).toEqual([]);
+    expect(validateSrdRules(snapshot)).toEqual([]);
+    const known = new Set<string>([...SRD_CATEGORIES.flatMap((c) => entries(c).flatMap(ownSrdIds)), ...[...structure.groups, ...structure.pages, ...structure.fieldSets, ...structure.templates].map((x) => x.id)]);
+    const rules = SRD_CATEGORIES.flatMap((c) => entries(c).flatMap((e) => srdRuleBlocks(e).map(() => ({ at: e.id, value: e }))));
+    expect(checkSrdLinks(rules, known)).toEqual([]);
+  });
+
+  it('alle 12 Klassen: Trefferwürfel, Rettungswürfe, Fertigkeitenwahl (jeder Name zugeordnet), Ausrüstung mit Gold als Zahl', () => {
+    expect(classes).toHaveLength(12);
+    for (const c of classes) {
+      const r = head(c.rules);
+      expect(r?.variant, c.id).toBe('class');
+      if (r?.variant !== 'class') continue;
+      expect(r.hitDie).toBe(c.hitDieSize);
+      expect(r.effects).toContainEqual({ t: 'prof', what: 'save', ids: c.saves });
+      const skills = r.choices.find((x) => x.id === 'skills');
+      expect(skills?.count).toBe(c.skillChoose);
+      // „Wähle zwei aus: A, B oder C“: genau so viele Kennungen wie Namen; „… deiner Wahl“ = alle.
+      const names = c.skills.includes(':') ? SKILLS.filter((s) => c.skills.includes(s.name)).map((s) => s.key) : [];
+      const only = skills?.from.from === 'skills' ? skills.from.only ?? [] : null;
+      expect(only && [...only].sort()).toEqual([...names].sort());
+      for (const k of only ?? []) expect(SKILL_KEYS).toContain(k);
+      expect(r.equipment.length).toBeGreaterThanOrEqual(2);
+      expect(r.equipment.every((o) => Number.isInteger(o.gold) && o.gold >= 0)).toBe(true);
+      expect(r.equipment.at(-1)?.items).toEqual([]);
+      expect(r.spellcasting).toBe(c.spellcasting);
+      expect(r.subclassLevel).toBe(3);
+      for (const s of c.subclasses) expect(head(s.rules)?.variant, s.id).toBe('subclass');
+      for (const f of [...c.features, ...c.subclasses.flatMap((s) => s.features)]) {
+        const fr = head(f.rules);
+        expect(fr?.variant, f.id).toBe('feature');
+        if (fr?.variant === 'feature') expect(fr.levels).toEqual(f.levels);
+      }
+    }
+    const fighter = head(classes.find((c) => c.id.endsWith(':fighter'))?.rules);
+    expect(fighter?.variant === 'class' && fighter.equipment.map((o) => o.gold)).toEqual([4, 11, 155]);
+    expect(fighter?.effects).toContainEqual({ t: 'prof', what: 'armor', ids: ['light', 'medium', 'heavy', 'shield'] });
+    expect(fighter?.effects).toContainEqual({ t: 'prof', what: 'weapon', ids: ['simple', 'martial'] });
+  });
+
+  it('wichtige Wahlen der 1. Stufe: Kampfstil, Waffenmeisterschaft, Expertise, Zaubertricks und Zauber über Spalten', () => {
+    const feature = (id: string) => {
+      const c = classes.find((x) => x.id === `srd-5.2.1:classes:${id.split('/')[0]}`);
+      return head([...(c?.features ?? []), ...(c?.subclasses.flatMap((s) => s.features) ?? [])].find((f) => f.id === `srd-5.2.1:classes:${id}`)?.rules);
+    };
+    expect(feature('fighter/fighting-style')?.choices[0]?.from).toEqual({ from: 'pages', variant: 'feat', featCategory: 'fighting-style' });
+    expect(feature('fighter/weapon-mastery')?.choices[0]).toMatchObject({ count: { column: 'weapon-mastery' }, from: { from: 'weapons', mastery: true } });
+    expect(feature('rogue/weapon-mastery')?.choices[0]?.count).toBe(2);
+    expect(feature('rogue/expertise')?.choices[0]).toMatchObject({ count: 2, from: { from: 'skills', expertise: true } });
+    expect(feature('wizard/spellcasting')?.choices.map((c) => [c.id, c.count])).toEqual([['cantrips', { column: 'cantrips' }], ['prepared', { column: 'prepared' }]]);
+    expect(feature('paladin/spellcasting')?.choices.find((c) => c.id === 'prepared')?.from).toMatchObject({ minLevel: 1, maxLevel: 5 });
+    expect(feature('warlock/eldritch-invocations')?.choices[0]?.from.from === 'list' && feature('warlock/eldritch-invocations')?.choices[0]?.from).toBeTruthy();
+    expect(feature('barbarian/unarmored-defense')?.effects).toEqual([{ t: 'acBase', base: 10, abilities: ['dex', 'con'], shield: true }]);
+  });
+
+  it('Spezies, Hintergründe und Talente haben ihren Baustein; Merkmale der Spezies werden über ihren Namen gefunden', () => {
+    for (const s of entries('species')) {
+      if (s.category !== 'species') continue;
+      expect(head(s.rules)?.variant, s.id).toBe('species');
+      expect(s.rules?.filter((r) => r.slug).map((r) => r.slug)).toEqual(s.traits.map((t) => srdNameSlug(t.name)));
+    }
+    for (const b of entries('backgrounds')) {
+      if (b.category !== 'backgrounds') continue;
+      const r = head(b.rules);
+      expect(r?.variant === 'background' && r.abilities).toEqual(b.abilities);
+      expect(r?.variant === 'background' && r.abilities.length).toBe(3);
+      expect(r?.variant === 'background' && r.feat?.page).toBe(b.feat.id);
+      expect(r?.effects.find((e) => e.t === 'prof' && e.what === 'skill')).toMatchObject({ ids: expect.arrayContaining([expect.any(String), expect.any(String)]) });
+    }
+    for (const f of entries('feats')) if (f.category === 'feats') expect(head(f.rules), f.id).toMatchObject({ variant: 'feat', category: f.featCategory, repeatable: f.repeatable });
+    const acolyte = head(entries('backgrounds').find((b) => b.id.endsWith(':acolyte'))?.category === 'backgrounds' ? (entries('backgrounds').find((b) => b.id.endsWith(':acolyte')) as { rules?: { rule: RuleBlock }[] }).rules : undefined);
+    expect(acolyte?.variant === 'background' && acolyte.feat).toEqual({ page: 'srd-5.2.1:feats:magic-initiate', param: 'srd-5.2.1:classes:cleric' });
+    const elf = entries('species').find((s) => s.id.endsWith(':elf'));
+    const lineage = elf?.category === 'species' ? elf.rules?.find((r) => r.slug === 'elfische-abstammung')?.rule : undefined;
+    expect(lineage?.choices[0]?.from.from === 'list' && lineage.choices[0].from.options.map((o) => o.id)).toEqual(['drow', 'hochelf', 'waldelf']);
+  });
+
+  it('auf der Seite: SRD-Kennungen werden Seitenkennungen, Spalten-Schlüssel Spaltenkennungen; reviveRuleBlock(x) = x', () => {
+    for (const e of [...entries('classes'), ...entries('species'), ...entries('backgrounds'), ...entries('feats')])
+      for (const b of srdRuleBlocks(e)) {
+        expect(collectSrdRefs(b.rule).size).toBe(0);
+        const { rest, ...again } = reviveRuleBlock(b.rule) ?? { rest: 'x' };
+        expect(rest).toBeUndefined();
+        expect(canonical(again)).toBe(canonical(b.rule));
+      }
+    const fighter = classes.find((c) => c.id.endsWith(':fighter'));
+    const wm = fighter?.features.find((f) => f.id.endsWith('/weapon-mastery'));
+    expect(srdRuleForPage(wm!.rules![0]!.rule).choices[0]?.count).toEqual({ column: 'srd521-c-weapon-mastery' });
+    const bg = entries('backgrounds').find((b) => b.id.endsWith(':sage'));
+    expect(srdRuleBlocks(bg!)[0]?.rule).toMatchObject({ feat: { page: 'srd521-feats-magic-initiate', param: 'srd521-classes-wizard' } });
+  });
+});
+
+// ---------------------------------------------------------------- Übernahme und Charakterbau mit dem echten SRD
+
+const plan = planSrdImport(snapshot, structure, [], [], 1000);
+const pageById = new Map(plan.pages.map((p) => [p.id, p]));
+const lookup = rulesLookup(buildRulesPackage(plan.pages, { now: 0, texts: false }).index.pages);
+const blocksOf = (p: Page | undefined): BlockData[] =>
+  (p?.content.content ?? []).flatMap((n) => (n.type === 'wwBlock' ? [n.attrs?.['data'] as BlockData] : []));
+
+let t = 0;
+function apply(e: CharEntries, ...all: CharChanges[]): CharEntries {
+  for (const changes of all) e = mergeEntries(e, stampChanges(changes, { at: ++t, n: 0, by: 'g1' })).merged;
+  return e;
+}
+
+describe('Übernahme mit Regelbausteinen', () => {
+  it('Baustein direkt nach dem Werte-Block, Merkmale der Spezies nach ihrem Absatz', () => {
+    const fighter = pageById.get('srd521-classes-fighter');
+    expect(blocksOf(fighter).map((b) => b.kind)).toEqual(['stats', 'rule', 'levels']);
+    expect(blocksOf(pageById.get('srd521-classes-fighter--weapon-mastery')).map((b) => b.kind)).toEqual(['stats', 'rule']);
+    const elf = pageById.get('srd521-species-elf')?.content.content ?? [];
+    const i = elf.findIndex((n) => n.type === 'paragraph' && n.content?.[0]?.text === 'Dunkelsicht:');
+    expect((elf[i + 1]?.attrs?.['data'] as BlockData | undefined)?.id).toBe('srd521-species-elf-rule-dunkelsicht');
+    expect(blocksOf(pageById.get('srd521-template-feat')).map((b) => b.kind)).toEqual(['stats', 'rule']);
+  });
+
+  it('Merkmale der Spezies tragen ihren Namen im Regelpaket', () => {
+    const elf = lookup.page('srd521-species-elf');
+    expect(elf?.rules.slice(1).map((r) => r.title)).toEqual(['Dunkelsicht', 'Elfische Abstammung', 'Feenblut', 'Scharfe Sinne', 'Trance']);
+  });
+
+  it('Kämpfer 1 / Mensch / Soldat: alle Wahlen der 1. Stufe da, TP, RK mit Kettenpanzer, Übungen', () => {
+    let e = apply({}, { [P.name]: 'Erfundene Testfigur' }, chooseClassChanges({}, 'srd521-classes-fighter'), { [B.species]: 'srd521-species-human', [B.background]: 'srd521-backgrounds-soldier' });
+    e = apply(e, abilityMethodChanges(e, 'standard'), {
+      [B.abilityBase('str')]: 15, [B.abilityBase('con')]: 14, [B.abilityBase('dex')]: 13, [B.abilityBase('wis')]: 12, [B.abilityBase('int')]: 10, [B.abilityBase('cha')]: 8,
+    });
+    e = apply(e, { [B.choice('srd521-backgrounds-soldier', 'abilities', 1)]: ['str', 'str', 'con'] });
+    e = apply(e, equipChanges(lookup, e, 'srd521-classes-fighter', 'A'));
+    const d = deriveCharacter(lookup, e);
+    const open = openChoices(d).map((c) => c.path);
+    expect(open).toEqual(expect.arrayContaining([
+      B.choice('srd521-classes-fighter', 'skills', 1),
+      B.choice('srd521-classes-fighter--fighting-style', 'style', 1),
+      B.choice('srd521-classes-fighter--weapon-mastery', 'mastery', 1),
+      B.choice('srd521-species-human', 'size', 1),
+      B.choice('srd521-species-human', 'skillful', 1),
+      B.choice('srd521-species-human', 'versatile', 1),
+      B.choice('_base', 'languages', 1),
+    ]));
+    expect(d.choices.find((c) => c.path === B.choice('srd521-classes-fighter--weapon-mastery', 'mastery', 1))?.count).toBe(3);
+    const styles = d.choices.find((c) => c.path === B.choice('srd521-classes-fighter--fighting-style', 'style', 1))?.options.map((o) => o.label);
+    expect(styles).toEqual(['Bogenschießen', 'Kampf mit großen Waffen', 'Verteidigung', 'Zwei-Waffen-Kampf']);
+    expect(d.abilities.str.total).toBe(17);
+    expect(d.hp.max).toBe(10 + 2 + 0); // W10 + Kon 15 → +2
+    expect(d.values.ac).toBe(16); // Kettenpanzer angelegt
+    expect(d.proficiencies.saves).toEqual(['str', 'con']);
+    expect(d.proficiencies.skills).toEqual(expect.arrayContaining(['athletics', 'intimidation']));
+    expect(d.proficiencies.tools).toContain('gaming-set');
+    expect(d.hints.filter((h) => h.includes('fehlt'))).toEqual([]);
+    // Verteidigung gewählt: +1 RK mit Rüstung.
+    const e2 = apply(e, { [B.choice('srd521-classes-fighter--fighting-style', 'style', 1)]: ['srd521-feats-defense'] });
+    expect(deriveCharacter(lookup, e2).values.ac).toBe(17);
+  });
+
+  it('Kleriker 1 / Elf (Drow) / Akolyth: Zaubertricks und Zauber, Eingeweihter der Magie mit Klerikerliste, Dunkelsicht 36 m', () => {
+    let e = apply({}, chooseClassChanges({}, 'srd521-classes-cleric'), { [B.species]: 'srd521-species-elf', [B.background]: 'srd521-backgrounds-acolyte' });
+    e = apply(e, { [B.choice('srd521-species-elf', 'lineage', 1)]: ['drow'] });
+    const d = deriveCharacter(lookup, e);
+    const cantrips = d.choices.find((c) => c.path === B.choice('srd521-classes-cleric--spellcasting', 'cantrips', 1));
+    expect(cantrips?.count).toBe(3);
+    expect(cantrips?.options.some((o) => o.label === 'Heilige Flamme')).toBe(true);
+    const prepared = d.choices.find((c) => c.path === B.choice('srd521-classes-cleric--spellcasting', 'prepared', 1));
+    expect(prepared?.count).toBe(4);
+    const grade = (id: string) => lookup.page(id)?.spell?.level ?? 0;
+    expect(prepared?.options.filter((o) => grade(o.id) === 1).every((o) => o.hint === undefined)).toBe(true);
+    expect(prepared?.options.filter((o) => grade(o.id) > 1).every((o) => o.hint === 'Grad noch nicht erreicht')).toBe(true);
+    const mi = choicesAt(d, 'srd521-feats-magic-initiate', 'cantrips', 1)[0];
+    expect(mi?.count).toBe(2);
+    expect(mi?.options.every((o) => lookup.page(o.id)?.spell?.classes.includes('srd521-classes-cleric'))).toBe(true);
+    expect(d.senses).toEqual([{ sense: 'darkvision', meters: 36 }]);
+    expect(d.spells.map((s) => s.page)).toContain('srd521-spells-dancing-lights');
+    expect(d.choices.some((c) => c.path === B.choice('srd521-classes-cleric--divine-order', 'order', 1))).toBe(true);
+  });
+
+  it('Eingeweihter der Magie zweimal (Akolyth und „Vielseitig“): je Mal eigene Wahlen; anderer Hintergrund beginnt leer', () => {
+    const MI = 'srd521-feats-magic-initiate';
+    let e = apply({}, chooseClassChanges({}, 'srd521-classes-wizard'), { [B.species]: 'srd521-species-human', [B.background]: 'srd521-backgrounds-acolyte' });
+    e = apply(e, { [B.choice('srd521-species-human', 'versatile', 1)]: [MI] });
+    let d = deriveCharacter(lookup, e);
+    const both = choicesAt(d, MI, 'cantrips', 1);
+    expect(both.map((c) => c.step).sort()).toEqual(['background', 'species']);
+    expect(new Set(both.map((c) => c.path)).size).toBe(2);
+    const bg = both.find((c) => c.step === 'background')!;
+    const sp = both.find((c) => c.step === 'species')!;
+    const [c1, c2] = bg.options.map((o) => o.id);
+    e = apply(e, { [bg.path]: [c1!, c2!] });
+    d = deriveCharacter(lookup, e);
+    expect(d.choices.find((c) => c.path === bg.path)?.missing).toBe(0);
+    expect(d.choices.find((c) => c.path === sp.path)?.missing).toBe(2);
+    // Hintergrund wechseln: die Kleriker-Zaubertricks gelten nicht mehr (bleiben aber gespeichert).
+    e = apply(e, { [B.background]: 'srd521-backgrounds-sage' });
+    d = deriveCharacter(lookup, e);
+    const sage = choicesAt(d, MI, 'cantrips', 1).find((c) => c.step === 'background');
+    expect(sage?.picked).toEqual([]);
+    expect(d.orphaned.map((o) => o.path)).toContain(bg.path);
+    expect(d.spells.some((s) => s.page === c1)).toBe(false);
+  });
+
+  it('Zauber der Unterklasse aus dem Stufen-Block sind stets vorbereitet und keine Karten', () => {
+    const e = apply({}, chooseClassChanges({}, 'srd521-classes-cleric'), ...[2, 3].map((n) => ({ [B.level(n)]: { cls: 'srd521-classes-cleric', hp: 5 } })), { [B.subclass('srd521-classes-cleric')]: 'srd521-classes-cleric--life-domain' });
+    const d = deriveCharacter(lookup, e);
+    expect(d.level).toBe(3);
+    expect(d.spells.filter((s) => s.mode === 'prepared').map((s) => s.page)).toEqual(expect.arrayContaining(['srd521-spells-bless', 'srd521-spells-cure-wounds']));
+    expect(d.features.some((f) => f.page === 'srd521-spells-bless')).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------- Nachtragen
+
+/** Eine Kampagne vor Format 2: dieselben Seiten ohne Regelbausteine (Hash wie damals). */
+const strip = (n: DocNode): DocNode => (n.content ? { ...n, content: n.content.filter((c) => !(c.type === 'wwBlock' && (c.attrs?.['data'] as BlockData | undefined)?.kind === 'rule')).map(strip) } : n);
+const old = (p: Page): Page => {
+  const q = { ...p, content: strip(p.content) };
+  return p.origin ? { ...q, origin: { ...p.origin, hash: srdPageHash(q) } } : q;
+};
+
+describe('Regelbausteine nachtragen', () => {
+  const before = plan.pages.map(old);
+  const items = planRuleBackfill(before, snapshot, structure, 5);
+
+  it('unveränderte Seiten werden genau so wie bei einer neuen Übernahme, mit neuem Hash', () => {
+    const fighter = items.find((i) => i.pageId === 'srd521-classes-fighter');
+    expect(fighter?.added).toEqual(['srd521-classes-fighter-rule']);
+    for (const id of ['srd521-classes-fighter', 'srd521-species-elf', 'srd521-classes-fighter--weapon-mastery', 'srd521-template-class']) {
+      const it = items.find((i) => i.pageId === id);
+      expect(canonical(it?.page.content), id).toBe(canonical(pageById.get(id)?.content));
+      expect(it && untouchedSinceImport(it.page)).toBe(true);
+    }
+    expect(items.every((i) => i.page.updatedAt === 5)).toBe(true);
+  });
+
+  it('veränderte Seiten: Text bleibt, Baustein kommt dazu, Hash bleibt (weiter „verändert“)', () => {
+    const p = before.find((x) => x.id === 'srd521-feats-alert')!;
+    const edited: Page = { ...p, content: { ...p.content, content: [...(p.content.content ?? []), { type: 'paragraph', content: [{ type: 'text', text: 'Eigene Notiz.' }] }] } };
+    const [it] = planRuleBackfill([edited], snapshot, structure, 5);
+    expect(it?.added).toEqual(['srd521-feats-alert-rule']);
+    expect(canonical(strip(it!.page.content))).toBe(canonical(edited.content));
+    expect(it?.page.origin?.hash).toBe(edited.origin?.hash);
+    expect(untouchedSinceImport(it!.page)).toBe(false);
+  });
+
+  it('zweiter Lauf ändert nichts; Papierkorb, fremde Seiten und selbst eingefügte Bausteine bleiben unberührt', () => {
+    const after = before.map((p) => items.find((i) => i.pageId === p.id)?.page ?? p);
+    expect(planRuleBackfill(after, snapshot, structure, 6)).toEqual([]);
+    const trashed = { ...before.find((x) => x.id === 'srd521-feats-alert')!, deletedAt: 3 };
+    expect(planRuleBackfill([trashed], snapshot, structure, 6)).toEqual([]);
+    const own = { ...before.find((x) => x.id === 'srd521-feats-alert')! };
+    own.content = { ...own.content, content: [{ type: 'wwBlock', attrs: { data: { kind: 'rule', id: 'eigen', rule: { variant: 'feat', choices: [], effects: [], category: 'origin', prerequisite: '', repeatable: false } } } }, ...(own.content.content ?? [])] };
+    expect(planRuleBackfill([own], snapshot, structure, 6)).toEqual([]);
+    const { origin, ...foreign } = before.find((x) => x.id === 'srd521-feats-alert')!;
+    void origin;
+    expect(planRuleBackfill([foreign as Page], snapshot, structure, 6)).toEqual([]);
+  });
+});

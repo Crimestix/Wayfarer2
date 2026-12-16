@@ -12,9 +12,11 @@ export interface StatGridProps {
   readOnly?: boolean;
   /** Lange Texte (Sprachen, Übungen) über die ganze Breite. */
   wide?: (cell: SheetCell) => boolean;
+  /** Eigenen Wert entfernen (folgt dann wieder dem Regelwerk); ohne: „Regel: …“ nur als Text. */
+  toRule?: (field: StatField) => void;
 }
 
-export function StatGrid({ cells, onCommit, readOnly, wide }: StatGridProps) {
+export function StatGrid({ cells, onCommit, readOnly, wide, toRule }: StatGridProps) {
   const shown = cells.filter((c): c is SheetCell => c !== null);
   if (shown.length === 0) return null;
   return (
@@ -39,6 +41,14 @@ export function StatGrid({ cells, onCommit, readOnly, wide }: StatGridProps) {
                 <span className="cs-value">{c.text || '–'}</span>
               )}
               {c.hint && <span className="cs-hint">{c.hint}</span>}
+              {c.rule !== undefined &&
+                (toRule ? (
+                  <button type="button" className="cs-rule" title="Eigenen Wert entfernen – der Wert folgt wieder dem Regelwerk" onClick={() => toRule(c.field)}>
+                    Regel: {c.rule || '–'}
+                  </button>
+                ) : (
+                  <span className="cs-rule">Regel: {c.rule || '–'}</span>
+                ))}
             </dd>
           </div>
         );

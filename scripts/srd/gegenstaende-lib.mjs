@@ -306,7 +306,7 @@ export function sortEntries(entries) {
 
 /** Schreibt eine Datei des Datenstands: JSON mit Einrückung 1, LF, ohne BOM, mit Zeilenende. */
 export function writeSrdFile(path, category, entries) {
-  const file = { format: 1, source: 'srd-5.2.1', lang: 'de', category, entries: sortEntries(entries) };
+  const file = { format: 2, source: 'srd-5.2.1', lang: 'de', category, entries: sortEntries(entries) };
   writeFileSync(path, `${JSON.stringify(file, null, 1)}\n`, 'utf8');
 }
 

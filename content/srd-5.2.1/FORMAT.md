@@ -1,4 +1,4 @@
-# SRD 5.2.1 snapshot and import – shared contract (format 1)
+# SRD 5.2.1 snapshot and import – shared contract (format 2)
 
 Binding for everyone who produces the snapshot (converter), imports it (importer) or implements the engine pieces
 it relies on (Rechnung, Stufen, Page.origin). Types: `src/domain/srdFormat.ts`, `src/domain/levels.ts`,
@@ -25,7 +25,8 @@ content/srd-5.2.1/
   de/creatures.json  de/magicItems.json  de/equipment.json
 ```
 
-- Every file: `{ "format": 1, "source": "srd-5.2.1", "lang": "de", "category": "<cat>", "entries": [...] }`.
+- Every file: `{ "format": 2, "source": "srd-5.2.1", "lang": "de", "category": "<cat>", "entries": [...] }` (also
+  `structure.json`). Format 2 = format 1 plus rule blocks (`rules`, § 12); the app loads only the current format.
   UTF-8, no BOM, LF, `JSON.stringify(x, null, 1)`; entries sorted by `parent`, then `order`, then `id`
   (deterministic diffs).
 - Not committed: PDFs, pdftotext output, intermediate files. The converter lives in `scripts/srd/` (Node built-ins
@@ -315,3 +316,38 @@ Only SRD 5.2.1 content. App: "Lizenz und Herkunft" page (German statement verbat
 and the short line on each root. Repo: `ATTRIBUTION.md`. No images (`image` fields of datasets are ignored), no
 logos, no Wizards trademarks in names or UI ("D&D" is not used; "5E"/"5E-kompatibel" is allowed). No paid-book
 content, no Open5e third-party content. Not legal advice.
+
+## 12. Rule blocks for the character builder (format 2)
+
+Producer: `scripts/srd/regelbausteine.mjs` (Node built-ins only, no PDF). It reads the finished snapshot, writes
+`rules` into classes, subclasses, features, species, backgrounds and feats, sets `format: 2` in every file and `rule` on
+the templates of `structure.json`. Run it after the other converters (they write format 2 without `rules`); a second
+run changes nothing (`--check` exits 1 if it would). Hand-read facts live in `scripts/srd/regelbausteine-daten.mjs`
+(structure only, short notes in our own words, no book text). Its report on stderr lists everything it could not map.
+
+- `rules?: SrdRuleOut[]`, `SrdRuleOut = { slug?, rule: RuleBlock }` (types: `src/domain/ruleBlocks.ts`, contract:
+  docs/charakterbau.md, "Vertrag Charakterbau"). Page references are **SRD ids** (`srd-5.2.1:feats:alert`), level-table
+  columns are **column keys** (`count: { column: 'cantrips' }`). The importer maps every string that is an SRD id to
+  `srdPageId` and every `column` to `srdColumnId` (`srdRuleForPage`), nothing else – it stays generic.
+- One head block per page (class/subclass/species/background/feat), every class and subclass feature has a `feature`
+  block with the feature's `levels`. Species: head block plus one `feature` per trait with `slug = srdNameSlug(trait.name)`.
+- Read from fields (safe mappings only): hit die, saves, skill choice (`skillChoose`, every skill name of the text →
+  key; "… deiner Wahl" = all), armour/weapons ("Kriegswaffen mit der Eigenschaft X" → exactly those weapon pages), tools,
+  starting equipment "(A) … und 15 GM oder (B) 75 GM" (items matched to equipment pages by German name, else name only;
+  gold as a number), spellcasting ability, subclass level (= level of the `<class>-subclass` feature), cantrips/prepared
+  choices from the columns `cantrips`/`prepared` (grade up to the highest slot), weapon mastery (column `weapon-mastery`
+  or the count printed), option lists from headings (invocations, metamagic) or tables (lineages, land spells),
+  darkvision, size, speed, creature type, background abilities/feat (note "Kleriker" → `param` = class id)/skills/tool/
+  equipment, feat category/prerequisite (`minLevel` from "min. N. Stufe")/repeatable. What does not map becomes an
+  effect `note` (printed text) and a report line.
+- Import: block `{ kind: 'rule', id: srdRuleBlockId(pageId[, slug]), rule }` directly after the Werte block (classes:
+  before the Stufen block); a species trait's block directly after the trait's paragraph. Templates with `rule`: an empty
+  block of that variant (`emptyRule`) after the Werte block.
+- Spell pages in a `refs` column of a subclass level table (domain, oath, patron spells) are always prepared from that
+  level (character derivation), they need no block.
+- Existing campaigns: "Regelbausteine nachtragen" in the import dialog (`planRuleBackfill`): only pages with an SRD
+  `origin`, not in the trash, lacking the block (a head/feature block only if the page has no block of that variant at
+  all); text otherwise unchanged; untouched pages get a new `origin.hash`; a second run plans nothing.
+- Validation: `validateSrdRules(snapshot)` (src/domain/srdRules.ts): every block survives `reviveRuleBlock` unchanged,
+  one head per page, choice ids unique per page, slugs name a trait, columns exist, skill/tool/language keys known;
+  `checkSrdLinks` also covers ids inside `rules`. Test: `src/domain/srdRules.test.ts` over the real snapshot.

@@ -9,7 +9,8 @@ import {
   knownSrdIds, planSrdImport, srdComingLines, srdHasWork, srdIsReimport, srdResultText, SRD_IMPORTED_SETTING,
   type SrdImportReport, type SrdPlanArea, type SrdSnapshot,
 } from '../domain/srdImport';
-import { flushEditors } from '../editor/flush';
+import { planRuleBackfill } from '../domain/srdRules';
+import { flushEditors, reloadEditors } from '../editor/flush';
 import { loadSrdSnapshot } from '../import/srdSnapshot';
 import { useWorkspace } from './context';
 import { Dialog } from './Menu';
@@ -80,6 +81,33 @@ export function SrdImportDialog({ onClose }: { onClose: () => void }) {
     [phase, ws, restoreMissing, addLayout],
   );
 
+  // Regelbausteine für den Charakterbau in früher übernommene Seiten nachtragen (Text bleibt, wie er ist).
+  const backfill = useMemo(() => (phase.k === 'ready' ? planRuleBackfill(ws.all(), phase.snapshot, phase.structure, 0) : []), [phase, ws]);
+
+  const runBackfill = async () => {
+    if (phase.k !== 'ready') return;
+    const { snapshot, structure } = phase;
+    flushEditors();
+    setPhase({ k: 'working', text: 'Regelbausteine werden nachgetragen …' });
+    await frame();
+    try {
+      const items = planRuleBackfill(ws.all(), snapshot, structure, Date.now());
+      ws.put(items.map((i) => i.page), { immediate: true });
+      // Offene Editoren zeigen sofort den Stand mit den Bausteinen – sonst schriebe ihr nächstes Speichern den alten
+      // Text (ohne Bausteine) zurück.
+      for (const i of items) reloadEditors(i.page.id, { history: false });
+      await ws.flush();
+      const saved = ws.saveState !== 'error';
+      setPhase({
+        k: 'done',
+        text: `Regelbausteine nachgetragen: ${items.length.toLocaleString('de-DE')} Seiten. Dein Text ist unverändert.`,
+        warn: saved ? null : 'Noch nicht alles gespeichert – Weltwerk versucht es gleich weiter. Bitte das Programm noch nicht schließen.',
+      });
+    } catch (e) {
+      setPhase({ k: 'done', text: 'Das Nachtragen ist nicht ganz durchgelaufen.', warn: e instanceof Error ? e.message : String(e) });
+    }
+  };
+
   const run = async () => {
     if (phase.k !== 'ready') return;
     const { snapshot, structure, imported } = phase;
@@ -93,6 +121,7 @@ export function SrdImportDialog({ onClose }: { onClose: () => void }) {
       await frame();
       // Alles in einem Schritt (eine Übergabe an die Ablage, dort eine Transaktion).
       ws.put(plan.pages, { immediate: true });
+      for (const p of plan.pages) reloadEditors(p.id, { history: false });
       await ws.flush();
       await ws.store.saveSetting(SRD_IMPORTED_SETTING, JSON.stringify(plan.imported));
       const ms = Math.round(performance.now() - t0);
@@ -155,6 +184,12 @@ export function SrdImportDialog({ onClose }: { onClose: () => void }) {
                 <span>Fehlende wieder anlegen (Seiten, die du endgültig gelöscht hast)</span>
               </label>
             ) : null}
+            {backfill.length > 0 && (
+              <p className="dialog-text">
+                {backfill.length === 1 ? 'Eine Seite hat' : `${backfill.length.toLocaleString('de-DE')} Seiten haben`} noch keine Regelbausteine für den Charakterbau
+                (Klasse, Spezies, Hintergrund, Talent, Fähigkeit). „Regelbausteine nachtragen“ fügt sie ein – dein Text bleibt, wie er ist.
+              </p>
+            )}
             {!again && <p className="dialog-text muted">Die leeren Vorlagen sind für Eigenes: eine eigene Klasse oder ein eigenes Wesen sieht dann aus wie die übernommenen.</p>}
             <p className="dialog-text srd-import-license">
               {ready.structure.attribution.statement} {ready.structure.attribution.disclaimer}
@@ -170,14 +205,21 @@ export function SrdImportDialog({ onClose }: { onClose: () => void }) {
         )}
       </div>
       <div className="dialog-actions">
-        {phase.k === 'ready' && work ? (
+        {phase.k === 'ready' && (work || backfill.length > 0) ? (
           <>
             <button type="button" className="btn" onClick={onClose}>
               Abbrechen
             </button>
-            <button type="button" className="btn primary" onClick={() => void run()}>
-              Übernehmen
-            </button>
+            {backfill.length > 0 && (
+              <button type="button" className={work ? 'btn' : 'btn primary'} onClick={() => void runBackfill()}>
+                Regelbausteine nachtragen
+              </button>
+            )}
+            {work && (
+              <button type="button" className="btn primary" onClick={() => void run()}>
+                Übernehmen
+              </button>
+            )}
           </>
         ) : phase.k === 'working' ? (
           <button type="button" className="btn" disabled>

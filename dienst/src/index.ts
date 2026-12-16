@@ -18,6 +18,9 @@
  *   - `spieler-entfernen` (POST {player}) – Spieler samt Geräten und Figuren vom Tisch (nur, wenn Weltwerk seine
  *     Figuren gesichert hat; sie bleiben als Seiten in der Kampagne). Gibt seinen Platz frei.
  *   - `bild/<prüfsumme>` – PUT/HEAD für den Spielleiter und persönliche Spieler, GET für alle am Tisch.
+ *   - `regeln/<prüfsumme>` – Regelwerk für den Charakterbau (gzip-gepacktes JSON, siehe src/domain/rulesPackage.ts):
+ *     PUT und HEAD nur der Spielleiter, GET der Spielleiter und persönliche Spieler (nur Blobs der Freigabe). Die
+ *     Freigabe selbst kommt als Nachricht `rules` über die Live-Verbindung und geht an alle Geräte.
  *   - `pruefen` – stimmt Schlüssel, Code oder persönlicher Link? (200 mit Rolle, 403, oder 404 ohne Tisch)
  * - Alles andere ist die Spieler-App selbst (Ordner public).
  *
@@ -38,7 +41,9 @@ import {
   IMAGE_COUNT_LIMIT,
   IMAGE_LIMIT,
   isImageHash,
+  isRulesHash,
   isToken,
+  RULES_BLOB_MAX,
   parseClientMessage,
   pushHistory,
   type CharacterFieldSet,
@@ -48,11 +53,13 @@ import {
   type NewPlayerKey,
   type NewTable,
   type PushMessage,
+  type RulesRelease,
   type ServerMessage,
   type ShownItem,
 } from '../../src/domain/playerProtocol';
 import {
   acceptPush,
+  acceptRelease,
   alarmDecision,
   cleanPlayerName,
   countWrite,
@@ -62,19 +69,24 @@ import {
   mayAddPlayer,
   mayDissolve,
   mayRemovePlayer,
+  mayReadRulesBlob,
   mayStoreImage,
+  mayStoreRulesBlob,
   PENDING_KEY_MS,
   personalDeviceName,
   playerAccounts,
   playerCredentials,
   PUSH_RATE,
   recordStored,
+  rulesBlobsToDrop,
+  rulesUploadError,
   syncReply,
   takeToken,
   type Bucket,
   type DayCount,
   type DeviceRow,
   type PlayerRow,
+  type RulesBlobRow,
   type Who,
 } from '../../src/domain/playerTable';
 
@@ -114,7 +126,7 @@ function token(length: number): string {
   return out;
 }
 
-async function sha256(data: string | ArrayBuffer): Promise<string> {
+async function sha256(data: string | ArrayBuffer | Uint8Array): Promise<string> {
   const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -177,6 +189,8 @@ const FIELD_SET = 'fieldSet';
 /** Letzte Verbindung des Spielleiters (für den Alarm) und die heute geschriebenen Figuren-Stände (Bremse). */
 const SL_SEEN = 'slSeen';
 const WRITES = 'writes';
+/** Gültige Freigabe des Regelwerks (RulesRelease oder null). */
+const RULES = 'regeln';
 /** Der Zähler der Schreibvorgänge wird nur jedes so vielte Mal gespeichert (spart Schreibzeilen). */
 const WRITES_SAVE_EVERY = 100;
 
@@ -224,6 +238,8 @@ export class Tisch extends DurableObject<Env> {
     // von: Spieler, der das Bild hochgeladen hat (NULL = Spielleiter) – für getrennte Grenzen.
     const bcols = this.sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('bild')").toArray();
     if (!bcols.some((c) => c.name === 'von')) this.sql.exec('ALTER TABLE bild ADD COLUMN von TEXT');
+    // Regelwerk für den Charakterbau: gepackte Stücke unter ihrer Prüfsumme (ab 0.1.19).
+    this.sql.exec('CREATE TABLE IF NOT EXISTS regel (hash TEXT PRIMARY KEY, daten BLOB NOT NULL, am INTEGER NOT NULL)');
     this.ready = true;
   }
 
@@ -317,6 +333,21 @@ export class Tisch extends DurableObject<Env> {
     const shown = (await this.ctx.storage.get<ShownItem | null>('shown')) ?? null;
     const history = (await this.ctx.storage.get<ShownItem[]>('history')) ?? [];
     return { shown, history };
+  }
+
+  private async rules(): Promise<RulesRelease | null> {
+    return (await this.ctx.storage.get<RulesRelease | null>(RULES)) ?? null;
+  }
+
+  private rulesRows(): RulesBlobRow[] {
+    return this.sql
+      .exec<{ hash: string; bytes: number; am: number }>('SELECT hash, length(daten) AS bytes, am FROM regel')
+      .toArray()
+      .map((r) => ({ hash: r.hash, bytes: r.bytes, at: r.am }));
+  }
+
+  private dropRules(hashes: readonly string[]): void {
+    for (const h of hashes) this.sql.exec('DELETE FROM regel WHERE hash = ?', h);
   }
 
   private send(ws: WebSocket, msg: ServerMessage): void {
@@ -444,6 +475,9 @@ export class Tisch extends DurableObject<Env> {
 
     const img = /^bild\/([0-9a-f]{64})$/.exec(path);
     if (img && isImageHash(img[1])) return this.image(request, meta, img[1]);
+
+    const rule = /^regeln\/([0-9a-f]{64})$/.exec(path);
+    if (rule && isRulesHash(rule[1])) return this.rulesBlob(request, meta, rule[1]);
 
     if (path === 'pruefen') {
       if (await this.isGm(request, meta)) return json({ rolle: 'sl' });
@@ -653,6 +687,48 @@ export class Tisch extends DurableObject<Env> {
     return reply(request.method === 'HEAD' ? null : row.daten, 200, headers);
   }
 
+  /**
+   * Ein Stück des Regelwerks. PUT/HEAD nur der Spielleiter (HEAD: 200 liegt schon – frischt die Frist auf –, 204
+   * fehlt); GET der Spielleiter und persönliche Spieler, diese nur Stücke der gültigen Freigabe.
+   */
+  private async rulesBlob(request: Request, meta: Meta, hash: string): Promise<Response> {
+    const gm = await this.isGm(request, meta);
+    if (request.method === 'PUT') {
+      if (!gm) return json({ fehler: 'Nicht berechtigt.' }, 403);
+      // Erst die angekündigte Größe prüfen, dann lesen.
+      if (Number(request.headers.get('Content-Length') ?? '0') > RULES_BLOB_MAX) return json({ fehler: rulesUploadError('size').text }, 413);
+      const data = new Uint8Array(await request.arrayBuffer());
+      const now = Date.now();
+      this.dropRules(rulesBlobsToDrop(this.rulesRows(), await this.rules(), now));
+      const check = mayStoreRulesBlob(this.rulesRows(), { hash, type: request.headers.get('Content-Type') ?? '', data });
+      if (!check.ok) {
+        const e = rulesUploadError(check.reason);
+        return json({ fehler: e.text }, e.status);
+      }
+      if ((await sha256(data)) !== hash) return json({ fehler: 'Das Stück kam beschädigt an.' }, 400);
+      if (check.exists) this.sql.exec('UPDATE regel SET am = ? WHERE hash = ?', now, hash);
+      else this.sql.exec('INSERT INTO regel (hash, daten, am) VALUES (?, ?, ?)', hash, data, now);
+      await this.touch();
+      await this.markSl();
+      return json({ ok: true }, 201);
+    }
+    if (request.method !== 'GET' && request.method !== 'HEAD') return json({ fehler: 'Unbekannte Adresse.' }, 404);
+    if (request.method === 'HEAD') {
+      if (!gm) return reply(null, 403);
+      const known = this.sql.exec('SELECT 1 FROM regel WHERE hash = ?', hash).toArray().length > 0;
+      if (!known) return reply(null, 204);
+      // Wird gleich wieder freigegeben: nicht vorher wegräumen.
+      this.sql.exec('UPDATE regel SET am = ? WHERE hash = ?', Date.now(), hash);
+      return reply(null, 200, { 'Content-Type': 'application/gzip' });
+    }
+    const p = gm ? null : await this.player(request);
+    const who: Who | null = gm ? { role: 'sl' } : p ? { role: 'player', id: p.id } : null;
+    if (!mayReadRulesBlob(who, await this.rules(), hash)) return reply(null, 403);
+    const row = this.sql.exec<{ daten: ArrayBuffer }>('SELECT daten FROM regel WHERE hash = ?', hash).toArray()[0];
+    if (!row) return reply(null, 404);
+    return reply(row.daten, 200, { 'Content-Type': 'application/gzip', 'Cache-Control': 'private, max-age=31536000, immutable' });
+  }
+
   /** Gerät eintragen; ist der Tisch voll, macht das am längsten nicht gesehene, nicht verbundene Platz. */
   private admit(device: string, name: string, player: string | null): boolean {
     const known = this.sql.exec('SELECT 1 FROM geraet WHERE id = ?', device).toArray().length > 0;
@@ -717,6 +793,7 @@ export class Tisch extends DurableObject<Env> {
       docs: who ? this.charMetaRows(who) : [],
       who: who ?? { role: 'player', id: '' },
       fieldSet: await this.fieldSet(),
+      rules: await this.rules(),
     });
     this.send(server, hello);
     if (role === 'sl') this.send(server, this.players());
@@ -758,6 +835,19 @@ export class Tisch extends DurableObject<Env> {
       if (msg.fieldSet && jsonBytes(msg.fieldSet) > FIELDSET_LIMIT) return;
       await this.ctx.storage.put(FIELD_SET, msg.fieldSet);
       this.broadcast({ t: 'fieldSet', fieldSet: msg.fieldSet });
+      return;
+    }
+    if (msg.t === 'rules') {
+      await this.markSl();
+      const r = acceptRelease(msg.rules, this.rulesRows(), Date.now());
+      if (!r.ok) {
+        // Nicht angenommen: Weltwerk lädt die fehlenden Stücke nach und schickt die Freigabe noch einmal.
+        this.send(ws, { t: 'rules', rules: await this.rules() });
+        return;
+      }
+      await this.ctx.storage.put(RULES, r.release);
+      this.dropRules(r.drop);
+      this.broadcast({ t: 'rules', rules: r.release });
     }
   }
 

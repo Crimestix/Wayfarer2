@@ -1,13 +1,14 @@
 import type { Editor, JSONContent, Range } from '@tiptap/core';
 import {
   AtSign, BedDouble, BookOpenText, ChevronRight, CircleQuestionMark, ClipboardList, Columns2, Diamond, Code, EyeOff, Gauge, Heading1, Heading2, Heading3, Image, Info, Link2, List, ListOrdered, ListPlus, ListTodo, Minus, Pilcrow, Quote,
-  Swords, Table, TableProperties,
+  Award, Dna, GitBranch, ScrollText, ShieldHalf, Sparkles, Swords, Table, TableProperties,
   type LucideIcon,
 } from 'lucide-react';
 import { emptyEncounter } from '../domain/encounter';
 import { emptyLevels } from '../domain/levels';
 import { makeId } from '../domain/pages';
 import { emptyInn } from '../domain/rooms';
+import { emptyRule, type RuleVariant } from '../domain/ruleBlocks';
 import { newScale } from '../domain/scale';
 import { normalize } from '../domain/search';
 import { sectionNodes, statblockNode } from '../domain/statblock';
@@ -16,11 +17,12 @@ import type { DocNode } from '../domain/types';
 import { requestEncounterFocus } from './EncounterBlock';
 import { requestPickerFocus } from './QuestionView';
 
-export type SlashGroup = 'interactive' | 'text' | 'structure' | 'insert';
+export type SlashGroup = 'interactive' | 'rules' | 'text' | 'structure' | 'insert';
 
 /** Überschriften des „/“-Menüs, in dieser Reihenfolge. */
 export const SLASH_GROUPS: Record<SlashGroup, string> = {
   interactive: 'Interaktiv',
+  rules: 'Charakterbau',
   text: 'Text',
   structure: 'Kästen und Aufbau',
   insert: 'Einfügen',
@@ -56,6 +58,55 @@ export const BLOCK_INFO: Record<SharedBlockKind, { label: string; note: string; 
 
 /** Suchwörter, die alle interaktiven Bausteine teilen („/interaktiv“ zeigt sie alle). */
 const INTERACTIVE = 'interaktiv block baustein';
+
+/** Suchwörter aller Regelbausteine („/regel“ zeigt sie alle). */
+const RULES = 'regel regelbaustein charakterbau charaktererstellung spielerfigur';
+
+/** Regelbausteine im „/“-Menü: was die Seite für den Charakterbau in der Spieler-App bedeutet. */
+export const RULE_ITEMS: { variant: RuleVariant; title: string; description: string; keywords: string; icon: LucideIcon }[] = [
+  {
+    variant: 'class',
+    title: 'Klasse',
+    description: 'Trefferwürfel, Rettungswürfe, Fertigkeiten, Startausrüstung – die Seite wird eine Klasse im Charakterbau',
+    keywords: 'class trefferwürfel rettungswürfe startausrüstung zauberattribut',
+    icon: ShieldHalf,
+  },
+  {
+    variant: 'subclass',
+    title: 'Unterklasse',
+    description: 'Unterseite einer Klasse – ab der Stufe der Unterklasse wählbar',
+    keywords: 'subclass archetyp pfad schule eid zirkel',
+    icon: GitBranch,
+  },
+  {
+    variant: 'species',
+    title: 'Spezies',
+    description: 'Größe, Bewegung, Kreaturtyp und Merkmale',
+    keywords: 'species volk rasse race abstammung herkunft',
+    icon: Dna,
+  },
+  {
+    variant: 'background',
+    title: 'Hintergrund',
+    description: 'Drei Attribute für +2/+1, Herkunftstalent, Fertigkeiten, Werkzeug, Ausrüstung',
+    keywords: 'background herkunft werdegang',
+    icon: ScrollText,
+  },
+  {
+    variant: 'feat',
+    title: 'Talent',
+    description: 'Kategorie, Voraussetzung, wiederholbar – mit Wahlen und Wirkungen',
+    keywords: 'feat talente kampfstil gabe herkunftstalent',
+    icon: Award,
+  },
+  {
+    variant: 'feature',
+    title: 'Fähigkeit',
+    description: 'Ab welcher Stufe, welche Wahl, welche Wirkung – für Klasse, Spezies, Hintergrund oder Talent',
+    keywords: 'feature merkmal klassenmerkmal fertigkeit wahl wirkung übung expertise dunkelsicht resistenz',
+    icon: Sparkles,
+  },
+];
 
 /** Datei wählen lassen (für Bilder). */
 export function pickImageFile(): Promise<File | null> {
@@ -181,6 +232,17 @@ export function slashItems(
       icon: Link2,
       run: smart('embed'),
     },
+    // Charakterbau
+    ...RULE_ITEMS.map(
+      (r): SlashItem => ({
+        title: r.title,
+        group: 'rules',
+        description: r.description,
+        keywords: `${r.keywords} ${RULES}`,
+        icon: r.icon,
+        run: (e, rg) => insertBlock(e, rg, { type: 'wwBlock', attrs: { data: { kind: 'rule', id: makeId(), rule: emptyRule(r.variant) } } }),
+      }),
+    ),
     // Text
     { title: 'Text', group: 'text', keywords: 'absatz paragraph text', icon: Pilcrow, run: (e, r) => e.chain().focus().deleteRange(r).setParagraph().run() },
     { title: 'Überschrift 1', group: 'text', hint: '#', keywords: 'h1 ü1 # titel heading', icon: Heading1, run: (e, r) => e.chain().focus().deleteRange(r).setHeading({ level: 1 }).run() },

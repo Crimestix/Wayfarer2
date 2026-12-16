@@ -106,6 +106,9 @@ describe('Kleinigkeiten', () => {
     expect(pathLabel('inv/i1/qty', FIELDS, e)).toBe('Inventar · Seil · Menge');
     expect(pathLabel('st/tempHp', FIELDS, e)).toBe('Temporäre TP');
     expect(pathLabel('zz/unbekannt', FIELDS, e)).toBe('zz/unbekannt');
+    expect(pathLabel('abil/wis', FIELDS, e)).toBe('Attribute · Grundwert Weisheit');
+    expect(pathLabel('choice/k1/skills/1', FIELDS, e)).toBe('Charakterbau · Wahl (Stufe 1)');
+    expect(pathLabel('lvl/2', FIELDS, e)).toBe('Charakterbau · Klasse auf Stufe 2');
     expect(valueText({ cur: 3, max: 9 })).toBe('3 / 9');
     expect(valueText(null)).toBe('(entfernt)');
     expect(valueText(1.5)).toBe('1,5');

@@ -970,6 +970,7 @@ export function panelTitle(panel: PanelRef, get: Lookup, clocks: readonly Clock[
       else if (block.kind === 'encounter') label = 'Begegnung';
       else if (block.kind === 'levels') label = block.levels.title.trim() || 'Stufen';
       else if (block.kind === 'character') label = 'Spielerfigur';
+      else if (block.kind === 'rule') label = 'Regelbaustein';
       else label = block.caption.trim() || 'Bild';
       return `${displayTitle(page)} · ${label}`;
     }
