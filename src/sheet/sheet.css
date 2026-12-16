@@ -1,8 +1,12 @@
 /*
  * Gemeinsamer Charakterbogen (Spieler-App und Weltwerk). Ruhig: Flächen statt Kästen, feine Linien, kleine Radien,
  * Inter, Gold nur für Gewähltes, Rot nur für Gefahr. Nutzt die Farben des Gastgebers (--bg, --surface, --line, --text,
- * --gold …) mit dunklen Vorgaben. Alle Klassen beginnen mit „cs-“. Schmal (Handy, ab 320 px) mit Reitern, breit
- * (ab 640 px Bogenbreite) nebeneinander – gemessen an der Breite des Bogens, nicht des Fensters.
+ * --gold …) mit dunklen Vorgaben. Alle Klassen beginnen mit „cs-“.
+ *
+ * Diese Datei: Farben, Eingaben, gemeinsame Zeilen und Bausteine, und das Gitter (gemessen an der Breite des Bogens,
+ * nicht des Fensters): schmal eine Spalte mit Reitern (Handy zuerst, 375 px), ab 640 px zwei Spalten (links Grundwerte
+ * und Fertigkeiten, rechts Kampfwerte und Reiter), ab 1000 px drei Spalten wie das Vorbild. Jeder Teil hat seine eigene
+ * Datei (parts/*.css, tabs/*.css).
  */
 
 .cs-sheet {
@@ -40,6 +44,7 @@
 }
 
 /* Ohne Gewicht (:where), damit die eigenen Klassen Größe und Stärke der Schrift bestimmen. */
+
 :where(.cs-sheet) :where(button, input, textarea) {
   font: inherit;
   color: inherit;
@@ -179,11 +184,6 @@
   color: var(--cs-text-2);
 }
 
-.cs-pane > .cs-h:first-child,
-.cs-pane > div:first-child > .cs-h:first-child {
-  margin-top: 18px;
-}
-
 * + .cs-h {
   margin-top: 16px;
 }
@@ -208,465 +208,6 @@
   list-style: none;
   font-size: 12px;
   color: var(--cs-text-3);
-}
-
-/* ---------------------------------------------------------------- Kopf */
-
-.cs-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.cs-portrait {
-  position: relative;
-  flex: none;
-  width: 56px;
-  height: 56px;
-  border-radius: 6px;
-  overflow: hidden;
-  background: var(--cs-surface);
-  border: 1px solid var(--cs-line);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-}
-
-.cs-portrait img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.cs-initial {
-  font-size: 22px;
-  font-weight: 600;
-  color: var(--cs-text-3);
-}
-
-.cs-portrait-add {
-  position: absolute;
-  right: 3px;
-  bottom: 3px;
-  color: var(--cs-text-3);
-}
-
-.cs-portrait-btn:hover {
-  border-color: var(--cs-line-strong);
-}
-
-.cs-head-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.cs-name {
-  width: 100%;
-  min-width: 0;
-  font-size: 22px;
-  font-weight: 700;
-  line-height: 1.2;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  padding: 2px 6px;
-  margin-left: -6px;
-}
-
-.cs-name:hover {
-  border-color: var(--cs-line);
-}
-
-.cs-name:focus {
-  outline: none;
-  border-color: var(--cs-line-strong);
-  background: var(--cs-surface);
-}
-
-.cs-identity {
-  display: flex;
-  gap: 6px;
-  margin: 0 0 4px -6px;
-}
-
-.cs-identity .cs-ident {
-  flex: 1;
-  min-width: 0;
-  border-color: transparent;
-  background: transparent;
-  color: var(--cs-text-2);
-  padding: 2px 6px;
-}
-
-.cs-identity .cs-ident:hover {
-  border-color: var(--cs-line);
-}
-
-.cs-identity .cs-ident:focus {
-  border-color: var(--cs-line-strong);
-  background: var(--cs-surface);
-  color: var(--cs-text);
-}
-
-.cs-xp {
-  width: 72px;
-}
-
-.cs-text {
-  display: block;
-  width: 100%;
-  resize: vertical;
-  min-height: 72px;
-  line-height: 1.5;
-}
-
-.cs-pane-story > .cs-field:not(.cs-text) {
-  width: 100%;
-}
-
-.cs-sense {
-  min-width: 34px;
-  text-align: center;
-  font-weight: 650;
-}
-
-.cs-head-sub {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.cs-level {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  color: var(--cs-text-2);
-  font-size: 14px;
-}
-
-.cs-level .cs-field {
-  width: 48px;
-  color: var(--cs-text);
-}
-
-/* ---------------------------------------------------------------- Attribute */
-
-.cs-abilities {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.cs-ability {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 8px 4px 6px;
-  border: 1px solid var(--cs-line);
-  border-radius: 6px;
-  background: var(--cs-surface);
-  min-width: 0;
-}
-
-.cs-ability-label {
-  font-size: 12px;
-  color: var(--cs-text-2);
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cs-ability-label .cs-long {
-  display: none;
-}
-
-.cs-ability-mod {
-  font-size: 24px;
-  font-weight: 650;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-}
-
-.cs-ability-score {
-  width: 52px;
-  text-align: center;
-  font-size: 14px;
-  color: var(--cs-text-2);
-  background: transparent;
-  border: 1px solid var(--cs-line);
-  border-radius: 999px;
-  padding: 2px 4px;
-  min-height: 30px;
-  font-variant-numeric: tabular-nums;
-}
-
-input.cs-ability-score:focus {
-  outline: none;
-  border-color: var(--cs-line-strong);
-  color: var(--cs-text);
-  background: var(--cs-bg);
-}
-
-/* ---------------------------------------------------------------- Kennzahlen */
-
-.cs-stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0;
-  padding: 2px 0;
-  border-top: 1px solid var(--cs-line);
-  border-bottom: 1px solid var(--cs-line);
-}
-
-.cs-stat {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 8px 4px;
-  min-width: 0;
-}
-
-.cs-stat-value {
-  width: 100%;
-  min-width: 0;
-  text-align: center;
-  font-size: 19px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  padding: 0 2px;
-  min-height: 30px;
-  line-height: 28px;
-}
-
-input.cs-stat-value:hover {
-  border-color: var(--cs-line);
-}
-
-input.cs-stat-value:focus {
-  outline: none;
-  border-color: var(--cs-line-strong);
-  background: var(--cs-surface);
-}
-
-.cs-stat-label {
-  font-size: 12px;
-  hyphens: manual;
-  color: var(--cs-text-2);
-  text-align: center;
-  line-height: 1.25;
-}
-
-/* ---------------------------------------------------------------- Trefferpunkte */
-
-.cs-hp {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px;
-  border: 1px solid var(--cs-line);
-  border-radius: 6px;
-  background: var(--cs-surface);
-}
-
-.cs-hp-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.cs-hp-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--cs-text-2);
-}
-
-.cs-hp-values {
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-}
-
-.cs-hp-cur,
-.cs-hp-max {
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-  padding: 0 2px;
-}
-
-.cs-hp-cur {
-  width: 3.2ch;
-  min-width: 52px;
-  font-size: 28px;
-  font-weight: 700;
-}
-
-.cs-hp-max {
-  width: 3ch;
-  min-width: 42px;
-  font-size: 18px;
-  color: var(--cs-text-2);
-}
-
-input.cs-hp-cur:hover,
-input.cs-hp-max:hover {
-  border-color: var(--cs-line);
-}
-
-input.cs-hp-cur:focus,
-input.cs-hp-max:focus {
-  outline: none;
-  border-color: var(--cs-line-strong);
-  background: var(--cs-bg);
-}
-
-.cs-hp-sep {
-  color: var(--cs-text-3);
-  font-size: 18px;
-}
-
-.cs-hp-temp {
-  margin-left: 6px;
-  font-size: 14px;
-  color: var(--cs-text-2);
-  white-space: nowrap;
-}
-
-.cs-down .cs-hp-cur {
-  color: var(--cs-red);
-}
-
-.cs-hp-actions {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.cs-hp-amount {
-  border-color: var(--cs-line-strong);
-  min-height: 40px;
-}
-
-.cs-hp-actions .cs-btn {
-  min-height: 40px;
-  padding: 6px 4px;
-  font-size: 14px;
-}
-
-.cs-hp-first {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--cs-text-2);
-}
-
-.cs-hp-first .cs-field {
-  width: 96px;
-  border-color: var(--cs-line-strong);
-}
-
-.cs-death {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 18px;
-  padding-top: 8px;
-  border-top: 1px solid var(--cs-line);
-}
-
-.cs-death-row {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.cs-death-label {
-  font-size: 13px;
-  color: var(--cs-text-2);
-  margin-right: 4px;
-  min-width: 82px;
-}
-
-.cs-pip {
-  width: 36px;
-  height: 36px;
-  border: none;
-  background: transparent;
-  position: relative;
-  padding: 0;
-}
-
-.cs-pip::after {
-  content: '';
-  position: absolute;
-  inset: 11px;
-  border-radius: 50%;
-  border: 1px solid var(--cs-line-strong);
-}
-
-.cs-pip.cs-on::after {
-  background: var(--cs-gold);
-  border-color: var(--cs-gold);
-}
-
-.cs-pip.cs-on-danger::after {
-  background: var(--cs-red);
-  border-color: var(--cs-red);
-}
-
-/* ---------------------------------------------------------------- Reiter und Bereiche */
-
-.cs-tabs {
-  display: flex;
-  border-bottom: 1px solid var(--cs-line);
-  margin-bottom: -6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.cs-tabs::-webkit-scrollbar {
-  display: none;
-}
-
-.cs-tab {
-  flex: 1 0 auto;
-  padding: 0 10px;
-  white-space: nowrap;
-  min-height: 42px;
-  border: none;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--cs-text-2);
-  font-size: 14px;
-  font-weight: 550;
-}
-
-.cs-tab.cs-on {
-  color: var(--cs-text);
-  border-bottom-color: var(--cs-gold);
-}
-
-.cs-pane {
-  display: none;
-  min-width: 0;
-}
-
-.cs-pane.cs-active {
-  display: block;
 }
 
 /* ---------------------------------------------------------------- Rettungswürfe und Fertigkeiten */
@@ -701,18 +242,6 @@ input.cs-hp-max:focus {
   font-size: 12px;
   color: var(--cs-text-3);
   width: 3ch;
-}
-
-/* Merkmale und Zauber: die Herkunft steht rechts in einer Zeile, der Name kürzt sich. */
-.cs-features .cs-row-ability,
-.cs-spells .cs-row-ability {
-  width: auto;
-  max-width: 55%;
-  flex: none;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-align: right;
 }
 
 .cs-row-value {
@@ -756,47 +285,7 @@ input.cs-hp-max:focus {
   border-color: transparent;
 }
 
-/* ---------------------------------------------------------------- Inventar */
-
-.cs-coins {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 6px;
-  margin-bottom: 8px;
-}
-
-.cs-coin {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  font-size: 12px;
-  color: var(--cs-text-2);
-}
-
-.cs-coin .cs-field {
-  border-color: var(--cs-line);
-  color: var(--cs-text);
-  padding: 4px;
-}
-
-.cs-items {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cs-item {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 44px;
-  border-bottom: 1px solid var(--cs-line);
-}
-
-.cs-item-name {
-  flex: 1;
-}
-
+/* Ankreuzfeld (angelegt, Zustand an) */
 .cs-check {
   flex: none;
   width: 36px;
@@ -821,93 +310,260 @@ input.cs-hp-max:focus {
   border-color: var(--cs-gold);
 }
 
-.cs-qty {
-  display: flex;
+/* Charakterbau: „Regel: 14“ neben einem eigenen Wert, der vom Regelwerk abweicht – unauffällig, antippbar. */
+
+.cs-rule {
+  display: block;
+  margin: 2px auto 0;
+  padding: 0 4px;
+  border: none;
+  background: transparent;
+  color: var(--cs-text-3);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+button.cs-rule {
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+
+button.cs-rule:hover {
+  color: var(--cs-text-2);
+}
+
+/* ---------------------------------------------------------------- Gemeinsame kleine Bausteine (parts/common.tsx) */
+
+.cs-link {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+}
+
+button.cs-link:hover:not(:disabled) {
+  text-decoration: underline;
+  text-decoration-color: var(--cs-line-strong);
+  text-underline-offset: 3px;
+}
+
+.cs-plain {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cs-rollable {
+  border: none;
+  background: transparent;
+  padding: 0 2px;
+  border-radius: 4px;
+}
+
+.cs-rollable:hover {
+  background: var(--cs-hover);
+}
+
+/* Kästchen eines Zählers (Nutzungen, Zauberplätze, Trefferwürfel) */
+.cs-boxes {
+  display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: 0;
 }
 
-.cs-qty .cs-icon {
-  width: 32px;
+.cs-box {
+  position: relative;
+  width: 28px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  background: transparent;
 }
 
-.cs-qty-n {
-  min-width: 2.5ch;
+.cs-box::after {
+  content: '';
+  position: absolute;
+  inset: 9px 7px;
+  border-radius: 3px;
+  border: 1px solid var(--cs-line-strong);
+}
+
+.cs-box.cs-on::after {
+  background: var(--cs-gold);
+  border-color: var(--cs-gold);
+}
+
+.cs-boxes-count {
+  gap: 4px;
+}
+
+.cs-boxes-n {
+  min-width: 5ch;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
 
-.cs-add {
+/* Stufenwahl (Erschöpfung 0–6, Filter) */
+.cs-seg {
   display: flex;
-  gap: 6px;
-  margin-top: 8px;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
-.cs-add .cs-field {
-  border-color: var(--cs-line-strong);
+.cs-seg-btn {
+  min-width: 40px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--cs-line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cs-text-2);
 }
 
-/* ---------------------------------------------------------------- Weitere Werte und Notizen */
-
-.cs-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px 12px;
-  margin: 0;
+.cs-seg-btn.cs-on {
+  color: var(--cs-text);
+  border-color: var(--cs-gold-line);
+  background: var(--cs-gold-soft);
 }
 
-.cs-grid-row {
+/*
+ * Kleines Würfelergebnis (kein Protokoll): unten mittig über allem, verschwindet von selbst. Liegt über document.body;
+ * der Gastgeber kann mit --cs-roll-bottom Platz für eine feste Leiste lassen (Spieler-App: Reiterleiste unten).
+ */
+.cs-roll-root {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--cs-roll-bottom, 16px) + env(safe-area-inset-bottom, 0px));
+  z-index: 70;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.cs-roll {
+  max-width: calc(100vw - 24px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  padding: 6px 12px;
+  border: 1px solid var(--cs-line-strong);
+  border-radius: 6px;
+  background: var(--cs-surface);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cs-roll-label {
+  color: var(--cs-text-2);
+  margin-right: 6px;
+}
+
+.cs-roll-total {
+  font-weight: 700;
+  margin-left: 6px;
+}
+
+/* ---------------------------------------------------------------- Reiter */
+
+/* Alle Reiter sichtbar: reicht die Breite nicht (Handy), brechen sie in eine zweite Zeile um – nichts versteckt sich. */
+.cs-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--cs-line);
+}
+
+.cs-tab {
+  flex: 1 0 auto;
+  padding: 0 10px;
+  white-space: nowrap;
+  min-height: 44px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--cs-text-2);
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.cs-tab.cs-on {
+  color: var(--cs-text);
+  border-bottom-color: var(--cs-gold);
+}
+
+.cs-pane {
+  display: none;
   min-width: 0;
 }
 
-.cs-grid-row.cs-wide {
-  grid-column: 1 / -1;
-}
-
-.cs-grid dt {
-  font-size: 12px;
-  color: var(--cs-text-2);
-  padding: 4px 0 0;
-}
-
-.cs-grid dd {
-  margin: 0 0 0 -8px;
-}
-
-.cs-value {
-  display: inline-block;
-  padding: 6px 8px;
-}
-
-.cs-notes {
+.cs-pane.cs-active {
   display: block;
-  resize: vertical;
-  min-height: 140px;
-  border-color: var(--cs-line);
-  line-height: 1.5;
 }
 
-/* ---------------------------------------------------------------- Breit: alles nebeneinander, keine Reiter */
+.cs-pane > .cs-h:first-child,
+.cs-pane > div:first-child > .cs-h:first-child,
+.cs-pane > div:first-child > div:first-child > .cs-h:first-child {
+  margin-top: 14px;
+}
+
+/* ---------------------------------------------------------------- Gitter: 1 / 2 / 3 Spalten */
+
+/*
+ * DOM: .cs-layout > (.cs-col-a > .cs-area-left, .cs-area-skills) + (.cs-col-b > .cs-combat, .cs-tabs, .cs-pane …).
+ * Schmal: beide Spalten lösen sich auf (display: contents), Kampfwerte und Reiter oben, darunter der gewählte Bereich
+ * (Grundwerte und Fertigkeiten sind dann eigene Reiter). Zwei Spalten: links Grundwerte über Fertigkeiten. Drei
+ * Spalten: Grundwerte | Fertigkeiten | Kampfwerte und Reiter.
+ */
+.cs-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cs-col-a,
+.cs-col-b {
+  display: contents;
+}
+
+.cs-layout .cs-combat {
+  order: 1;
+}
+
+.cs-layout .cs-tabs {
+  order: 2;
+}
+
+.cs-layout .cs-pane {
+  order: 3;
+}
 
 @container cs (min-width: 640px) {
-  .cs-abilities {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+  .cs-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 0 28px;
+    align-items: start;
   }
 
-  .cs-ability-label .cs-long {
-    display: inline;
+  .cs-col-a,
+  .cs-col-b {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
   }
 
-  .cs-ability-label .cs-short {
-    display: none;
+  .cs-layout .cs-combat,
+  .cs-layout .cs-tabs,
+  .cs-layout .cs-pane {
+    order: 0;
   }
 
-  .cs-tabs {
-    grid-column: 2;
-    grid-row: 1;
-    margin-bottom: 0;
-  }
-
-  .cs-tab-skills {
+  .cs-tab-narrow {
     display: none;
   }
 
@@ -921,108 +577,142 @@ input.cs-hp-max:focus {
     border-bottom-color: var(--cs-gold);
   }
 
-  .cs-hp {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
+  .cs-pane,
+  .cs-pane.cs-active {
+    display: none;
   }
 
-  .cs-hp-top {
-    flex: 1;
-    justify-content: flex-start;
-    gap: 20px;
+  .cs-pane.cs-wide-active,
+  .cs-area-left.cs-pane,
+  .cs-area-skills.cs-pane {
+    display: block;
   }
 
-  .cs-hp-actions {
-    grid-template-columns: 96px repeat(3, auto);
-  }
-
-  .cs-hp-actions .cs-btn {
-    padding: 6px 14px;
-  }
-
-  .cs-death {
-    flex-basis: 100%;
-  }
-
-  .cs-pane .cs-h:first-child {
+  .cs-area-left > .cs-left > .cs-h:first-child,
+  .cs-area-skills > .cs-skills > .cs-h:first-child {
     margin-top: 0;
   }
+}
 
-  .cs-panes {
-    display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    grid-template-rows: auto 1fr;
-    gap: 8px 28px;
-    align-items: start;
+@container cs (min-width: 1000px) {
+  .cs-layout {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 3fr) minmax(0, 6fr);
+    gap: 0 24px;
   }
 
-  .cs-pane {
-    display: none;
-    grid-column: 2;
-    grid-row: 2;
-  }
-
-  .cs-pane.cs-active,
-  .cs-pane.cs-wide-default {
-    display: block;
-  }
-
-  .cs-pane-skills,
-  .cs-pane-skills.cs-active {
-    display: block;
-    grid-column: 1;
-    grid-row: 1 / span 2;
-  }
-
-  .cs-portrait {
-    width: 72px;
-    height: 72px;
-  }
-
-  .cs-name {
-    font-size: 26px;
+  .cs-col-a {
+    display: contents;
   }
 }
 
+/* ---------------------------------------------------------------- Teil A: kleine gemeinsame Bausteine */
 
-
-/* Charakterbau: „Regel: 14“ neben einem eigenen Wert, der vom Regelwerk abweicht – unauffällig, antippbar. */
-.cs-rule {
-  display: block;
-  margin: 2px auto 0;
-  padding: 0 4px;
-  border: none;
-  background: transparent;
-  color: var(--cs-text-3);
-  font: inherit;
-  font-size: 11px;
-  line-height: 1.4;
-  white-space: nowrap;
-}
-button.cs-rule {
-  cursor: pointer;
-  text-decoration: underline dotted;
-  text-underline-offset: 2px;
-}
-button.cs-rule:hover {
-  color: var(--cs-text-2);
-}
-.cs-grid .cs-rule {
-  margin: 2px 0 0;
-}
-.cs-rule-line {
-  margin: -4px 0 8px;
+.cs-small {
   font-size: 12px;
+}
+
+.cs-danger-text {
+  color: var(--cs-red);
+}
+
+.cs-headrow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+* + .cs-headrow {
+  margin-top: 16px;
+}
+
+.cs-headrow .cs-h {
+  margin: 0 0 4px;
+}
+
+.cs-headrow .cs-link {
   color: var(--cs-text-3);
-  text-align: center;
+  min-height: 28px;
 }
-.cs-chip.cs-open {
-  color: var(--cs-text);
-  border-color: var(--cs-line-strong);
+
+/* Halbe Übung (Alleskönner): halb gefüllter Punkt. */
+.cs-dot.cs-half::after {
+  background: linear-gradient(90deg, var(--cs-gold) 50%, transparent 50%);
+  border-color: var(--cs-gold);
 }
-.cs-chip.cs-static {
+
+/* Würfelknopf neben einem beschreibbaren Wert. */
+.cs-roll-icon {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--cs-text-3);
+}
+
+.cs-roll-icon:hover {
+  background: var(--cs-hover);
+  color: var(--cs-text);
+}
+
+button.cs-rollable {
+  cursor: pointer;
+}
+
+/* Schalter (Zustände). */
+.cs-switch {
+  flex: none;
+  position: relative;
+  width: 44px;
+  height: 36px;
+  margin-left: -4px;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+.cs-switch::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 9px;
+  bottom: 9px;
+  border-radius: 999px;
+  border: 1px solid var(--cs-line-strong);
+  background: transparent;
+}
+
+.cs-switch::after {
+  content: '';
+  position: absolute;
+  top: 13px;
+  left: 9px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--cs-text-3);
+  transition: left 0.12s ease;
+}
+
+.cs-switch.cs-on::before {
+  border-color: var(--cs-gold-line);
+  background: var(--cs-gold-soft);
+}
+
+.cs-switch.cs-on::after {
+  left: 25px;
+  background: var(--cs-gold);
+}
+
+/* Regeltext in Weltwerk (schlichte Absätze aus der Seite, src/editor/CharacterBlock). */
+.cs-rule-text p {
+  margin: 0 0 8px;
+  line-height: 1.5;
 }

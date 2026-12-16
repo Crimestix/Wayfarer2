@@ -1,0 +1,151 @@
+/* Reiter Merkmale und Merkmalsfenster (Teil C): Filter, Karten mit Herkunft, gekürztem Text, Wahlen und Kästchen. */
+
+.cs-ft-filters {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-bottom: 8px;
+}
+
+.cs-ft-filters .cs-seg-btn {
+  flex: none;
+}
+
+.cs-ft-list > li {
+  border-bottom: 1px solid var(--cs-line);
+}
+
+.cs-ft-card {
+  padding: 10px 0 12px;
+}
+
+.cs-ft-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 10px;
+}
+
+.cs-ft-title {
+  font-weight: 600;
+  min-height: 28px;
+}
+
+.cs-ft-origin {
+  font-size: 12px;
+  color: var(--cs-text-3);
+}
+
+.cs-ft-summary {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--cs-text-2);
+}
+
+.cs-ft-text {
+  margin-top: 4px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--cs-text-2);
+}
+
+.cs-ft-text > :first-child {
+  margin-top: 0;
+}
+
+.cs-ft-clamped {
+  max-height: 6.2em;
+  overflow: hidden;
+}
+
+.cs-ft-fade {
+  mask-image: linear-gradient(to bottom, #000 60%, transparent);
+}
+
+.cs-ft-more {
+  margin-top: 4px;
+  min-height: 32px;
+  font-size: 13px;
+  color: var(--cs-text-2);
+}
+
+.cs-ft-picks {
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+
+.cs-ft-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+
+.cs-ft-pick dt {
+  color: var(--cs-text-3);
+}
+
+.cs-ft-pick dt::after {
+  content: ':';
+}
+
+.cs-ft-pick dd {
+  margin: 0;
+}
+
+.cs-ft-notes {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--cs-text-2);
+}
+
+.cs-ft-uses {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  margin-top: 6px;
+  font-size: 13px;
+}
+
+.cs-ft-uses-label {
+  color: var(--cs-text-2);
+}
+
+.cs-ft-rest {
+  color: var(--cs-text-3);
+}
+
+.cs-ft-max {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 6px;
+  color: var(--cs-text-2);
+}
+
+.cs-ft-max .cs-field {
+  width: 64px;
+  min-height: 36px;
+}
+
+.cs-ft-own {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  min-height: 72px;
+  line-height: 1.5;
+  border-color: var(--cs-line);
+}
+
+.cs-ft-panel {
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--cs-line);
+}
+
+.cs-ft-panel:empty {
+  display: none;
+}

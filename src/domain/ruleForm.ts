@@ -5,9 +5,9 @@
  */
 import type { Levels } from './levels';
 import {
-  ABILITY_KEYS, ARMOR_TRAINING, CHOICE_SOURCE_NAMES, DAMAGE_TYPES, EFFECT_NAMES, FEAT_CATEGORIES, LANGUAGES, RULE_VARIANT_NAMES, SENSES, SIZES, SPEED_MODES, TOOLS, WEAPON_CATEGORIES,
+  ABILITY_KEYS, ACTIVATIONS, ARMOR_TRAINING, CHOICE_SOURCE_NAMES, CONDITION_TYPES, DAMAGE_TYPES, RESTS, EFFECT_NAMES, FEAT_CATEGORIES, LANGUAGES, RULE_VARIANT_NAMES, SENSES, SIZES, SPEED_MODES, TOOLS, WEAPON_CATEGORIES,
   duplicateChoiceIds, isHeadVariant,
-  type AbilityKey, type Choice, type ChoiceFrom, type ChoiceSource, type Effect, type EffectType, type EquipOption, type ProfKind, type RuleBlock,
+  type AbilityKey, type Choice, type ChoiceFrom, type ChoiceSource, type Effect, type EffectType, type EquipOption, type ProfKind, type RuleBlock, type UsesCount,
 } from './ruleBlocks';
 import { ABILITIES, SKILLS } from './sheet';
 
@@ -80,9 +80,21 @@ export function effectText(e: Effect, title: TitleOf = () => null): string {
       case 'sense':
         return `${listLabel(SENSES, e.sense)} ${meters(e.meters)}`;
       case 'resist':
-        return `${e.immune ? 'Immunität' : 'Resistenz'}: ${e.damage.length ? join(e.damage.map((d) => listLabel(DAMAGE_TYPES, d))) : '–'}`;
+        return `${e.vulnerable ? 'Anfälligkeit' : e.immune ? 'Immunität' : 'Resistenz'}: ${e.damage.length ? join(e.damage.map((d) => listLabel(DAMAGE_TYPES, d))) : '–'}`;
+      case 'conditionImmune':
+        return `Immun gegen: ${e.conditions.length ? join(e.conditions.map((c) => listLabel(CONDITION_TYPES, c))) : '–'}`;
       case 'spell':
-        return `${page(e.spell, title)} ${e.mode === 'known' ? 'bekannt' : 'immer vorbereitet'}`;
+        return `${page(e.spell, title)} ${e.mode === 'known' ? 'bekannt' : 'immer vorbereitet'}${e.uses ? ` (Nutzung ${e.uses})` : ''}`;
+      case 'uses':
+        return `${e.label?.trim() || 'Nutzungen'}: ${usesCountText(e.count)} / ${listLabel(RESTS, e.rest)}${e.shortRegain ? ` (Kurze Rast: ${e.shortRegain} zurück)` : ''}`;
+      case 'action':
+        return `${listLabel(ACTIVATIONS, e.activation)}${e.uses ? ` (Nutzung ${e.uses})` : ''}`;
+      case 'saveNote':
+        return `Rettungswürfe${e.abilities === 'all' ? '' : ` ${e.abilities.length ? join(e.abilities.map(abilityShort)) : '–'}`}: ${e.text.trim() || '–'}`;
+      case 'attack':
+        return `Angriff ${e.name.trim() || 'ohne Namen'}: ${e.damage.trim() || '–'} (${e.ability === 'best' ? 'Stä oder Ges' : abilityShort(e.ability)})${e.range.trim() ? `, ${e.range.trim()}` : ''}`;
+      case 'extraAttack':
+        return `${e.count} Angriffe je Aktion`;
       case 'hpPerLevel':
         return `+${e.amount} TP je Stufe`;
       case 'mastery':
@@ -94,6 +106,15 @@ export function effectText(e: Effect, title: TitleOf = () => null): string {
     }
   })();
   return body + from;
+}
+
+/** Anzahl begrenzter Nutzungen als Text („2“, „nach Spalte“, „Cha-Mod“, „ÜB“). */
+export function usesCountText(c: UsesCount): string {
+  if (typeof c === 'number') return String(c);
+  if ('column' in c) return 'nach Spalte';
+  if ('ability' in c) return `${abilityShort(c.ability)}-Mod`;
+  if ('perLevel' in c) return `${c.perLevel} × Klassenstufe`;
+  return 'ÜB';
 }
 
 /** Woraus eine Wahl schöpft, kurz („aus 4 Fertigkeiten“, „Zauber Grad 0“, „Seiten: Kampfstil“). */
@@ -224,6 +245,18 @@ export function emptyEffect(t: EffectType): Effect {
       return { t, weapons: [] };
     case 'grant':
       return { t, page: '' };
+    case 'uses':
+      return { t, id: 'uses', count: 1, rest: 'long' };
+    case 'action':
+      return { t, activation: 'bonus' };
+    case 'saveNote':
+      return { t, abilities: 'all', text: '' };
+    case 'attack':
+      return { t, name: '', ability: 'str', damage: '1W6 Hieb', range: '1,5 m' };
+    case 'extraAttack':
+      return { t, count: 2 };
+    case 'conditionImmune':
+      return { t, conditions: [] };
     case 'note':
       return { t, text: '' };
   }

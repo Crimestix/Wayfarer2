@@ -1,0 +1,80 @@
+/* Reiter Hintergrund (Teil C): Hintergrund, Eigenschaften als Raster (Handy zwei, breit drei Spalten), Texte. */
+
+.cs-pane-story {
+  container: cs-bg / inline-size;
+}
+
+.cs-bg-text {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  min-height: 72px;
+  line-height: 1.5;
+  border-color: var(--cs-line);
+}
+
+.cs-bg-summary {
+  margin: 4px 8px 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--cs-text-2);
+}
+
+.cs-bg-more {
+  margin: 4px 8px 0;
+  min-height: 32px;
+  font-size: 13px;
+  color: var(--cs-text-2);
+}
+
+.cs-bg-features {
+  margin: 4px 8px 0;
+  font-size: 14px;
+}
+
+.cs-bg-features li {
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+}
+
+.cs-bg-traits {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+}
+
+.cs-bg-trait {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--cs-line);
+}
+
+.cs-bg-trait > span:first-child {
+  font-size: 11px;
+  color: var(--cs-text-3);
+  padding: 0 8px;
+}
+
+.cs-bg-trait .cs-field {
+  min-height: 32px;
+  padding: 4px 8px;
+}
+
+.cs-bg-trait .cs-rule {
+  margin: 0;
+  padding: 0 8px;
+  text-align: left;
+}
+
+.cs-bg-fixed {
+  display: block;
+}
+
+@container cs-bg (min-width: 480px) {
+  .cs-bg-traits {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

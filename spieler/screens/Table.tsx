@@ -138,6 +138,7 @@ export function Table({ invite, onInvite, onRefused }: { invite: PlayerInvite; o
         char={char}
         fieldSet={state.fieldSet}
         derived={derived}
+        rules={rules}
         onChange={(c) => change(char.id, c)}
         onNotice={showNotice}
         onBuild={() => {

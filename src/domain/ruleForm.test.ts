@@ -33,6 +33,18 @@ describe('Lesemodus', () => {
       [{ t: 'spell', spell: 'tw-funke', mode: 'known' }, 'Funke bekannt'],
       [{ t: 'grant', page: 'weg' }, 'Erhält Seite fehlt'],
       [{ t: 'resist', damage: ['thunder'], immune: true }, 'Immunität: Schall'],
+      [{ t: 'resist', damage: ['fire'], vulnerable: true }, 'Anfälligkeit: Feuer'],
+      [{ t: 'conditionImmune', conditions: ['charmed', 'frightened'] }, 'Immun gegen: Bezaubert, Verängstigt'],
+      [{ t: 'uses', id: 'rage', label: 'Kampfrausch', count: { column: 'c' }, rest: 'long', shortRegain: 1 }, 'Kampfrausch: nach Spalte / Lange Rast (Kurze Rast: 1 zurück)'],
+      [{ t: 'uses', id: 'x', count: { ability: 'cha' }, rest: 'short' }, 'Nutzungen: Cha-Mod / Kurze Rast'],
+      [{ t: 'uses', id: 'x', count: { pb: true }, rest: 'long' }, 'Nutzungen: ÜB / Lange Rast'],
+      [{ t: 'uses', id: 'x', count: { perLevel: 5 }, rest: 'long' }, 'Nutzungen: 5 × Klassenstufe / Lange Rast'],
+      [{ t: 'action', activation: 'bonus', uses: 'rage' }, 'Bonusaktion (Nutzung rage)'],
+      [{ t: 'saveNote', abilities: ['dex'], text: 'Vorteil' }, 'Rettungswürfe Ges: Vorteil'],
+      [{ t: 'saveNote', abilities: 'all', text: '+2' }, 'Rettungswürfe: +2'],
+      [{ t: 'attack', name: 'Klauen', ability: 'best', damage: '1W6 Hieb', range: '1,5 m' }, 'Angriff Klauen: 1W6 Hieb (Stä oder Ges), 1,5 m'],
+      [{ t: 'extraAttack', count: 2 }, '2 Angriffe je Aktion'],
+      [{ t: 'spell', spell: 'tw-funke', mode: 'prepared', uses: 'free' }, 'Funke immer vorbereitet (Nutzung free)'],
     ];
     for (const [e, text] of lines) expect(effectText(e, title)).toBe(text);
   });

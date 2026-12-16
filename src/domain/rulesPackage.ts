@@ -19,7 +19,7 @@
 import { blockSources } from './blocks';
 import { reviveLevels, type Levels } from './levels';
 import { isEmptyDoc, pageDocs } from './pages';
-import { duplicateChoiceIds, isHeadVariant, reviveRuleBlockData, RULE_VARIANT_NAMES, type ArmorKey, type RuleBlock, type WeaponCategory } from './ruleBlocks';
+import { DAMAGE_TYPES, duplicateChoiceIds, isHeadVariant, reviveRuleBlockData, RULE_VARIANT_NAMES, type AbilityKey, type ArmorKey, type DamageType, type RuleBlock, type WeaponCategory } from './ruleBlocks';
 import { normalize } from './search';
 import { srdFieldId } from './srdFormat';
 import type { StatField, Stats, StatValue } from './stats';
@@ -43,7 +43,14 @@ export const RULES_BLOB_TYPE = 'application/gzip';
 
 /** Waffe oder Rüstung, gelesen aus dem Werte-Block der Gegenstandsseite (Feldlisten Waffe/Rüstung des SRD). */
 export interface ItemInfo {
-  kind: 'weapon' | 'armor' | 'tool' | 'gear';
+  /** 'magic' = magischer Gegenstand (Feld „Seltenheit“ im Werte-Block). */
+  kind: 'weapon' | 'armor' | 'tool' | 'gear' | 'magic';
+  /** Gewicht je Stück in kg (Feld „Gewicht“: „0,5 kg“, „125 g“); fehlt = unbekannt („Variiert“). */
+  weight?: number;
+  /** Preis wie gedruckt („15 GM“). */
+  cost?: string;
+  /** Braucht Einstimmung (Feld „Einstimmung“ beginnt mit „Ja“). */
+  attunement?: boolean;
   weapon?: {
     category: WeaponCategory;
     ranged: boolean;
@@ -55,6 +62,42 @@ export interface ItemInfo {
   };
   /** RK wie im Buch: „11 + GES-Modifikator“ → base 11, dexMax null; „(max. 2)“ → 2; „16“ → dexMax 0; Schild: bonus. */
   armor?: { type: ArmorKey; base: number; dexMax: number | null; bonus?: number; strength?: number; stealthDisadvantage?: boolean };
+}
+
+/**
+ * Zauber, gelesen aus dem Werte-Block (Feldliste „Zauber“: Grad, Schule, Zeitaufwand, Reichweite, Komponenten,
+ * Wirkungsdauer, Konzentration, Ritual) und – nur wo der Text es eindeutig sagt – Angriff, Rettungswurf und Wirkung.
+ * Alles außer Grad und Klassen ist freiwillig (ältere Pakete und eigene Zauber ohne Felder): fehlt es, zeigt der Bogen
+ * nichts statt zu raten.
+ */
+export interface SpellInfo {
+  level: number;
+  classes: string[];
+  school?: string;
+  castingTime?: string;
+  range?: string;
+  components?: string;
+  duration?: string;
+  concentration?: boolean;
+  ritual?: boolean;
+  /** „Nahkampf-Zauberangriff“ / „Fernkampf-Zauberangriff“ im Text. */
+  attack?: 'melee' | 'ranged';
+  /** „…rettungswurf“ im Text (das erste genannte Attribut). */
+  save?: AbilityKey;
+  /** Erste Würfelangabe für Schaden bzw. Heilung im Text (ohne „Verwenden von Zauberplätzen höheren Grades“). */
+  effect?: SpellEffect;
+}
+
+export interface SpellEffect {
+  kind: 'damage' | 'heal';
+  /** „1W10“, „8W6“, „1W4+1“. */
+  dice: string;
+  /** Schadensart (nur bei Schaden, wenn genannt). */
+  damage?: DamageType;
+  /** „plus deinem Zauberwirken-Attributsmodifikator“. */
+  addMod?: boolean;
+  /** Zaubertrick, dessen Würfel mit der Stufe wachsen (5., 11., 17.): so viele Würfel je Stufe dazu. */
+  cantripStep?: number;
 }
 
 /** Eine Seite im Verzeichnis. Kein Text (der steht im Stück `chunk`). */
@@ -80,7 +123,7 @@ export interface RulesPage {
   /** Erster Stufen-Block der Seite (Klasse/Unterklasse). */
   levels: Levels | null;
   /** Zauber: Grad (0 = Zaubertrick) und Klassen (Seitenkennungen) aus Zeile „Klassen:“ und Zauberlisten der Klassen. */
-  spell?: { level: number; classes: string[] };
+  spell?: SpellInfo;
   item?: ItemInfo;
   /** Index in `RulesIndex.chunks`; fehlt = kein Text. */
   chunk?: number;
@@ -239,7 +282,7 @@ export function buildRulesPackage(pages: readonly Page[], opts: { now: number; t
       const level = numberOf(statValue(stats, 'spell-level', ['Grad']));
       if (level === null) hints.push(`Zauber „${titleOf(p)}“: Grad fehlt – er erscheint in keiner Auswahl.`);
       else {
-        rp.spell = { level, classes: [...(spellClasses.get(p.id) ?? [])].sort(cmp) };
+        rp.spell = { level, classes: [...(spellClasses.get(p.id) ?? [])].sort(cmp), ...spellFacts(stats), ...spellMechanics(pageDocs(openPage(p))) };
         if (!rp.spell.classes.length) hints.push(`Zauber „${titleOf(p)}“ gehört zu keiner Klasse (Zeile „Klassen: @Klasse“ auf der Seite oder eine Unterseite „Zauberliste …“ der Klasse) – er erscheint nur in Wahlen ohne Klasse.`);
       }
     } else if (p.area === 'spells' && !kids.has(p.id) && pageRules(p).length === 0) {
@@ -508,6 +551,25 @@ function labelLinks(docs: readonly DocNode[], label: string): string[] {
 }
 
 function itemInfo(stats: Stats, docs: readonly DocNode[]): ItemInfo {
+  const info = itemKindInfo(stats, docs);
+  const weight = weightKg(textValue(statValue(stats, 'weight', ['Gewicht'])));
+  if (weight !== null) info.weight = weight;
+  const cost = textValue(statValue(stats, 'price', ['Preis', 'Kosten']));
+  if (cost !== '') info.cost = cost;
+  if (/^ja\b/i.test(textValue(statValue(stats, 'attunement', ['Einstimmung'])))) info.attunement = true;
+  return info;
+}
+
+/** „0,5 kg“ → 0.5, „125 g“ → 0.125, „2 kg“ → 2; „Variiert“, leer → null. */
+export function weightKg(text: string): number | null {
+  const m = /^\s*(\d+(?:[.,]\d+)?)\s*(kg|g)\b/i.exec(text);
+  if (!m) return null;
+  const n = Number(m[1]!.replace(',', '.'));
+  if (!Number.isFinite(n)) return null;
+  return m[2]!.toLowerCase() === 'g' ? n / 1000 : n;
+}
+
+function itemKindInfo(stats: Stats, docs: readonly DocNode[]): ItemInfo {
   const category = textValue(statValue(stats, 'item-category', ['Kategorie']));
   const ac = statField(stats, 'armor-ac', ['RK']);
   const mastery = statField(stats, 'mastery', ['Meisterschaft']);
@@ -548,7 +610,95 @@ function itemInfo(stats: Stats, docs: readonly DocNode[]): ItemInfo {
     if (/nachteil|^ja$|^x$/i.test(stealth)) armor.stealthDisadvantage = true;
     return { kind: 'armor', armor };
   }
+  // Nur mit eingetragener Seltenheit – die Feldliste „Gegenstand“ kann das Feld auch für gewöhnliche Ausrüstung haben.
+  if (textValue(statValue(stats, 'rarity', ['Seltenheit'])).trim() !== '') return { kind: 'magic' };
   return { kind: /werkzeug|ausrüstung \(werkzeug\)/i.test(category) ? 'tool' : 'gear' };
+}
+
+/** Werte des Zauber-Werte-Blocks (nur, was dasteht). */
+function spellFacts(stats: Stats): Omit<SpellInfo, 'level' | 'classes'> {
+  const out: Omit<SpellInfo, 'level' | 'classes'> = {};
+  const text = (key: string, names: string[]) => textValue(statValue(stats, key, names));
+  const school = text('school', ['Schule']);
+  if (school) out.school = school;
+  const time = text('casting-time', ['Zeitaufwand', 'Zeit']);
+  if (time) out.castingTime = time;
+  const range = text('range', ['Reichweite']);
+  if (range) out.range = range;
+  const comp = text('components', ['Komponenten']);
+  if (comp) out.components = comp;
+  const dur = text('duration', ['Wirkungsdauer', 'Dauer']);
+  if (dur) out.duration = dur;
+  const yes = (v: string): boolean | null => (/^(ja|x|true)$/i.test(v) ? true : /^(nein|false|-|–)$/i.test(v) ? false : null);
+  const conc = yes(text('concentration', ['Konzentration']));
+  if (conc !== null) out.concentration = conc;
+  else if (/^konzentration/i.test(dur)) out.concentration = true;
+  const rit = yes(text('ritual', ['Ritual']));
+  if (rit !== null) out.ritual = rit;
+  else if (/ritual/i.test(time)) out.ritual = true;
+  return out;
+}
+
+const SAVE_WORDS: readonly [RegExp, AbilityKey][] = [
+  [/stärke-?(?:ret|rw)/i, 'str'],
+  [/geschicklichkeits?-?(?:ret|rw)/i, 'dex'],
+  [/konstitutions?-?(?:ret|rw)/i, 'con'],
+  [/intelligenz-?(?:ret|rw)/i, 'int'],
+  [/weisheits?-?(?:ret|rw)/i, 'wis'],
+  [/charisma-?(?:ret|rw)/i, 'cha'],
+];
+
+/** Schadensarten nach Wortstamm („Feuerschaden“, „gleißenden Schaden“). */
+const DAMAGE_STEMS: readonly [string, DamageType][] = DAMAGE_TYPES.map((d) => [normalize(d.label), d.key]);
+
+function damageTypeOf(word: string): DamageType | undefined {
+  const w = normalize(word);
+  return DAMAGE_STEMS.find(([stem]) => w.startsWith(stem))?.[1];
+}
+
+/**
+ * Angriff, Rettungswurf und Wirkung eines Zaubers aus seinem Text – nur aus dem Teil vor „Verwenden von Zauberplätzen
+ * höheren Grades“ bzw. „Zaubertrick-Aufwertung“; was sich nicht eindeutig lesen lässt, bleibt leer (Hinweis-Modus:
+ * dann zeigt der Bogen keine Zahl, der Text gilt).
+ */
+export function spellMechanics(docs: readonly DocNode[]): Pick<SpellInfo, 'attack' | 'save' | 'effect'> {
+  const paras: string[] = [];
+  const visit = (n: DocNode) => {
+    if (n.type === 'paragraph' || n.type === 'heading') {
+      paras.push(plain(n).trim());
+      return;
+    }
+    n.content?.forEach(visit);
+  };
+  docs.slice(0, 1).forEach(visit);
+  const upgradeAt = paras.findIndex((t) => /^(verwenden von zauberplätzen höheren grades|zaubertrick-aufwertung|auf höheren graden)/i.test(t));
+  const main = (upgradeAt >= 0 ? paras.slice(0, upgradeAt) : paras).join(' ');
+  const upgrade = upgradeAt >= 0 ? paras.slice(upgradeAt).join(' ') : '';
+  const out: Pick<SpellInfo, 'attack' | 'save' | 'effect'> = {};
+  if (/nahkampf-zauberangriff/i.test(main)) out.attack = 'melee';
+  else if (/fernkampf-zauberangriff/i.test(main)) out.attack = 'ranged';
+  let firstSave = Infinity;
+  for (const [re, k] of SAVE_WORDS) {
+    const m = re.exec(main);
+    if (m && m.index < firstSave) {
+      firstSave = m.index;
+      out.save = k;
+    }
+  }
+  const dmg = /(\d+W\d+(?:\s*\+\s*\d+)?)\s+([A-Za-zÄÖÜäöüß]+?)(?:schaden|en schaden|e[nr]? schaden)\b/i.exec(main) ?? /(\d+W\d+(?:\s*\+\s*\d+)?)\s+([A-Za-zÄÖÜäöüß]+)\s+schaden/i.exec(main);
+  const heal = /(\d+W\d+(?:\s*\+\s*\d+)?)(\s+plus\s+deinem\s+zauberwirken-attributsmodifikator)?[^.]{0,60}?trefferpunkt|trefferpunkt[^.]{0,80}?(\d+W\d+(?:\s*\+\s*\d+)?)(\s+plus\s+deinem\s+zauberwirken-attributsmodifikator)?/i.exec(main);
+  const healFirst = heal && !/trefferpunktemaximum/i.test(heal[0]) && (!dmg || heal.index < dmg.index) && /zurück|erhält|wiederher/i.test(main.slice(heal.index, heal.index + 200));
+  if (healFirst && heal) {
+    const dice = (heal[1] ?? heal[3] ?? '').replace(/\s+/g, '');
+    if (dice) out.effect = { kind: 'heal', dice, ...(heal[2] || heal[4] ? { addMod: true } : {}) };
+  } else if (dmg) {
+    const dice = dmg[1]!.replace(/\s+/g, '');
+    const type = damageTypeOf(dmg[2]!);
+    out.effect = { kind: 'damage', dice, ...(type ? { damage: type } : {}) };
+    const step = new RegExp(`um\\s+(?:jeweils\\s+)?(\\d+)W${dice.split('W')[1]?.replace(/\+.*/, '') ?? ''}\\b`, 'i').exec(upgrade);
+    if (step && /zaubertrick-aufwertung/i.test(upgrade)) out.effect.cantripStep = Number(step[1]);
+  }
+  return out;
 }
 
 /** Lesbarer Text einer Seite (Hauptseite + Textreiter) und die Werte als Zeilen; null = nichts zu lesen. */

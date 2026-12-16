@@ -39,8 +39,20 @@ export const charPageId = (charId: string): string => `${CHAR_PAGE_PREFIX}${char
 export const statsBlockId = (pageId: string): string => `${pageId}-stats`;
 export const charBlockId = (pageId: string): string => `${pageId}-char`;
 
-/** Höchstens so viele verdrängte Werte merkt sich der Verlauf einer Figur. */
+/** Höchstens so viele verdrängte Werte merkt sich der Verlauf einer Figur (ohne das Laufende beim Spielen). */
 export const HISTORY_MAX = 200;
+
+/** Laufendes beim Spielen (TP, Kästchen, Zustände …) hat einen eigenen, kürzeren Verlauf – es verdrängt keine Texte. */
+export const HISTORY_RUNNING_MAX = 100;
+
+const RUNNING_PATH = /^(use|slot|hd|umax)\/|^st\/(cond-[a-z-]+|exhaustion|tempHp|deathOk|deathFail|stable|inspiration|hpmaxmod|slotmax-[a-z0-9]+)$/;
+
+/** Gehört ein verdrängter Wert zum Laufenden beim Spielen (Nutzungen, Plätze, Trefferwürfel, Zustände, TP-Vorrat)? */
+export function isRunningLost(l: Pick<LostValue, 'path' | 'v'>): boolean {
+  if (RUNNING_PATH.test(l.path)) return true;
+  const v = l.v;
+  return l.path.startsWith('v/') && v !== null && typeof v === 'object' && !Array.isArray(v) && 'cur' in v && 'max' in v;
+}
 
 /** Kennung der Feldliste „Spielerfigur“ aus der SRD-Übernahme (srdImport: `srd521-fs-<id>`). */
 export const CHARACTER_SET_KEY = 'srd521-fs-character';
@@ -144,18 +156,35 @@ export function partyOffers(party: readonly string[], pages: readonly Page[]): P
 
 const lostKey = (l: LostValue): string => `${l.path}\u0000${l.s.at}\u0000${l.s.n}\u0000${l.s.by}`;
 
-/** Verdrängtes in den Verlauf: neuestes zuerst, jedes nur einmal (gleicher Pfad und Stempel), höchstens HISTORY_MAX. */
+/**
+ * Verdrängtes in den Verlauf: neuestes zuerst, jedes nur einmal (gleicher Pfad und Stempel). Laufendes beim Spielen
+ * höchstens HISTORY_RUNNING_MAX, alles andere (Texte, Werte, Inventar, Wahlen) höchstens HISTORY_MAX – so schieben
+ * viele TP-Änderungen und Rasten keinen versehentlich geleerten Text aus dem Verlauf.
+ */
 export function addHistory(history: readonly LostValue[], lost: readonly LostValue[]): LostValue[] {
   const seen = new Set<string>();
+  let running = 0;
+  let other = 0;
   return [...lost, ...history]
     .filter((l) => (seen.has(lostKey(l)) ? false : (seen.add(lostKey(l)), true)))
     .sort((a, b) => b.replacedAt - a.replacedAt)
-    .slice(0, HISTORY_MAX);
+    .filter((l) => (isRunningLost(l) ? ++running <= HISTORY_RUNNING_MAX : ++other <= HISTORY_MAX));
 }
 
 /** „Zurückholen“: der verdrängte Wert mit neuem Stempel – er gewinnt damit wieder. */
-export function restoreEntries(lost: LostValue, s: Stamp): CharEntries {
-  return { [lost.path]: { v: lost.v, s } };
+export function restoreEntries(lost: LostValue, s: Stamp, ctx?: { history: readonly LostValue[]; entries: CharEntries }): CharEntries {
+  const out: CharEntries = { [lost.path]: { v: lost.v, s } };
+  // Ein eigener Eintrag (own/<id>/…) lebt nur mit seiner Art: fehlt sie, kommt die zuletzt verdrängte Art mit zurück.
+  const m = /^own\/([^/]+)\/(.+)$/.exec(lost.path);
+  if (ctx && m && m[2] !== 'kind' && lost.v !== null) {
+    const kindPath = `own/${m[1]}/kind`;
+    const live = ctx.entries[kindPath];
+    if (live === undefined || live.v === null) {
+      const kind = ctx.history.find((l) => l.path === kindPath && l.v !== null);
+      if (kind) out[kindPath] = { v: kind.v, s };
+    }
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- Einträge → Seite
@@ -394,7 +423,7 @@ export function reviveCharacterBlock(raw: unknown): CharacterBlock | null {
   const r = raw as Record<string, unknown>;
   const char = reviveCharDoc(r['char']);
   if (typeof r['id'] !== 'string' || r['id'] === '' || !char) return null;
-  const history = Array.isArray(r['history']) ? r['history'].map(reviveLost).filter((l): l is LostValue => l !== null).slice(0, HISTORY_MAX) : [];
+  const history = Array.isArray(r['history']) ? addHistory([], r['history'].map(reviveLost).filter((l): l is LostValue => l !== null)) : [];
   const block: CharacterBlock = { kind: 'character', id: r['id'], char, owner: typeof r['owner'] === 'string' ? r['owner'] : '', history };
   const outbox = reviveEntries(r['outbox']);
   if (outbox && Object.keys(outbox).length) block.outbox = outbox;

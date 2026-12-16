@@ -11,7 +11,8 @@ import type { PlayerAccount, PushMessage } from './playerProtocol';
 
 export { splitEntries } from './charOutbox';
 import { parseBuildPath } from './build';
-import { ABILITIES, STATE, COINS } from './sheet';
+import { ABILITIES, STATE, COINS, FEATURE_TEXTS, IDENTITY, STORY_TEXTS } from './sheet';
+import { CONDITIONS, NOTE_KINDS, TRAITS } from './sheetPlay';
 import type { StatField } from './stats';
 import type { Page, SidebarBlock } from './types';
 
@@ -137,15 +138,72 @@ const STATE_LABELS: Record<string, string> = {
   [STATE.deathOk]: 'Todesrettungswürfe (Erfolge)',
   [STATE.deathFail]: 'Todesrettungswürfe (Fehlschläge)',
   [STATE.inspiration]: 'Inspiration',
+  [STATE.stable]: 'Stabil',
+  [STATE.hpMaxMod]: 'Höchst-TP-Anpassung',
   ...Object.fromEntries(COINS.map((c) => [c.key, c.name])),
+  ...Object.fromEntries([...IDENTITY, ...FEATURE_TEXTS, ...STORY_TEXTS].map((t) => [t.key, t.label])),
+  ...Object.fromEntries(CONDITIONS.map((c) => [`cond-${c.key}`, `Zustand · ${c.label}`])),
+  ...Object.fromEntries(NOTE_KINDS.map((n) => [`note-${n.key}`, `Notizen · ${n.label}`])),
+  ...Object.fromEntries(TRAITS.map((t) => [`trait-${t.key}`, t.label])),
+  exhaustion: 'Erschöpfung',
+  defenses: 'Eigene Verteidigungen',
+  backstory: 'Vorgeschichte',
 };
 
-const ITEM_LABELS: Record<string, string> = { ref: 'Verweis', name: 'Name', qty: 'Menge', eq: 'angelegt', att: 'eingestimmt', note: 'Notiz' };
+/** Was der Verlauf zur Beschriftung braucht: den Verlauf selbst (Namen entfernter Einträge) und Seitentitel. */
+export interface PathLabelCtx {
+  history?: readonly LostValue[];
+  pageTitle?: (pageId: string) => string | undefined;
+}
+
+const OWN_PART_LABELS: Record<string, string> = {
+  kind: 'Art',
+  name: 'Name',
+  text: 'Text',
+  act: 'Aktivierung',
+  range: 'Reichweite',
+  abil: 'Attribut',
+  prof: 'geübt',
+  hit: 'Treffer',
+  dmg: 'Schaden',
+  dmod: 'Mod. auf Schaden',
+  lvl: 'Grad',
+  school: 'Schule',
+  time: 'Zeitaufwand',
+  dur: 'Wirkungsdauer',
+  comp: 'Komponenten',
+  conc: 'Konzentration',
+  rit: 'Ritual',
+  uses: 'Nutzungen',
+  rest: 'Rast',
+};
+
+/** Laufendes beim Spielen (Nutzungen, Plätze, Trefferwürfel, Zauber von Hand, eigene Einträge); null = keins davon. */
+function playPathLabel(path: string, e: CharEntries, ctx: PathLabelCtx): string | null {
+  const parts = path.split('/');
+  const title = (id: string | undefined): string => (id ? ctx.pageTitle?.(id)?.trim() || id : '');
+  if (parts[0] === 'slot') return parts[1] === 'pact' ? 'Paktplätze verbraucht' : `Zauberplätze ${parts[1]}. Grad verbraucht`;
+  if (parts[0] === 'hd') return parts[1] && parts[1] !== '_' && ctx.pageTitle?.(parts[1]) ? `Trefferwürfel verbraucht · ${title(parts[1])}` : 'Trefferwürfel verbraucht';
+  if (parts[0] === 'use') return parts[1] === '_own' ? `Eigener Eintrag · ${ownName(e, parts[2] ?? '', ctx)} · Nutzungen` : `Nutzungen · ${ctx.pageTitle?.(parts[1] ?? '') ? title(parts[1]) : parts[2] ?? ''}`;
+  if (parts[0] === 'umax') return `Nutzungen (Höchstzahl) · ${ctx.pageTitle?.(parts[1] ?? '') ? title(parts[1]) : parts[2] ?? ''}`;
+  if (parts[0] === 'spell') return `Zauber von Hand · ${title(parts[1])}`;
+  if (parts[0] === 'own') return `Eigener Eintrag · ${ownName(e, parts[1] ?? '', ctx)}${parts[2] ? ` · ${OWN_PART_LABELS[parts[2]] ?? parts[2]}` : ''}`;
+  return null;
+}
+/** Name eines eigenen Eintrags: aktuell, sonst (nach dem Entfernen) der zuletzt verdrängte Name aus dem Verlauf. */
+const ownName = (e: CharEntries, id: string, ctx: PathLabelCtx): string => {
+  const v = e[`own/${id}/name`]?.v;
+  if (typeof v === 'string' && v.trim()) return v.trim();
+  const old = ctx.history?.find((l) => l.path === `own/${id}/name` && typeof l.v === 'string' && l.v.trim() !== '')?.v;
+  return typeof old === 'string' ? old.trim() : 'ohne Namen';
+};
+
+const ITEM_LABELS: Record<string, string> = { ref: 'Verweis', name: 'Name', qty: 'Menge', eq: 'angelegt', att: 'eingestimmt', note: 'Notiz', in: 'liegt in', wt: 'Gewicht', cost: 'Kosten', box: 'Behälter' };
 
 /** Beschriftung eines Pfades für den Verlauf: „Stärke“, „Inventar · Seil · Menge“ … */
-export function pathLabel(path: string, fields: readonly StatField[], e: CharEntries): string {
+export function pathLabel(path: string, fields: readonly StatField[], e: CharEntries, ctx: PathLabelCtx = {}): string {
   const p = parseCharPath(path);
-  if (!p) return buildPathLabel(path) ?? path;
+  if (!p) return buildPathLabel(path) ?? playPathLabel(path, e, ctx) ?? path;
   switch (p.kind) {
     case 'name':
       return 'Name';
@@ -156,7 +214,7 @@ export function pathLabel(path: string, fields: readonly StatField[], e: CharEnt
     case 'value':
       return fields.find((f) => f.id === p.field)?.name ?? p.field;
     case 'state':
-      return STATE_LABELS[p.key] ?? p.key;
+      return STATE_LABELS[p.key] ?? (p.key.startsWith('slotmax-') ? `Zauberplätze ${p.key.slice(8)}. Grad (Höchstzahl)` : p.key);
     case 'item': {
       const name = e[`inv/${p.item}/name`]?.v;
       return `Inventar · ${typeof name === 'string' && name.trim() ? name.trim() : 'Gegenstand'} · ${ITEM_LABELS[p.key] ?? p.key}`;

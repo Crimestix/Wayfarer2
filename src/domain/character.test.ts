@@ -26,7 +26,7 @@ import {
   type Derived,
 } from './character';
 import type { CharacterFieldSet } from './playerProtocol';
-import type { RuleBlock } from './ruleBlocks';
+import type { Effect, RuleBlock } from './ruleBlocks';
 import { rulesLookup, type RulesPage } from './rulesPackage';
 import { profChanges, sheetModel, stampChanges, valueChanges, type CharChanges } from './sheet';
 import type { SrdStructure } from './srdFormat';
@@ -634,6 +634,13 @@ describe('Ableitung im Bogen', () => {
     expect(sheetModel(SET, own, sd).hp?.rule).toBeUndefined();
     own = apply(own, { [P.value(id('hp'))]: { cur: 4, max: 12 } });
     expect(sheetModel(SET, own, sd).hp?.rule).toBe(10);
+    // Höchst-TP-Anpassung: die gespeicherte Höchstzahl (mit Anpassung) gilt; „Regel“ = Regel + Anpassung, wenn abweichend.
+    own = apply(own, { [P.value(id('hp'))]: { cur: 4, max: 13 }, [P.state('hpmaxmod')]: 3 });
+    expect(sheetModel(SET, own, sd).hp).toMatchObject({ cur: 4, max: 13, maxMod: 3, base: 10 });
+    expect(sheetModel(SET, own, sd).hp?.rule).toBeUndefined();
+    // Eigene Höchstzahl 12 plus Anpassung 3 = 15: bleibt, Hinweis nennt Regel 10 + 3.
+    own = apply(own, { [P.value(id('hp'))]: { cur: 4, max: 15 } });
+    expect(sheetModel(SET, own, sd).hp).toMatchObject({ max: 15, maxMod: 3, rule: 13 });
   });
 
   it('ohne Ableitung bleibt der Bogen wie bisher', () => {
@@ -655,5 +662,65 @@ describe('Beschriftungen im Assistenten', () => {
     const o = { id: 'A', items: [{ page: 'tw-leder', name: '', qty: 1 }, { name: 'Fackel', qty: 2 }], gold: 10 };
     expect(equipLabel(o, (id) => (id === 'tw-leder' ? 'Lederrüstung' : undefined))).toBe('A: Lederrüstung, 2 × Fackel, 10 GM');
     expect(equipLabel(o)).toBe('A: Gegenstand, 2 × Fackel, 10 GM');
+  });
+});
+
+describe('Wirkungen fürs Spielen (Nutzungen, Aktionen, Angriffe, Verteidigung)', () => {
+  // Wächter mit Zweitem Atem (Spalte), Zusatzangriff ab 5, Klauen, Zustandsimmunität, Anfälligkeit – erfundene Welt.
+  const world: RulesPage[] = FULL_WORLD.map((p) => {
+    if (p.id === WAECHTER && p.levels) {
+      return { ...p, levels: { ...p.levels, columns: [...p.levels.columns, { id: 'tw-c-atem', name: 'Atem', type: 'number' as const }], rows: p.levels.rows.map((r) => ({ ...r, cells: { ...r.cells, 'tw-c-atem': r.level >= 4 ? 3 : 2 } })) } };
+    }
+    const extra: Record<string, Effect[]> = {
+      'tw-srd-zweiter-atem': [
+        { t: 'uses', id: 'atem', label: 'Atem', count: { column: 'tw-c-atem' }, rest: 'long', shortRegain: 1 },
+        { t: 'action', activation: 'bonus', uses: 'atem' },
+        { t: 'attack', name: 'Klauen', ability: 'best', damage: '1W6 Hieb', range: '1,5 m' },
+        { t: 'conditionImmune', conditions: ['charmed'] },
+        { t: 'resist', damage: ['cold'], vulnerable: true },
+        { t: 'saveNote', abilities: ['con'], text: 'Vorteil gegen Gift' },
+      ],
+      'tw-srd-zusatzangriff': [{ t: 'extraAttack', count: 2 }],
+    };
+    const more = extra[p.id];
+    if (!more) return p;
+    const rule: RuleBlock = { variant: 'feature', levels: [p.id === 'tw-srd-zusatzangriff' ? 5 : 1], choices: [], effects: more };
+    return { ...p, rules: [{ id: `${p.id}-rule`, rule }] };
+  });
+  const w = rulesLookup(world);
+  const at = (n: number) => {
+    const ch: CharChanges = { [B.abilityBase('str')]: 16, [B.abilityBase('dex')]: 12, [B.abilityBase('con')]: 14 };
+    for (let i = 1; i <= n; i++) ch[B.level(i)] = { cls: WAECHTER, hp: i === 1 ? null : 6 };
+    return deriveCharacter(w, apply({}, ch));
+  };
+
+  it('Nutzungen: Anzahl aus der Spalte auf der Klassenstufe, Herkunft = Seite der Fähigkeit', () => {
+    expect(at(1).play.uses).toEqual([{ source: 'tw-srd-zweiter-atem', block: null, id: 'atem', label: 'Atem', max: 2, rest: 'long', shortRegain: 1 }]);
+    expect(at(4).play.uses[0]?.max).toBe(3);
+  });
+
+  it('Aktion, Angriff, Hinweis und Verteidigung mit Titel der Fähigkeit; vulnerabel zählt nicht als Resistenz', () => {
+    const d = at(1);
+    expect(d.play.actions).toEqual([{ source: WAECHTER, page: 'tw-srd-zweiter-atem', title: 'Zweiter Atem', activation: 'bonus', usesId: 'atem' }]);
+    expect(d.play.attacks).toEqual([{ source: 'Zweiter Atem', name: 'Klauen', ability: 'best', damage: '1W6 Hieb', range: '1,5 m' }]);
+    expect(d.play.saveNotes).toEqual([{ abilities: ['con'], text: 'Vorteil gegen Gift', source: 'Zweiter Atem' }]);
+    expect(d.play.defenses).toEqual([
+      { kind: 'condition', key: 'charmed', source: 'Zweiter Atem' },
+      { kind: 'vulnerability', key: 'cold', source: 'Zweiter Atem' },
+    ]);
+    expect(d.resist.some((r) => r.damage === 'cold')).toBe(false);
+  });
+
+  it('Angriffe je Aktion ab der Stufe der Fähigkeit', () => {
+    expect(at(4).play.attacksPerAction).toBe(1);
+    expect(at(5).play.attacksPerAction).toBe(2);
+  });
+
+  it('sheetDerived trägt den Spielteil (play) mit Titeln', () => {
+    const sd = sheetDerived(SET.fields, at(5), w);
+    expect(sd.play?.classes).toEqual([{ page: WAECHTER, title: 'Wächter', level: 5, hitDie: 10, spellcasting: null }]);
+    expect(sd.play?.attacksPerAction).toBe(2);
+    expect(sd.play?.defenses.map((x) => x.label)).toEqual(['Bezaubert', 'Kälte']);
+    expect(sd.play?.features.find((f) => f.page === 'tw-srd-zweiter-atem')).toMatchObject({ source: 'Wächter', group: 'class' });
   });
 });

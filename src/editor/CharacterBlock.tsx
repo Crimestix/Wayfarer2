@@ -9,6 +9,8 @@ import { characterDerived } from '../domain/campaignRules';
 import { sameJson } from '../domain/charDoc';
 import { lostBy, ownCharBlock, pathLabel, valueText } from '../domain/charLink';
 import { characterFieldSet, characterSetHint, restoreEntries, sheetFieldSet, type CharacterBlock } from '../domain/charPage';
+import { plainText } from '../domain/links';
+import { docSection } from '../domain/rulesClient';
 import { charName } from '../domain/playerTable';
 import { makeId } from '../domain/pages';
 import { CharacterSheet } from '../sheet/CharacterSheet';
@@ -40,6 +42,8 @@ export function CharacterBlockView({ block, pageId, readOnly = false }: { block:
   const rules = campaignRulesOf(ws);
   const derived = useMemo(() => characterDerived(rules, fieldSet?.fields ?? [], e), [rules, fieldSet, e]);
 
+  const labelCtx = { history: block.history, pageTitle: (id: string) => ws.get(id)?.title };
+
   const imageUrl = (hash: string): string | null => {
     const file = state.images[hash];
     return file ? app.imageUrl(file) : null;
@@ -70,7 +74,7 @@ export function CharacterBlockView({ block, pageId, readOnly = false }: { block:
             const same = current !== undefined && sameJson(current.v, l.v);
             return (
               <li key={`${l.path}:${l.s.at}:${l.s.n}:${l.s.by}`}>
-                <span className="char-hist-what">{pathLabel(l.path, set?.fields ?? [], e)}</span>
+                <span className="char-hist-what">{pathLabel(l.path, set?.fields ?? [], e, labelCtx)}</span>
                 <span className="char-hist-value">{valueText(l.v)}</span>
                 <span className="char-hist-who">
                   {lostBy(l)}, {when(l.s.at)}
@@ -81,7 +85,7 @@ export function CharacterBlockView({ block, pageId, readOnly = false }: { block:
                     className="ww-ghost"
                     disabled={same}
                     title={same ? 'Steht gerade so auf dem Bogen' : 'Diesen Wert wieder eintragen (auch beim Spieler)'}
-                    onClick={() => pageId && link.commitEntries(pageId, restoreEntries(l, link.stamp()))}
+                    onClick={() => pageId && link.commitEntries(pageId, restoreEntries(l, link.stamp(), { history: block.history, entries: e }))}
                   >
                     <RotateCcw size={12} /> zurückholen
                   </button>
@@ -99,6 +103,20 @@ export function CharacterBlockView({ block, pageId, readOnly = false }: { block:
         newId={makeId}
         missingHint={characterSetHint(sets) ?? undefined}
         derived={derived}
+        rules={rules}
+        ruleText={(id, section) => {
+          // Regeltext im Seitenfenster: Absätze der Seite (bzw. des Abschnitts) als schlichter Text (Geheimnisse nicht – auch hier nicht).
+          const p = ws.get(id);
+          const doc = p ? (section ? docSection(p.content, section) : p.content) : null;
+          const paras = (doc?.content ?? []).map((n) => plainText(n, { skipSecrets: true }).trim()).filter(Boolean);
+          return paras.length ? (
+            <div className="cs-rule-text">
+              {paras.map((t, i) => (
+                <p key={i}>{t}</p>
+              ))}
+            </div>
+          ) : null;
+        }}
         onChange={(changes) => {
           if (editable && pageId) link.editChar(pageId, changes);
         }}

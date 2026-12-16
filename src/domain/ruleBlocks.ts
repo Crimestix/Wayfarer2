@@ -143,6 +143,49 @@ export const FEAT_CATEGORIES: readonly { key: FeatCategory; label: string }[] = 
   { key: 'epic-boon', label: 'Epische Gabe' },
 ];
 
+/** Die 14 Zustände (2024); Erschöpfung zählt eigens in Stufen. Namen wie im deutschen SRD. */
+export type ConditionKey =
+  | 'blinded' | 'charmed' | 'deafened' | 'frightened' | 'grappled' | 'incapacitated' | 'invisible'
+  | 'paralyzed' | 'petrified' | 'poisoned' | 'prone' | 'restrained' | 'stunned' | 'unconscious';
+export const CONDITION_TYPES: readonly { key: ConditionKey; label: string }[] = [
+  { key: 'blinded', label: 'Blind' },
+  { key: 'charmed', label: 'Bezaubert' },
+  { key: 'deafened', label: 'Taub' },
+  { key: 'frightened', label: 'Verängstigt' },
+  { key: 'grappled', label: 'Gepackt' },
+  { key: 'incapacitated', label: 'Kampfunfähig' },
+  { key: 'invisible', label: 'Unsichtbar' },
+  { key: 'paralyzed', label: 'Gelähmt' },
+  { key: 'petrified', label: 'Versteinert' },
+  { key: 'poisoned', label: 'Vergiftet' },
+  { key: 'prone', label: 'Liegend' },
+  { key: 'restrained', label: 'Festgesetzt' },
+  { key: 'stunned', label: 'Betäubt' },
+  { key: 'unconscious', label: 'Bewusstlos' },
+];
+
+/** Wann etwas geht: Aktion, Bonusaktion, Reaktion, sonst. */
+export type Activation = 'action' | 'bonus' | 'reaction' | 'other';
+export const ACTIVATIONS: readonly { key: Activation; label: string }[] = [
+  { key: 'action', label: 'Aktion' },
+  { key: 'bonus', label: 'Bonusaktion' },
+  { key: 'reaction', label: 'Reaktion' },
+  { key: 'other', label: 'Andere' },
+];
+
+export type RestKind = 'short' | 'long';
+export const RESTS: readonly { key: RestKind; label: string }[] = [
+  { key: 'short', label: 'Kurze Rast' },
+  { key: 'long', label: 'Lange Rast' },
+];
+
+/**
+ * Anzahl begrenzter Nutzungen: feste Zahl, Spalte des Stufen-Blocks (Kampfrausch `srd521-c-rages`), Modifikator eines
+ * Attributs (mindestens 1) oder der Übungsbonus.
+ */
+/** Anzahl begrenzter Nutzungen: Zahl, Spalte der Stufentabelle, Attributsmod., ÜB oder „n × Klassenstufe“ (Vorrat wie Handauflegen). */
+export type UsesCount = number | { column: string } | { ability: AbilityKey } | { pb: true } | { perLevel: number };
+
 /** Attributsobergrenze ohne eigene Angabe (5E). */
 export const ABILITY_CAP = 20;
 
@@ -173,10 +216,13 @@ export type EffectBody =
   | { t: 'speed'; mode: SpeedMode; meters: number; op: 'set' | 'add' }
   /** Sinn mit Reichweite in Metern (der größte gilt). */
   | { t: 'sense'; sense: SenseKey; meters: number }
-  | { t: 'resist'; damage: DamageType[]; immune?: true }
+  /** Resistenz; `immune`: Immunität; `vulnerable`: Anfälligkeit (geht vor `immune`). */
+  | { t: 'resist'; damage: DamageType[]; immune?: true; vulnerable?: true }
+  /** Immun gegen Zustände. */
+  | { t: 'conditionImmune'; conditions: ConditionKey[] }
   /** Zauber (Seitenkennung) immer vorbereitet bzw. bekannt; `ability` = Zauberattribut dafür (fehlt = das der Klasse
    * bzw. eine Wahl in derselben Möglichkeit, z. B. Elfenabstammung). */
-  | { t: 'spell'; spell: string; mode: 'prepared' | 'known'; ability?: AbilityKey }
+  | { t: 'spell'; spell: string; mode: 'prepared' | 'known'; ability?: AbilityKey; uses?: string }
   /** Zusätzliche Trefferpunkte je Charakterstufe (Zähigkeit der Zwerge …). */
   | { t: 'hpPerLevel'; amount: number }
   /** Waffenmeisterschaft für diese Waffen (Seitenkennungen). Meist eine Wahl, siehe ChoiceFrom 'weapons'. */
@@ -184,6 +230,21 @@ export type EffectBody =
   /** Eine andere Seite gewähren (Talent, Fähigkeit) – ihre Bausteine gelten dann mit. `param`: z. B. die Klasse,
    * deren Zauberliste ein Talent wie „Magie-Eingeweihter“ benutzt (Seitenkennung der Klasse). */
   | { t: 'grant'; page: string; param?: string }
+  /**
+   * Begrenzte Nutzungen („□□ / Lange Rast“). `id` ist auf der Seite eindeutig und Teil des gespeicherten Pfades
+   * (`use/<Seite>/<id>`) – nie ändern. Gleiche `id` aus einer späteren Wirkung (höhere Stufe, andere Seite) ersetzt
+   * Anzahl und Rast (Bardische Inspiration → Quelle der Inspiration). `shortRegain`: so viele kommen schon mit der
+   * Kurzen Rast zurück (Kampfrausch 1), der Rest mit der Langen.
+   */
+  | { t: 'uses'; id: string; label?: string; count: UsesCount; rest: RestKind; shortRegain?: number }
+  /** Die Fähigkeit ist eine Aktion, Bonusaktion, Reaktion … (Reiter Aktionen); `uses` = Kennung ihrer Nutzungen. */
+  | { t: 'action'; activation: Activation; uses?: string }
+  /** Hinweis zu Rettungswürfen („Vorteil gegen Wirkungen, die du siehst“). */
+  | { t: 'saveNote'; abilities: AbilityKey[] | 'all'; text: string }
+  /** Natürliche Waffe oder Ähnliches: Angriff mit Attribut ('best' = Stä oder Ges), Schaden wie „1W6 Hieb“. */
+  | { t: 'attack'; name: string; ability: AbilityKey | 'best'; damage: string; range: string }
+  /** Angriffe je Aktion „Angriff“ (Zusätzlicher Angriff: 2); die höchste gilt. */
+  | { t: 'extraAttack'; count: number }
   /** Was sich nicht fassen lässt: ein Hinweis zum Selbsteintragen (erscheint auf der Karte und unter „Hinweise“). */
   | { t: 'note'; text: string };
 
@@ -202,6 +263,12 @@ export const EFFECT_NAMES: Record<EffectType, string> = {
   hpPerLevel: 'TP je Stufe',
   mastery: 'Waffenmeisterschaft',
   grant: 'Seite gewähren',
+  uses: 'Begrenzte Nutzungen',
+  action: 'Aktion im Kampf',
+  saveNote: 'Rettungswurf-Hinweis',
+  attack: 'Angriff',
+  extraAttack: 'Angriffe je Aktion',
+  conditionImmune: 'Zustandsimmunität',
   note: 'Hinweis',
 };
 
@@ -456,14 +523,52 @@ export function reviveEffect(raw: unknown): Effect | null {
       const damage = strs(r['damage']).filter((d): d is DamageType => oneOf(d, DAMAGE_TYPES));
       const e: EffectBody = { t: 'resist', damage };
       if (r['immune'] === true) e.immune = true;
+      if (r['vulnerable'] === true) e.vulnerable = true;
       return withLevel(e, r);
     }
+    case 'conditionImmune':
+      return withLevel({ t: 'conditionImmune', conditions: strs(r['conditions']).filter((c): c is ConditionKey => oneOf(c, CONDITION_TYPES)) }, r);
     case 'spell': {
       if (typeof r['spell'] !== 'string' || r['spell'] === '') return null;
       const e: EffectBody = { t: 'spell', spell: r['spell'], mode: r['mode'] === 'known' ? 'known' : 'prepared' };
       if (isAbility(r['ability'])) e.ability = r['ability'];
+      if (isChoiceId(r['uses'])) e.uses = r['uses'];
       return withLevel(e, r);
     }
+    case 'uses': {
+      if (!isChoiceId(r['id'])) return null;
+      const c = r['count'];
+      const count: UsesCount =
+        isObj(c) && typeof c['column'] === 'string' && c['column'] !== ''
+          ? { column: c['column'] }
+          : isObj(c) && isAbility(c['ability'])
+            ? { ability: c['ability'] }
+            : isObj(c) && c['pb'] === true
+              ? { pb: true }
+              : isObj(c) && isInt(c['perLevel']) && c['perLevel'] >= 1 && c['perLevel'] <= 20
+                ? { perLevel: c['perLevel'] }
+                : isInt(c) && c >= 0
+                ? c
+                : 1;
+      const e: EffectBody = { t: 'uses', id: r['id'], count, rest: r['rest'] === 'short' ? 'short' : 'long' };
+      if (typeof r['label'] === 'string' && r['label'].trim() !== '') e.label = r['label'];
+      if (isInt(r['shortRegain']) && r['shortRegain'] >= 1) e.shortRegain = r['shortRegain'];
+      return withLevel(e, r);
+    }
+    case 'action': {
+      const e: EffectBody = { t: 'action', activation: oneOf(r['activation'], ACTIVATIONS) ? r['activation'] : 'action' };
+      if (isChoiceId(r['uses'])) e.uses = r['uses'];
+      return withLevel(e, r);
+    }
+    case 'saveNote':
+      return withLevel({ t: 'saveNote', abilities: r['abilities'] === 'all' ? 'all' : abilities(r['abilities']), text: str(r['text']) }, r);
+    case 'attack':
+      return withLevel(
+        { t: 'attack', name: str(r['name']), ability: r['ability'] === 'best' ? 'best' : isAbility(r['ability']) ? r['ability'] : 'str', damage: str(r['damage']), range: str(r['range']) },
+        r,
+      );
+    case 'extraAttack':
+      return isInt(r['count']) && r['count'] >= 1 ? withLevel({ t: 'extraAttack', count: r['count'] }, r) : null;
     case 'hpPerLevel':
       return isNum(r['amount']) ? withLevel({ t: 'hpPerLevel', amount: r['amount'] }, r) : null;
     case 'mastery':

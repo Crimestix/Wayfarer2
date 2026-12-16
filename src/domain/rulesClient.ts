@@ -7,8 +7,8 @@
  * jedes Stück wiederbelebt wie eine Datei (Unlesbares fällt weg, nie ein Absturz).
  */
 import { reviveLevels } from './levels';
-import { reviveRuleBlock, type RuleBlock } from './ruleBlocks';
-import { RULES_AREAS, RULES_FORMAT, type ItemInfo, type RulesChunk, type RulesIndex, type RulesPage, type RulesRelease, type RulesText } from './rulesPackage';
+import { ABILITY_KEYS, DAMAGE_TYPES, reviveRuleBlock, type AbilityKey, type DamageType, type RuleBlock } from './ruleBlocks';
+import { RULES_AREAS, RULES_FORMAT, type ItemInfo, type RulesChunk, type RulesIndex, type RulesPage, type RulesRelease, type RulesText, type SpellEffect, type SpellInfo } from './rulesPackage';
 import type { DocNode, ShelfArea } from './types';
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -20,8 +20,11 @@ const isHash = (x: unknown): x is string => typeof x === 'string' && /^[0-9a-f]{
 function reviveItem(raw: unknown): ItemInfo | undefined {
   if (!isObj(raw)) return undefined;
   const kind = raw['kind'];
-  if (kind !== 'weapon' && kind !== 'armor' && kind !== 'tool' && kind !== 'gear') return undefined;
+  if (kind !== 'weapon' && kind !== 'armor' && kind !== 'tool' && kind !== 'gear' && kind !== 'magic') return undefined;
   const out: ItemInfo = { kind };
+  if (isNum(raw['weight']) && raw['weight'] >= 0) out.weight = raw['weight'];
+  if (typeof raw['cost'] === 'string' && raw['cost'] !== '') out.cost = raw['cost'];
+  if (typeof raw['attunement'] === 'boolean') out.attunement = raw['attunement'];
   const w = raw['weapon'];
   if (isObj(w) && typeof w['category'] === 'string') {
     out.weapon = {
@@ -40,6 +43,32 @@ function reviveItem(raw: unknown): ItemInfo | undefined {
     if (isNum(a['strength'])) armor.strength = a['strength'];
     if (a['stealthDisadvantage'] === true) armor.stealthDisadvantage = true;
     out.armor = armor;
+  }
+  return out;
+}
+
+const isAbilityKey = (x: unknown): x is AbilityKey => typeof x === 'string' && (ABILITY_KEYS as readonly string[]).includes(x);
+const isDamageType = (x: unknown): x is DamageType => typeof x === 'string' && DAMAGE_TYPES.some((d) => d.key === x);
+
+/** Zauber-Infos aus dem Verzeichnis (Grad, Klassen, Schule, Zeit, Reichweite … und was der Bogen daraus rechnet). */
+function reviveSpell(raw: unknown): SpellInfo | undefined {
+  if (!isObj(raw) || !isNum(raw['level'])) return undefined;
+  const out: SpellInfo = { level: raw['level'], classes: strs(raw['classes']) };
+  for (const k of ['school', 'castingTime', 'range', 'components', 'duration'] as const) {
+    const v = raw[k];
+    if (typeof v === 'string' && v !== '') out[k] = v;
+  }
+  if (typeof raw['concentration'] === 'boolean') out.concentration = raw['concentration'];
+  if (typeof raw['ritual'] === 'boolean') out.ritual = raw['ritual'];
+  if (raw['attack'] === 'melee' || raw['attack'] === 'ranged') out.attack = raw['attack'];
+  if (isAbilityKey(raw['save'])) out.save = raw['save'];
+  const e = raw['effect'];
+  if (isObj(e) && (e['kind'] === 'damage' || e['kind'] === 'heal') && typeof e['dice'] === 'string' && e['dice'] !== '') {
+    const effect: SpellEffect = { kind: e['kind'], dice: e['dice'] };
+    if (isDamageType(e['damage'])) effect.damage = e['damage'];
+    if (e['addMod'] === true) effect.addMod = true;
+    if (isNum(e['cantripStep']) && e['cantripStep'] > 0) effect.cantripStep = e['cantripStep'];
+    out.effect = effect;
   }
   return out;
 }
@@ -72,8 +101,8 @@ function revivePage(raw: unknown): RulesPage | null {
   if (aliases.length) p.aliases = aliases;
   if (typeof raw['source'] === 'string' && raw['source'] !== '') p.source = raw['source'];
   if (typeof raw['summary'] === 'string' && raw['summary'] !== '') p.summary = raw['summary'];
-  const spell = raw['spell'];
-  if (isObj(spell) && isNum(spell['level'])) p.spell = { level: spell['level'], classes: strs(spell['classes']) };
+  const spell = reviveSpell(raw['spell']);
+  if (spell) p.spell = spell;
   const item = reviveItem(raw['item']);
   if (item) p.item = item;
   if (isNum(raw['chunk']) && raw['chunk'] >= 0) p.chunk = Math.floor(raw['chunk']);

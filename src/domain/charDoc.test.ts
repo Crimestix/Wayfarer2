@@ -208,6 +208,30 @@ describe('Pfade und Ansicht', () => {
     expect(viewOf({})).toEqual({ name: '', image: null, notes: '', values: {}, inventory: [], state: {} });
   });
 
+  it('Gegenstände: Behälter, eigenes Gewicht und Kosten; Unsinniges gilt nicht', () => {
+    const e = {
+      'inv/a1/name': en('Dolch', 1),
+      'inv/a1/in': en('bp', 1),
+      'inv/a1/wt': en(0.5, 1),
+      'inv/a1/cost': en('2 GM', 1),
+      'inv/bp/name': en('Rucksack', 1),
+      'inv/bp/in': en('bp', 1),
+      'inv/bp/wt': en(-3, 1),
+      'inv/c3/name': en('Seil', 1),
+      'inv/c3/in': en('', 1),
+      'inv/c3/wt': en('schwer', 1),
+      'inv/c3/box': en(true, 1),
+    };
+    expect(isCharPath('inv/a1/in') && isCharPath('inv/a1/wt') && isCharPath('inv/a1/cost')).toBe(true);
+    const inv = viewOf(e).inventory;
+    const row = (id: string) => inv.find((i) => i.id === id)!;
+    expect(row('a1')).toMatchObject({ container: 'bp', weight: 0.5, cost: '2 GM' });
+    expect(row('bp')).toMatchObject({ container: null, weight: null, cost: '' });
+    expect(row('c3')).toMatchObject({ container: null, weight: null, box: true });
+    expect(row('a1').box).toBeUndefined();
+    expect(isCharPath('inv/a1/box')).toBe(true);
+  });
+
   it('entfernt einen Gegenstand mit Grabsteinen', () => {
     const e = { 'inv/a1/name': en('Dolch', 1), 'inv/a1/qty': en(2, 1), 'inv/b2/name': en('Seil', 1) };
     const graves = removeItemEntries(e, 'a1', st(5));

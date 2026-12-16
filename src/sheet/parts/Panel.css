@@ -1,0 +1,337 @@
+/* Seitenfenster: Handy = Blatt von unten, breit (Fenster ab 640 px) = rechts am Rand. Liegt über document.body in einer
+   eigenen Hülle .cs-sheet (für Farben und Schrift), darum nach der Fensterbreite statt der Bogenbreite. */
+
+.cs-sheet.cs-panel-root {
+  container-type: normal;
+}
+
+.cs-panel-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.cs-panel {
+  width: 100%;
+  max-height: 88vh;
+  max-height: 88dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--cs-bg);
+  border-top: 1px solid var(--cs-line-strong);
+  border-radius: 10px 10px 0 0;
+  outline: none;
+  padding-bottom: env(safe-area-inset-bottom, 0);
+}
+
+.cs-panel-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 12px 8px 16px;
+  border-bottom: 1px solid var(--cs-line);
+}
+
+.cs-panel-titles {
+  flex: 1;
+  min-width: 0;
+}
+
+.cs-panel-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.cs-panel-sub {
+  font-size: 13px;
+  color: var(--cs-text-2);
+}
+
+.cs-panel-body {
+  overflow-y: auto;
+  padding: 12px 16px 20px;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (min-width: 640px) {
+  .cs-panel-shade {
+    justify-content: flex-end;
+    align-items: stretch;
+    background: rgba(0, 0, 0, 0.2);
+  }
+
+  .cs-panel {
+    width: 400px;
+    max-width: 92vw;
+    max-height: none;
+    border-top: none;
+    border-left: 1px solid var(--cs-line-strong);
+    border-radius: 0;
+  }
+}
+
+/* ---------------------------------------------------------------- TP-Fenster (Teil A) */
+
+.cs-hpe {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cs-hpe-values {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cs-hpe-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 4px;
+  border: 1px solid var(--cs-line);
+  border-radius: 6px;
+  background: var(--cs-surface);
+}
+
+.cs-hpe-big {
+  font-size: 24px;
+  font-weight: 700;
+  min-height: 40px;
+}
+
+.cs-hpe-change {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px minmax(0, 1fr);
+  gap: 6px;
+}
+
+.cs-hpe-change .cs-btn {
+  min-height: 44px;
+}
+
+.cs-hpe-preview {
+  margin: -4px 0 0;
+  font-size: 14px;
+  color: var(--cs-text-2);
+  text-align: center;
+}
+
+.cs-hpe-preview strong {
+  color: var(--cs-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.cs-hpe-crit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--cs-text-2);
+}
+
+.cs-hpe-max {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.cs-hpe-adj {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--cs-text-2);
+}
+
+.cs-hpe-adj .cs-field {
+  width: 72px;
+  border-color: var(--cs-line-strong);
+}
+
+.cs-hpe-reset {
+  font-size: 14px;
+  color: var(--cs-text-2);
+}
+
+.cs-hpe-note {
+  margin: 0;
+  font-size: 12px;
+}
+
+/* ---------------------------------------------------------------- Rasten (Teil A) */
+
+.cs-rest {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cs-rest > p {
+  margin: 0;
+}
+
+.cs-rest-class {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0;
+  border-top: 1px solid var(--cs-line);
+}
+
+.cs-rest-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.cs-rest-name {
+  font-weight: 600;
+}
+
+.cs-rest-head .cs-muted {
+  font-size: 13px;
+}
+
+.cs-rest-spend {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--cs-text-2);
+}
+
+.cs-rest-spend > span:first-child {
+  margin-right: 4px;
+}
+
+.cs-rest-spend .cs-btn {
+  margin-left: auto;
+}
+
+.cs-rest-n {
+  min-width: 2ch;
+  text-align: center;
+  color: var(--cs-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.cs-rest-rolls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cs-rest-roll {
+  width: 56px;
+  border-color: var(--cs-line-strong);
+  min-height: 40px;
+}
+
+.cs-rest-sum {
+  font-size: 15px;
+  color: var(--cs-text-2);
+}
+
+.cs-rest-sum strong {
+  color: var(--cs-text);
+}
+
+.cs-rest-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+}
+
+.cs-rest-list li + li {
+  margin-top: 2px;
+}
+
+.cs-rest-go {
+  align-self: stretch;
+  min-height: 44px;
+  margin-top: 6px;
+  border-color: var(--cs-line-strong);
+  font-weight: 600;
+}
+
+.cs-rest-hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--cs-text-2);
+}
+
+/* ---------------------------------------------------------------- Zustände (Teil A) */
+
+.cs-cond {
+  border-bottom: 1px solid var(--cs-line);
+}
+
+.cs-cond:last-child {
+  border-bottom: none;
+}
+
+.cs-cond .cs-row {
+  border-bottom: none;
+}
+
+.cs-cond-on {
+  font-weight: 600;
+}
+
+.cs-cond-text {
+  padding: 0 0 10px 44px;
+  font-size: 14px;
+  color: var(--cs-text-2);
+}
+
+.cs-cond-text > :first-child {
+  margin-top: 0;
+}
+
+.cs-cond-ex {
+  margin-top: 8px;
+  padding-top: 4px;
+  border-top: 1px solid var(--cs-line-strong);
+}
+
+.cs-cond-ex .cs-row {
+  border-bottom: none;
+}
+
+.cs-cond-ex .cs-row-name {
+  font-weight: 600;
+}
+
+.cs-cond-effect {
+  margin: 8px 0 0;
+  font-size: 14px;
+}
+
+.cs-cond-ex .cs-cond-text {
+  padding-left: 0;
+  margin-top: 8px;
+}
+
+.cs-fold svg {
+  transition: transform 0.12s ease;
+}
+
+.cs-fold.cs-open svg {
+  transform: rotate(180deg);
+}
+
+.cs-seg-btn.cs-seg-danger.cs-on {
+  border-color: var(--cs-red);
+  background: transparent;
+  color: var(--cs-red);
+}

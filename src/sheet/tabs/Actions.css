@@ -1,0 +1,476 @@
+/* Reiter Aktionen und die Fenster von Angriff, Zauber und eigenen Einträgen (Teil B, Vorsatz cs-act-).
+   Schmal (Handy): je Angriff zwei Zeilen, Würfelknöpfe rechts für den Daumen. Ab 520 px Breite des Reiters: Tabelle. */
+
+.cs-act {
+  min-width: 0;
+  container: csact / inline-size;
+}
+
+.cs-act-filters {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 0 8px;
+  margin-bottom: 4px;
+}
+
+.cs-act-filters::-webkit-scrollbar {
+  display: none;
+}
+
+.cs-act-filters .cs-chip {
+  flex: none;
+}
+
+.cs-act-section + .cs-act-section {
+  margin-top: 16px;
+}
+
+.cs-act-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cs-act-per {
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--cs-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------- Angriffstabelle */
+
+.cs-act-table {
+  display: flex;
+  flex-direction: column;
+}
+
+.cs-act-tr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 58px 80px;
+  grid-template-areas:
+    'name hit dmg'
+    'notes notes notes';
+  column-gap: 4px;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--cs-line);
+}
+
+.cs-act-tr:last-child {
+  border-bottom: none;
+}
+
+.cs-act-thead {
+  display: none;
+}
+
+.cs-act-c-name {
+  grid-area: name;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cs-act-c-range {
+  display: none;
+}
+
+.cs-act-c-hit {
+  grid-area: hit;
+  text-align: center;
+}
+
+.cs-act-c-dmg {
+  grid-area: dmg;
+  text-align: right;
+}
+
+.cs-act-c-notes {
+  grid-area: notes;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--cs-text-3);
+}
+
+.cs-act-c-notes:empty {
+  display: none;
+}
+
+.cs-act-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.cs-act-meta {
+  font-size: 12px;
+  color: var(--cs-text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cs-act-off .cs-act-name {
+  color: var(--cs-text-2);
+  font-weight: 500;
+}
+
+/* Würfelknopf: gut zu treffen, ruhig umrandet. */
+.cs-act-roll {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 52px;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 2px 8px;
+  border: 1px solid var(--cs-line-strong);
+  border-radius: 6px;
+  background: transparent;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.cs-act-roll:hover {
+  background: var(--cs-hover);
+}
+
+.cs-act-val {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 52px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  line-height: 1.2;
+}
+
+.cs-act-dmg {
+  min-width: 64px;
+}
+
+.cs-act-type {
+  font-size: 11px;
+  font-weight: 450;
+  color: var(--cs-text-3);
+}
+
+.cs-act-mastery {
+  color: var(--cs-text-2);
+}
+
+.cs-act-mastery + .cs-act-notes::before {
+  content: ' · ';
+}
+
+@container csact (min-width: 520px) {
+  .cs-act-tr {
+    grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.3fr) 64px 84px minmax(0, 1.6fr);
+    grid-template-areas: 'name range hit dmg notes';
+    column-gap: 8px;
+  }
+
+  .cs-act-thead {
+    display: grid;
+    padding: 2px 0 4px;
+    font-size: 11px;
+    color: var(--cs-text-3);
+  }
+
+  .cs-act-thead > span:nth-child(1) {
+    grid-area: name;
+  }
+
+  .cs-act-c-range {
+    display: block;
+    grid-area: range;
+    font-size: 13px;
+    color: var(--cs-text-2);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .cs-act-thead .cs-act-c-notes {
+    display: block;
+  }
+
+  .cs-act-narrow {
+    display: none;
+  }
+
+  .cs-act-c-notes {
+    display: block;
+  }
+}
+
+/* ---------------------------------------------------------------- Aktionen aus Merkmalen und Grundaktionen */
+
+.cs-act-rows {
+  margin-top: 4px;
+}
+
+.cs-act-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-height: 44px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--cs-line);
+}
+
+.cs-act-row:last-child {
+  border-bottom: none;
+}
+
+.cs-act-row-main {
+  flex: 1 1 160px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cs-act-uses {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.cs-act-rest {
+  font-size: 12px;
+  color: var(--cs-text-3);
+  white-space: nowrap;
+}
+
+.cs-act-basic {
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.cs-act-basic-label {
+  display: block;
+  font-size: 12px;
+  color: var(--cs-text-3);
+}
+
+/* Grundaktionen als Reihe kleiner Flächen – groß genug für den Daumen, mit Abstand zum Nachbarn. */
+.cs-act-basic-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.cs-act-basic-item {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 4px 10px;
+  border: 1px solid var(--cs-line);
+  border-radius: 6px;
+  color: var(--cs-text-2);
+  line-height: 1.2;
+}
+
+button.cs-act-basic-item:hover {
+  background: var(--cs-hover);
+  color: var(--cs-text);
+}
+
+.cs-act-sep {
+  display: none;
+}
+
+.cs-act-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+/* ---------------------------------------------------------------- Fenster (Angriff, Zauber, Eigenes) */
+
+.cs-act-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cs-act-rollpair {
+  display: flex;
+  gap: 12px;
+}
+
+.cs-act-big {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.cs-act-big-value {
+  font-size: 18px;
+  font-weight: 700;
+  min-width: 72px;
+  min-height: 44px;
+}
+
+span.cs-act-big-value {
+  display: inline-flex;
+  align-items: center;
+  font-size: 16px;
+}
+
+.cs-act-big-label {
+  font-size: 12px;
+  color: var(--cs-text-3);
+}
+
+.cs-act-facts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 12px;
+  font-size: 14px;
+}
+
+.cs-act-fact {
+  display: contents;
+}
+
+.cs-act-fact dt {
+  color: var(--cs-text-3);
+  padding: 5px 0;
+  border-bottom: 1px solid var(--cs-line);
+}
+
+.cs-act-fact dd {
+  margin: 0;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--cs-line);
+  overflow-wrap: anywhere;
+}
+
+.cs-act-linkish {
+  text-decoration: underline;
+  text-decoration-color: var(--cs-gold-line);
+  text-underline-offset: 3px;
+}
+
+.cs-act-hints {
+  margin-top: -4px;
+}
+
+.cs-act-text {
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.cs-act-text:empty {
+  display: none;
+}
+
+.cs-act-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.cs-act-move {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+  color: var(--cs-text-2);
+}
+
+.cs-act-move .cs-field {
+  min-height: 40px;
+}
+
+.cs-act-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 8px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.cs-act-uses-panel {
+  margin-left: 0;
+}
+
+.cs-act-danger {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--cs-line);
+}
+
+.cs-act-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cs-act-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--cs-text-3);
+}
+
+.cs-act-input {
+  font-size: 15px;
+  color: var(--cs-text);
+  border-color: var(--cs-line);
+}
+
+select.cs-act-input {
+  background: var(--cs-bg);
+}
+
+.cs-act-textarea {
+  resize: vertical;
+  min-height: 120px;
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.cs-act-row-2 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: flex-end;
+}
+
+.cs-act-label-num {
+  width: 96px;
+}
+
+.cs-act-form .cs-seg-btn {
+  min-width: 38px;
+  padding: 0 8px;
+}
+
+/* Waffen- und Zauberfenster zeigen ihre Werte schon oben – die Wertetafel des Regeltexts nicht noch einmal. */
+.cs-act-text .rt-facts {
+  display: none;
+}

@@ -1,0 +1,460 @@
+/* Oberste Zeile (Teil A): Attribute, Übungsbonus, Bewegung, Inspiration, Trefferpunkte. */
+
+.cs-abilities {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cs-ability {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 4px 6px;
+  border: 1px solid var(--cs-line);
+  border-radius: 6px;
+  background: var(--cs-surface);
+  min-width: 0;
+}
+
+.cs-ability-label {
+  font-size: 12px;
+  color: var(--cs-text-2);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cs-ability-label .cs-long {
+  display: none;
+}
+
+.cs-ability-mod {
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.cs-ability-score {
+  width: 52px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--cs-text-2);
+  background: transparent;
+  border: 1px solid var(--cs-line);
+  border-radius: 999px;
+  padding: 2px 4px;
+  min-height: 30px;
+  font-variant-numeric: tabular-nums;
+}
+
+input.cs-ability-score:focus {
+  outline: none;
+  border-color: var(--cs-line-strong);
+  color: var(--cs-text);
+  background: var(--cs-bg);
+}
+
+.cs-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  padding: 2px 0;
+  border-top: 1px solid var(--cs-line);
+  border-bottom: 1px solid var(--cs-line);
+}
+
+.cs-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 4px;
+  min-width: 0;
+}
+
+.cs-stat-value {
+  width: 100%;
+  min-width: 0;
+  text-align: center;
+  font-size: 19px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 0 2px;
+  min-height: 30px;
+  line-height: 28px;
+}
+
+input.cs-stat-value:hover {
+  border-color: var(--cs-line);
+}
+
+input.cs-stat-value:focus {
+  outline: none;
+  border-color: var(--cs-line-strong);
+  background: var(--cs-surface);
+}
+
+.cs-stat-label {
+  font-size: 12px;
+  hyphens: manual;
+  color: var(--cs-text-2);
+  text-align: center;
+  line-height: 1.25;
+}
+
+.cs-top-rest {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cs-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.cs-stat-edit {
+  display: inline-flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.cs-stat-edit .cs-stat-value {
+  flex: 1;
+}
+
+button.cs-stat-value,
+button.cs-ability-mod {
+  border: none;
+  background: transparent;
+  border-radius: 4px;
+  padding: 0 4px;
+  width: auto;
+  min-width: 48px;
+  color: inherit;
+}
+
+button.cs-stat-value:hover,
+button.cs-ability-mod:hover {
+  background: var(--cs-hover);
+}
+
+.cs-speed-more,
+.cs-speed-pen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 12px;
+  color: var(--cs-text-2);
+  line-height: 1.3;
+}
+
+.cs-speed-pen {
+  color: var(--cs-text-3);
+}
+
+/* Heldische Inspiration: ein ruhiger Schalter (Raute), gold wenn an. */
+.cs-insp {
+  position: relative;
+  width: 44px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+.cs-insp::after {
+  content: '';
+  position: absolute;
+  left: 13px;
+  top: 9px;
+  width: 16px;
+  height: 16px;
+  transform: rotate(45deg);
+  border: 1px solid var(--cs-line-strong);
+  border-radius: 2px;
+}
+
+.cs-insp.cs-on::after {
+  background: var(--cs-gold);
+  border-color: var(--cs-gold);
+}
+
+/* ---------------------------------------------------------------- TP-Kasten */
+
+.cs-hp {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--cs-line);
+  border-radius: 6px;
+  background: var(--cs-surface);
+}
+
+.cs-hp-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cs-text-2);
+  text-align: center;
+}
+
+.cs-hp-quick {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 84px minmax(0, 1fr);
+  gap: 6px;
+}
+
+.cs-hp-quick .cs-btn {
+  min-height: 40px;
+  padding: 6px 4px;
+  font-size: 14px;
+}
+
+.cs-hp-amount {
+  border-color: var(--cs-line-strong);
+  min-height: 40px;
+}
+
+.cs-hp-heal:not(:disabled) {
+  color: var(--cs-text);
+}
+
+.cs-hp-dmg:not(:disabled) {
+  color: var(--cs-red);
+  border-color: rgba(212, 99, 79, 0.5);
+}
+
+.cs-hp-show {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 10px;
+  padding: 4px 0 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+}
+
+.cs-hp-show:hover {
+  background: var(--cs-hover);
+}
+
+.cs-hp-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 48px;
+}
+
+.cs-hp-small {
+  font-size: 11px;
+  color: var(--cs-text-3);
+}
+
+.cs-hp-cur,
+.cs-hp-max,
+.cs-hp-temp {
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.cs-hp-cur {
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.cs-hp-max {
+  font-size: 28px;
+  font-weight: 500;
+  color: var(--cs-text-2);
+}
+
+.cs-hp-temp {
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.cs-hp-tempcol {
+  margin-left: 6px;
+  padding-left: 12px;
+  border-left: 1px solid var(--cs-line);
+}
+
+.cs-hp-sep {
+  color: var(--cs-text-3);
+  font-size: 22px;
+  padding-bottom: 2px;
+}
+
+.cs-down .cs-hp-cur {
+  color: var(--cs-red);
+}
+
+.cs-hp-first {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--cs-text-2);
+}
+
+.cs-hp-first .cs-field {
+  width: 96px;
+  border-color: var(--cs-line-strong);
+}
+
+/* Todesrettungswürfe */
+.cs-death {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cs-death-compact {
+  align-items: center;
+}
+
+.cs-death-row {
+  display: flex;
+  align-items: center;
+  gap: 0;
+}
+
+.cs-death-label {
+  font-size: 13px;
+  color: var(--cs-text-2);
+  margin-right: 4px;
+  min-width: 82px;
+}
+
+.cs-death-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 4px;
+}
+
+.cs-death-last {
+  font-size: 13px;
+  color: var(--cs-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.cs-pip {
+  width: 36px;
+  height: 36px;
+  border: none;
+  background: transparent;
+  position: relative;
+  padding: 0;
+}
+
+.cs-pip::after {
+  content: '';
+  position: absolute;
+  inset: 11px;
+  border-radius: 50%;
+  border: 1px solid var(--cs-line-strong);
+}
+
+.cs-pip.cs-on::after {
+  background: var(--cs-gold);
+  border-color: var(--cs-gold);
+}
+
+.cs-pip.cs-on-danger::after {
+  background: var(--cs-red);
+  border-color: var(--cs-red);
+}
+
+.cs-rule-line {
+  margin: -4px 0 8px;
+  font-size: 12px;
+  color: var(--cs-text-3);
+  text-align: center;
+}
+
+.cs-top {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+@container cs (min-width: 640px) {
+  .cs-abilities {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .cs-ability-label .cs-long {
+    display: inline;
+  }
+
+  .cs-ability-label .cs-short {
+    display: none;
+  }
+
+  .cs-top-rest {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 12px;
+    align-items: stretch;
+  }
+
+  .cs-stats {
+    border: 1px solid var(--cs-line);
+    border-radius: 6px;
+  }
+}
+
+/* Breit (Vorbild): Attribute, Kennzahlen und TP in einer Zeile. */
+@container cs (min-width: 1000px) {
+  .cs-top {
+    display: grid;
+    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+    gap: 12px;
+    align-items: stretch;
+  }
+
+  .cs-top-rest {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 4fr);
+  }
+
+  .cs-rule-line {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Breit: lange Namen der Attribute nicht abschneiden, sondern (deutsch) trennen. */
+@container cs (min-width: 640px) {
+  .cs-ability-label {
+    white-space: normal;
+    hyphens: auto;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
+    font-size: 11px;
+  }
+}
+
+/* Bei 0 TP: Weg zum TP-Fenster (kritischer Treffer, temporäre TP, Höchstzahl) */
+.cs-hp-open {
+  align-self: center;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--cs-text-2);
+  text-align: center;
+}
+
+.cs-hp-open:hover {
+  background: var(--cs-hover);
+  color: var(--cs-text);
+}

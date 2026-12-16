@@ -72,7 +72,7 @@ export const COINS: readonly { key: CoinKey; label: string; name: string }[] = [
 export type CoinKey = 'cp' | 'sp' | 'ep' | 'gp' | 'pp';
 
 /** Schlüssel des Laufenden unter `st/…`. */
-export const STATE = { tempHp: 'tempHp', deathOk: 'deathOk', deathFail: 'deathFail', inspiration: 'inspiration' } as const;
+export const STATE = { tempHp: 'tempHp', deathOk: 'deathOk', deathFail: 'deathFail', stable: 'stable', inspiration: 'inspiration', hpMaxMod: 'hpmaxmod' } as const;
 
 /**
  * Freie Texte unter `st/…` wie in den bekannten Online-Bögen: die Kopfzeile (Spezies, Klasse, Hintergrund) und die
@@ -186,8 +186,15 @@ export interface HpState {
   cur: number;
   max: number;
   temp: number;
-  /** Höchste TP nach dem Regelwerk, wenn die eigenen davon abweichen (z. B. nach einem Aufstieg). */
+  /** Höchste TP nach dem Regelwerk (mit Anpassung), wenn die eigenen davon abweichen (z. B. nach einem Aufstieg). */
   rule?: number;
+  /**
+   * Höchst-TP-Anpassung (`st/hpmaxmod`, z. B. durch einen Zauber): wie viel der gespeicherten Höchstzahl `max` die
+   * Anpassung ist (Grundwert = `max` − Anpassung). Die gespeicherte Höchstzahl bleibt maßgeblich.
+   */
+  maxMod?: number;
+  /** Höchste TP nach Regel (mit Charakterbau), sonst fehlt es. */
+  base?: number;
 }
 
 export interface SheetModel {
@@ -201,6 +208,8 @@ export interface SheetModel {
   hp: HpState | null;
   deathOk: number;
   deathFail: number;
+  /** Stabil nach drei Erfolgen (bis zur nächsten Heilung oder zum nächsten Schaden). */
+  stable: boolean;
   inspiration: boolean;
   coins: { key: CoinKey; label: string; name: string; amount: number }[];
   inventory: InventoryItem[];
@@ -330,7 +339,13 @@ export function sheetModel(fieldSet: CharacterFieldSet | null, e: CharEntries, d
     const own = layers.own[hpField.id];
     const rule = layers.derived[hpField.id];
     const ruleMax = rule === undefined ? undefined : typeof rule === 'object' ? rule.max : typeof rule === 'number' ? rule : undefined;
-    if (own !== undefined && ruleMax !== undefined && ruleMax !== hp.max) hp.rule = ruleMax;
+    const mod = view.state[STATE.hpMaxMod];
+    if (ruleMax !== undefined) hp.base = ruleMax;
+    // Die gespeicherte Höchstzahl gilt (sie enthält eine Anpassung schon) – so zeigen Bogen, Werte-Block und Spieltisch
+    // dieselbe Zahl. Der Hinweis „Regel: …“ nennt Regel + Anpassung, wenn die Höchstzahl davon abweicht.
+    if (hp.set && typeof mod === 'number' && Number.isFinite(mod) && Math.trunc(mod) !== 0) hp.maxMod = Math.trunc(mod);
+    const expected = ruleMax === undefined ? undefined : Math.max(1, ruleMax + (hp.maxMod ?? 0));
+    if (own !== undefined && expected !== undefined && expected !== hp.max) hp.rule = expected;
   }
 
   const rest = fields.filter((f) => !used.has(f.id)).map((f) => cellOf(stats, f, results, layers));
@@ -363,6 +378,7 @@ export function sheetModel(fieldSet: CharacterFieldSet | null, e: CharEntries, d
     hp,
     deathOk: Math.min(3, intOf(view.state[STATE.deathOk])),
     deathFail: Math.min(3, intOf(view.state[STATE.deathFail])),
+    stable: view.state[STATE.stable] === true,
     inspiration: view.state[STATE.inspiration] === true,
     coins: COINS.map((c) => ({ ...c, amount: intOf(view.state[c.key]) })),
     inventory: view.inventory,
@@ -419,8 +435,20 @@ export function parseAmount(raw: string): number | null {
 
 const poolJson = (p: Pool): Json => ({ cur: p.cur, max: p.max });
 
-/** Schaden: zuerst die temporären TP, dann die TP (nicht unter den Boden des Vorrats). */
-export function damageChanges(hp: HpState, amount: number): CharChanges {
+/** Stand der Todesrettungswürfe (aus dem Modell: deathOk, deathFail, stable). */
+export interface DeathState {
+  ok: number;
+  fail: number;
+  stable?: boolean;
+}
+
+/**
+ * Schaden: zuerst die temporären TP, dann die TP (nicht unter den Boden des Vorrats). Mit `death` (Stand der
+ * Todesrettungswürfe) gelten die Regeln bei 0 TP (SRD 5.2.1): Schaden bei 0 TP = ein Fehlschlag (kritischer Treffer
+ * zwei), „stabil“ endet; Schaden in Höhe der höchsten TP (über die 0 hinaus bzw. bei 0) = sofortiger Tod (drei
+ * Fehlschläge).
+ */
+export function damageChanges(hp: HpState, amount: number, death?: DeathState, crit = false): CharChanges {
   if (!hp.set || amount <= 0) return {};
   const absorbed = Math.min(hp.temp, amount);
   const out: CharChanges = {};
@@ -429,12 +457,21 @@ export function damageChanges(hp: HpState, amount: number): CharChanges {
   if (rest > 0) {
     const next = clampPool(hp.field, { cur: hp.cur - rest, max: hp.max });
     if (next.cur !== hp.cur) out[P.value(hp.field.id)] = poolJson(next);
+    if (death) {
+      const over = hp.cur > 0 ? rest - hp.cur : rest;
+      if (hp.cur <= 0 || over >= 0) {
+        const dead = hp.max > 0 && over >= hp.max;
+        const fail = dead ? 3 : hp.cur <= 0 ? Math.min(3, death.fail + (crit ? 2 : 1)) : death.fail;
+        if (fail !== death.fail) out[P.state(STATE.deathFail)] = fail > 0 ? fail : null;
+        if (death.stable) out[P.state(STATE.stable)] = null;
+      }
+    }
   }
   return out;
 }
 
-/** Heilung: bis zum Höchsten. Wer von 0 TP wieder aufsteht, verliert seine Todesrettungswürfe (Regel 5E). */
-export function healChanges(hp: HpState, amount: number, death: { ok: number; fail: number } = { ok: 0, fail: 0 }): CharChanges {
+/** Heilung: bis zum Höchsten. Wer von 0 TP wieder aufsteht, verliert seine Todesrettungswürfe und „stabil“ (Regel 5E). */
+export function healChanges(hp: HpState, amount: number, death: DeathState = { ok: 0, fail: 0 }): CharChanges {
   if (!hp.set || amount <= 0) return {};
   const next = clampPool(hp.field, { cur: hp.cur + amount, max: hp.max });
   const out: CharChanges = {};
@@ -442,8 +479,33 @@ export function healChanges(hp: HpState, amount: number, death: { ok: number; fa
   if (hp.cur <= 0 && next.cur > 0) {
     if (death.ok > 0) out[P.state(STATE.deathOk)] = null;
     if (death.fail > 0) out[P.state(STATE.deathFail)] = null;
+    if (death.stable) out[P.state(STATE.stable)] = null;
   }
   return out;
+}
+
+/**
+ * Ein Todesrettungswurf (W20, SRD 5.2.1): ab 10 ein Erfolg, darunter ein Fehlschlag; eine 1 zählt zwei Fehlschläge,
+ * eine 20 gibt 1 TP zurück (Todesrettungswürfe enden). Der dritte Erfolg macht stabil (beide Zähler auf 0), der dritte
+ * Fehlschlag bedeutet den Tod.
+ */
+export function deathSaveRollChanges(roll: number, death: DeathState, hp: HpState | null, penalty = 0): { changes: CharChanges; outcome: 'success' | 'failure' | 'stable' | 'dead' | 'revived' } {
+  // Die natürliche 1 bzw. 20 hängt am nackten Wurf; die Schwelle 10 prüft den Wurf nach dem Abzug (Erschöpfung).
+  const r = Math.floor(roll);
+  if (r >= 20) {
+    const changes: CharChanges = { ...(hp ? hpSetChanges(hp, { cur: Math.max(1, hp.cur) }) : {}) };
+    if (death.ok > 0) changes[P.state(STATE.deathOk)] = null;
+    if (death.fail > 0) changes[P.state(STATE.deathFail)] = null;
+    if (death.stable) changes[P.state(STATE.stable)] = null;
+    return { changes, outcome: 'revived' };
+  }
+  if (r > 1 && r - Math.max(0, Math.floor(penalty)) >= 10) {
+    const ok = death.ok + 1;
+    if (ok >= 3) return { changes: { [P.state(STATE.deathOk)]: null, [P.state(STATE.deathFail)]: null, [P.state(STATE.stable)]: true }, outcome: 'stable' };
+    return { changes: { [P.state(STATE.deathOk)]: ok }, outcome: 'success' };
+  }
+  const fail = Math.min(3, death.fail + (r <= 1 ? 2 : 1));
+  return { changes: { [P.state(STATE.deathFail)]: fail }, outcome: fail >= 3 ? 'dead' : 'failure' };
 }
 
 /** Temporäre TP setzen (wie eingegeben; 0 löscht sie). */
@@ -469,11 +531,17 @@ export function hpSetChanges(hp: HpState, change: { cur?: number; max?: number }
   return { [P.value(hp.field.id)]: poolJson(next) };
 }
 
-/** Todesrettungswürfe (0–3 Erfolge bzw. Fehlschläge); 0 löscht. */
+/** Todesrettungswürfe (0–3 Erfolge bzw. Fehlschläge); 0 löscht. Der dritte Erfolg macht stabil (beide Zähler auf 0). */
 export function deathChanges(kind: 'ok' | 'fail', n: number): CharChanges {
   const k = kind === 'ok' ? STATE.deathOk : STATE.deathFail;
   const v = Math.min(3, Math.max(0, Math.floor(n)));
+  if (kind === 'ok' && v >= 3) return { [P.state(STATE.deathOk)]: null, [P.state(STATE.deathFail)]: null, [P.state(STATE.stable)]: true };
   return { [P.state(k)]: v > 0 ? v : null };
+}
+
+/** „Stabil“ von Hand setzen bzw. aufheben. */
+export function stableChanges(on: boolean): CharChanges {
+  return { [P.state(STATE.stable)]: on ? true : null };
 }
 
 /** Inspiration an oder aus. */

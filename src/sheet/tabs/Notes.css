@@ -1,0 +1,14 @@
+/* Reiter Notizen (Teil C): je Art ein Textfeld, Vorgeschichte und Sonstiges größer. */
+
+.cs-nt-text {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  min-height: 64px;
+  border-color: var(--cs-line);
+  line-height: 1.5;
+}
+
+.cs-nt-long {
+  min-height: 140px;
+}

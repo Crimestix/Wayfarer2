@@ -3,40 +3,46 @@
  * nur Props, kein Arbeitsbereich, kein Editor, kein Netz. Er zeigt die Feldliste „Spielerfigur“ und meldet jede
  * Änderung als `CharChanges` (Pfad → Wert, null = löschen); stempeln, speichern und senden macht der Gastgeber.
  *
- * Aufbau nach dem Vorbild von D&D Beyond: Kopf (Bild, Name, Spezies und Klasse, Stufe, EP, Inspiration), Attribute
- * oben, Kennzahlen (ÜB, RK, Initiative, Bewegung), TP-Kasten, darunter die Reiter Fertigkeiten (Rettungswürfe, Sinne,
- * Fertigkeiten), Inventar, Merkmale, Hintergrund und Notizen. Gerechnet wird in domain/sheet.
+ * Aufbau nach dem Vorbild von D&D Beyond (docs/charakterbau.md, „Bogen wie D&D Beyond“ und „Bogen: Abgleich und
+ * Vertrag“): Kopf, oberste Zeile (Attribute, ÜB, Bewegung, Inspiration, TP), links Rettungswürfe/Sinne/Übungen, Mitte
+ * Fertigkeiten, rechts Kampfwerte und die Reiter Aktionen, Zauber, Inventar, Merkmale, Hintergrund, Notizen. Auf dem
+ * Handy eine Spalte mit Reitern (Grundwerte und Fertigkeiten sind dann eigene Reiter), dazwischen zwei Spalten.
+ * Seitenfenster (TP, Rasten, Zustände, Waffe, Zauber, Gegenstand, Merkmal) öffnen über `s.open`.
+ *
+ * Diese Datei ist nur die Hülle: Modell rechnen (domain/sheet, domain/sheetPlay), Teile anordnen, Reiter und
+ * Seitenfenster führen, Würfelergebnis zeigen. Die Teile stehen in parts/ und tabs/ (wem was gehört: siehe Vertrag).
  */
 import './sheet.css';
-import { ImagePlus } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { P, type CharEntries } from '../domain/charDoc';
 import type { SheetDerived } from '../domain/character';
 import type { CharacterFieldSet } from '../domain/playerProtocol';
-import {
-  FEATURE_TEXTS,
-  IDENTITY,
-  inspirationChanges,
-  STORY_TEXTS,
-  textChanges,
-  type TextKey,
-  nameChanges,
-  notesChanges,
-  profChanges,
-  profLabel,
-  sheetModel,
-  valueChanges,
-  type AbilityRow,
-  type CharChanges,
-  type ProfCell,
-  type SheetCell,
-  type SkillRow,
-} from '../domain/sheet';
+import type { RulesLookup } from '../domain/rulesPackage';
+import { sheetModel, valueChanges, type CharChanges } from '../domain/sheet';
+import { parseDice, rollDice, sheetPlay, type RollResult } from '../domain/sheetPlay';
+import { ownEntries, withOwnTrackers } from '../domain/sheetActions';
 import type { StatField } from '../domain/stats';
-import { HpControl } from './HpControl';
-import { Inventory } from './Inventory';
-import { SheetInput } from './SheetInput';
-import { StatGrid } from './StatGrid';
+import { CombatBox } from './parts/CombatBox';
+import { ConditionsPanel } from './parts/ConditionsPanel';
+import { Header } from './parts/Header';
+import { HpPanel } from './parts/HpPanel';
+import { LeftColumn } from './parts/LeftColumn';
+import { RulePanel } from './parts/Panel';
+import { RestPanel } from './parts/RestPanel';
+import { Skills } from './parts/Skills';
+import { TopRow } from './parts/TopRow';
+import type { PanelRequest, SheetCtx } from './parts/types';
+import { Actions } from './tabs/Actions';
+import { AttackPanel } from './tabs/AttackPanel';
+import { Background } from './tabs/Background';
+import { FeaturePanel } from './tabs/FeaturePanel';
+import { Features } from './tabs/Features';
+import { InventoryTab } from './tabs/Inventory';
+import { ItemPanel } from './tabs/ItemPanel';
+import { Notes } from './tabs/Notes';
+import { SpellPanel } from './tabs/SpellPanel';
+import { Spells } from './tabs/Spells';
 
 export interface CharacterSheetProps {
   /** Die Feldliste „Spielerfigur“ (bei hello mitgeschickt bzw. aus der Kampagne); null = fehlt. */
@@ -61,16 +67,35 @@ export interface CharacterSheetProps {
   derived?: SheetDerived | null;
   /** „Charakterbau“ öffnen (Assistent); ohne: kein Knopf, offene Wahlen nur als Hinweis. */
   onBuild?: () => void;
+  /** Das Regelwerk (Verzeichnis) – für Waffen, Zauber und Gegenstände aus dem Inventar; null/fehlt = keins. */
+  rules?: RulesLookup | null;
+  /** Regeltext einer Seite zeichnen (Spieler-App: aus dem Regelpaket); fehlt = Seitenfenster ohne Text. */
+  ruleText?: (pageId: string, section?: string) => ReactNode;
+  /** Zufall fürs Würfeln (Tests); Vorgabe Math.random. */
+  rand?: () => number;
 }
 
-type Tab = 'skills' | 'inventory' | 'features' | 'story' | 'notes';
-const TABS: { key: Tab; label: string }[] = [
-  { key: 'skills', label: 'Fertigkeiten' },
+/** Reiter. `basics` und `skills` gibt es nur schmal (breit stehen sie als Spalten daneben). */
+type Tab = 'basics' | 'skills' | 'actions' | 'spells' | 'inventory' | 'features' | 'story' | 'notes';
+const TABS: { key: Tab; label: string; narrow?: true }[] = [
+  { key: 'basics', label: 'Grundwerte', narrow: true },
+  { key: 'skills', label: 'Fertigkeiten', narrow: true },
+  { key: 'actions', label: 'Aktionen' },
+  { key: 'spells', label: 'Zauber' },
   { key: 'inventory', label: 'Inventar' },
   { key: 'features', label: 'Merkmale' },
   { key: 'story', label: 'Hintergrund' },
   { key: 'notes', label: 'Notizen' },
 ];
+const TAB_PANES: Record<Exclude<Tab, 'basics' | 'skills'>, (p: { s: SheetCtx }) => ReactNode> = {
+  actions: Actions,
+  spells: Spells,
+  inventory: InventoryTab,
+  features: Features,
+  story: Background,
+  notes: Notes,
+};
+const PANE_LABELS: Record<Tab, string> = Object.fromEntries(TABS.map((t) => [t.key, t.label])) as Record<Tab, string>;
 
 const randomId = (): string => {
   const bytes = new Uint8Array(9);
@@ -78,332 +103,153 @@ const randomId = (): string => {
   return Array.from(bytes, (b) => b.toString(36).padStart(2, '0')).join('').slice(0, 14);
 };
 
-export function CharacterSheet({ fieldSet, entries, onChange, imageUrl, onPickImage, readOnly, newId = randomId, missingHint, derived = null, onBuild }: CharacterSheetProps) {
+/** So lange bleibt ein Würfelergebnis stehen. */
+const ROLL_MS = 6000;
+
+export function CharacterSheet({ fieldSet, entries, onChange, imageUrl, onPickImage, readOnly = false, newId = randomId, missingHint, derived = null, onBuild, rules = null, ruleText, rand = Math.random }: CharacterSheetProps) {
   const m = useMemo(() => sheetModel(fieldSet, entries, derived), [fieldSet, entries, derived]);
-  const [tab, setTab] = useState<Tab>('skills');
-  const commit = (c: CharChanges) => {
-    if (Object.keys(c).length) onChange(c);
-  };
-  const setValue = (field: StatField, raw: string) => commit(valueChanges(fieldSet, entries, field, raw, derived));
-  /** Eigenen Wert entfernen – der Wert folgt wieder dem Regelwerk. */
-  const toRule = readOnly ? undefined : (field: StatField) => commit({ [P.value(field.id)]: null });
-  const d = m.derived;
-  const { singles } = m;
-  const name = m.view.name;
-  const setText = (key: TextKey, raw: string) => {
-    if ((m.texts[key] ?? '') !== raw) commit(textChanges(key, raw));
-  };
-  const textInput = (key: TextKey, label: string, placeholder: string, multiline = false) => (
-    <SheetInput className={`cs-field${multiline ? ' cs-text' : ''}`} value={m.texts[key] ?? ''} label={label} placeholder={placeholder} multiline={multiline} readOnly={readOnly} idleMs={1000} onCommit={(raw) => setText(key, raw)} />
+  const play = useMemo(() => withOwnTrackers(sheetPlay({ model: m, entries, derived, rules }), ownEntries(entries)), [m, entries, derived, rules]);
+  const [tab, setTab] = useState<Tab>('basics');
+  const [panel, setPanel] = useState<PanelRequest | null>(null);
+  const [roll, setRoll] = useState<{ label: string; result: RollResult; n: number } | null>(null);
+
+  useEffect(() => {
+    if (!roll) return;
+    const t = setTimeout(() => setRoll(null), ROLL_MS);
+    return () => clearTimeout(t);
+  }, [roll]);
+
+  const commit = useCallback(
+    (c: CharChanges) => {
+      if (Object.keys(c).length) onChange(c);
+    },
+    [onChange],
   );
-  const picture = m.view.image && imageUrl ? imageUrl(m.view.image) : null;
+  const close = useCallback(() => setPanel(null), []);
+
+  const s: SheetCtx = {
+    m,
+    play,
+    fieldSet,
+    entries,
+    derived,
+    rules,
+    readOnly,
+    commit,
+    setValue: (field: StatField, raw: string) => commit(valueChanges(fieldSet, entries, field, raw, derived)),
+    newId,
+    open: setPanel,
+    close,
+    roll: (label, expr) => {
+      const e = parseDice(expr);
+      if (!e) return null;
+      const result = rollDice(e, rand);
+      setRoll((r) => ({ label, result, n: (r?.n ?? 0) + 1 }));
+      return result;
+    },
+    rand,
+  };
+  // Eigenen Wert entfernen – der Wert folgt wieder dem Regelwerk.
+  if (!readOnly) s.toRule = (field: StatField) => commit({ [P.value(field.id)]: null });
+  if (imageUrl) s.imageUrl = imageUrl;
+  if (onPickImage) s.onPickImage = onPickImage;
+  if (onBuild) s.onBuild = onBuild;
+  if (missingHint !== undefined) s.missingHint = missingHint;
+  if (ruleText) s.ruleText = ruleText;
+
+  // Breit gibt es keine Reiter Grundwerte/Fertigkeiten: dann gilt Aktionen.
+  const wideTab: Tab = tab === 'basics' || tab === 'skills' ? 'actions' : tab;
+  const paneClass = (key: Tab, extra: string) => `cs-pane ${extra}${tab === key ? ' cs-active' : ''}${wideTab === key ? ' cs-wide-active' : ''}`;
+  const d = m.derived;
+  // Hinweise unten: alles außer dem, was schon in seinem Reiter steht (Inventar, Zauber).
+  const inTabs = new Set([...play.inventory.hints, ...play.spells.hints]);
+  const hints = [...new Set([...m.hints, ...(d?.hints ?? []), ...play.hints])].filter((h) => !inTabs.has(h));
 
   return (
-    <div className="cs-sheet">
+    <div className="cs-sheet" lang="de">
       <div className="cs-body">
-        <header className="cs-head">
-          <Portrait url={picture} name={name} onPick={readOnly ? undefined : onPickImage} />
-          <div className="cs-head-main">
-            <SheetInput className="cs-name" value={name} label="Name der Figur" placeholder="Name" readOnly={readOnly} idleMs={800} accept={(raw) => raw.trim() !== ''} onCommit={(raw) => commit(nameChanges(raw.trim()))} />
-            <div className="cs-identity">
-              {IDENTITY.filter((t) => t.key !== 'background').map((t) => (
-                <SheetInput key={t.key} className="cs-field cs-ident" value={m.texts[t.key] ?? ''} label={t.label} placeholder={t.label} readOnly={readOnly} idleMs={1000} onCommit={(raw) => setText(t.key, raw)} />
-              ))}
-            </div>
-            <div className="cs-head-sub">
-              {singles.level && (
-                <label className="cs-level">
-                  <span>Stufe</span>
-                  <SheetInput className="cs-field cs-num" value={singles.level.input} label="Stufe" inputMode="numeric" readOnly={readOnly} onCommit={(raw) => setValue(singles.level!.field, raw)} />
-                </label>
-              )}
-              {singles.xp && (
-                <label className="cs-level">
-                  <span>EP</span>
-                  <SheetInput className="cs-field cs-num cs-xp" value={singles.xp.input} label="Erfahrungspunkte" inputMode="numeric" readOnly={readOnly} onCommit={(raw) => setValue(singles.xp!.field, raw)} />
-                </label>
-              )}
-              <button
-                type="button"
-                className={`cs-chip${m.inspiration ? ' cs-on' : ''}`}
-                aria-pressed={m.inspiration}
-                disabled={readOnly}
-                onClick={() => commit(inspirationChanges(!m.inspiration))}
-              >
-                Inspiration
-              </button>
-              {d && d.open > 0 && (
-                onBuild && !readOnly ? (
-                  <button type="button" className="cs-chip cs-open" onClick={onBuild} title="Im Charakterbau fehlen noch Wahlen">
-                    Charakterbau: {d.open === 1 ? '1 offene Wahl' : `${d.open} offene Wahlen`}
-                  </button>
-                ) : (
-                  <span className="cs-chip cs-open cs-static">{d.open === 1 ? '1 offene Wahl' : `${d.open} offene Wahlen`}</span>
-                )
-              )}
-              {onBuild && !readOnly && (!d || d.open === 0) && (
-                <button type="button" className="cs-chip" onClick={onBuild}>
-                  Charakter bearbeiten
-                </button>
-              )}
-            </div>
-          </div>
-        </header>
-
+        <Header s={s} />
         {m.noFieldSet && <p className="cs-notice">{missingHint ?? 'Die Feldliste „Spielerfigur“ fehlt – die Werte erscheinen, sobald es sie gibt.'}</p>}
+        <TopRow s={s} />
 
-        {m.abilities.some((a) => a.score || a.mod) && (
-          <section className="cs-abilities" aria-label="Attribute">
-            {m.abilities.map((a) => (
-              <AbilityTile key={a.key} row={a} readOnly={readOnly} onCommit={setValue} toRule={toRule} />
-            ))}
-          </section>
-        )}
-
-        <section className="cs-stats" aria-label="Kennzahlen">
-          <StatTile label={"Übungs\u00adbonus"} cell={singles.pb} readOnly={readOnly} onCommit={setValue} toRule={toRule} />
-          <StatTile label={"Rüstungs\u00adklasse"} cell={singles.ac} readOnly={readOnly} onCommit={setValue} toRule={toRule} />
-          <StatTile label="Initiative" cell={singles.initiative} readOnly={readOnly} onCommit={setValue} toRule={toRule} />
-          <StatTile label="Bewegung" cell={singles.speed} readOnly={readOnly} onCommit={setValue} toRule={toRule} />
-        </section>
-
-        {m.hp && <HpControl hp={m.hp} deathOk={m.deathOk} deathFail={m.deathFail} readOnly={readOnly} onChange={commit} />}
-        {m.hp?.rule !== undefined && <p className="cs-rule-line">Regel: höchstens {m.hp.rule} TP</p>}
-
-
-        <div className="cs-panes">
-          <nav className="cs-tabs" role="tablist" aria-label="Bereiche des Bogens">
-            {TABS.map((t) => (
-              <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} className={`cs-tab cs-tab-${t.key}${tab === t.key || (tab === 'skills' && t.key === 'inventory') ? ' cs-wide-on' : ''}${tab === t.key ? ' cs-on' : ''}`} onClick={() => setTab(t.key)}>
-                {t.label}
-              </button>
-            ))}
-          </nav>
-          <section className={`cs-pane cs-pane-skills${tab === 'skills' ? ' cs-active' : ''}`} aria-label="Rettungswürfe und Fertigkeiten">
-            {m.saves.length > 0 && (
-              <>
-                <h3 className="cs-h">Rettungswürfe</h3>
-                <ul className="cs-list">
-                  {m.saves.map((a) => (
-                    <ProfRow key={a.key} name={a.label} cell={a.save} prof={a.saveProf} readOnly={readOnly} onToggle={commit} />
-                  ))}
-                </ul>
-              </>
-            )}
-            {(m.senses.length > 0 || (d?.senses.length ?? 0) > 0) && (
-              <>
-                <h3 className="cs-h">Sinne</h3>
-                <ul className="cs-list">
-                  {m.senses.map((x) => (
-                    <li key={x.key} className="cs-row">
-                      <span className="cs-row-value cs-sense">{x.text}</span>
-                      <span className="cs-row-name">{x.label}</span>
-                    </li>
-                  ))}
-                  {d?.senses.map((x) => (
-                    <li key={x} className="cs-row">
-                      <span className="cs-row-name">{x}</span>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-            {d && d.defenses.length > 0 && (
-              <>
-                <h3 className="cs-h">Verteidigung</h3>
-                <ul className="cs-list">
-                  {d.defenses.map((x) => (
-                    <li key={x} className="cs-row">
-                      <span className="cs-row-name">{x}</span>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-            {m.skills.length > 0 && (
-              <>
-                <h3 className="cs-h">Fertigkeiten</h3>
-                <ul className="cs-list">
-                  {m.skills.map((s) => (
-                    <SkillItem key={s.key} row={s} readOnly={readOnly} onToggle={commit} />
-                  ))}
-                </ul>
-              </>
-            )}
-            {m.saves.length === 0 && m.skills.length === 0 && <p className="cs-muted cs-empty">Keine Rettungswürfe oder Fertigkeiten in der Feldliste.</p>}
-          </section>
-
-          <section className={`cs-pane cs-pane-inventory${tab === 'inventory' ? ' cs-active' : ''}${tab === 'skills' ? ' cs-wide-default' : ''}`} aria-label="Inventar">
-            <h3 className="cs-h">Inventar</h3>
-            <Inventory items={m.inventory} coins={m.coins} entries={entries} readOnly={readOnly} newId={newId} onChange={commit} />
-          </section>
-
-          <section className={`cs-pane cs-pane-features${tab === 'features' ? ' cs-active' : ''}`} aria-label="Merkmale">
-            {d && d.features.length > 0 && (
-              <>
-                <h3 className="cs-h">Aus dem Charakterbau</h3>
-                <ul className="cs-list cs-features">
-                  {d.features.map((f) => (
-                    <li key={`${f.page}:${f.title}:${f.level}`} className="cs-row">
-                      <span className="cs-row-name">{f.title}</span>
-                      <span className="cs-row-ability">
-                        {f.source} · Stufe {f.level}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-            {d && d.spells.length > 0 && (
-              <>
-                <h3 className="cs-h">Zauber</h3>
-                <ul className="cs-list cs-spells">
-                  {d.spells.map((x) => (
-                    <li key={x.page} className="cs-row">
-                      <span className="cs-row-name">{x.title}</span>
-                      <span className="cs-row-ability">{x.mode === 'known' ? 'bekannt' : 'vorbereitet'}</span>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-            {FEATURE_TEXTS.map((t) => (
-              <div key={t.key}>
-                <h3 className="cs-h">{t.label}</h3>
-                {textInput(t.key, t.label, t.placeholder, true)}
-              </div>
-            ))}
-            <h3 className="cs-h">Übungen und Sprachen</h3>
-            <StatGrid
-              cells={[singles.proficiencies, singles.languages, singles.size, singles.hitDice, ...m.rest]}
-              readOnly={readOnly}
-              onCommit={setValue}
-              toRule={toRule}
-              wide={(c) => c.field.type === 'text' && (c === singles.languages || c === singles.proficiencies || c.text.length > 24)}
-            />
-          </section>
-
-          <section className={`cs-pane cs-pane-story${tab === 'story' ? ' cs-active' : ''}`} aria-label="Hintergrund">
-            <h3 className="cs-h">Hintergrund</h3>
-            {textInput('background', 'Hintergrund', 'z. B. Akolyth')}
-            {STORY_TEXTS.map((t) => (
-              <div key={t.key}>
-                <h3 className="cs-h">{t.label}</h3>
-                {textInput(t.key, t.label, t.placeholder, t.key !== 'alignment')}
-              </div>
-            ))}
-          </section>
-
-          <section className={`cs-pane cs-pane-notes${tab === 'notes' ? ' cs-active' : ''}`} aria-label="Notizen">
-            <h3 className="cs-h">Notizen</h3>
-            <SheetInput className="cs-field cs-notes" value={m.view.notes} label="Notizen" placeholder="Eigene Notizen" multiline readOnly={readOnly} idleMs={1000} onCommit={(raw) => commit(notesChanges(raw))} />
-          </section>
+        <div className="cs-layout">
+          <div className="cs-col-a">
+            <section className={paneClass('basics', 'cs-area-left')} aria-label="Rettungswürfe, Sinne und Übungen">
+              <LeftColumn s={s} />
+            </section>
+            <section className={paneClass('skills', 'cs-area-skills')} aria-label="Fertigkeiten">
+              <Skills s={s} />
+            </section>
+          </div>
+          <div className="cs-col-b">
+            <CombatBox s={s} />
+            <nav className="cs-tabs" role="tablist" aria-label="Bereiche des Bogens">
+              {TABS.map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === t.key}
+                  className={`cs-tab cs-tab-${t.key}${t.narrow ? ' cs-tab-narrow' : ''}${tab === t.key ? ' cs-on' : ''}${wideTab === t.key ? ' cs-wide-on' : ''}`}
+                  onClick={() => setTab(t.key)}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </nav>
+            {(Object.keys(TAB_PANES) as (keyof typeof TAB_PANES)[]).map((key) => {
+              const Pane = TAB_PANES[key];
+              return (
+                <section key={key} className={paneClass(key, `cs-pane-${key}`)} aria-label={PANE_LABELS[key]}>
+                  <Pane s={s} />
+                </section>
+              );
+            })}
+          </div>
         </div>
 
-        {(m.hints.length > 0 || (d?.hints.length ?? 0) > 0) && (
+        {hints.length > 0 && (
           <ul className="cs-hints" aria-label="Hinweise">
-            {[...new Set([...m.hints, ...(d?.hints ?? [])])].map((h) => (
+            {hints.map((h) => (
               <li key={h}>{h}</li>
             ))}
           </ul>
         )}
+        {/* Über allem (auch über Seitenfenstern und der Leiste der Spieler-App), unten mittig; Antippen geht hindurch. */}
+        {roll &&
+          createPortal(
+            <div className="cs-sheet cs-panel-root cs-roll-root">
+              <div key={roll.n} className="cs-roll" role="status">
+                <span className="cs-roll-label">{roll.label}</span>
+                {roll.result.text}
+              </div>
+            </div>,
+            document.body,
+          )}
       </div>
+      {panel && <PanelView s={s} req={panel} />}
     </div>
   );
 }
 
-function Portrait({ url, name, onPick }: { url: string | null; name: string; onPick?: () => void }) {
-  const inner = url ? <img src={url} alt="" /> : <span className="cs-initial">{name.trim().charAt(0).toUpperCase() || '?'}</span>;
-  if (!onPick) return <div className="cs-portrait">{inner}</div>;
-  return (
-    <button type="button" className="cs-portrait cs-portrait-btn" onClick={onPick} aria-label={url ? 'Bild ändern' : 'Bild wählen'} title={url ? 'Bild ändern' : 'Bild wählen'}>
-      {inner}
-      {!url && <ImagePlus className="cs-portrait-add" size={14} aria-hidden />}
-    </button>
-  );
-}
-
-/** „Regel: 14“ neben einem eigenen Wert, der vom Regelwerk abweicht – Antippen entfernt den eigenen Wert. */
-export function RuleNote({ cell, toRule }: { cell: SheetCell | null | undefined; toRule?: (f: StatField) => void }) {
-  if (!cell || cell.rule === undefined) return null;
-  const text = `Regel: ${cell.rule || '–'}`;
-  if (!toRule) return <span className="cs-rule">{text}</span>;
-  return (
-    <button type="button" className="cs-rule" title="Eigenen Wert entfernen – der Wert folgt wieder dem Regelwerk" onClick={() => toRule(cell.field)}>
-      {text}
-    </button>
-  );
-}
-
-function AbilityTile({ row, readOnly, onCommit, toRule }: { row: AbilityRow; readOnly?: boolean; onCommit: (f: StatField, raw: string) => void; toRule?: (f: StatField) => void }) {
-  const score = row.score;
-  return (
-    <div className="cs-ability" title={row.score?.hint ?? row.mod?.hint}>
-      <span className="cs-ability-label">
-        <span className="cs-long">{row.label}</span>
-        <span className="cs-short" aria-hidden>
-          {row.short}
-        </span>
-      </span>
-      <span className="cs-ability-mod">{row.mod?.text || '–'}</span>
-      {score &&
-        (score.editable ? (
-          <SheetInput className="cs-ability-score" value={score.input} label={row.label} inputMode="numeric" readOnly={readOnly} onCommit={(raw) => onCommit(score.field, raw)} />
-        ) : (
-          <span className="cs-ability-score">{score.text || '–'}</span>
-        ))}
-      <RuleNote cell={score} toRule={toRule} />
-    </div>
-  );
-}
-
-function StatTile({ label, cell, readOnly, onCommit, toRule }: { label: string; cell: SheetCell | null; readOnly?: boolean; onCommit: (f: StatField, raw: string) => void; toRule?: (f: StatField) => void }) {
-  if (!cell) return null;
-  return (
-    <div className="cs-stat" title={cell.hint}>
-      {cell.editable ? (
-        <SheetInput className="cs-stat-value" value={cell.input} label={label} readOnly={readOnly} placeholder="–" onCommit={(raw) => onCommit(cell.field, raw)} />
-      ) : (
-        <span className="cs-stat-value">{cell.text || '–'}</span>
-      )}
-      <span className="cs-stat-label">{label}</span>
-      <RuleNote cell={cell} toRule={toRule} />
-    </div>
-  );
-}
-
-function ProfDot({ prof, readOnly, onToggle, name }: { prof: ProfCell | null; readOnly?: boolean; onToggle: (c: CharChanges) => void; name: string }) {
-  if (!prof) return <span className="cs-dot cs-dot-none" aria-hidden />;
-  const cls = prof.level >= 2 ? ' cs-expert' : prof.level === 1 ? ' cs-on' : '';
-  return (
-    <button
-      type="button"
-      className={`cs-dot${cls}`}
-      aria-label={`${name}: ${profLabel(prof.level)} – umschalten`}
-      title={prof.rule !== undefined ? `${profLabel(prof.level)} (Regel: ${profLabel(prof.rule)})` : profLabel(prof.level)}
-      disabled={readOnly}
-      onClick={() => onToggle(profChanges(prof))}
-    />
-  );
-}
-
-function ProfRow({ name, cell, prof, readOnly, onToggle }: { name: string; cell: SheetCell | null; prof: ProfCell | null; readOnly?: boolean; onToggle: (c: CharChanges) => void }) {
-  return (
-    <li className="cs-row" title={cell?.hint}>
-      <ProfDot prof={prof} readOnly={readOnly} onToggle={onToggle} name={name} />
-      <span className="cs-row-name">{name}</span>
-      <span className="cs-row-value">{cell?.text || '–'}</span>
-    </li>
-  );
-}
-
-function SkillItem({ row, readOnly, onToggle }: { row: SkillRow; readOnly?: boolean; onToggle: (c: CharChanges) => void }) {
-  return (
-    <li className="cs-row" title={row.value?.hint}>
-      <ProfDot prof={row.prof} readOnly={readOnly} onToggle={onToggle} name={row.name} />
-      <span className="cs-row-name">{row.name}</span>
-      <span className="cs-row-ability">{row.ability}</span>
-      <span className="cs-row-value">{row.value?.text || '–'}</span>
-    </li>
-  );
+/** Das offene Seitenfenster – jede Art hat ihr eigenes Fenster in ihrem Teil. */
+function PanelView({ s, req }: { s: SheetCtx; req: PanelRequest }) {
+  switch (req.kind) {
+    case 'hp':
+      return <HpPanel s={s} req={req} />;
+    case 'rest':
+      return <RestPanel s={s} req={req} />;
+    case 'conditions':
+      return <ConditionsPanel s={s} req={req} />;
+    case 'attack':
+      return <AttackPanel s={s} req={req} />;
+    case 'spell':
+      return <SpellPanel s={s} req={req} />;
+    case 'item':
+      return <ItemPanel s={s} req={req} />;
+    case 'feature':
+      return <FeaturePanel s={s} req={req} />;
+    case 'rule':
+      return <RulePanel s={s} req={req} />;
+  }
 }

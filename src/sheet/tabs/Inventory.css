@@ -1,0 +1,421 @@
+/*
+ * Reiter Inventar und Gegenstandsfenster (Teil C): Traglast, Münzen, Suche und Filter, Tabelle je Ort (am Körper, je
+ * Behälter). Schmal (Handy) stehen Kosten und Hinweise unter dem Namen; ab 520 px Reiterbreite eigene Spalten.
+ */
+
+.cs-inv {
+  container: cs-inv / inline-size;
+}
+
+/* ---------------------------------------------------------------- Traglast */
+
+.cs-inv-load {
+  margin-bottom: 10px;
+}
+
+.cs-inv-load-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--cs-text-2);
+}
+
+.cs-inv-load-line strong {
+  color: var(--cs-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.cs-inv-bar {
+  height: 4px;
+  margin-top: 6px;
+  border-radius: 2px;
+  background: var(--cs-line);
+  overflow: hidden;
+}
+
+.cs-inv-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--cs-text-3);
+}
+
+.cs-inv-bar.cs-inv-over > span {
+  background: var(--cs-red);
+}
+
+/* ---------------------------------------------------------------- Münzen */
+
+.cs-inv-coins {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.cs-inv-coin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 12px;
+  color: var(--cs-text-2);
+}
+
+.cs-inv-coin .cs-field {
+  border-color: var(--cs-line);
+  color: var(--cs-text);
+  padding: 4px;
+}
+
+/* ---------------------------------------------------------------- Suche und Filter */
+
+.cs-inv-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.cs-inv-search {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cs-inv-search .cs-field {
+  border-color: var(--cs-line);
+}
+
+.cs-inv-filters {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.cs-inv-filters .cs-seg-btn {
+  flex: none;
+}
+
+.cs-inv-attune {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: var(--cs-text-2);
+}
+
+.cs-inv-attune.cs-inv-over {
+  color: var(--cs-red);
+}
+
+/* ---------------------------------------------------------------- Tabelle */
+
+.cs-inv-group + .cs-inv-group {
+  margin-top: 14px;
+}
+
+.cs-inv-group-h {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cs-inv-group-sub {
+  font-weight: 400;
+  color: var(--cs-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.cs-inv-tr {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 64px auto;
+  align-items: center;
+  column-gap: 6px;
+  min-height: 48px;
+  border-bottom: 1px solid var(--cs-line);
+}
+
+.cs-inv-head {
+  min-height: 28px;
+  font-size: 11px;
+  color: var(--cs-text-3);
+}
+
+.cs-inv-c-act {
+  display: flex;
+  justify-content: center;
+}
+
+.cs-inv-c-act .cs-check {
+  margin-left: 0;
+}
+
+.cs-inv-head .cs-inv-c-act {
+  justify-content: flex-start;
+}
+
+.cs-inv-c-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 6px 0;
+}
+
+.cs-inv-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-height: 32px;
+}
+
+.cs-inv-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  font-size: 12px;
+  color: var(--cs-text-3);
+}
+
+.cs-inv-c-wt {
+  text-align: right;
+  font-size: 13px;
+  color: var(--cs-text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cs-inv-c-qty {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 2.5ch;
+}
+
+.cs-inv-head .cs-inv-c-qty {
+  justify-content: center;
+}
+
+/* Kosten und Hinweise: schmal unter dem Namen, breit eigene Spalten. */
+.cs-inv-c-cost,
+.cs-inv-c-note {
+  display: none;
+}
+
+.cs-inv-att {
+  padding: 0 10px;
+  min-height: 32px;
+  margin-top: 4px;
+  border: 1px solid var(--cs-line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--cs-text-3);
+  font-size: 12px;
+}
+
+.cs-inv-att.cs-on {
+  color: var(--cs-gold);
+  border-color: var(--cs-gold-line);
+}
+
+/* Menge: schmal nur die Zahl (± im Fenster), breit mit − und +. */
+.cs-inv-qty {
+  display: flex;
+  align-items: center;
+}
+
+.cs-inv-qty .cs-icon {
+  width: 36px;
+}
+
+.cs-inv-qty-n {
+  min-width: 2.5ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.cs-inv-tr .cs-inv-qty .cs-icon {
+  display: none;
+}
+
+@container cs-inv (min-width: 520px) {
+  .cs-inv-tools {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .cs-inv-search {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .cs-inv-tr {
+    grid-template-columns: 36px minmax(0, 1fr) 64px auto 64px minmax(0, 0.8fr);
+  }
+
+  .cs-inv-c-cost,
+  .cs-inv-c-note {
+    display: block;
+    font-size: 13px;
+    color: var(--cs-text-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cs-inv-c-cost {
+    text-align: right;
+  }
+
+  .cs-inv-note-narrow {
+    display: none;
+  }
+
+  .cs-inv-tr .cs-inv-qty .cs-icon {
+    display: inline-flex;
+    width: 28px;
+    height: 32px;
+  }
+}
+
+/* ---------------------------------------------------------------- Dazu */
+
+.cs-inv-add {
+  margin-top: 12px;
+}
+
+.cs-inv-add-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  position: relative;
+}
+
+.cs-inv-add-icon {
+  position: absolute;
+  left: 10px;
+  color: var(--cs-text-3);
+  pointer-events: none;
+}
+
+.cs-inv-add-row .cs-field {
+  border-color: var(--cs-line-strong);
+  padding-left: 32px;
+  min-height: 44px;
+}
+
+.cs-inv-add-row .cs-btn {
+  min-height: 44px;
+}
+
+.cs-inv-hits {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--cs-line);
+  border-radius: 6px;
+}
+
+.cs-inv-hits li + li {
+  border-top: 1px solid var(--cs-line);
+}
+
+.cs-inv-hit {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: none;
+  background: transparent;
+  text-align: left;
+}
+
+.cs-inv-hit:hover {
+  background: var(--cs-hover);
+}
+
+.cs-inv-hit-meta {
+  color: var(--cs-text-3);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.cs-inv-hints {
+  margin: 12px 0 0;
+  padding: 0 0 0 12px;
+  border-left: 2px solid var(--cs-line-strong);
+  list-style: none;
+  font-size: 13px;
+  color: var(--cs-text-2);
+}
+
+/* ---------------------------------------------------------------- Gegenstandsfenster */
+
+.cs-inv-form {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cs-inv-form-row {
+  display: grid;
+  grid-template-columns: 9.5em minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--cs-line);
+  font-size: 14px;
+}
+
+.cs-inv-form-row > span:first-child,
+.cs-inv-form-col > span:first-child {
+  color: var(--cs-text-2);
+}
+
+.cs-inv-form-row .cs-check {
+  margin-left: -8px;
+}
+
+.cs-inv-form-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: 14px;
+}
+
+.cs-inv-form-note {
+  margin: 4px 0;
+  font-size: 13px;
+}
+
+.cs-inv-select {
+  border-color: var(--cs-line);
+  color: var(--cs-text);
+}
+
+.cs-inv-select option {
+  background: var(--cs-surface);
+  color: var(--cs-text);
+}
+
+.cs-inv-note-input {
+  display: block;
+  min-height: 72px;
+  resize: vertical;
+  border-color: var(--cs-line);
+  line-height: 1.5;
+}
+
+.cs-inv-rule {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--cs-line);
+}
+
+.cs-inv-form-end {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}

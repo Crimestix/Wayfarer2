@@ -339,7 +339,7 @@ Weltwerk bekommt:
 ## 10. Tests (Kern)
 - **charDoc:** merge ist kommutativ, assoziativ und idempotent (Zufallsfolgen mit festem Seed); späterer Stempel gewinnt, auch wenn er früher eintrifft; Grabsteine; lost enthält genau das Verdrängte; Stempel aus der Zukunft werden gekürzt; viewOf ignoriert Unbekanntes.
 - **playerTable:** fremder Spieler schreibt nicht in eine fremde Figur; Stufe über Freigabe wird nur teilweise verworfen; ein doppelter push erhöht rev nicht; Größengrenzen; mayDissolve.
-- **charPage:** legt die Seite genau einmal an; Seitentext bleibt unberührt; keine Rechnungsergebnisse gespeichert (dropDerived); statsToEntries liefert nur Geändertes; Verlauf höchstens 200; Rundreise ohne Verlust; lifeOfPage findet die TP.
+- **charPage:** legt die Seite genau einmal an; Seitentext bleibt unberührt; keine Rechnungsergebnisse gespeichert (dropDerived); statsToEntries liefert nur Geändertes; Verlauf höchstens 200 (dazu höchstens 100 für Laufendes beim Spielen: TP-Vorrat, Kästchen, Zustände – es verdrängt keine Texte); Rundreise ohne Verlust; lifeOfPage findet die TP.
 - **playerSession:** beide Link-Formen werden gelesen, kaputte verworfen.
 - **build/character:** Optionen aus Abfragen; Rettungswürfe nur bei der ersten Klasse; cap ergibt einen Hinweis statt einer Sperre; Unterklasse auf Stufe 3; Überschreibung schlägt Ableitung; verwaiste Wahl bleibt gespeichert; ein geänderter Trefferwürfel wirkt beim nächsten Ableiten.
 - **rulesPackage:** secret-Knoten fehlen, auch verschachtelt; Ausgeblendetes samt Unterseiten fehlt; Papierkorb und Bestiarium fehlen; Lizenzseite ist dabei; kein Stück über 1,5 MB; gleiche Eingabe ergibt gleiche Hashes.
@@ -710,3 +710,190 @@ Was der Bogen dort zeigt und kann:
     Haare, Haut, Alter, Gewicht); Persönlichkeit, Ideale, Bindungen, Makel; Aussehen.
   - **Notizen:** Organisationen, Verbündete, Feinde, Hintergrundgeschichte, Sonstiges.
   - **Extras:** Begleiter, Vertraute, Tiergestalten (eigene Werteblöcke).
+
+## Bogen: Abgleich und Vertrag (Stand 16. 12. 2026)
+
+Ziel: der Bogen kann alles aus „Bogen wie D&D Beyond“ (oben), mobil zuerst (375 px, Daumen), am Rechner in drei Spalten
+(ab 1000 px Bogenbreite; 640–999 px zwei Spalten). Alles rechnet aus Ableitung + eigenen Werten (eigene gehen vor,
+„Regel: …“ bleibt). Jede Eingabe schreibt sofort Einträge; beide ändern alles; nichts sperrt. Würfeln beim Antippen ist
+erlaubt, aber nur als kleines Ergebnis im Bogen (`s.roll`, verschwindet nach 6 s) – kein Würfelprotokoll.
+
+**Abweichung vom Auftrag, bewusst (Regeltext geht vor):** Die Lange Rast gibt nach SRD 5.2.1 („Lange Rast“ → „Alle TP
+zurückerhalten“) **alle** verbrauchten Trefferwürfel zurück, nicht die Hälfte (das war die Regel von 2014). Temporäre TP
+enden mit der Langen Rast. Belastung gibt es 2024 nicht mehr, nur die **Traglast** nach Größe (Klein/Mittelgroß Stä ×
+7,5 kg, Winzig 3,75, Groß 15, Riesig 30, Gigantisch 60); darüber nur ein Hinweis.
+
+### 1. Abgleich: Vorbild → heute
+
+| Vorbild | Stand | Was fehlt / Teil |
+|---|---|---|
+| Kopf: Bild, Name | haben | – |
+| Kopf: „Geschlecht Spezies Klasse Stufe“ | teilweise | Geschlecht (`st/trait-gender`) in die Zeile · A |
+| Kurze Rast / Lange Rast (Knöpfe, Seitenfenster) | Gerüst | Knöpfe und Fenster da; Trefferwürfel je Klasse ausgeben (Kästchen „W12+3“, würfeln oder eintragen), Heilung, Rasten rechnen · A + Kern |
+| Attribute (Mod groß, Wert klein) | haben | Antippen würfelt (W20 + Mod) · A |
+| Übungsbonus, Heldische Inspiration | haben | – |
+| Bewegung (Gehen, weitere Arten) | teilweise | weitere Arten (`play.speeds`), Abzug durch Erschöpfung · A + Kern |
+| TP-Kasten: Schaden/Heilen mit Zahl, Aktuell/Höchst, Temporär | haben | – |
+| TP-Fenster (Vorschau neuer TP, Höchst-TP-Anpassung, Höchst überschreiben) | Gerüst | Fenster `hp` zeigt heute den Kasten; Vorschau und Anpassung fehlen · A |
+| Todesrettungswürfe bei 0 TP (3/3) | haben | statt der TP zeigen (heute darunter) · A |
+| Rettungswürfe mit Übungspunkt und Bonus | haben | als 2×3-Raster; Würfeln; Hinweise aus Merkmalen (`play.saveNotes`) · A + Kern |
+| Sinne (3 passive Werte, Dunkelsicht …) | haben | – |
+| Übungen und Training (Rüstung, Waffen, Werkzeuge, Sprachen) | teilweise | heute ein Feld „Übungen“ + „Sprachen“; getrennt nach Art aus `Derived.proficiencies` · A + Kern |
+| Fertigkeiten (Übung leer/halb/voll/Expertise · Attribut · Name · Bonus) | teilweise | „halb“ (Alleskönner) fehlt; Würfeln · A (+ Kern für halbe Übung) |
+| Initiative, Rüstungsklasse | haben | Würfeln bei Initiative · A |
+| Verteidigungen mit Herkunft (Resistenz, Immunität, Anfälligkeit) | teilweise | heute ohne Herkunft und ohne Anfälligkeit; `play.defenses` · Kern + A |
+| Zustände: Fenster mit 14 Schaltern + Erschöpfung 0–6, Regeltext | Gerüst | Schalter schreiben schon; Anzeige aus `play.conditions`, Abzüge (−2 je Stufe auf W20, −1,5 m) · Kern + A |
+| Aktionen: Filter Alle/Angriff/Aktion/Bonusaktion/Reaktion/Andere/Begrenzt | fehlt | B |
+| Aktionen: „Angriffe je Aktion: n“ | fehlt | Kern (`attacksPerAction`) + B |
+| Angriffstabelle (Name, Art, Reichweite normal/weit, Treffer/SG, Schaden + Art, Hinweise = Eigenschaften, Meisterschaft) | fehlt | Kern (`play.combat.attacks`) + B |
+| Waffenloser Schlag, natürliche Waffen | fehlt | Kern + B |
+| Aktionen aus Merkmalen je Art mit Nutzungen („□□ / Lange Rast“), Gelegenheitsangriff | fehlt | Kern (`play.combat.actions`, Wirkungen `action`/`uses`) + B |
+| Grundaktionen zum Nachlesen | Gerüst | Liste `BASIC_ACTIONS` (Seiten des SRD) steht; zeigen · B |
+| Waffenfenster (Art, angelegt, geübt, Reichweite, Schaden, Gewicht, Kosten, Eigenschaften, Text, Anlegen, Löschen) | Gerüst | Fenster `attack` leer · B |
+| Zauber: Kopf Mod / Zauberangriff / Zauber-SG je Zauberklasse | fehlt | Kern (`play.spells.casting`) + B |
+| Zauber: Suche, Filter nach Grad, Tabelle je Grad (Zeit, Reichweite, Treffer/SG, Wirkung, Hinweise) | teilweise | heute nur Liste Name + Art · Kern (Zauberangaben ins Verzeichnis) + B |
+| Zauberplätze als Kästchen je Grad, Paktmagie, „Wirken“ | fehlt | Kern (`slots`, `slot/<g>`) + B |
+| Zauber aus Merkmalen mit eigener Nutzung | fehlt | Kern + B |
+| Zauberfenster (Grad, Schule, Wirken mit Gradwahl, Zeit, Reichweite, Komponenten, Dauer, Text, höhere Grade) | Gerüst | Fenster `spell` zeigt Regeltext · B |
+| Inventar: Münzen (5 Arten), Menge, angelegt | haben | – |
+| Inventar: Gewicht, Traglast, Kosten, Suche, Filter (Alle/Ausrüstung/Rucksack/Einstimmung/Sonstiges) | fehlt | Kern (`play.inventory`) + C |
+| Inventar: Behälter mit eigener Liste, Einstimmung (höchstens 3, Hinweis) | fehlt | Kern (Pfade `inv/<id>/in`, `att`) + C |
+| Gegenstandsfenster | Gerüst | Fenster `item` zeigt Regeltext · C |
+| Gruppeninventar | fehlt | **bewusst offen**: braucht einen gemeinsamen Stand je Tisch (neues Dokument beim Dienst) |
+| Merkmale: Filter Klasse/Spezies/Talente, Text, getroffene Wahlen, Nutzungen | teilweise | heute Liste Name · Quelle · Stufe · Kern (`play.features`) + C |
+| Hintergrund: Hintergrund, Gesinnung, Aussehen, Persönlichkeit, Ideale, Bindungen, Makel | haben | Merkmal des Hintergrunds (Talent) zeigen · C |
+| Hintergrund: Eigenschaften (Geschlecht, Alter, Körpergröße, Gewicht, Augen, Haare, Haut, Glaube) | fehlt | Pfade `st/trait-*` stehen · C |
+| Notizen: Organisationen, Verbündete, Feinde, Vorgeschichte, Sonstiges | teilweise | heute ein Feld; Pfade `st/note-*` stehen · C |
+| Extras (Begleiter, Vertraute, Tiergestalten) | fehlt | **bewusst offen**: braucht Werteblöcke von Wesen im Regelpaket (das Bestiarium geht nicht zu den Spielern) |
+| Handy: dieselben Bereiche als Reiter | haben | Reiter Grundwerte und Fertigkeiten nur schmal (Gerüst) |
+| Rechner: drei Spalten | Gerüst | Gitter steht (sheet.css) |
+
+### 2. Neue Pfade (alle bestehen `charDoc.isCharPath`; der Dienst muss nicht geändert werden)
+
+Zähler speichern immer das **Verbrauchte**, nie das Übrige (Höchstzahl darf sich ändern). 0 / aus = Grabstein (`null`).
+Konstanten: `PLAY` in `src/domain/sheetPlay.ts` (Test prüft die Gestalt).
+
+| Pfad | Wert | Bedeutung |
+|---|---|---|
+| `st/cond-<zustand>` | `true` | Zustand an (14 Schlüssel `ConditionKey`, z. B. `st/cond-poisoned`) |
+| `st/exhaustion` | 1–6 | Erschöpfungsstufe |
+| `st/deathOk`, `st/deathFail` | 1–3 | Todesrettungswürfe (bestehen schon) |
+| `use/<Seite der Fähigkeit>/<Kennung>` | Zahl | verbrauchte Nutzungen (Kampfrausch, Zweiter Atem …) |
+| `slot/<1–9>`, `slot/pact` | Zahl | verbrauchte Zauberplätze je Grad bzw. Paktmagie |
+| `st/slotmax-<1–9\|pact>` | Zahl | eigene Höchstzahl (Bogen von Hand; eigene gehen vor) |
+| `hd/<Seite der Klasse>`, `hd/_` | Zahl | verbrauchte Trefferwürfel je Klasse (`_` = Bogen von Hand) |
+| `spell/<Seite>` | `'prepared' \| 'known'` | Zauber von Hand dazu (aus dem Charakterbau stehen sie sowieso da) |
+| `inv/<id>/in` | Kennung | liegt im Behälter `<id>`; fehlt = am Körper |
+| `inv/<id>/wt` | Zahl (kg) | eigenes Gewicht je Stück (sonst aus der Seite) |
+| `inv/<id>/cost` | Text | eigene Kosten („15 GM“; sonst aus der Seite) |
+| `inv/<id>/att` | `true` | eingestimmt (Pfad besteht, wird jetzt benutzt) |
+| `st/note-<orgs\|allies\|enemies>` | Text | Notizen je Art; Sonstiges bleibt `notes`, Vorgeschichte `st/backstory` |
+| `st/trait-<gender\|age\|height\|weight\|eyes\|hair\|skin\|faith>` | Text | Eigenschaften (Gesinnung/Aussehen bleiben `st/alignment`/`st/appearance`) |
+| `inv/<id>/box` | `true`/`false` | ist ein Behälter (fehlt = nach Name: Rucksack, Köcher, Beutel … oder hat Inhalt) |
+| `st/hpmaxmod` | Zahl ≠ 0 | Anpassung der TP-Höchstzahl (Zauber, Lebensentzug): steckt schon in der gespeicherten Höchstzahl des TP-Vorrats (Grundwert = Höchst − Anpassung; eigene Höchstzahl geht vor der Regel), damit Bogen, Werte-Block und Spieltisch dieselbe Zahl zeigen; nach einem Aufstieg „Regel: …“ (Regel + Anpassung) mit „Wieder nach Regel“; eine negative endet mit der Langen Rast |
+| `umax/<Seite der Fähigkeit>/<Kennung>` | Zahl | eigene Höchstzahl einer begrenzten Nutzung (geht vor; gleich der Regel bzw. leer = wieder nach Regel). Nutzungen nach Attribut/ÜB rechnen mit den Werten des Bogens |
+| `st/defenses` | Text | eigene Verteidigungen (Resistenzen, Immunitäten) neben denen aus den Regeln |
+| `own/<id>/<teil>` | Text/Zahl | eigene Aktion oder Fähigkeit von Hand (Name, Art, Treffer, Schaden, Text, Nutzungen, Rast) |
+| `use/_own/<id>` | Zahl | verbrauchte Nutzungen einer eigenen Fähigkeit (Rasten setzen sie zurück wie die aus den Regeln) |
+
+Kern erweitert `charDoc.ts`: `ItemKey` um `'in' | 'wt' | 'cost'`, `InventoryItem` um `container: string | null`,
+`weight: number | null`, `cost: string` (Ansicht liest sie; Grabsteine wie bisher).
+
+### 3. Kernfunktionen (src/domain/sheetPlay.ts, Kern-Agent; Stubs stehen, Rümpfe „TODO Kern“ liefern Leeres)
+
+Fertig im Gerüst: `PLAY`, `CONDITIONS`, `EXHAUSTION_MAX`, `BASIC_ACTIONS`, `ACTION_FILTERS`, `NOTE_KINDS`, `TRAITS`,
+`ATTUNE_MAX`, `conditionChanges`, `exhaustionChanges`, `trackerChanges`, `noteChanges`, `traitChanges`,
+`ownSpellChanges`, `parseDice`, `rollDice` (mit Tests). Zu füllen:
+
+```ts
+derivePlay(d: Derived, rules: RulesLookup): DerivedPlay        // in sheetDerived als `play` eintragen
+sheetPlay(input: { model: SheetModel; entries: CharEntries; derived: SheetDerived | null; rules: RulesLookup | null }): SheetPlay
+shortRestHeal(rolls: readonly number[], conMod: number): number // je Würfel max(1, Wurf + Kon)
+shortRestChanges(input: ShortRestInput): CharChanges            // TP dazu (bis höchstens), hd/<klasse> += Anzahl, Zähler 'short' zurück
+longRestChanges(input: { hp; play; entries }): CharChanges     // TP voll, alle hd/* weg, slot/* weg, use/* weg, temp. TP weg,
+                                                                 // Todesrettungswürfe weg, Erschöpfung −1
+itemPlayChanges(id, { container?, weight?, cost?, attuned? }): CharChanges
+```
+
+Regeln (5E 2024, fest; Zahlen aus Ableitung + eigenen Werten des Modells, eigene gehen vor):
+- **Angriffe** (`AttackRow`): je angelegter *oder* getragener Waffe im Inventar mit `ref` → `RulesPage.item.weapon`
+  (ohne Seite: Zeile nur mit Namen, Treffer/Schaden leer). Mod = Stä; Fernkampf Ges; Finesse der höhere von Stä/Ges.
+  Treffer = Mod + ÜB, wenn geübt (Kategorie `simple`/`martial` oder Seite in `play.weaponProfs`), sonst Hinweis „nicht
+  geübt“. Schaden = Würfel + Mod („1W8+3“, bei 0 ohne „+0“), Art getrennt; Vielseitig: zweiter Würfel in den
+  Eigenschaften. Reichweite: Nahkampf „1,5 m“ (Weitreichend „3 m“), sonst aus „Reichweite a/b“ der Eigenschaften
+  („Reichweite 6/18 m“). Meisterschaft nur, wenn die Seite in `play.masteries` steht. Immer dazu: **Waffenloser Schlag**
+  (Stä + ÜB, Schaden 1 + Stä Wucht, Seite `srd521-rules-unarmed-strike`), natürliche Waffen aus `naturalAttacks`,
+  Zaubertricks mit Angriff/RW. `attacksPerAction` aus Wirkung `extraAttack` (höchste).
+- **Zauberwerte** je Zauberklasse: Mod des Zauberattributs, Angriff = Mod + ÜB, SG = 8 + Mod + ÜB (`SpellcastingRow`).
+  Zauber aus Spezies/Talent mit eigenem Attribut bekommen eine eigene Zeile (classPage null).
+- **Zaubertabelle** je Grad aus den Zauberseiten (Grad, Schule, Zeitaufwand → `Activation`, Reichweite, Komponenten,
+  Wirkungsdauer, Konzentration, Ritual); Treffer/SG nur, wenn der Text es sagt – sonst null.
+- **Zauberplätze** aus der Stufentabelle (Spalten `srd521-c-slot-1…9`, Hexenmeister `slot-level` + Anzahl), Mehrfachklasse
+  (später, Abschnitt 11; die Tabelle steht nicht im Schnappschuss): Plätze der ersten Zauberklasse und ein Hinweis;
+  eigene `st/slotmax-<g>` gehen vor.
+- **Begrenzte Nutzungen**: Anzahl aus Zahl, Spalte der Stufentabelle (`srd521-c-rages`), Attributsmod (mindestens 1) oder
+  ÜB; Rast kurz/lang; Kurze Rast kann auch nur einen Teil zurückgeben (`shortRegain`, z. B. Kampfrausch 1).
+- **Zustände/Erschöpfung**: −2 je Stufe auf W20-Würfe, −1,5 m Bewegung je Stufe (Anzeige; Werte selbst bleiben).
+- **Inventar**: Gewicht je Stück (eigen vor Seite) × Menge, Behälter tragen ihren Inhalt mit; `carried` = alles, was
+  nicht in einem Behälter mit „Gewicht zählt nicht“ liegt (heute: alles); `capacity` aus Größe × Stä; Einstimmung > 3 →
+  Hinweis.
+- **Rettungswurf-Hinweise** und **Verteidigungen mit Herkunft** aus den Wirkungen (Titel der Quelle).
+
+Kern erweitert dafür (eigene Dateien, siehe 5):
+- `ruleBlocks.ts` neue Wirkungen: `{t:'uses'; id; label?; count: number | {column} | {ability} | {pb: true}; rest:
+  'short'|'long'; shortRegain?}`, `{t:'action'; activation: Activation; uses?: string}`, `{t:'saveNote'; abilities:
+  AbilityKey[] | 'all'; text}`, `{t:'attack'; name; ability: AbilityKey | 'best'; damage; range}`, `{t:'extraAttack';
+  count}`, `resist` mit `vulnerable?: true`, `{t:'conditionImmune'; conditions: ConditionKey[]}`; samt `EFFECT_NAMES`,
+  Wiederbeleben, Formular (`ruleForm.ts`, `editor/RuleBlock.tsx`).
+- SRD: `scripts/srd/regelbausteine-daten.mjs` trägt die Nutzungen/Aktionen der SRD-Klassen ein (Kampfrausch,
+  Zweiter Atem, Tatendrang, Göttliche Macht, Bardische Inspiration, Tiergestalt …), danach Schnappschuss neu bauen.
+- `rulesPackage.ts`: `RulesPage.spell` um `school`, `castingTime`, `range`, `components`, `duration`, `concentration`,
+  `ritual` (aus dem Werte-Block der Zauberseite, Feldliste „Zauber (5E)“); `ItemInfo` um `weight?: number` (kg),
+  `cost?: string`, `attunement?: boolean`, `kind` 'magic' (Feldlisten Gegenstand/Waffe/Rüstung).
+
+### 4. Oberfläche: Gerüst
+
+`CharacterSheet.tsx` ist nur noch die Hülle: rechnet `sheetModel` und `sheetPlay`, baut einmal je Darstellung das Objekt
+`s: SheetCtx` (src/sheet/parts/types.ts – Modell, Spielteil, Einträge, `commit`, `setValue`, `toRule`, `open`/`close`
+für Seitenfenster, `ruleText`, `roll`) und ordnet die Teile an. Jeder Teil bekommt nur `{ s }`, jedes Fenster `{ s, req }`.
+Neue Props des Bogens: `rules?: RulesLookup | null`, `ruleText?: (page, section?) => ReactNode` (mit `section` nur der
+Abschnitt unter dieser Überschrift, z. B. ein Klassenmerkmal), `rand?` (Tests). In `s` zusätzlich `rand` (Würfel für
+Todesrettung und Trefferwürfel) und `roll(label, expr)`, das das Ergebnis zurückgibt. Gastgeber sind verdrahtet:
+Spieler-App (`rules.lookup`, Regeltext über `PageText`), Weltwerk (`rules`, Regeltext über `docSection` der Seite).
+
+Stand nach dem Zusammenbau (16. 12. 2026):
+- Rechnungen für Kopf und TP in `src/domain/sheetTop.ts` (`hpMaxInfo`, `hpAdjustChanges`, `hpMaxOverrideChanges`,
+  `hpSetChanges` …), Rasten, Würfe und eigene Aktionen in `src/domain/sheetActions.ts` (`withOwnTrackers` hängt die
+  eigenen Nutzungen an `play.trackers`, damit Rasten sie zurücksetzen); `containerChoices`, `addFromRulesChanges`,
+  `restText` in sheetPlay.ts.
+- Nutzungen dürfen mit der Klassenstufe wachsen: `UsesCount` `{ perLevel: n }` (Formular „× Klassenstufe“), z. B.
+  Handauflegen 5 × Paladinstufe.
+- Regelpaket: `reviveRulesIndex` (rulesClient.ts) behält jetzt Gewicht, Kosten, Einstimmung und die Art „magic“ der
+  Gegenstände und alle Angaben der Zauber (Schule, Zeitaufwand, Reichweite, Komponenten, Dauer, Konzentration, Ritual,
+  Angriff, Rettungswurf, Wirkung) – vorher kamen sie in der Spieler-App nicht an. „Magisch“ ist ein Gegenstand nur,
+  wenn „Seltenheit“ einen Wert hat (vorher galten Köcher und Ausrüstungspakete als magisch).
+- Weltwerk zeigt eine Seite mit Spielerfigur in voller Breite (Seitenleiste darunter), damit der Bogen dort dieselben
+  zwei bzw. drei Spalten hat; die Textregeln des Editors (`.prose`, `.ww-block button`) gelten im Bogen nicht.
+
+Gitter (sheet.css, Container `cs`): schmal eine Spalte – Kopf, oberste Zeile, Kampfwerte, Reiter (Grundwerte,
+Fertigkeiten, Aktionen, Zauber, Inventar, Merkmale, Hintergrund, Notizen); ab 640 px zwei Spalten (links Grundwerte über
+Fertigkeiten, rechts Kampfwerte + Reiter ohne Grundwerte/Fertigkeiten, Vorgabe Aktionen); ab 1000 px drei Spalten
+Grundwerte | Fertigkeiten | Kampfwerte + Reiter. Seitenfenster (`parts/Panel.tsx`, über document.body): Handy Blatt
+von unten, Fenster ab 640 px rechts, Escape/Tipp daneben schließt.
+
+### 5. Wem was gehört (nur diese Dateien anfassen)
+
+| Teil | Inhalt | Dateien |
+|---|---|---|
+| **Kern** | Rechnungen und Pfade (3), Wirkungen, Formular, SRD-Daten | src/domain/sheetPlay.ts(+test), src/domain/character.ts(+test), src/domain/charDoc.ts(+test), src/domain/sheet.ts(+test), src/domain/rulesPackage.ts(+test), src/domain/ruleBlocks.ts(+test), src/domain/ruleForm.ts(+test), src/domain/srdRules.ts(+test), src/domain/__fixtures__/rulesWorld.ts, src/editor/RuleBlock.tsx, scripts/srd/regelbausteine(-daten).mjs, content/srd-5.2.1/de/*.json |
+| **A** Kopf, Grundwerte, Kampf, Fenster | Hülle und Gitter, Kopf mit Rasten, oberste Zeile mit TP, linke Spalte, Fertigkeiten, Kampfwerte, Zustände, TP- und Rast-Fenster, gemeinsame Bausteine, Würfeln, Gastgeber | src/sheet/CharacterSheet.tsx, src/sheet/sheet.css, src/sheet/parts/* (außer types.ts), src/sheet/HpControl.tsx, src/sheet/SheetInput.tsx, src/sheet/StatGrid.tsx, spieler/screens/Sheet.tsx, spieler/screens/Table.tsx, src/editor/CharacterBlock.tsx |
+| **B** Aktionen, Zauber | Reiter Aktionen und Zauber, Waffen- und Zauberfenster | src/sheet/tabs/Actions.tsx/.css, src/sheet/tabs/AttackPanel.tsx, src/sheet/tabs/Spells.tsx/.css, src/sheet/tabs/SpellPanel.tsx |
+| **C** Inventar, Merkmale, Hintergrund, Notizen | Reiter Inventar (mit Behältern, Gewicht, Einstimmung), Merkmale, Hintergrund (mit Eigenschaften), Notizen (je Art), Gegenstands- und Merkmalsfenster | src/sheet/tabs/Inventory.tsx/.css, src/sheet/tabs/ItemPanel.tsx, src/sheet/tabs/Features.tsx/.css, src/sheet/tabs/FeaturePanel.tsx, src/sheet/tabs/Background.tsx/.css, src/sheet/tabs/Notes.tsx/.css, src/sheet/Inventory.tsx |
+| Gerüst (niemand ohne Absprache) | Vertrag der Teile | src/sheet/parts/types.ts |
+
+Regeln für alle: B und C benutzen aus `parts/common.tsx` nur (`Boxes` für Kästchen, `ProfDot`, `RuleNote`, `restLabel`,
+`Portrait`), ändern es nicht; was sie zusätzlich brauchen, steht in ihrer eigenen Datei. Neue CSS-Klassen nur in der
+eigenen CSS-Datei, mit eigenem Vorsatz: A `cs-` (frei), B `cs-act-`/`cs-sp-`, C `cs-inv-`/`cs-ft-`/`cs-bg-`/`cs-nt-`.
+Rechnen nur in domain (Kern); bis der Kern fertig ist, liefert `sheetPlay` Leeres – die Teile programmieren gegen die
+Typen in sheetPlay.ts. Fenster öffnen über `s.open({kind: …})` (`attack` mit Index in `play.combat.attacks`, `spell` mit
+Seite, `item` mit Kennung, `feature` mit Seite, `rule` mit Seite und Titel).

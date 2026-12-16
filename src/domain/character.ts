@@ -26,10 +26,14 @@ import {
   TOOLS,
   WEAPON_CATEGORIES,
   type AbilityKey,
+  type Activation,
   type Choice,
+  type ConditionKey,
   type ChoiceFrom,
   type DamageType,
   type Effect,
+  type RestKind,
+  type UsesCount,
   type EquipItem,
   type EquipOption,
   type ProfKind,
@@ -42,6 +46,7 @@ import {
 import type { RulesLookup, RulesPage } from './rulesPackage';
 import { normalize } from './search';
 import { ABILITIES, findField, SKILLS, type CharChanges } from './sheet';
+import { derivePlay, type DerivedPlay, type SaveNote } from './sheetPlay';
 import { lifeField, type StatField, type StatValue } from './stats';
 
 /**
@@ -156,8 +161,11 @@ export interface Derived {
   speed: Partial<Record<SpeedMode, number>>;
   senses: { sense: SenseKey; meters: number }[];
   resist: { damage: DamageType; immune: boolean }[];
-  spells: { page: string; mode: 'prepared' | 'known'; ability: AbilityKey | null; source: string }[];
+  /** `always`: immer vorbereitet aus einer Wirkung bzw. Verweis-Spalte (nicht gewählt); `usesId`: eigene Nutzung. */
+  spells: { page: string; mode: 'prepared' | 'known'; ability: AbilityKey | null; source: string; always?: true; usesId?: string }[];
   masteries: string[];
+  /** Für das Spielen (domain/sheetPlay: derivePlay): Nutzungen, Aktionen, Angriffe, Hinweise, Verteidigung mit Herkunft. */
+  play: DerivedExtras;
   features: GrantedFeature[];
   /** Fähigkeiten der Klassen (und gewählten Unterklassen) auf höheren Stufen – „Auf höheren Stufen (n)“, nur lesen. */
   upcoming: GrantedFeature[];
@@ -171,6 +179,23 @@ export interface Derived {
   hints: string[];
 }
 
+
+/** Was die Wirkungen fürs Spielen beitragen (Wirkungen 'uses', 'action', 'saveNote', 'attack', 'extraAttack', Verteidigung). */
+/** Wonach eine Anzahl an Nutzungen geht, wenn der Bogen sie mit eigenen Werten nachrechnen kann (Attribut, ÜB). */
+export type UseCountBy = { ability: AbilityKey } | { pb: true };
+
+export interface DerivedExtras {
+  /** Begrenzte Nutzungen, Anzahl schon gerechnet. `source` = Seite der Fähigkeit (Pfad `use/<source>/<id>`). */
+  uses: { source: string; block: string | null; id: string; label: string; max: number; rest: RestKind; shortRegain?: number; by?: UseCountBy }[];
+  /** `source` = Seite der Quelle (Klasse, Spezies …), `page` = Seite der Fähigkeit. */
+  actions: { source: string; page: string; title: string; activation: Activation; usesId?: string }[];
+  saveNotes: SaveNote[];
+  /** `source` = Titel der Fähigkeit. */
+  attacks: { source: string; name: string; ability: AbilityKey | 'best'; damage: string; range: string }[];
+  attacksPerAction: number;
+  /** Verteidigung mit Herkunft (Titel der Fähigkeit). */
+  defenses: { kind: 'resistance' | 'immunity' | 'vulnerability' | 'condition'; key: DamageType | ConditionKey; source: string }[];
+}
 
 // ---------------------------------------------------------------- Kleinigkeiten
 
@@ -246,6 +271,12 @@ class Acc {
   hints: string[] = [];
   /** Gewährte Talente: Seite → wie oft. */
   feats = new Map<string, number>();
+  uses = new Map<string, { source: string; block: string | null; label: string; count: UsesCount; rest: RestKind; shortRegain?: number; at: number; tables: (string | null)[]; classLevel: number }>();
+  actions: DerivedExtras['actions'] = [];
+  saveNotes: SaveNote[] = [];
+  attacks: DerivedExtras['attacks'] = [];
+  attacksPerAction = 1;
+  defenses: DerivedExtras['defenses'] = [];
 
   prof(what: ProfKind, id: string, src: ProfSource): void {
     this.profs[what].set(id, [...(this.profs[what].get(id) ?? []), src]);
@@ -320,10 +351,42 @@ class Deriver {
         a.senses.set(eff.sense, Math.max(a.senses.get(eff.sense) ?? 0, eff.meters));
         return;
       case 'resist':
-        for (const d of eff.damage) a.resist.set(d, (a.resist.get(d) ?? false) || eff.immune === true);
+        for (const d of eff.damage) {
+          a.defenses.push({ kind: eff.vulnerable ? 'vulnerability' : eff.immune ? 'immunity' : 'resistance', key: d, source: card.title });
+          if (!eff.vulnerable) a.resist.set(d, (a.resist.get(d) ?? false) || eff.immune === true);
+        }
         return;
-      case 'spell':
-        a.spells.push({ page: eff.spell, mode: eff.mode, ability: eff.ability ?? this.spellcastingOf(ctx.param ?? ctx.classPage), source: ctx.source });
+      case 'conditionImmune':
+        for (const c of eff.conditions) a.defenses.push({ kind: 'condition', key: c, source: card.title });
+        return;
+      case 'spell': {
+        const sp: Derived['spells'][number] = { page: eff.spell, mode: eff.mode, ability: eff.ability ?? this.spellcastingOf(ctx.param ?? ctx.classPage), source: ctx.source };
+        if (eff.mode === 'prepared') sp.always = true;
+        if (eff.uses) sp.usesId = eff.uses;
+        a.spells.push(sp);
+        return;
+      }
+      case 'uses': {
+        const old = a.uses.get(eff.id);
+        if (old && old.at > at) return;
+        const u = { source: old?.source ?? card.page, block: old ? old.block : card.block, label: eff.label?.trim() || old?.label || card.title, count: eff.count, rest: eff.rest, at, tables: [card.page, ctx.source, ctx.classPage], classLevel: ctx.level };
+        a.uses.set(eff.id, eff.shortRegain ? { ...u, shortRegain: eff.shortRegain } : u);
+        return;
+      }
+      case 'action': {
+        const act: DerivedExtras['actions'][number] = { source: ctx.source, page: card.page, title: card.title, activation: eff.activation };
+        if (eff.uses) act.usesId = eff.uses;
+        a.actions.push(act);
+        return;
+      }
+      case 'saveNote':
+        if (eff.text.trim() !== '') a.saveNotes.push({ abilities: eff.abilities, text: eff.text.trim(), source: card.title });
+        return;
+      case 'attack':
+        a.attacks.push({ source: card.title, name: eff.name.trim() || card.title, ability: eff.ability, damage: eff.damage.trim(), range: eff.range.trim() });
+        return;
+      case 'extraAttack':
+        a.attacksPerAction = Math.max(a.attacksPerAction, eff.count);
         return;
       case 'hpPerLevel':
         a.hpPerLevel += eff.amount;
@@ -531,7 +594,7 @@ class Deriver {
             const level = Math.max(row.level, ctx.first);
             // Zauber in einer Verweis-Spalte (Domänen-, Schwur-, Schutzherrenzauber): ab dieser Stufe stets vorbereitet.
             if (target?.spell) {
-              if (level <= ctx.level) this.acc.spells.push({ page: target.id, mode: 'prepared', ability: this.spellcastingOf(ctx.classPage), source: ctx.source });
+              if (level <= ctx.level) this.acc.spells.push({ page: target.id, mode: 'prepared', ability: this.spellcastingOf(ctx.classPage), source: ctx.source, always: true });
               continue;
             }
             const blocks = target ? target.rules.filter((r) => r.rule.variant === 'feature') : [];
@@ -796,6 +859,37 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
   const senses = SENSES.filter((s) => acc.senses.has(s.key)).map((s) => ({ sense: s.key, meters: acc.senses.get(s.key)! }));
   const resist = DAMAGE_TYPES.filter((t) => acc.resist.has(t.key)).map((t) => ({ damage: t.key, immune: acc.resist.get(t.key)! }));
 
+  // 9b. Begrenzte Nutzungen zählen (jetzt, wo Attribute und Stufe feststehen).
+  const pb = 2 + Math.floor((Math.max(1, level) - 1) / 4);
+  const uses: DerivedExtras['uses'] = [];
+  for (const [useId, u] of acc.uses) {
+    let max = 0;
+    const c = u.count;
+    if (typeof c === 'number') max = c;
+    else if ('ability' in c) max = Math.max(1, mod(c.ability));
+    else if ('pb' in c) max = pb;
+    else if ('perLevel' in c) max = c.perLevel * Math.max(1, u.classLevel);
+    else {
+      const table = u.tables.map((id) => (id ? rules.page(id)?.levels ?? null : null)).find((l): l is Levels => l !== null && l.columns.some((col) => col.id === c.column));
+      const cell = table ? levelCell(table, u.classLevel, c.column) : undefined;
+      if (!table) acc.hints.push(`${u.label}: Spalte des Stufen-Blocks fehlt – Anzahl der Nutzungen selbst eintragen.`);
+      max = typeof cell === 'number' ? cell : typeof cell === 'string' && /^\s*\d+/.test(cell) ? parseInt(cell, 10) : 0;
+    }
+    const out: DerivedExtras['uses'][number] = { source: u.source, block: u.block, id: useId, label: u.label, max: Math.max(0, max), rest: u.rest };
+    if (u.shortRegain) out.shortRegain = u.shortRegain;
+    if (typeof c !== 'number' && 'ability' in c) out.by = { ability: c.ability };
+    else if (typeof c !== 'number' && 'pb' in c) out.by = { pb: true };
+    uses.push(out);
+  }
+  const play: DerivedExtras = {
+    uses,
+    actions: dedupe(acc.actions, (x) => `${x.page}|${x.title}|${x.activation}`),
+    saveNotes: dedupe(acc.saveNotes, (x) => `${x.source}|${x.text}`),
+    attacks: dedupe(acc.attacks, (x) => `${x.source}|${x.name}`),
+    attacksPerAction: acc.attacksPerAction,
+    defenses: dedupe(acc.defenses, (x) => `${x.kind}|${x.key}|${x.source}`),
+  };
+
   // 10. Wahlen fertig machen (Möglichkeiten mit Hinweisen erst jetzt, wo alles gesammelt ist).
   const order: BuildStep[] = ['class', 'background', 'species', 'base', 'abilities', 'equipment'];
   const choices: ChoiceState[] = acc.pending
@@ -854,6 +948,7 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
     resist,
     spells: dedupe(acc.spells, (s) => `${s.page}|${s.mode}`),
     masteries: [...new Set(acc.masteries)],
+    play,
     features: acc.features,
     upcoming: dedupe(acc.upcoming, (f) => `${f.page}|${f.block ?? ''}`).sort((x, y) => x.level - y.level),
     choices,
@@ -1378,6 +1473,8 @@ export interface SheetDerived {
   /** Offene Wahlen (Anzahl) – „Charakterbau: 2 offene Wahlen“ im Kopf des Bogens. */
   open: number;
   hints: string[];
+  /** Spielteil (Angriffe, Plätze, Nutzungen, Verteidigung mit Herkunft …) – füllt `derivePlay` (domain/sheetPlay). */
+  play?: DerivedPlay;
 }
 
 /** Was der Bogen von der Ableitung braucht (Werte nach Feldkennung, Kopf, Sinne, Verteidigung, Merkmale, Zauber). */
@@ -1397,5 +1494,6 @@ export function sheetDerived(fields: readonly StatField[], d: Derived, rules: Ru
     spells: d.spells.map((s) => ({ page: s.page, title: title(s.page), mode: s.mode })),
     open: openChoices(d).length,
     hints: d.hints,
+    play: derivePlay(d, rules),
   };
 }

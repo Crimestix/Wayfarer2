@@ -10,7 +10,9 @@ import type { CharacterFieldSet } from '../../src/domain/playerProtocol';
 import { inviteImageUrl } from '../../src/domain/playerSession';
 import { CharacterSheet } from '../../src/sheet/CharacterSheet';
 import type { LocalChar } from '../charStore';
+import type { RulesView } from '../rulesCache';
 import { pickImageFile, randomToken, uploadImage, type PlayerInvite } from '../session';
+import { PageText } from './RuleText';
 
 const MISSING_HINT = 'Der Spielleiter hat den Bogen noch nicht bereitgestellt. Name, Notizen und Inventar gehen schon – die Werte erscheinen, sobald er da ist.';
 
@@ -97,6 +99,7 @@ export function Sheet({
   onChange,
   onNotice,
   derived,
+  rules,
   onBuild,
 }: {
   invite: PlayerInvite;
@@ -106,6 +109,8 @@ export function Sheet({
   onNotice: (text: string) => void;
   /** Ableitung aus dem Regelwerk (null = Bogen von Hand). */
   derived: SheetDerived | null;
+  /** Freigegebenes Regelwerk (Waffen, Zauber, Gegenstände; Regeltexte in den Seitenfenstern). */
+  rules: RulesView;
   /** Bauassistent öffnen. */
   onBuild: () => void;
 }) {
@@ -126,6 +131,8 @@ export function Sheet({
         newId={() => randomToken(14)}
         missingHint={MISSING_HINT}
         derived={derived}
+        rules={rules.lookup}
+        ruleText={(page, section) => (rules.lookup?.page(page) ? <PageText rules={rules} page={page} section={section ?? null} clamp={false} /> : null)}
         onBuild={onBuild}
       />
     </section>

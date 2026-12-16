@@ -1,0 +1,32 @@
+/* Fertigkeiten (Teil A). Zeilen und Übungspunkte stehen in sheet.css (gemeinsam mit den Rettungswürfen). */
+
+.cs-skills {
+  min-width: 0;
+}
+
+.cs-skill-head {
+  display: flex;
+  gap: 6px;
+  padding: 0 0 2px;
+  border-bottom: 1px solid var(--cs-line);
+  font-size: 11px;
+  color: var(--cs-text-3);
+}
+
+.cs-skill-head > span:first-child {
+  width: 28px;
+  margin-left: -2px;
+}
+
+.cs-skill-head > span:nth-child(2) {
+  width: 3ch;
+}
+
+.cs-skill-head-name {
+  flex: 1;
+}
+
+.cs-skill-value {
+  min-width: 44px;
+  text-align: right;
+}

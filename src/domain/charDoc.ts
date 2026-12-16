@@ -177,7 +177,9 @@ export const PATH_MAX = 200;
 /** Ist das ein gültiger Pfad? Der Dienst prüft nur die Gestalt, nicht die Bedeutung (die kennt nur der Bogen). */
 export const isCharPath = (path: string): boolean => path.length <= PATH_MAX && PATH.test(path);
 
-export type ItemKey = 'ref' | 'name' | 'qty' | 'eq' | 'att' | 'note';
+/** Teile eines Gegenstands: Seite, Name, Menge, angelegt, eingestimmt, Notiz, Behälter (`in`), Gewicht je Stück in kg
+ * (`wt`), Kosten als Text (`cost`). */
+export type ItemKey = 'ref' | 'name' | 'qty' | 'eq' | 'att' | 'note' | 'in' | 'wt' | 'cost' | 'box';
 
 /** Die Pfade der ersten Phase. Werte hängen an der Kennung des Feldes der Feldliste „Spielerfigur“. */
 export const P = {
@@ -198,7 +200,7 @@ export type CharPath =
   | { kind: 'item'; item: string; key: ItemKey }
   | { kind: 'state'; key: string };
 
-const ITEM_KEYS: ReadonlySet<string> = new Set<ItemKey>(['ref', 'name', 'qty', 'eq', 'att', 'note']);
+const ITEM_KEYS: ReadonlySet<string> = new Set<ItemKey>(['ref', 'name', 'qty', 'eq', 'att', 'note', 'in', 'wt', 'cost', 'box']);
 
 /** Bedeutung eines Pfades – null für Unbekanntes (bleibt gespeichert, wird nur nicht gezeigt). */
 export function parseCharPath(path: string): CharPath | null {
@@ -227,6 +229,14 @@ export interface InventoryItem {
   equipped: boolean;
   attuned: boolean;
   note: string;
+  /** Kennung des Behälters, in dem der Gegenstand liegt; null = am Körper. */
+  container: string | null;
+  /** Eigenes Gewicht je Stück in kg; null = aus der Seite (bzw. unbekannt). */
+  weight: number | null;
+  /** Eigene Kosten als Text („15 GM“); '' = aus der Seite. */
+  cost: string;
+  /** Ausdrücklich Behälter (true) bzw. keiner (false); fehlt = nach Name und Inhalt erkannt. */
+  box?: boolean;
 }
 
 /** Was der Bogen zeigt: Name, Bild (Prüfsumme beim Dienst), Notizen, Werte nach Feldkennung, Inventar, Laufendes. */
@@ -281,7 +291,7 @@ export function viewOf(e: CharEntries): CharView {
       case 'item': {
         let it = items.get(p.item);
         if (!it) {
-          it = { first: entry.s, item: { id: p.item, ref: null, name: '', qty: 1, equipped: false, attuned: false, note: '' }, live: false };
+          it = { first: entry.s, item: { id: p.item, ref: null, name: '', qty: 1, equipped: false, attuned: false, note: '', container: null, weight: null, cost: '' }, live: false };
           items.set(p.item, it);
         } else if (compareStamp(entry.s, it.first) < 0) it.first = entry.s;
         if (v !== null) it.live = true;
@@ -292,6 +302,10 @@ export function viewOf(e: CharEntries): CharView {
         else if (p.key === 'eq' && typeof v === 'boolean') item.equipped = v;
         else if (p.key === 'att' && typeof v === 'boolean') item.attuned = v;
         else if (p.key === 'note' && typeof v === 'string') item.note = v;
+        else if (p.key === 'in' && typeof v === 'string' && v !== '' && v !== p.item) item.container = v;
+        else if (p.key === 'wt' && isNum(v) && v >= 0) item.weight = v;
+        else if (p.key === 'cost' && typeof v === 'string') item.cost = v;
+        else if (p.key === 'box' && typeof v === 'boolean') item.box = v;
         break;
       }
     }

@@ -129,7 +129,12 @@ export const FEATURES = {
   'ranger/deft-explorer': { choices: [expertise(1), languages(2)] },
   'rogue/thieves-cant': { effects: [{ t: 'prof', what: 'language', ids: ['thieves-cant'] }], choices: [languages(1)] },
   'druid/druidic': { effects: [{ t: 'prof', what: 'language', ids: ['druidic'] }, prepared('speak-with-animals')] },
-  'ranger/favored-enemy': { effects: [prepared('hunters-mark')] },
+  'ranger/favored-enemy': {
+    effects: [
+      { ...prepared('hunters-mark'), uses: 'favored-enemy' },
+      { t: 'uses', id: 'favored-enemy', label: 'Ohne Zauberplatz', count: { column: 'favored-enemy' }, rest: 'long' },
+    ],
+  },
   'cleric/divine-order': {
     choices: [{
       id: 'order',
@@ -172,6 +177,69 @@ export const FEATURES = {
   'sorcerer/draconic-sorcery/draconic-resilience': {
     effects: [{ t: 'hpPerLevel', amount: 1 }, { t: 'acBase', base: 10, abilities: ['dex', 'cha'], shield: true }],
   },
+  // Spielen mit dem Bogen: begrenzte Nutzungen, Aktionen, Angriffe je Aktion, Rettungswurf-Hinweise (eigene Worte).
+  'barbarian/rage': {
+    effects: [
+      { t: 'uses', id: 'rage', label: 'Kampfrausch', count: { column: 'rages' }, rest: 'long', shortRegain: 1 },
+      { t: 'action', activation: 'bonus', uses: 'rage' },
+    ],
+  },
+  'barbarian/reckless-attack': { effects: [{ t: 'action', activation: 'other' }] },
+  'barbarian/danger-sense': { effects: [{ t: 'saveNote', abilities: ['dex'], text: 'Vorteil, solange du nicht kampfunfähig bist' }] },
+  'bard/bardic-inspiration': {
+    effects: [
+      { t: 'uses', id: 'bardic-inspiration', label: 'Bardische Inspiration', count: { ability: 'cha' }, rest: 'long' },
+      { t: 'action', activation: 'bonus', uses: 'bardic-inspiration' },
+    ],
+  },
+  'bard/font-of-inspiration': { effects: [{ t: 'uses', id: 'bardic-inspiration', label: 'Bardische Inspiration', count: { ability: 'cha' }, rest: 'short' }] },
+  'cleric/channel-divinity': { effects: [{ t: 'uses', id: 'channel-divinity', label: 'Göttliche Macht fokussieren', count: { column: 'channel-divinity' }, rest: 'long', shortRegain: 1 }] },
+  'paladin/channel-divinity': { effects: [{ t: 'uses', id: 'channel-divinity', label: 'Göttliche Macht fokussieren', count: { column: 'channel-divinity' }, rest: 'long', shortRegain: 1 }] },
+  'paladin/lay-on-hands': {
+    effects: [
+      { t: 'uses', id: 'lay-on-hands', label: 'Heilvorrat (TP)', count: { perLevel: 5 }, rest: 'long' },
+      { t: 'action', activation: 'bonus', uses: 'lay-on-hands' },
+    ],
+  },
+  'paladin/aura-of-protection': { effects: [{ t: 'saveNote', abilities: 'all', text: 'Bonus in Höhe deines Charisma-Modifikators (mindestens +1), auch für Verbündete in der Aura' }] },
+  'druid/wild-shape': {
+    effects: [
+      { t: 'uses', id: 'wild-shape', label: 'Tiergestalt', count: { column: 'wild-shape' }, rest: 'long', shortRegain: 1 },
+      { t: 'action', activation: 'bonus', uses: 'wild-shape' },
+    ],
+  },
+  'fighter/second-wind': {
+    effects: [
+      { t: 'uses', id: 'second-wind', label: 'Durchschnaufen', count: { column: 'second-wind' }, rest: 'long', shortRegain: 1 },
+      { t: 'action', activation: 'bonus', uses: 'second-wind' },
+    ],
+  },
+  'fighter/action-surge': {
+    effects: [
+      { t: 'uses', id: 'action-surge', label: 'Tatendrang', count: 1, rest: 'short' },
+      { t: 'uses', id: 'action-surge', label: 'Tatendrang', count: 2, rest: 'short', level: 17 },
+      { t: 'action', activation: 'other', uses: 'action-surge' },
+    ],
+  },
+  'fighter/indomitable': {
+    effects: [
+      { t: 'uses', id: 'indomitable', label: 'Unbeugsamkeit', count: 1, rest: 'long' },
+      { t: 'uses', id: 'indomitable', label: 'Unbeugsamkeit', count: 2, rest: 'long', level: 13 },
+      { t: 'uses', id: 'indomitable', label: 'Unbeugsamkeit', count: 3, rest: 'long', level: 17 },
+    ],
+  },
+  'extra-attack': { effects: [{ t: 'extraAttack', count: 2 }] },
+  'two-extra-attacks': { effects: [{ t: 'extraAttack', count: 3 }] },
+  'three-extra-attacks': { effects: [{ t: 'extraAttack', count: 4 }] },
+  'monk/monks-focus': { effects: [{ t: 'uses', id: 'focus', label: 'Fokuspunkte', count: { column: 'focus-points' }, rest: 'short' }] },
+  'monk/deflect-attacks': { effects: [{ t: 'action', activation: 'reaction' }] },
+  'monk/evasion': { effects: [{ t: 'saveNote', abilities: ['dex'], text: 'Entrinnen: bei Erfolg kein Schaden, bei Misserfolg halber' }] },
+  'rogue/evasion': { effects: [{ t: 'saveNote', abilities: ['dex'], text: 'Entrinnen: bei Erfolg kein Schaden, bei Misserfolg halber' }] },
+  'rogue/cunning-action': { effects: [{ t: 'action', activation: 'bonus' }] },
+  'rogue/uncanny-dodge': { effects: [{ t: 'action', activation: 'reaction' }] },
+  'sorcerer/font-of-magic': { effects: [{ t: 'uses', id: 'sorcery-points', label: 'Zaubereipunkte', count: { column: 'sorcery-points' }, rest: 'long' }] },
+  'wizard/arcane-recovery': { effects: [{ t: 'uses', id: 'arcane-recovery', label: 'Arkane Erholung', count: 1, rest: 'long' }] },
+  'warlock/magical-cunning': { effects: [{ t: 'uses', id: 'magical-cunning', label: 'Magische Raffinesse', count: 1, rest: 'long' }] },
   'ability-score-improvement': { choices: [{ id: 'feat', label: 'Talent', count: 1, from: { from: 'pages', variant: 'feat', featCategory: 'general' } }] },
   'epic-boon': { choices: [{ id: 'feat', label: 'Epische Gabe', count: 1, from: { from: 'pages', variant: 'feat', featCategory: 'epic-boon' } }] },
 };

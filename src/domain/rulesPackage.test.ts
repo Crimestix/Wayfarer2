@@ -141,8 +141,8 @@ describe('Verzeichnis', () => {
   });
 
   it('Zauber: Grad aus dem Werte-Block, Klassen aus der Zeile „Klassen:“ und den Zauberlisten', () => {
-    expect(page('sp1').spell).toEqual({ level: 0, classes: ['cls', 'cls2'] });
-    expect(page('sp2').spell).toEqual({ level: 4, classes: ['cls'] });
+    expect(page('sp1').spell).toMatchObject({ level: 0, classes: ['cls', 'cls2'] });
+    expect(page('sp2').spell).toMatchObject({ level: 4, classes: ['cls'] });
     expect(page('zr').spell).toBeUndefined();
   });
 
@@ -310,9 +310,49 @@ describe('Echter Schnappschuss (SRD 5.2.1)', () => {
     expect(spells.length).toBeGreaterThan(300);
     expect(spells.every((s) => s.spell!.classes.length > 0)).toBe(true);
     const mending = pages.get(srdPageId('srd-5.2.1:spells:mending'));
-    expect(mending?.spell).toEqual({ level: 0, classes: ['bard', 'cleric', 'druid', 'sorcerer', 'wizard'].map((c) => srdPageId(`srd-5.2.1:classes:${c}`)).sort() });
+    expect(mending?.spell).toEqual({
+      level: 0,
+      classes: ['bard', 'cleric', 'druid', 'sorcerer', 'wizard'].map((c) => srdPageId(`srd-5.2.1:classes:${c}`)).sort(),
+      school: 'Verwandlungsmagie',
+      castingTime: '1 Minute',
+      range: 'Berührung',
+      components: 'V, G, M (zwei Magnetsteine)',
+      duration: 'Unmittelbar',
+      concentration: false,
+      ritual: false,
+    });
     expect(b.index.license).toBe(srdPageId('srd-5.2.1:page:license'));
     for (const c of b.chunks) expect(bytes(c)).toBeLessThanOrEqual(RULES_CHUNK_LIMIT);
     expect(b.hints).toEqual([]);
+  });
+
+  it('Zauber: Angriff, Rettungswurf und Wirkung nur, wo der Text es sagt', () => {
+    const sp = (id: string) => pages.get(srdPageId(`srd-5.2.1:spells:${id}`))?.spell;
+    expect(sp('fire-bolt')).toMatchObject({ attack: 'ranged', effect: { kind: 'damage', dice: '1W10', damage: 'fire', cantripStep: 1 } });
+    expect(sp('fire-bolt')?.save).toBeUndefined();
+    expect(sp('fireball')).toMatchObject({ save: 'dex', effect: { kind: 'damage', dice: '8W6', damage: 'fire' } });
+    expect(sp('fireball')?.effect?.cantripStep).toBeUndefined();
+    expect(sp('fireball')?.attack).toBeUndefined();
+    expect(sp('cure-wounds')).toMatchObject({ effect: { kind: 'heal', dice: '2W8', addMod: true } });
+    expect(sp('healing-word')).toMatchObject({ castingTime: 'Bonusaktion', effect: { kind: 'heal', addMod: true } });
+    expect(sp('sacred-flame')).toMatchObject({ save: 'dex', effect: { kind: 'damage', damage: 'radiant', cantripStep: 1 } });
+    expect(sp('shield')?.castingTime).toMatch(/^Reaktion/);
+    expect(sp('detect-magic')).toMatchObject({ concentration: true, ritual: true });
+    expect(sp('mending')?.effect).toBeUndefined();
+  });
+
+  it('Gegenstände: Gewicht in kg, Preis und Einstimmung', () => {
+    const item = (id: string) => pages.get(srdPageId(`srd-5.2.1:${id}`))?.item;
+    expect(item('equipment:dagger')).toMatchObject({ kind: 'weapon', weight: 0.5, cost: '2 GM' });
+    expect(item('equipment:longsword')?.weight).toBeGreaterThan(1);
+    const magic = b.index.pages.filter((p) => p.item?.kind === 'magic');
+    expect(magic.length).toBeGreaterThan(100);
+    expect(magic.some((p) => p.item?.attunement === true)).toBe(true);
+    expect(magic.some((p) => p.item?.attunement !== true)).toBe(true);
+    // Gewöhnliche Ausrüstung ist kein magischer Gegenstand (auch wenn die Feldliste ein leeres Feld „Seltenheit“ hat).
+    expect(magic.every((p) => p.area === 'items' && p.item !== undefined)).toBe(true);
+    const gear = b.index.pages.filter((p) => /^(Köcher|Gewölbeforscherausrüstung|Seil)$/.test(p.title));
+    expect(gear.length).toBeGreaterThan(0);
+    expect(gear.every((p) => p.item?.kind === 'gear')).toBe(true);
   });
 });

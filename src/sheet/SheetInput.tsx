@@ -1,7 +1,8 @@
 /**
  * Eingabefeld des Bogens: tippt man, bleibt der Entwurf lokal; gespeichert wird beim Verlassen, mit Enter, nach einer
  * Pause (`idleMs`) und spätestens beim Verschwinden des Feldes – nie geht Geschriebenes verloren. Kommt von außen ein
- * neuer Wert, übernimmt das Feld ihn nur, solange man nicht gerade darin schreibt. Escape nimmt den Entwurf zurück.
+ * neuer Wert, übernimmt das Feld ihn nur, solange man nicht gerade darin schreibt. Escape nimmt den Entwurf zurück –
+ * außer in einem Seitenfenster: dort schließt Escape das Fenster, und das Geschriebene wird vorher gespeichert.
  */
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
@@ -19,9 +20,13 @@ export interface SheetInputProps {
   idleMs?: number;
   /** Unbrauchbare Eingaben (false) werden nicht weitergegeben; das Feld zeigt wieder den Wert. */
   accept?: (value: string) => boolean;
+  /** Beim Erscheinen gleich hineinschreiben (Wert antippen → Feld). */
+  autoFocus?: boolean;
+  /** Nach dem Verlassen (gespeichert ist dann schon). */
+  onDone?: () => void;
 }
 
-export function SheetInput({ value, onCommit, label, className, placeholder, inputMode, multiline, readOnly, idleMs, accept }: SheetInputProps) {
+export function SheetInput({ value, onCommit, label, className, placeholder, inputMode, multiline, readOnly, idleMs, accept, autoFocus, onDone }: SheetInputProps) {
   const [draft, setDraft] = useState(value);
   const editing = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -66,10 +71,14 @@ export function SheetInput({ value, onCommit, label, className, placeholder, inp
   const blur = () => {
     flush();
     editing.current = false;
+    onDone?.();
   };
 
   const key = (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    if (e.key === 'Escape') {
+    if (e.key === 'Escape' && e.currentTarget.closest('[role="dialog"]')) {
+      // Im Seitenfenster schließt Escape das Fenster: vorher speichern (Verlassen speichert), nie Geschriebenes verlieren.
+      e.currentTarget.blur();
+    } else if (e.key === 'Escape') {
       latest.current = { ...latest.current, draft: latest.current.value };
       setDraft(latest.current.value);
       if (timer.current !== null) clearTimeout(timer.current);
@@ -94,10 +103,17 @@ export function SheetInput({ value, onCommit, label, className, placeholder, inp
     onBlur: blur,
     onKeyDown: key,
     spellCheck: multiline === true,
+    autoFocus,
   };
   return multiline ? (
-    <textarea {...common} onChange={(e) => change(e.target.value)} rows={6} />
+    <textarea {...common} onChange={(e) => change(e.target.value)} rows={textRows(draft)} />
   ) : (
     <input {...common} type="text" inputMode={inputMode} enterKeyHint="done" autoComplete="off" onChange={(e) => change(e.target.value)} />
   );
+}
+
+/** Höhe eines mehrzeiligen Feldes: so hoch wie der Text (grob 40 Zeichen je Zeile auf dem Handy), 2 bis 10 Zeilen. */
+function textRows(text: string): number {
+  const lines = text.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 40)), 0);
+  return Math.min(10, Math.max(2, lines + 1));
 }

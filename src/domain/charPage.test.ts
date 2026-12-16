@@ -12,6 +12,8 @@ import {
   commitLocalEntries,
   ensureCharPage,
   HISTORY_MAX,
+  HISTORY_RUNNING_MAX,
+  isRunningLost,
   newCharPage,
   NO_CHARACTER_SET_HINT,
   pageChangeEntries,
@@ -244,6 +246,33 @@ describe('Verlauf', () => {
     expect(h).toHaveLength(HISTORY_MAX);
     expect(h[0]?.v).toBe(HISTORY_MAX + 29);
     expect(addHistory(h, [lost(HISTORY_MAX + 29)])).toHaveLength(HISTORY_MAX);
+  });
+
+  it('Zurückholen eines Teils eines entfernten eigenen Eintrags bringt seine Art mit', () => {
+    const history: LostValue[] = [
+      { path: 'own/o1/dmg', v: '1W6 Feuer', s: stamp(2), replacedAt: 5 },
+      { path: 'own/o1/kind', v: 'attack', s: stamp(1), replacedAt: 5 },
+    ];
+    const entries = { 'own/o1/kind': { v: null, s: stamp(5) }, 'own/o1/dmg': { v: null, s: stamp(5) } };
+    expect(restoreEntries(history[0]!, stamp(9), { history, entries })).toEqual({ 'own/o1/dmg': { v: '1W6 Feuer', s: stamp(9) }, 'own/o1/kind': { v: 'attack', s: stamp(9) } });
+    // Lebt die Art noch, bleibt es beim einen Pfad.
+    expect(Object.keys(restoreEntries(history[0]!, stamp(9), { history, entries: { 'own/o1/kind': { v: 'attack', s: stamp(1) } } }))).toEqual(['own/o1/dmg']);
+  });
+
+  it('Laufendes beim Spielen verdrängt keinen Text', () => {
+    let h: LostValue[] = addHistory([], [{ path: 'st/backstory', v: 'Ein langer Text', s: stamp(1), replacedAt: 1 }]);
+    for (let i = 0; i < 400; i++) {
+      const running: LostValue[] = [
+        { path: 'v/hp', v: { cur: i, max: 30 }, s: stamp(10 + i), replacedAt: 10 + i },
+        { path: `use/x/y${i % 3}`, v: 1, s: stamp(10 + i), replacedAt: 10 + i },
+        { path: 'st/cond-prone', v: true, s: stamp(10 + i), replacedAt: 10 + i },
+      ];
+      h = addHistory(h, running);
+    }
+    expect(h.some((l) => l.path === 'st/backstory')).toBe(true);
+    expect(h.filter(isRunningLost)).toHaveLength(HISTORY_RUNNING_MAX);
+    expect(isRunningLost({ path: 'v/str', v: 14 })).toBe(false);
+    expect(isRunningLost({ path: 'st/note-quests', v: 'x' })).toBe(false);
   });
 });
 

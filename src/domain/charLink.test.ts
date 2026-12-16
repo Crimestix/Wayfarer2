@@ -109,6 +109,19 @@ describe('Kleinigkeiten', () => {
     expect(pathLabel('abil/wis', FIELDS, e)).toBe('Attribute · Grundwert Weisheit');
     expect(pathLabel('choice/k1/skills/1', FIELDS, e)).toBe('Charakterbau · Wahl (Stufe 1)');
     expect(pathLabel('lvl/2', FIELDS, e)).toBe('Charakterbau · Klasse auf Stufe 2');
+    expect(pathLabel('st/cond-poisoned', FIELDS, e)).toBe('Zustand · Vergiftet');
+    expect(pathLabel('st/defenses', FIELDS, e)).toBe('Eigene Verteidigungen');
+    expect(pathLabel('slot/2', FIELDS, e)).toBe('Zauberplätze 2. Grad verbraucht');
+    expect(pathLabel('inv/i1/box', FIELDS, e)).toBe('Inventar · Seil · Behälter');
+    // Entfernter eigener Eintrag: Name aus dem Verlauf, Teil dabei; Zauber und Nutzungen mit Seitentitel.
+    const gone = { 'own/o1/name': en(null, 5), 'own/o1/kind': en(null, 5) };
+    const history = [{ path: 'own/o1/name', v: 'Feuerpeitsche', s: { at: 2, n: 0, by: 'p' }, replacedAt: 5 }];
+    const pageTitle = (id: string) => (id === 'sp-1' ? 'Magisches Geschoss' : id === 'ft-1' ? 'Kampfrausch' : undefined);
+    expect(pathLabel('own/o1/dmg', FIELDS, gone, { history })).toBe('Eigener Eintrag · Feuerpeitsche · Schaden');
+    expect(pathLabel('own/o1/kind', FIELDS, gone, { history })).toBe('Eigener Eintrag · Feuerpeitsche · Art');
+    expect(pathLabel('spell/sp-1', FIELDS, e, { pageTitle })).toBe('Zauber von Hand · Magisches Geschoss');
+    expect(pathLabel('use/ft-1/rage', FIELDS, e, { pageTitle })).toBe('Nutzungen · Kampfrausch');
+    expect(pathLabel('umax/ft-1/rage', FIELDS, e, { pageTitle })).toBe('Nutzungen (Höchstzahl) · Kampfrausch');
     expect(valueText({ cur: 3, max: 9 })).toBe('3 / 9');
     expect(valueText(null)).toBe('(entfernt)');
     expect(valueText(1.5)).toBe('1,5');

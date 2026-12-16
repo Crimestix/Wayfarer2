@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { isCharPath, type CharEntries } from './charDoc';
 import { B, buildView, classLevels, equipItemId, equipItemPrefix, parseBuildPath } from './build';
 import { isItemId, SKILLS } from './sheet';
-import { duplicateChoiceIds, emptyRule, reviveRuleBlock, reviveRuleBlockData, SKILL_KEYS } from './ruleBlocks';
+import { duplicateChoiceIds, emptyRule, reviveEffect, reviveRuleBlock, reviveRuleBlockData, SKILL_KEYS } from './ruleBlocks';
 import { RULES_WORLD, STURMRUFER } from './__fixtures__/rulesWorld';
 import { rulesLookup } from './rulesPackage';
 
@@ -87,5 +87,30 @@ describe('Testwelt', () => {
     const r = rulesLookup(RULES_WORLD);
     expect(r.withVariant('class').map((p) => p.title)).toEqual(['Sturmrufer']);
     expect(r.children(STURMRUFER).map((p) => p.title)).toEqual(['Sturmzeichen', 'Himmelsgabe', 'Sturmauge', 'Attributswerterhöhung', 'Zirkel des Hagels']);
+  });
+});
+
+describe('Wirkungen fürs Spielen', () => {
+  it('Nutzungen: Kennung Pflicht, Anzahl Zahl/Spalte/Attribut/ÜB, Rast und Teilrückgabe', () => {
+    expect(reviveEffect({ t: 'uses', id: 'rage', label: 'Kampfrausch', count: { column: 'c-rages' }, rest: 'long', shortRegain: 1 })).toEqual({ t: 'uses', id: 'rage', label: 'Kampfrausch', count: { column: 'c-rages' }, rest: 'long', shortRegain: 1 });
+    expect(reviveEffect({ t: 'uses', id: 'x', count: { ability: 'cha' }, rest: 'short' })).toEqual({ t: 'uses', id: 'x', count: { ability: 'cha' }, rest: 'short' });
+    expect(reviveEffect({ t: 'uses', id: 'x', count: { pb: true } })).toEqual({ t: 'uses', id: 'x', count: { pb: true }, rest: 'long' });
+    expect(reviveEffect({ t: 'uses', id: 'x', count: { perLevel: 5 } })).toEqual({ t: 'uses', id: 'x', count: { perLevel: 5 }, rest: 'long' });
+    expect(reviveEffect({ t: 'uses', id: 'x', count: { perLevel: 0 } })).toEqual({ t: 'uses', id: 'x', count: 1, rest: 'long' });
+    expect(reviveEffect({ t: 'uses', id: 'x', count: 'viele', shortRegain: 0 })).toEqual({ t: 'uses', id: 'x', count: 1, rest: 'long' });
+    expect(reviveEffect({ t: 'uses', id: 'kein gültiger name!', count: 1 })).toBeNull();
+    expect(reviveEffect({ t: 'uses', count: 1 })).toBeNull();
+  });
+
+  it('Aktion, Rettungswurf-Hinweis, Angriff, Angriffe je Aktion, Zustandsimmunität, Anfälligkeit', () => {
+    expect(reviveEffect({ t: 'action' })).toEqual({ t: 'action', activation: 'action' });
+    expect(reviveEffect({ t: 'action', activation: 'reaction', uses: 'x' })).toEqual({ t: 'action', activation: 'reaction', uses: 'x' });
+    expect(reviveEffect({ t: 'saveNote', abilities: ['dex', 'nope'], text: 'Vorteil' })).toMatchObject({ t: 'saveNote', abilities: ['dex'], text: 'Vorteil' });
+    expect(reviveEffect({ t: 'saveNote', abilities: 'all', text: '+2' })).toMatchObject({ abilities: 'all' });
+    expect(reviveEffect({ t: 'attack', name: 'Klauen', ability: 'best', damage: '1W6 Hieb', range: '1,5 m' })).toMatchObject({ t: 'attack', ability: 'best' });
+    expect(reviveEffect({ t: 'extraAttack', count: 3 })).toEqual({ t: 'extraAttack', count: 3 });
+    expect(reviveEffect({ t: 'extraAttack', count: 0 })).toBeNull();
+    expect(reviveEffect({ t: 'conditionImmune', conditions: ['charmed', 'x'] })).toEqual({ t: 'conditionImmune', conditions: ['charmed'] });
+    expect(reviveEffect({ t: 'resist', damage: ['fire'], vulnerable: true })).toMatchObject({ t: 'resist', damage: ['fire'], vulnerable: true });
   });
 });

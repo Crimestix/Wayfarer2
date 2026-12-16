@@ -1,0 +1,122 @@
+/* Linke Spalte (Teil A): Rettungswürfe, Sinne, Übungen und Sprachen, weitere Werte. */
+
+.cs-sense {
+  min-width: 34px;
+  text-align: center;
+  font-weight: 650;
+}
+
+.cs-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 12px;
+  margin: 0;
+}
+
+.cs-grid-row {
+  min-width: 0;
+}
+
+.cs-grid-row.cs-wide {
+  grid-column: 1 / -1;
+}
+
+.cs-grid dt {
+  font-size: 12px;
+  color: var(--cs-text-2);
+  padding: 4px 0 0;
+}
+
+.cs-grid dd {
+  margin: 0 0 0 -8px;
+}
+
+.cs-value {
+  display: inline-block;
+  padding: 6px 8px;
+}
+
+.cs-grid .cs-rule {
+  margin: 2px 0 0;
+}
+
+/* Rettungswürfe 2×3 */
+.cs-saves {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cs-save {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 40px;
+  padding: 0 8px 0 4px;
+  border: 1px solid var(--cs-line);
+  border-radius: 6px;
+}
+
+.cs-save .cs-dot {
+  margin-left: 0;
+  width: 30px;
+  height: 30px;
+}
+
+.cs-save .cs-dot::after {
+  inset: 9px;
+}
+
+.cs-save-name {
+  flex: 1;
+  font-size: 14px;
+  color: var(--cs-text-2);
+}
+
+.cs-save-notes {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--cs-text-2);
+}
+
+.cs-save-notes li + li {
+  margin-top: 4px;
+}
+
+.cs-save-tag {
+  font-weight: 600;
+  color: var(--cs-text);
+}
+
+.cs-sense-extra {
+  white-space: normal;
+}
+
+/* Übungen und Training */
+.cs-profs {
+  margin: 0;
+}
+
+.cs-prof-group {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--cs-line);
+}
+
+.cs-prof-group:last-child {
+  border-bottom: none;
+}
+
+.cs-prof-group dt {
+  font-size: 12px;
+  color: var(--cs-text-2);
+}
+
+.cs-prof-group dd {
+  margin: 0;
+  font-size: 14px;
+}
