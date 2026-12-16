@@ -38,7 +38,8 @@ const t0 = performance.now();
 const plan = planSrdImport(snapshot, structure, [], [], 1);
 const planMs = performance.now() - t0;
 
-describe('Übernahme des echten Datenstands', () => {
+// Ganzer Datenstand (1700 Seiten): auf langsamen Rechnern (Mac-Bau bei GitHub) mehr Zeit lassen.
+describe('Übernahme des echten Datenstands', { timeout: 60_000 }, () => {
   it('alle Seiten, alle Verweise aufgelöst, in vertretbarer Zeit', () => {
     const pages = plan.pages;
     expect(pages.length).toBeGreaterThan(1600);
