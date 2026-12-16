@@ -49,21 +49,38 @@ export function slotsAtCasterLevel(casterLevel: number): { grade: number; max: n
 // ---------------------------------------------------------------- Spalten des Stufen-Blocks
 
 const SLOT_ID = /^srd521-c-slot-([1-9])$/;
-const SLOT_NAME = /^Zauberplätze ([1-9])\. Grad$/;
+/** Wort vor der Zahl, das eine Zauberplatz-Spalte ausweist („Spell Slots per Spell Level 1“, „Zauberplätze 1. Grad“). */
+const SLOT_WORD = /spell\s*slots?|slots?\b|zauberpl(?:ä|ae)tze|pl(?:ä|ae)tze/i;
 
-/** Spalten „Zauberplätze n. Grad“ eines Stufen-Blocks (feste SRD-Kennung oder Name). */
+/**
+ * Grad einer Zauberplatz-Spalte nach ihrem Namen: „Zauberplätze 1. Grad“, „1“, „1st“, „1.“, „Spell Slots per Spell
+ * Level 1st“ (eingefügte Tabellen aus D&D Beyond oder einem PDF). null = keine Zauberplatz-Spalte.
+ */
+export function slotGradeOfName(name: string): number | null {
+  const t = name.trim().replace(/\s+/g, ' ');
+  const m = /^(?:(.*?) )?([1-9])(?:st|nd|rd|th|\.)?(?: (?:grad(?:es)?|level))?$/i.exec(t);
+  if (!m) return null;
+  const pre = m[1] ?? '';
+  return pre === '' || SLOT_WORD.test(pre) ? Number(m[2]) : null;
+}
+
+/** Spalten „Zauberplätze n. Grad“ eines Stufen-Blocks (feste SRD-Kennung oder Name, auch englisch eingefügt). */
 export function slotColumns(l: Levels): { grade: number; id: string }[] {
   return l.columns.flatMap((c) => {
-    const m = SLOT_ID.exec(c.id) ?? SLOT_NAME.exec(c.name.trim());
-    return m ? [{ grade: Number(m[1]), id: c.id }] : [];
+    const m = SLOT_ID.exec(c.id);
+    const grade = m ? Number(m[1]) : slotGradeOfName(c.name);
+    return grade !== null ? [{ grade, id: c.id }] : [];
   });
 }
 
-/** Paktmagie: Spalten „Zauberplätze“ (Anzahl) und „Grad der Plätze“; null = keine Paktmagie. */
+const PACT_LEVEL = /^(?:grad der plätze|slot level)$/i;
+const PACT_COUNT = /^(?:zauberplätze|spell slots|pact slots)$/i;
+
+/** Paktmagie: Spalten „Zauberplätze“ (Anzahl) und „Grad der Plätze“ (auch „Spell Slots“/„Slot Level“); null = keine Paktmagie. */
 export function pactColumns(l: Levels): { count: string; level: string } | null {
-  const level = l.columns.find((c) => c.id === 'srd521-c-slot-level' || c.name.trim() === 'Grad der Plätze');
+  const level = l.columns.find((c) => c.id === 'srd521-c-slot-level' || PACT_LEVEL.test(c.name.trim()));
   if (!level) return null;
-  const count = l.columns.find((c) => c.id === 'srd521-c-pact-slots' || (c.name.trim() === 'Zauberplätze' && c.id !== level.id));
+  const count = l.columns.find((c) => c.id === 'srd521-c-pact-slots' || (PACT_COUNT.test(c.name.trim()) && c.id !== level.id));
   return count ? { count: count.id, level: level.id } : null;
 }
 

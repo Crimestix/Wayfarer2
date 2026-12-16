@@ -13,7 +13,10 @@ import { planPasteImport } from './pastePlan';
 import { subclassCount, targetForAllSubclasses } from './pasteView';
 import { castingTimeDe, spellLevelLine } from './pasteRules';
 import type { PasteDraftSet, PasteEntry, PasteKind } from './pasteTypes';
-import { reviveRuleBlock } from './ruleBlocks';
+import { highestSlotLevel } from './character';
+import type { Levels } from './levels';
+import { casterShareOf, classCasting, multiclassSlots } from './multiclass';
+import { reviveRuleBlock, type RuleBlock } from './ruleBlocks';
 import { canonical } from './srdImport';
 import type { DocNode, Page, ShelfArea } from './types';
 
@@ -258,6 +261,9 @@ describe('D&D-Beyond-Gerüst', () => {
     ...campaign(),
     page('cls-kaempfer', 'Kämpfer', 'rules', { parentId: 'srd521-group-classes', aliases: ['Fighter'], order: 1 }),
     page('cls-kaempfer-sub', 'Kämpfer-Unterklasse', 'rules', { parentId: 'cls-kaempfer', aliases: ['Fighter Subclass'], order: 50 }),
+    page('cls-schurke', 'Schurke', 'rules', { parentId: 'srd521-group-classes', aliases: ['Rogue'], order: 3 }),
+    page('cls-schurke-sub', 'Schurken-Unterklasse', 'rules', { parentId: 'cls-schurke', aliases: ['Rogue Subclass'], order: 50 }),
+    page('cls-magier', 'Magier', 'rules', { parentId: 'srd521-group-classes', aliases: ['Wizard'], order: 4 }),
   ];
   const parse = (html: string): PasteEntry[] => pasteEntries(pasteParse(htmlTreeFromDom(bodyOf(html)), bodyOf(html).textContent ?? ''));
   const setsFor = (entries: readonly PasteEntry[], pages: readonly Page[]): PasteDraftSet[] => {
@@ -298,6 +304,43 @@ describe('D&D-Beyond-Gerüst', () => {
     expect(textOf([ws])).toContain('Player’s Handbook');
   });
 
+  it('(b2) Drittel-Zauberer: Zaubertabelle in den Stufen-Block, Plätze zählen, Wahl der Zaubertricks und Zauber', () => {
+    const entries = parse(S.EN_DDB_THIRD_CASTER);
+    const sub = entries.find((e) => e.kind === 'subclass');
+    expect(sub?.title).toBe('Ink Pilferer');
+    expect(sub?.parentName).toBe('Rogue');
+    const sets = setsFor(entries, ddbCampaign());
+    const set = sets.find((s) => s.kind === 'subclass')!;
+    expect(set.target.parentId).toBe('cls-schurke-sub');
+    const top = set.drafts[0]!;
+    let lv: Levels | null = null;
+    for (const n of top.content.content ?? []) {
+      const data = n.attrs?.['data'] as { kind?: string; levels?: Levels } | undefined;
+      if (n.type === 'wwBlock' && data?.kind === 'levels' && data.levels) lv = data.levels;
+    }
+    expect(lv).not.toBeNull();
+    const levels = lv!;
+    expect(levels.columns.map((c) => c.name)).toEqual(['Merkmale', 'Zaubertricks', 'Vorbereitete Zauber', 'Zauberplätze 1. Grad', 'Zauberplätze 2. Grad', 'Zauberplätze 3. Grad']);
+    expect(levels.rows.map((r) => r.level)).toEqual([3, 4, 7, 9, 13]);
+    // Drittel-Zauberer: Plätze nach der eigenen Tabelle, in der Klassenkombination ein Drittel der Stufen.
+    expect(casterShareOf(levels)).toBe('third');
+    const cast = classCasting({ page: 'cls-schurke', level: 7 }, null, levels);
+    expect(multiclassSlots([cast]).slots).toEqual([{ grade: 1, max: 4 }, { grade: 2, max: 2 }]);
+    expect(highestSlotLevel(levels, 7)).toBe(2);
+    // Die Tabelle steht nicht doppelt im Merkmal; das Merkmal bringt die Wahlen nach den Spalten.
+    const cast3 = set.drafts.find((d) => d.title === 'Spellcasting')!;
+    expect((cast3.content.content ?? []).some((n) => n.type === 'table')).toBe(false);
+    const rule = (cast3.content.content ?? []).map((n) => (n.attrs?.['data'] as { kind?: string; rule?: RuleBlock } | undefined)).find((d) => d?.kind === 'rule')?.rule;
+    expect(rule?.variant).toBe('feature');
+    const cantripCol = levels.columns.find((c) => c.name === 'Zaubertricks')!.id;
+    const preparedCol = levels.columns.find((c) => c.name === 'Vorbereitete Zauber')!.id;
+    expect(rule?.choices).toEqual([
+      { id: 'cantrips', label: 'Zaubertricks', count: { column: cantripCol }, from: { from: 'spells', minLevel: 0, maxLevel: 0, mode: 'known', classPage: 'cls-magier', ability: 'int' } },
+      { id: 'spells', label: 'Vorbereitete Zauber', count: { column: preparedCol }, from: { from: 'spells', minLevel: 1, maxLevel: 9, mode: 'prepared', classPage: 'cls-magier', ability: 'int' } },
+    ]);
+    expect(reviveRuleBlock(JSON.parse(JSON.stringify(rule)))).toEqual(rule);
+  });
+
   it('(b) einzelne Unterklasse ohne Überschrift „Subclasses“: Klasse aus dem Text geschlossen', () => {
     const [e, ...rest] = parse(S.EN_DDB_SINGLE_SUBCLASS);
     expect(rest).toEqual([]);
@@ -326,7 +369,7 @@ describe('D&D-Beyond-Gerüst', () => {
     expect(top).not.toContain('"text":"Core Tinkerer Traits"');
     expect(top).not.toContain('D6 per Tinkerer level');
     expect(strings(sets[0]!.drafts[0]!.blocks)).toContain('D6 per Tinkerer level');
-    expect(top).toContain('Spell Slots per Spell Level');
+    expect(top).toContain('Zauberplätze 2. Grad');
     expect(levelsOf(sets[0]!.drafts[0]!)?.map((r) => r.level)).toEqual([1, 2, 3, 5]);
     // Unterklassen kommen unter die neue Sammelseite „Tinkerer Subclass“ der neuen Klasse aus demselben Einfügen.
     const collection = sets[0]!.drafts.find((d) => d.title === 'Tinkerer Subclass')!.id;

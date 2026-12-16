@@ -261,6 +261,33 @@ export const EN_DDB_SINGLE_SUBCLASS = ddbSub('Hollow Blade', `
 <h4>Level 7: Ringing Parry</h4>
 <p>As a Reaction, you can add 2 to your Armor Class against one attack. Once you use this feature, you can't use it again until you finish a Short or Long Rest.</p>`);
 
+/** (b2) Drittel-Zauberer-Unterklasse: Zaubertabelle im Merkmal „Spellcasting“ mit zweizeiliger Kopfzeile wie bei D&D Beyond. */
+export const EN_DDB_THIRD_CASTER = `
+<h2>Rogue Subclasses</h2>
+${ddbSub('Ink Pilferer', `
+<p><em>Steal words right off the page.</em></p>
+<p>Ink Pilferers are Rogues who copy a few small spells into the lining of their coats.</p>
+<h4>Level 3: Spellcasting</h4>
+<p>You have learned to cast spells. Intelligence is your spellcasting ability for these spells. You choose them from the Wizard spell list.</p>
+<table>
+  <caption>Ink Pilferer Spellcasting</caption>
+  <thead>
+    <tr><th></th><th></th><th></th><th colspan="3">Spell Slots per Spell Level</th></tr>
+    <tr><th>Rogue Level</th><th>Cantrips</th><th>Prepared Spells</th><th>1</th><th>2</th><th>3</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>3</td><td>3</td><td>3</td><td>2</td><td>—</td><td>—</td></tr>
+    <tr><td>4</td><td>3</td><td>4</td><td>3</td><td>—</td><td>—</td></tr>
+    <tr><td>7</td><td>3</td><td>5</td><td>4</td><td>2</td><td>—</td></tr>
+    <tr><td>13</td><td>4</td><td>9</td><td>4</td><td>3</td><td>2</td></tr>
+  </tbody>
+</table>
+<h4>Level 3: Smudged Hand</h4>
+<p>You can cast a small trick of ink as a Bonus Action.</p>
+<h4>Level 9: Blotted Exit</h4>
+<p>You gain proficiency in the Sleight of Hand skill.</p>`)}
+`;
+
 /** Kopf einer Klassenseite: Titel „X Class Details“ und Tabelle „Core X Traits“ (Beschriftung mit H2 darin). */
 const ddbCore = (name: string, rows: [string, string][]): string => `
 <h1>${name} Class Details</h1>

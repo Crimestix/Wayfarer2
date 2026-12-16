@@ -582,3 +582,16 @@ Regeln (`pasteHtml.ts`, `pasteEntries.ts`, `pasteRules.ts`, `pastePages.ts`, `pa
   Klasse (`PasteDraftSet.parentName`); der Knopf erscheint erst ab zwei solchen Geschwistern (`subclassCount(sets, key)`).
 
 Tests: `pasteFlow.test.ts` („D&D-Beyond-Gerüst“ (a)–(d) und „Funde der zweiten Prüfung“), `pasteEntries.test.ts`, `pasteView.test.ts`.
+
+## 12. Zauberwirken in eingefügten Klassen und Unterklassen (16. 12. 2026)
+
+- Spalten einer eingefügten Stufentabelle bekommen feste Namen, die die Ableitung liest: „1“, „1st“, „Spell Slots per
+  Spell Level 1“ → „Zauberplätze 1. Grad“; „Cantrips“ → „Zaubertricks“; „Prepared Spells“ → „Vorbereitete Zauber“;
+  „Slot Level“/„Spell Slots“ (Paktmagie) → „Grad der Plätze“/„Zauberplätze“. Die Ableitung erkennt dieselben Namen
+  auch an schon früher eingefügten Seiten (`slotGradeOfName`).
+- Unterklasse mit Zaubertabelle (Drittel-Zauberer wie Arkaner Betrüger, Arkaner Ritter): die Tabelle wandert aus dem
+  Merkmal in den Stufen-Block der Unterklasse, neben die Spalte „Merkmale“ – damit zählen ihre Plätze (Drittel in der
+  Klassenkombination).
+- Das Merkmal „Spellcasting“/„Zauberwirken“ bekommt die Wahlen „Zaubertricks“ und „Vorbereitete Zauber“ nach diesen
+  Spalten; Zauberliste („Wizard spell list“) und Zauberattribut („Intelligence is your spellcasting ability“) aus dem
+  Text, sonst ein Hinweis.

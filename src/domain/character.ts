@@ -12,6 +12,7 @@ import { abilityMethodOf, B, parseBuildPath, BASE_SOURCE, BUILTIN_CHOICES, build
 import { isCharPath, P, viewOf, type CharEntries, type Json } from './charDoc';
 import { formatNumber } from './formula';
 import { cellOf as levelCell, cellLinks, type Levels } from './levels';
+import { cellNumber, pactColumns, slotColumns } from './multiclass';
 import {
   ABILITY_CAP,
   ABILITY_KEYS,
@@ -1187,18 +1188,15 @@ export function openPrerequisite(prerequisite: string, minLevel: number | undefi
  */
 export function highestSlotLevel(levels: Levels | null | undefined, classLevel: number): number | null {
   if (!levels) return null;
-  const grades = levels.columns.flatMap((c) => {
-    const m = /^srd521-c-slot-(\d)$/.exec(c.id) ?? /^Zauberplätze (\d)\. Grad$/.exec(c.name.trim());
-    if (m) return [{ id: c.id, grade: Number(m[1]) as number | null }];
-    return c.id === 'srd521-c-slot-level' || c.name.trim() === 'Grad der Plätze' ? [{ id: c.id, grade: null as number | null }] : [];
-  });
+  const pact = pactColumns(levels);
+  const grades: { id: string; grade: number | null }[] = [...slotColumns(levels), ...(pact ? [{ id: pact.level, grade: null }] : [])];
   if (!grades.length) return null;
   let max = 0;
   for (const r of levels.rows) {
     if (r.level > classLevel) continue;
     for (const g of grades) {
-      const v = r.cells[g.id];
-      if (typeof v !== 'number' || v <= 0) continue;
+      const v = cellNumber(levels, r.level, g.id);
+      if (v <= 0) continue;
       max = Math.max(max, g.grade ?? v);
     }
   }

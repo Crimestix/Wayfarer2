@@ -10,14 +10,16 @@ import { AREA_INFO } from './areas';
 import { blockSources, type BlockData } from './blocks';
 import { dropDerived } from './formula';
 import type { LevelCell, LevelColumn, LevelLink, LevelRow, Levels } from './levels';
+import { slotGradeOfName } from './multiclass';
 import { cloneJson } from './pages';
 import {
-  blockTexts, headerOf, inferRules, inlineText, levelOfCell, nameKey, PASTE_VALUE_LABELS, pagesNamed, splitList, uniquePage,
+  abilitiesIn, blockTexts, headerOf, inferRules, inlineText, levelOfCell, nameKey, PASTE_VALUE_LABELS, pagesNamed, splitList, uniquePage,
 } from './pasteRules';
 import type {
   InferredPart, PasteBlock, PasteChoice, PasteContext, PasteDraftSet, PasteDuplicate, PasteEntry, PasteFieldSet, PasteFieldSetKey, PasteHint,
   PasteInference, PasteInline, PasteKind, PasteTarget, PasteValue, PageDraft,
 } from './pasteTypes';
+import type { Choice, FeatureRule } from './ruleBlocks';
 import { srdFieldId, srdNameSlug } from './srdFormat';
 import { ruleBlockNode } from './srdRules';
 import type { StatValue, Stats } from './stats';
@@ -365,6 +367,78 @@ const isLevelTable = (b: PasteBlock): b is Extract<PasteBlock, { type: 'table' }
 const NUMERIC = /^[+−-]?\d+(?:[.,]\d+)?$/;
 const EMPTY_CELL = /^[—–-]?$/;
 
+/**
+ * Feste Namen für Spalten, die die Ableitung liest: Zauberplätze („1“, „1st“, „Spell Slots per Spell Level 1“ →
+ * „Zauberplätze 1. Grad“), Zaubertricks, vorbereitete Zauber, Paktmagie. Alles andere bleibt, wie es gedruckt ist.
+ */
+function canonicalColumn(name: string): string {
+  const g = slotGradeOfName(name);
+  if (g !== null) return `Zauberplätze ${g}. Grad`;
+  const t = name.trim();
+  if (/^(?:cantrips?(?: known)?|zaubertricks?(?: bekannt)?)$/i.test(t)) return 'Zaubertricks';
+  if (/^(?:prepared spells|spells prepared|vorbereitete zauber|spells known|bekannte zauber)$/i.test(t)) return 'Vorbereitete Zauber';
+  if (/^(?:slot level|grad der plätze)$/i.test(t)) return 'Grad der Plätze';
+  if (/^(?:spell slots|pact slots)$/i.test(t)) return 'Zauberplätze';
+  return name;
+}
+
+/** Hat die Tabelle Spalten zum Zauberwirken (Plätze, Zaubertricks, vorbereitete Zauber)? */
+const isSpellTable = (b: Extract<PasteBlock, { type: 'table' }>): boolean =>
+  (b.head ?? []).some((c) => {
+    const n = canonicalColumn(inlineText(c));
+    return n === 'Zaubertricks' || n === 'Vorbereitete Zauber' || n.startsWith('Zauberplätze');
+  });
+
+/** Stufentabelle einer Unterklasse mit Spalten zum Zauberwirken: im Einleitungstext oder in einem Merkmal. */
+function subclassSpellTable(entry: PasteEntry): { part: number | null; index: number; table: Extract<PasteBlock, { type: 'table' }> } | null {
+  const find = (blocks: readonly PasteBlock[]): number => blocks.findIndex((b) => isLevelTable(b) && isSpellTable(b));
+  const ii = find(entry.intro);
+  if (ii >= 0) return { part: null, index: ii, table: entry.intro[ii] as Extract<PasteBlock, { type: 'table' }> };
+  for (let p = 0; p < entry.parts.length; p++) {
+    const i = find(entry.parts[p]!.blocks);
+    if (i >= 0) return { part: p, index: i, table: entry.parts[p]!.blocks[i] as Extract<PasteBlock, { type: 'table' }> };
+  }
+  return null;
+}
+
+const SPELLCASTING_PART = /^(?:spellcasting|zauberwirken|zauberei)$/i;
+
+/**
+ * Wahlen „Zaubertricks“ und „Vorbereitete Zauber“ nach den Spalten des Stufen-Blocks – für das Merkmal „Spellcasting“
+ * einer eingefügten Klasse oder Unterklasse. Die Zauberliste („Wizard spell list“) und das Zauberattribut („Intelligence
+ * is your spellcasting ability“) kommen aus dem Text, wenn sie dort stehen; sonst ein Hinweis.
+ */
+function spellChoices(levels: Levels, text: string, ctx: PasteContext, hints: PasteHint[]): Choice[] {
+  const col = (name: string) => levels.columns.find((c) => c.name === name)?.id;
+  const cantrips = col('Zaubertricks');
+  const prepared = col('Vorbereitete Zauber');
+  if (!cantrips && !prepared) return [];
+  const listName = /\b(?:the\s+)?([A-Z][\w’'-]+)\s+spell\s+list\b/.exec(text)?.[1] ?? /Zauberliste\s+(?:des|der)\s+([A-ZÄÖÜ][\wäöüß-]+?)(?:s)?\b/.exec(text)?.[1] ?? null;
+  const listPage = listName ? (classPlace(ctx, listName)?.cls ?? null) : null;
+  const scText = /\b(\w+) is your spellcasting ability\b/i.exec(text)?.[1] ?? /\b(\w+) ist dein Attribut zum Zauberwirken\b/i.exec(text)?.[1] ?? '';
+  const ability = abilitiesIn(scText)[0];
+  if (!listPage) hints.push({ code: 'field-unsure', text: listName ? `Zauberliste „${listName}“ nicht gefunden – die Zauberwahl bietet alle Zauber an.` : 'Keine Zauberliste genannt – die Zauberwahl bietet alle Zauber an.', at: 'spells' });
+  if (!ability) hints.push({ code: 'field-unsure', text: 'Zauberattribut nicht erkannt – bitte im Regelbaustein „Zauberwirken“ prüfen.', at: 'spells' });
+  const base = (minLevel: number, maxLevel: number, mode: 'known' | 'prepared') => ({
+    from: 'spells' as const, minLevel, maxLevel, mode, ...(listPage ? { classPage: listPage.id } : {}), ...(ability ? { ability } : {}),
+  });
+  const out: Choice[] = [];
+  if (cantrips) out.push({ id: 'cantrips', label: 'Zaubertricks', count: { column: cantrips }, from: base(0, 0, 'known') });
+  if (prepared) out.push({ id: 'spells', label: 'Vorbereitete Zauber', count: { column: prepared }, from: base(1, 9, 'prepared') });
+  return out;
+}
+
+/** Stufen-Blöcke zusammenlegen (Merkmale der Unterklasse + ihre Zaubertabelle): Spalten nebeneinander, Zeilen je Stufe. */
+function mergeLevels(a: Levels, b: Levels): Levels {
+  const rows = new Map<number, LevelRow>();
+  for (const r of [...a.rows, ...b.rows]) {
+    const cur = rows.get(r.level);
+    rows.set(r.level, { level: r.level, cells: { ...(cur?.cells ?? {}), ...r.cells } });
+  }
+  const list = [...rows.values()].sort((x, y) => x.level - y.level);
+  return { title: a.title || b.title, first: list[0]?.level ?? 1, last: 20, columns: [...a.columns, ...b.columns.filter((c) => !a.columns.some((x) => x.id === c.id))], rows: list };
+}
+
 function levelsFrom(
   pageId: string,
   table: Extract<PasteBlock, { type: 'table' }>,
@@ -383,7 +457,7 @@ function levelsFrom(
     return id;
   };
   for (let j = 1; j < width; j++) {
-    const name = head[j]!;
+    const name = canonicalColumn(head[j]!);
     const texts = table.rows.map((r) => inlineText(r[j] ?? []));
     const filled = texts.filter((t) => !EMPTY_CELL.test(t));
     if (/class features|klassenmerkmale|^features$|^merkmale$/i.test(name)) {
@@ -567,11 +641,16 @@ export function entryToPages(entry: PasteEntry, ctx: PasteContext): PasteDraftSe
       const partIds = entry.parts.map(() => ctx.makeId());
       const named = entry.parts.map((p, i) => ({ name: p.name, id: partIds[i]! }));
       const drop = new Set(consumed);
+      /** Stufen-Block der Seite (für die Zauberwahl) und das Merkmal, in dessen Text die Zaubertabelle stand. */
+      let pageLevels: Levels | null = null;
+      let tablePart: number | null = null;
+      const partDrop = new Map<number, number>();
       if (entry.kind === 'class') {
         const ti = entry.intro.findIndex(isLevelTable);
         const table = ti >= 0 ? entry.intro[ti] : undefined;
         if (table && isLevelTable(table)) {
-          content.push(blockNode({ id: `${id}-levels`, kind: 'levels', levels: levelsFrom(id, table, named, hints) }));
+          pageLevels = levelsFrom(id, table, named, hints);
+          content.push(blockNode({ id: `${id}-levels`, kind: 'levels', levels: pageLevels }));
           drop.add(ti);
         } else if (entry.intro.some((b) => b.type === 'table' && b.rows.some((r) => levelOfCell(inlineText(r[0] ?? [])) !== null))) {
           hints.push({ code: 'table-unsure', text: 'Stufentabelle nicht sicher erkannt – sie bleibt als Tabelle im Text.', at: 'levels' });
@@ -579,9 +658,24 @@ export function entryToPages(entry: PasteEntry, ctx: PasteContext): PasteDraftSe
       }
       // Unterklasse: Stufen-Block wie beim SRD – je Stufe Verweise auf die Merkmal-Unterseiten.
       if (entry.kind === 'subclass') {
-        const lv = subclassLevels(entry, named);
+        let lv = subclassLevels(entry, named);
+        // Drittel-Zauberer (Arkaner Betrüger …): die Zaubertabelle kommt in den Stufen-Block, damit die Plätze zählen.
+        const st = subclassSpellTable(entry);
+        if (st) {
+          const spell = levelsFrom(id, st.table, named, hints);
+          lv = lv ? mergeLevels(lv, spell) : { ...spell, title: entry.title, first: spell.rows[0]?.level ?? 1 };
+          if (st.part === null) drop.add(st.index);
+          else partDrop.set(st.part, st.index);
+          tablePart = st.part;
+        }
         if (lv) content.push(blockNode({ id: `${id}-levels`, kind: 'levels', levels: lv }));
+        pageLevels = lv;
       }
+      // Merkmal „Spellcasting“: Wahlen der Zaubertricks und Zauber nach den Spalten des Stufen-Blocks.
+      const castPart = pageLevels ? (entry.parts.findIndex((p) => SPELLCASTING_PART.test(p.name.trim())) >= 0 ? entry.parts.findIndex((p) => SPELLCASTING_PART.test(p.name.trim())) : tablePart) : null;
+      const castChoices = pageLevels && castPart !== null && castPart >= 0
+        ? spellChoices(pageLevels, entry.parts[castPart]!.blocks.flatMap(blockTexts).join(' '), ctx, hints)
+        : [];
       content.push(...pasteBlocksToDoc(without(entry.intro, drop)));
       const feat = templateFor(ctx, 'feature');
       // Ein Kasten nach dem letzten Merkmal (höhere Überschrift ohne „Level n:“, z. B. eine Erzählung zur Unterklasse)
@@ -596,7 +690,15 @@ export function entryToPages(entry: PasteEntry, ctx: PasteContext): PasteDraftSe
         }
         const pv: PasteValue[] = p.level !== null ? [{ key: 'feature-levels', value: String(p.level), sure: 'sure', quote: `${p.level}` }] : [];
         const v = valuesOut(pid, 'feature', pv, ctx, entry.kind, hints);
-        const nodes: DocNode[] = [...v.nodes, ...(ip ? [ruleBlockNode({ blockId: `${pid}-rule`, rule: ip.rule.rule })] : []), ...pasteBlocksToDoc(p.blocks)];
+        let rule = ip?.rule.rule;
+        if (i === castPart && castChoices.length) {
+          const own: FeatureRule = rule?.variant === 'feature' ? { ...rule, choices: [...rule.choices] } : { variant: 'feature', levels: p.level !== null ? [p.level] : [], effects: [], choices: [] };
+          for (const c of castChoices) if (!own.choices.some((x) => x.id === c.id)) own.choices.push(c);
+          rule = own;
+        }
+        const dropAt = partDrop.get(i);
+        const blocks = dropAt === undefined ? p.blocks : p.blocks.filter((_b, k) => k !== dropAt);
+        const nodes: DocNode[] = [...v.nodes, ...(rule ? [ruleBlockNode({ blockId: `${pid}-rule`, rule })] : []), ...pasteBlocksToDoc(blocks)];
         drafts.push({ id: pid, parentDraft: id, order: (p.level ?? 0) * 100 + i, title: p.name, icon: feat.icon, content: docOf(nodes), blocks: v.blocks, kindIds: feat.kindIds, aliases: [] });
       });
       break;
