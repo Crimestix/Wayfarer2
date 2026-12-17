@@ -11670,3 +11670,128 @@ path.map-plain {
   margin: 0 0 8px;
   font-size: 12px;
 }
+
+/* Großimport aus Dateien */
+.paste-import-files {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.paste-import-files.is-over {
+  border-color: var(--gold);
+  background: var(--gold-soft);
+}
+
+.paste-import-files-buttons {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+
+.paste-import-summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 0 8px;
+  font-size: 13px;
+}
+
+.paste-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 8px 4px;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.paste-group svg {
+  transform: rotate(180deg);
+  transition: transform 0.12s;
+}
+
+.paste-group svg.is-open {
+  transform: rotate(-90deg);
+}
+
+.paste-group .muted {
+  font-weight: 400;
+}
+
+/* Aus Open5e */
+.open5e-picker {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.open5e-docs {
+  max-height: 200px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 6px 0;
+}
+
+.open5e-doc {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.open5e-doc:hover {
+  background: var(--hover);
+}
+
+.open5e-doc input {
+  margin-top: 3px;
+}
+
+.open5e-doc-main {
+  display: flex;
+  flex-direction: column;
+}
+
+.open5e-doc-main .muted {
+  font-size: 12px;
+}
+
+.open5e-kinds {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 13px;
+}
+
+.open5e-spacer {
+  flex: 1;
+}
+
+.paste-import:not(.is-review) {
+  max-height: calc(84vh - 110px);
+  overflow-y: auto;
+}
+
+.paste-import-field.is-small {
+  min-height: 70px;
+  height: 70px;
+}

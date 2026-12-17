@@ -24,6 +24,7 @@ import {
   undoFinishedLevelChanges,
   undoLastLevelChanges,
   withHpFollow,
+  withRuleHpFollow,
 } from './levelUp';
 import { rulesLookup } from './rulesPackage';
 import { stampChanges, type CharChanges } from './sheet';
@@ -415,6 +416,26 @@ describe('Prüfer-Funde: Kopf-Hinweise, TP je Klassenstufe, TP-Vorrat folgt dem 
     for (let i = 0; i < 4; i++) e = up(e, RUNENLESER, 3);
     // Klingenwächter 3 / Runenleser 4 = Stufe 7: weiterhin +3, nicht +7.
     expect(deriveCharacter(r, e).hp.max - deriveCharacter(rules, e).hp.max).toBe(3);
+  });
+
+  it('withRuleHpFollow: Höchstzahl auf dem Regelwert folgt einer Regeländerung (Kon), eigene bleibt, Zähler ändern nichts', () => {
+    const fields = [{ id: 'tp', name: 'TP', type: 'pool' as const }];
+    const base = hero(KLINGENWAECHTER);
+    const rule = deriveCharacter(rules, base).hp.max;
+    const con = buildView(base).base.con ?? 10;
+    const up2 = { [B.abilityBase('con')]: con + 2 };
+    const raised = deriveCharacter(rules, apply(base, up2)).hp.max;
+    expect(raised).toBeGreaterThan(rule);
+    const full = apply(base, { [P.value('tp')]: { cur: rule, max: rule } });
+    expect(withRuleHpFollow(rules, fields, full, up2)).toEqual({ ...up2, [P.value('tp')]: { cur: raised, max: raised } });
+    const hurt = apply(base, { [P.value('tp')]: { cur: 3, max: rule } });
+    expect(withRuleHpFollow(rules, fields, hurt, up2)).toEqual({ ...up2, [P.value('tp')]: { cur: 3, max: raised } });
+    // Zurück: verletzt über der neuen Höchstzahl wird gekappt.
+    const highHurt = apply(apply(base, up2), { [P.value('tp')]: { cur: raised - 1, max: raised } });
+    expect(withRuleHpFollow(rules, fields, highHurt, { [B.abilityBase('con')]: con })).toEqual({ [B.abilityBase('con')]: con, [P.value('tp')]: { cur: Math.min(raised - 1, rule), max: rule } });
+    const own = apply(base, { [P.value('tp')]: { cur: 50, max: 50 } });
+    expect(withRuleHpFollow(rules, fields, own, up2)).toEqual(up2);
+    expect(withRuleHpFollow(rules, fields, full, { 'use/x/y': 1 })).toEqual({ 'use/x/y': 1 });
   });
 
   it('withHpFollow: Stufe mit Wurf hebt einen vollen Vorrat gleich mit; verletzt bleibt er', () => {

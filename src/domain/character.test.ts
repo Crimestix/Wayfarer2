@@ -29,7 +29,7 @@ import {
   type Derived,
 } from './character';
 import type { CharacterFieldSet } from './playerProtocol';
-import type { Effect, RuleBlock } from './ruleBlocks';
+import { usesKey, type Effect, type RuleBlock } from './ruleBlocks';
 import { rulesLookup, type RulesPage } from './rulesPackage';
 import { profChanges, sheetModel, stampChanges, valueChanges, type CharChanges } from './sheet';
 import type { SrdStructure } from './srdFormat';
@@ -740,6 +740,46 @@ describe('Wirkungen fürs Spielen (Nutzungen, Aktionen, Angriffe, Verteidigung)'
   });
 });
 
+describe('Heilen über eine Aktion (Wirkung action.heal)', () => {
+  // Wächter mit „Zweiter Atem“: 1W10 + Wächterstufe heilen, dazu ein Würfelvorrat „1 + Klassenstufe“ – erfundene Welt.
+  const world: RulesPage[] = FULL_WORLD.map((p) => {
+    if (p.id !== 'tw-srd-zweiter-atem') return p;
+    const effects: Effect[] = [
+      { t: 'uses', id: 'atem', label: 'Atem', count: 2, rest: 'long', shortRegain: 1 },
+      { t: 'action', activation: 'bonus', uses: 'atem', heal: { mode: 'roll', dice: '1W10', bonus: { classLevel: true } } },
+      { t: 'uses', id: 'licht', label: 'Licht', count: { perLevel: 1, plus: 1 }, rest: 'long' },
+    ];
+    const rule: RuleBlock = { variant: 'feature', levels: [1], choices: [], effects };
+    return { ...p, rules: [{ id: `${p.id}-rule`, rule }] };
+  });
+  const w = rulesLookup(world);
+  const at = (cls: string[]) => {
+    const ch: CharChanges = { [B.abilityBase('str')]: 16, [B.abilityBase('con')]: 14 };
+    cls.forEach((c, i) => (ch[B.level(i + 1)] = { cls: c, hp: i === 0 ? null : 6 }));
+    return deriveCharacter(w, apply({}, ch));
+  };
+
+  it('Stufe 7: die Aktion trägt die Heilwirkung und die Klassenstufe 7', () => {
+    const d = at(Array(7).fill(WAECHTER));
+    const a = d.play.actions.find((x) => x.page === 'tw-srd-zweiter-atem');
+    expect(a).toMatchObject({ activation: 'bonus', usesId: 'atem', heal: { mode: 'roll', dice: '1W10', bonus: { classLevel: true } }, classLevel: 7 });
+    const sd = sheetDerived(SET.fields, d, w);
+    expect(sd.play?.actions[0]?.heal).toEqual({ mode: 'roll', dice: '1W10', bonus: { classLevel: true } });
+  });
+
+  it('Vorrat „1 + Klassenstufe“: Stufe 7 → 8, Stufe 20 → 21', () => {
+    expect(at(Array(7).fill(WAECHTER)).play.uses.find((u) => u.id === 'licht')?.max).toBe(8);
+    expect(at(Array(20).fill(WAECHTER)).play.uses.find((u) => u.id === 'licht')?.max).toBe(21);
+  });
+
+  it('Klassenkombination: es zählt die Stufe der Klasse, nicht die Charakterstufe', () => {
+    const d = at([WAECHTER, WAECHTER, WAECHTER, STURMRUFER, STURMRUFER]);
+    expect(d.level).toBe(5);
+    expect(d.play.actions.find((x) => x.page === 'tw-srd-zweiter-atem')?.classLevel).toBe(3);
+    expect(d.play.uses.find((u) => u.id === 'licht')?.max).toBe(4);
+  });
+});
+
 describe('Feinschliff (Mängelliste 16. 12.)', () => {
   it('gleiche Gegenstände der Startausrüstung werden zusammengefasst', () => {
     expect(mergeEquipItems([{ page: 'tw-speer', name: 'Speer', qty: 1 }, { name: 'Seil', qty: 1 }, { page: 'tw-speer', name: 'Speer', qty: 2 }])).toEqual([
@@ -782,5 +822,69 @@ describe('Feinschliff (Mängelliste 16. 12.)', () => {
   it('Voraussetzung ohne Werte: kein Hinweis', () => {
     expect(multiclassRequirementHints(rules, [STURMRUFER, WAECHTER], () => null)).toEqual([]);
     expect(multiclassRequirementHints(rules, [STURMRUFER, WAECHTER], (k) => (k === 'wis' ? 12 : 14))).toEqual(['Voraussetzung für Sturmrufer: Weisheit 13 (jetzt 12).']);
+  });
+});
+
+describe('Voraussetzungen von Möglichkeiten einer Liste (WW-06, Anrufungen)', () => {
+  const RR = 'rr-runenrufer';
+  const opts = [
+    { id: 'a', label: 'Aschenschritt', text: 'Voraussetzung: Ab 5. Runenruferstufe', effects: [{ t: 'prof' as const, what: 'skill' as const, ids: ['arcana'] }] },
+    { id: 'b', label: 'Glutblick', minLevel: 2, effects: [] },
+    { id: 'c', label: 'Funkenbund', text: 'Voraussetzung: Ab 2. Runenruferstufe, Anrufung Aschenschritt', effects: [] },
+  ];
+  const world: RulesPage[] = [{
+    id: RR, title: 'Runenrufer', icon: 'file', parentId: null, order: 0, area: 'rules', kindIds: [], levels: null,
+    rules: [{ id: `${RR}-rule`, rule: { variant: 'class', hitDie: 8, primary: ['cha'], spellcasting: null, subclassLevel: 3, effects: [], equipment: [], choices: [{ id: 'rufe', label: 'Rufe', count: 2, at: [1], from: { from: 'list', options: opts } }] } }],
+  }];
+  const r = rulesLookup(world);
+  const hero = (lvl: number, picks: string[]): CharEntries =>
+    apply({}, chooseClassChanges({}, RR), Object.fromEntries(Array.from({ length: lvl - 1 }, (_, i) => [B.level(i + 2), { cls: RR, hp: 5 }])), { [B.choice(RR, 'rufe', 1)]: picks });
+  const state = (d: Derived) => d.choices.find((c) => c.choice.id === 'rufe')!;
+
+  it('Stufe 3 mit „Aschenschritt“: Hinweis an der Möglichkeit und unter Hinweise, Wirkung gilt weiter, nichts offen', () => {
+    const d = deriveCharacter(r, hero(3, ['a', 'c']));
+    const s = state(d);
+    expect(s.missing).toBe(0);
+    expect(s.options.find((o) => o.id === 'a')?.hint).toBe('Voraussetzung: verlangt Stufe 5 (jetzt 3)');
+    expect(s.options.find((o) => o.id === 'b')?.hint).toBeUndefined();
+    expect(s.options.find((o) => o.id === 'c')?.hint).toBeUndefined();
+    expect(d.hints).toContain('Rufe: „Aschenschritt“ – Voraussetzung: verlangt Stufe 5 (jetzt 3).');
+    expect(d.proficiencies.skills).toContain('arcana');
+  });
+
+  it('Stufe 5: kein Hinweis; „Funkenbund“ ohne „Aschenschritt“: Hinweis; Rückstufung behält die Wahl', () => {
+    const d5 = deriveCharacter(r, hero(5, ['a', 'b']));
+    expect(d5.hints.filter((h) => h.includes('Voraussetzung'))).toEqual([]);
+    const dc = deriveCharacter(r, hero(5, ['b', 'c']));
+    expect(state(dc).options.find((o) => o.id === 'c')?.hint).toBe('Voraussetzung: setzt Aschenschritt voraus');
+    const down = apply(hero(5, ['a', 'b']), { [B.level(5)]: null, [B.level(4)]: null });
+    expect(down[B.choice(RR, 'rufe', 1)]?.v).toEqual(['a', 'b']);
+    const d3 = deriveCharacter(r, down);
+    expect(d3.level).toBe(3);
+    expect(d3.hints.some((h) => h.includes('verlangt Stufe 5 (jetzt 3)'))).toBe(true);
+  });
+});
+
+describe('Nutzungen mit Kennung nach Teil-Nummer gelten je Seite (zwei eingefügte Talente mit „u0“)', () => {
+  const CLS = 'gf-klasse';
+  const A = 'gf-gluecksfunke';
+  const W = 'gf-werkbankkunst';
+  const pg = (p: Partial<RulesPage> & Pick<RulesPage, 'id' | 'title'>): RulesPage => ({ icon: 'file', parentId: null, order: 0, area: 'rules', kindIds: [], rules: [], levels: null, ...p });
+  const feat = (id: string, title: string, count: number, rest: 'long' | 'short'): RulesPage => pg({
+    id, title,
+    rules: [{ id: `${id}-rule`, rule: { variant: 'feat', category: 'general', prerequisite: '', repeatable: false, choices: [], effects: [{ t: 'uses', id: 'u0', label: title, count, rest }, { t: 'action', activation: 'bonus', uses: 'u0' }] } }],
+  });
+  const world: RulesPage[] = [
+    pg({ id: CLS, title: 'Funkenschmied', rules: [{ id: `${CLS}-rule`, rule: { variant: 'class', hitDie: 8, primary: ['int'], spellcasting: null, subclassLevel: 3, effects: [], equipment: [], choices: [{ id: 'feats', label: 'Talente', count: 2, from: { from: 'pages', variant: 'feat' } }] } }] }),
+    feat(A, 'Glücksfunke', 2, 'long'),
+    feat(W, 'Werkbankkunst', 1, 'short'),
+  ];
+  const r = rulesLookup(world);
+
+  it('zwei Zähler mit eigener Anzahl und Rast; jede Aktion zeigt ihren eigenen', () => {
+    const d = deriveCharacter(r, apply({}, chooseClassChanges({}, CLS), { [B.choice(CLS, 'feats', 1)]: [A, W] }));
+    expect(d.play.uses.map((u) => [u.source, u.id, u.max, u.rest])).toEqual([[A, 'u0', 2, 'long'], [W, 'u0', 1, 'short']]);
+    expect(d.play.actions.map((a) => [a.page, a.usesId])).toEqual([[A, `${A}#u0`], [W, `${W}#u0`]]);
+    expect(d.play.actions.map((a) => d.play.uses.find((u) => usesKey(u.source, u.id) === a.usesId)?.label)).toEqual(['Glücksfunke', 'Werkbankkunst']);
   });
 });

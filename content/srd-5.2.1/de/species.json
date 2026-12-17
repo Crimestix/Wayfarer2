@@ -1534,7 +1534,13 @@
      "rule": {
       "variant": "feature",
       "choices": [],
-      "effects": [],
+      "effects": [
+       {
+        "t": "restGain",
+        "rest": "long",
+        "what": "inspiration"
+       }
+      ],
       "levels": [
        1
       ]

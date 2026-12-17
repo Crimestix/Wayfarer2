@@ -18,6 +18,7 @@ import { createPortal } from 'react-dom';
 import { P, type CharEntries } from '../domain/charDoc';
 import type { SheetDerived } from '../domain/character';
 import type { CharacterFieldSet } from '../domain/playerProtocol';
+import { withRuleHpFollow } from '../domain/levelUp';
 import type { RulesLookup } from '../domain/rulesPackage';
 import { sheetModel, valueChanges, type CharChanges } from '../domain/sheet';
 import { parseDice, rollDice, sheetPlay, type RollResult } from '../domain/sheetPlay';
@@ -41,6 +42,7 @@ import { Features } from './tabs/Features';
 import { InventoryTab } from './tabs/Inventory';
 import { ItemPanel } from './tabs/ItemPanel';
 import { Notes } from './tabs/Notes';
+import { HealPanel } from './tabs/HealPanel';
 import { SpellbookPanel } from './tabs/SpellbookPanel';
 import { SpellPanel } from './tabs/SpellPanel';
 import { Spells } from './tabs/Spells';
@@ -126,9 +128,11 @@ export function CharacterSheet({ fieldSet, entries, onChange, imageUrl, onPickIm
 
   const commit = useCallback(
     (c: CharChanges) => {
-      if (Object.keys(c).length) onChange(c);
+      if (!Object.keys(c).length) return;
+      // Ändert die Änderung den Regelwert der TP (Gegenstand, Talent …), folgt eine darauf stehende Höchstzahl.
+      onChange(rules && fieldSet ? withRuleHpFollow(rules, fieldSet.fields, entries, c) : c);
     },
-    [onChange],
+    [onChange, rules, fieldSet, entries],
   );
   const close = useCallback(() => setPanel(null), []);
 
@@ -262,5 +266,7 @@ function PanelView({ s, req }: { s: SheetCtx; req: PanelRequest }) {
       return <RulePanel s={s} req={req} />;
     case 'spellbook':
       return <SpellbookPanel s={s} req={req} />;
+    case 'heal':
+      return <HealPanel s={s} req={req} />;
   }
 }

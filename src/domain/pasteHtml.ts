@@ -31,7 +31,7 @@ const DROPPED = new Set([
   'script', 'style', 'head', 'meta', 'link', 'button', 'svg', 'img', 'noscript', 'template', 'title', 'iframe',
   'object', 'video', 'audio', 'canvas', 'input', 'select', 'textarea', 'picture', 'source',
 ]);
-const KEPT_ATTRS = ['style', 'class', 'colspan', 'rowspan'] as const;
+const KEPT_ATTRS = ['style', 'class', 'colspan', 'rowspan', 'role'] as const;
 
 function childrenOf(node: DomLike): PasteHtmlNode[] {
   const out: PasteHtmlNode[] = [];
@@ -552,4 +552,76 @@ export function htmlRawText(root: PasteHtmlNode): string {
   };
   visit(root);
   return parts.join('').replace(INVISIBLE, '');
+}
+
+// ---------------------------------------------------------------- Ganze gespeicherte Seite (Großimport)
+
+/** Fallen auf einer ganzen gespeicherten Seite samt Inhalt weg (Menüs, Randspalten, Formulare). */
+const PAGE_NOISE_TAGS = new Set(['nav', 'aside', 'footer', 'form', 'dialog']);
+const PAGE_NOISE_ROLES = new Set(['navigation', 'banner', 'contentinfo', 'complementary', 'search', 'dialog', 'menu', 'menubar', 'toolbar']);
+/** Wörter in Klassennamen, die auf Seitenrahmen deuten („site-nav“, „cookie_banner“, „share-buttons“). */
+const PAGE_NOISE_WORDS = new Set([
+  'nav', 'navbar', 'navigation', 'menu', 'menus', 'footer', 'breadcrumb', 'breadcrumbs', 'sidebar', 'cookie', 'cookies',
+  'share', 'social', 'ad', 'ads', 'advert', 'advertisement', 'comment', 'comments', 'newsletter', 'popup', 'modal',
+]);
+/** Tags, deren Text als Inhalt zählt (für die dichteste Stelle). */
+const CONTENT_TAGS = new Set(['p', 'li', 'td', 'th', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'dd', 'pre']);
+
+function isPageNoise(node: Extract<PasteHtmlNode, { t: 'el' }>): boolean {
+  if (PAGE_NOISE_TAGS.has(node.tag)) return true;
+  if (PAGE_NOISE_ROLES.has((node.attrs.role ?? '').toLowerCase())) return true;
+  // Überschriften und ihre Gruppen nie nach Klassen (D&D Beyond: „subitems-list-details-header“).
+  if (node.tag in HEADINGS || node.tag === 'hgroup' || node.tag === 'table' || CONTENT_TAGS.has(node.tag)) return false;
+  return (node.attrs.class ?? '').split(/\s+/).some((cls) => cls !== '' && cls.toLowerCase().split(/[-_]+/).some((w) => PAGE_NOISE_WORDS.has(w)));
+}
+
+const hasHeading = (n: PasteHtmlNode): boolean => n.t === 'el' && (n.tag === 'h1' || n.tag === 'h2' || n.tag === 'h3' || n.children.some(hasHeading));
+
+function stripNoise(node: PasteHtmlNode): PasteHtmlNode | null {
+  if (node.t === 'text') return node;
+  if (isPageNoise(node)) return null;
+  // Kopf der Seite ohne eigene Überschrift (Logo, Anmelden …) fällt weg; ein Kopf mit dem Titel bleibt.
+  if (node.tag === 'header' && !hasHeading(node)) return null;
+  const children = node.children.map(stripNoise).filter((c): c is PasteHtmlNode => c !== null);
+  return { ...node, children };
+}
+
+/** Länge des Inhaltstexts (Text in Absätzen, Punkten, Zellen, Überschriften). */
+function contentLength(node: PasteHtmlNode, inside = false): number {
+  if (node.t === 'text') return inside ? node.text.replace(/\s+/g, '').length : 0;
+  const here = inside || CONTENT_TAGS.has(node.tag);
+  let sum = 0;
+  for (const c of node.children) sum += contentLength(c, here);
+  return sum;
+}
+
+function findMain(node: PasteHtmlNode): PasteHtmlNode | null {
+  if (node.t === 'text') return null;
+  if (node.tag === 'main' || (node.attrs.role ?? '').toLowerCase() === 'main') return node;
+  for (const c of node.children) {
+    const hit = findMain(c);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/**
+ * Ganze gespeicherte Webseite (Strg+S) → nur der Inhalt: `<main>` bzw. `role="main"`, sonst die tiefste Stelle, die
+ * noch fast allen Inhaltstext hält (≥ 80 %), z. B. das eine `<article>`. Menüs, Randspalten, Fußzeilen, Formulare,
+ * Rollen wie `navigation` und Rahmen-Klassen („site-nav“, „cookie-banner“) fallen weg. Für eingefügten Text aus der
+ * Zwischenablage gilt das nicht (dort ist schon nur das Markierte drin). Rein.
+ */
+export function htmlMainContent(root: PasteHtmlNode): PasteHtmlNode {
+  const cleaned = stripNoise(root) ?? { t: 'el', tag: 'body', attrs: {}, children: [] };
+  const main = findMain(cleaned);
+  if (main) return main;
+  let cur = cleaned;
+  for (;;) {
+    if (cur.t === 'text') return cur;
+    const total = contentLength(cur);
+    if (total === 0) return cur;
+    const next = cur.children.find((c) => contentLength(c, cur.t === 'el' && CONTENT_TAGS.has(cur.tag)) >= total * 0.8);
+    if (!next || next.t === 'text' || CONTENT_TAGS.has(next.tag)) return cur;
+    cur = next;
+  }
 }

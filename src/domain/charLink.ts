@@ -198,7 +198,7 @@ const ownName = (e: CharEntries, id: string, ctx: PathLabelCtx): string => {
   return typeof old === 'string' ? old.trim() : 'ohne Namen';
 };
 
-const ITEM_LABELS: Record<string, string> = { ref: 'Verweis', name: 'Name', qty: 'Menge', eq: 'angelegt', att: 'eingestimmt', note: 'Notiz', in: 'liegt in', wt: 'Gewicht', cost: 'Kosten', box: 'Behälter' };
+const ITEM_LABELS: Record<string, string> = { ref: 'Verweis', name: 'Name', qty: 'Menge', eq: 'angelegt', att: 'eingestimmt', note: 'Notiz', in: 'liegt in', wt: 'Gewicht', cost: 'Kosten', box: 'Behälter', base: 'Grundgegenstand' };
 
 /** Beschriftung eines Pfades für den Verlauf: „Stärke“, „Inventar · Seil · Menge“ … */
 export function pathLabel(path: string, fields: readonly StatField[], e: CharEntries, ctx: PathLabelCtx = {}): string {
@@ -218,6 +218,10 @@ export function pathLabel(path: string, fields: readonly StatField[], e: CharEnt
     case 'item': {
       const name = e[`inv/${p.item}/name`]?.v;
       return `Inventar · ${typeof name === 'string' && name.trim() ? name.trim() : 'Gegenstand'} · ${ITEM_LABELS[p.key] ?? p.key}`;
+    }
+    case 'itemPick': {
+      const name = e[`inv/${p.item}/name`]?.v;
+      return `Inventar · ${typeof name === 'string' && name.trim() ? name.trim() : 'Gegenstand'} · Wahl`;
     }
   }
 }

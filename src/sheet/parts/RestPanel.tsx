@@ -31,7 +31,7 @@ function ShortRest({ s }: { s: SheetCtx }) {
   const rollsOf = (r: HitDiceRow): number[] => readRolls(spend[r.classPage] ?? [], r.die);
   const all = rows.flatMap(rollsOf);
   const pre = shortRestPreviewHeal(all, con, m.hp);
-  const back = shortRestPreview(play);
+  const back = shortRestPreview(play, m.inspiration);
 
   const setCount = (r: HitDiceRow, n: number) => {
     const cur = spend[r.classPage] ?? [];
@@ -48,7 +48,7 @@ function ShortRest({ s }: { s: SheetCtx }) {
     setSpend({ ...spend, [r.classPage]: cur.map((x) => (x.trim() ? x : String(rollDice({ dice: [{ count: 1, sides: r.die }], bonus: 0 }, s.rand).total))) });
   };
   const finish = () => {
-    s.commit(shortRestChanges({ hp: m.hp, conMod: con, spend: rows.map((r) => ({ classPage: r.classPage, rolls: rollsOf(r) })), play, death: { ok: m.deathOk, fail: m.deathFail, stable: m.stable } }));
+    s.commit(shortRestChanges({ hp: m.hp, conMod: con, spend: rows.map((r) => ({ classPage: r.classPage, rolls: rollsOf(r) })), play, death: { ok: m.deathOk, fail: m.deathFail, stable: m.stable }, inspired: m.inspiration }));
     s.close();
   };
 

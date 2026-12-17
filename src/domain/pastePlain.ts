@@ -75,8 +75,8 @@ export function looseSpellLevel(text: string): { level: number; school: string; 
 }
 
 const ITEM_TYPES = [
-  'wondrous item', 'armor', 'armour', 'weapon', 'ring', 'potion', 'rod', 'scroll', 'staff', 'wand',
-  'wundersamer gegenstand', 'rüstung', 'waffe', 'trank', 'zepter', 'schriftrolle', 'stab', 'zauberstab',
+  'wondrous item', 'armor', 'armour', 'weapon', 'shield', 'ammunition', 'ring', 'potion', 'rod', 'scroll', 'staff', 'wand',
+  'wundersamer gegenstand', 'rüstung', 'waffe', 'schild', 'munition', 'trank', 'zepter', 'schriftrolle', 'stab', 'zauberstab',
 ];
 const RARITIES = [
   'very rare', 'uncommon', 'common', 'rare', 'legendary', 'artifact', 'rarity varies',

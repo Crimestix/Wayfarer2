@@ -186,8 +186,9 @@ export function SrdImportDialog({ onClose }: { onClose: () => void }) {
             ) : null}
             {backfill.length > 0 && (
               <p className="dialog-text">
-                {backfill.length === 1 ? 'Eine Seite hat' : `${backfill.length.toLocaleString('de-DE')} Seiten haben`} noch keine Regelbausteine für den Charakterbau
-                (Klasse, Spezies, Hintergrund, Talent, Fähigkeit). „Regelbausteine nachtragen“ fügt sie ein – dein Text bleibt, wie er ist.
+                {backfill.length === 1 ? 'Eine Seite hat' : `${backfill.length.toLocaleString('de-DE')} Seiten haben`} noch keine oder unbearbeitete ältere Regelbausteine für den
+                Charakterbau (Klasse, Spezies, Hintergrund, Talent, Fähigkeit – etwa Wachsam, Bogenschießen, Einfallsreich, Durchschnaufen und Handauflegen, die jetzt
+                rechnen). „Regelbausteine nachtragen“ fügt sie ein bzw. ergänzt sie – dein Text und selbst geänderte Bausteine bleiben, wie sie sind.
               </p>
             )}
             {!again && <p className="dialog-text muted">Die leeren Vorlagen sind für Eigenes: eine eigene Klasse oder ein eigenes Wesen sieht dann aus wie die übernommenen.</p>}

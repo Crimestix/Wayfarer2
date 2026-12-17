@@ -1,8 +1,8 @@
 /**
  * Erfundene Beispieltexte für den Einfüge-Import (docs/einfuege-import.md, Testfälle). Öffentliches Repository: alle
  * Namen und Sätze sind ausgedacht (eigene Welt), nur der Aufbau folgt dem, was D&D Beyond (HTML) bzw. ein PDF (Klartext)
- * in die Zwischenablage legt. Kein Satz aus einem Buch. Gemeinsam benutzt von KERN-A und KERN-B – nur ergänzen, nie
- * einen vorhandenen Text ändern (andere Tests verlassen sich darauf).
+ * in die Zwischenablage legt. Kein Satz aus einem Buch (gleich bleiben nur kurze Satzteile, die der Erkenner braucht).
+ * Gemeinsam benutzt von KERN-A und KERN-B – Änderungen nur mit allen Tests, die sich darauf verlassen.
  */
 
 // ---------------------------------------------------------------- HTML, englisch: Unterklasse
@@ -286,6 +286,56 @@ ${ddbSub('Ink Pilferer', `
 <p>You can cast a small trick of ink as a Bonus Action.</p>
 <h4>Level 9: Blotted Exit</h4>
 <p>You gain proficiency in the Sleight of Hand skill.</p>`)}
+`;
+
+/** Drittel-Zauberer ohne Spalte „Cantrips“ (Zaubertricks nur im Text), einzeilige Kopfzeile mit Geviertstrichen. Erfunden. */
+export const EN_DDB_THIRD_CASTER_TEXT_CANTRIPS = `
+<h2>Fighter Subclasses</h2>
+${ddbSub('Rune Squire', `
+<p><em>Carve a few sparks into your shield.</em></p>
+<h4>Level 3: Spellcasting</h4>
+<p>You have learned to channel small sparks. <strong>Cantrips.</strong> You know two cantrips of your choice from the Wizard spell list. A new Fighter level lets you trade one of them for a different spark. At Fighter level 10, you learn one more Wizard cantrip of your choice.</p>
+<p><strong>Spellcasting Ability.</strong> Intelligence is your spellcasting ability for these spells.</p>
+<table>
+  <thead>
+    <tr><th>Fighter Level</th><th>Spells Prepared</th><th>—Spell Slots per Spell Level— 1</th><th>2</th><th>3</th><th>4</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>3</td><td>3</td><td>2</td><td>—</td><td>—</td><td>—</td></tr>
+    <tr><td>7</td><td>5</td><td>4</td><td>2</td><td>—</td><td>—</td></tr>
+    <tr><td>10</td><td>7</td><td>4</td><td>3</td><td>—</td><td>—</td></tr>
+    <tr><td>13</td><td>9</td><td>4</td><td>3</td><td>2</td><td>—</td></tr>
+    <tr><td>19</td><td>13</td><td>4</td><td>3</td><td>3</td><td>1</td></tr>
+  </tbody>
+</table>
+<h4>Level 7: Spark Guard</h4>
+<p>You gain proficiency in the Arcana skill.</p>`)}
+`;
+
+/** Unterklasse mit Auswahl aus einem eigenen Teil und Würfelvorrat (Aufbau wie ein Kampfmeister). Erfunden. */
+export const EN_DDB_DRILL_SERGEANT = `
+<h2>Fighter Subclasses</h2>
+${ddbSub('Drill Sergeant', `
+<p><em>Bark orders, win fights.</em></p>
+<h4>Level 3: Drill Command</h4>
+<p>Your shouted drills are fueled by Drill Dice.</p>
+<p><strong>Drills.</strong> To start, you learn three drills of your choice from the list in Drill Options; a single swing carries one drill at most. Later you gain two additional drills of your choice at Fighter levels 7, 10, and 15.</p>
+<p><strong>Drill Dice.</strong> You have four Drill Dice (d8s) and spend one with every drill. A Short or Long Rest lets you regain every spent Drill Die. At Fighter levels 7 (five dice total) and 15 (six dice total) the pool of Drill Dice grows.</p>
+<h4>Level 3: Drill Options</h4>
+<p>The drills are listed here in alphabetical order.</p>
+<h5>Brace Call</h5>
+<p>When a creature hits you, you can spend one Drill Die to shout and reduce the damage.</p>
+<h5>Double Time</h5>
+<p>As a Bonus Action, you spend one Drill Die and move up to half your Speed.</p>
+<h5>Hold the Line</h5>
+<p>Prerequisite: Level 7+ Fighter</p>
+<p>When an ally next to you is hit, you spend one Drill Die and add it to their AC.</p>
+<h5>Rally Cry</h5>
+<p>As a Bonus Action, you spend one Drill Die to give an ally Temporary Hit Points.</p>
+<h4>Level 10: Sharper Drills</h4>
+<p>Your Drill Die becomes a d10.</p>
+<h4>Level 18: Iron Drills</h4>
+<p>Your Drill Die becomes a d12.</p>`)}
 `;
 
 /** Kopf einer Klassenseite: Titel „X Class Details“ und Tabelle „Core X Traits“ (Beschriftung mit H2 darin). */

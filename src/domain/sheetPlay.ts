@@ -12,12 +12,12 @@
  * ohne Werte-Block, ein Zauber ohne erkennbaren Angriff), bleibt leer bzw. wird ein Hinweis – geraten wird nicht.
  */
 import { BASE_SOURCE } from './build';
-import type { Derived, SheetDerived, UseCountBy } from './character';
+import type { ChoiceState, Derived, DerivedItem, SheetDerived, UseCountBy } from './character';
 import { P, type CharEntries, type InventoryItem } from './charDoc';
 import { classCasting, multiclassSlots, pactSlots } from './multiclass';
 import {
-  CONDITION_TYPES, DAMAGE_TYPES, isHeadVariant, SIZES, SPEED_MODES,
-  type AbilityKey, type Activation, type ConditionKey, type DamageType, type RestKind, type SizeKey, type SpeedMode,
+  CONDITION_TYPES, DAMAGE_TYPES, isHeadVariant, SIZES, SPEED_MODES, usesKey,
+  type AbilityKey, type Activation, type ConditionKey, type DamageType, type HealSpec, type ItemBaseKind, type RestGainKind, type RestKind, type SizeKey, type SpeedMode, type WeaponGroup,
 } from './ruleBlocks';
 import type { RulesLookup, RulesPage, SpellEffect } from './rulesPackage';
 import { ABILITIES, addItemChanges, healChanges, hpSetChanges, STATE, type CharChanges, type DeathState, type HpState, type SheetModel } from './sheet';
@@ -163,9 +163,9 @@ export interface DerivedPlay {
   /** Natürliche Waffen und Ähnliches aus Merkmalen (Wirkung 'attack'). */
   naturalAttacks: { source: string; name: string; ability: AbilityKey | 'best'; damage: string; range: string }[];
   /** Begrenzte Nutzungen (Wirkung 'uses', bzw. für das SRD aus den Bausteinen). `max` schon gerechnet; `by` = nach Attribut/ÜB (der Bogen rechnet mit seinen Werten nach). */
-  uses: { source: string; block?: string | null; id: string; label: string; max: number; rest: RestKind; shortRegain?: number; by?: UseCountBy }[];
+  uses: { source: string; block?: string | null; id: string; label: string; max: number; rest: RestKind; shortRegain?: number; by?: UseCountBy; key?: string }[];
   /** Fähigkeiten mit Aktivierung (Wirkung 'action') – erscheinen im Reiter Aktionen unter ihrer Art. */
-  actions: { source: string; page: string; title: string; activation: Activation; usesId?: string }[];
+  actions: { source: string; page: string; title: string; activation: Activation; usesId?: string; heal?: HealSpec; classLevel?: number }[];
   /** Rettungswurf-Hinweise (Wirkung 'saveNote'): „Vorteil auf Ges-RW gegen Wirkungen, die du siehst“. */
   saveNotes: SaveNote[];
   defenses: DefenseRow[];
@@ -178,7 +178,42 @@ export interface DerivedPlay {
   features: Omit<FeatureCard, 'uses'>[];
   /** Bewegungsarten außer Gehen (Meter, ohne Abzug). */
   speeds: { mode: SpeedMode; meters: number }[];
+  /** Initiative-Boni (Wachsam …), schon gerechnet; `by` = nach ÜB/Attribut. Fehlt bei älteren Ableitungen. */
+  initiative?: { amount: number; source: string; by?: UseCountBy }[];
+  /** Waffenboni (Bogenschießen …). Fehlt bei älteren Ableitungen. */
+  weaponBonuses?: WeaponBonus[];
+  /** Was eine Rast zusätzlich gewährt (Einfallsreich …). Fehlt bei älteren Ableitungen. */
+  restGains?: RestGain[];
+  /** Boni auf Rettungswürfe (Ring des Schutzes …). Fehlt bei älteren Ableitungen. */
+  saveBonuses?: SaveBonus[];
+  /** Gegenstände mit Baustein 'item' (wirkt/wirkt nicht, Grundgegenstand, Bonus, Kurzzeile, Wahlen). Fehlt bei älteren Ableitungen. */
+  items?: PlayItem[];
   hints: string[];
+}
+
+/** Bonus auf Rettungswürfe; `source` = Titel der Quelle („Ring des Schutzes“). */
+export interface SaveBonus {
+  abilities: AbilityKey[] | 'all';
+  amount: number;
+  source: string;
+}
+
+/** Ein Gegenstand mit Baustein 'item' fürs Spielen (siehe DerivedItem in domain/character). */
+export type PlayItem = DerivedItem;
+
+/** Bonus auf Angriffs- bzw. Schadenswürfe mit Waffen (Wirkung 'weaponBonus'); `source` = Titel der Fähigkeit. */
+export interface WeaponBonus {
+  amount: number;
+  to: 'attack' | 'damage';
+  weapons: WeaponGroup;
+  source: string;
+}
+
+/** Was eine Rast zusätzlich gewährt (Wirkung 'restGain'); `source` = Titel der Fähigkeit. */
+export interface RestGain {
+  rest: RestKind;
+  what: RestGainKind;
+  source: string;
 }
 
 export interface SaveNote {
@@ -256,6 +291,11 @@ export function derivePlay(d: Derived, rules: RulesLookup): DerivedPlay {
     }),
     features,
     speeds,
+    initiative: d.play.initiative.map((x) => ({ ...x })),
+    weaponBonuses: d.play.weaponBonuses.map((x) => ({ ...x })),
+    restGains: d.play.restGains.map((x) => ({ ...x })),
+    saveBonuses: d.play.saveBonuses.map((x) => ({ ...x })),
+    items: d.items.map((x) => ({ ...x })),
     hints,
   };
 }
@@ -332,7 +372,20 @@ export interface ActionRow {
   /** Titel der Quelle; '' = jede Figur (Grundaktion). */
   source: string;
   uses: Tracker | null;
+  /** Heilwirkung (Durchschnaufen, Handauflegen …); fehlt = die Aktion zählt nur Nutzungen. */
+  heal?: HealModel;
 }
+
+/**
+ * Heilwirkung einer Aktion, mit den Werten des Bogens gerechnet:
+ * - 'roll': `formula` würfeln („1W10+3“), verbraucht `cost` Nutzungen.
+ * - 'points': der Vorrat zählt TP, Menge frei; `cure` = Zustand entfernen für `cost` Punkte (heilt keine TP).
+ * - 'dice': der Vorrat zählt W`sides`; je Einsatz höchstens `perUse` Würfel (null = ohne Grenze).
+ */
+export type HealModel =
+  | { mode: 'roll'; dice: string; bonus: number; formula: string; cost: number }
+  | { mode: 'points'; cure: { conditions: ConditionKey[]; cost: number } | null }
+  | { mode: 'dice'; sides: number; perUse: number | null };
 
 export interface CombatModel {
   attacks: AttackRow[];
@@ -373,6 +426,10 @@ export interface SpellRow {
   save: string | null;
   /** Wirkung kurz („3W6 Feuer“, „Heilung 1W8+3“), '' = keine. */
   effect: string;
+  /** Wirkung auf höherem Grad (Grad → „Heilung 4W8+3“), nur wenn der Text Würfel je Grad nennt. */
+  upcast?: Record<number, string>;
+  /** Auf höherem Grad ändert sich etwas, das sich nicht rechnen lässt (Ziele, Geschosse, Dauer …): Regeltext lesen. */
+  upcastNote?: true;
   /** Eigene Nutzung (Zauber aus Merkmalen: „1 Mal / Lange Rast“). */
   uses: Tracker | null;
 }
@@ -406,6 +463,17 @@ export interface InventoryRow {
   container: string | null;
   /** Hat Inhalt bzw. ist als Behälter bekannt. */
   isContainer: boolean;
+  /** RK einer Rüstung aus dem Werte-Block („RK 15 + Ges (höchstens 2)“, Schild „RK +2“); '' = keine Rüstung. */
+  armorText: string;
+  /** Was der Gegenstand bewirkt (Baustein 'item'); fehlt = nichts Rechenbares. */
+  effect?: { active: boolean; summary: string; hint: string | null; base: string | null; baseKind: ItemBaseKind | null; choices: ChoiceState[] };
+}
+
+/** RK-Angabe einer Rüstung kurz – damit sich gleich klingende Rüstungen (Plattenpanzer, Ritterrüstung) unterscheiden. */
+export function armorText(a: NonNullable<NonNullable<RulesPage['item']>['armor']> | undefined): string {
+  if (!a) return '';
+  if (a.type === 'shield') return `RK +${a.bonus ?? 2}`;
+  return `RK ${a.base}${a.dexMax === null ? ' + Ges' : a.dexMax > 0 ? ` + Ges (höchstens ${a.dexMax})` : ''}`;
 }
 
 export interface InventoryModel {
@@ -454,6 +522,8 @@ export interface SheetPlay {
   trackers: Tracker[];
   /** Todesrettungswürfe: stabil (3 Erfolge) – bis zur nächsten Heilung oder zum nächsten Schaden. */
   stable: boolean;
+  /** Was eine Rast zusätzlich gewährt (Heldische Inspiration durch Einfallsreich …). */
+  restGains: RestGain[];
   /** Ruhige Hinweise (Erschöpfung 6, Traglast, Einstimmung …). */
   hints: string[];
 }
@@ -478,6 +548,7 @@ export const EMPTY_PLAY: SheetPlay = {
   speeds: [],
   trackers: [],
   stable: false,
+  restGains: [],
   hints: [],
 };
 
@@ -520,7 +591,7 @@ export function sheetPlay(input: PlayInput): SheetPlay {
     const own = ownNum(maxPath);
     const t: Tracker & { source: string; block: string | null } = { ...tracker(path, u.label, own ?? ruleMax, used(path), u.rest, u.shortRegain), source: u.source, block: u.block ?? null, maxPath };
     if (own !== null && own !== ruleMax) t.ruleMax = ruleMax;
-    uses.set(u.id, t);
+    uses.set(u.key ?? usesKey(u.source, u.id), t);
   }
   const useOf = (id: string | undefined): Tracker | null => {
     const t = id ? uses.get(id) : undefined;
@@ -579,6 +650,12 @@ export function sheetPlay(input: PlayInput): SheetPlay {
       effect: info?.effect ? spellEffectText(info.effect, info.level, level, cast ? mods[cast.ability] : 0) : '',
       uses: useOf(usesId),
     };
+    if (info?.effect?.slotStep && info.level > 0) {
+      const upcast: Record<number, string> = {};
+      for (let g = info.level + 1; g <= 9; g++) upcast[g] = spellEffectText(info.effect, info.level, level, cast ? mods[cast.ability] : 0, g);
+      row.upcast = upcast;
+    }
+    if (info?.upcastNote) row.upcastNote = true;
     spellRows.push(row);
   };
   for (const sp of dp?.spells ?? []) addSpell(sp.page, sp.mode, sp.ability, sp.source, sp.usesId);
@@ -610,21 +687,33 @@ export function sheetPlay(input: PlayInput): SheetPlay {
   // Angriffe.
   const weaponProfs = dp ? new Set(dp.weaponProfs) : null;
   const masteries = new Set(dp?.masteries ?? []);
+  // Waffenboni (Bogenschießen …) nur für Waffen – waffenlose und natürliche Angriffe sind keine Waffen (SRD 5.2.1).
+  const weaponBonuses = dp?.weaponBonuses ?? [];
   const attacks: AttackRow[] = [];
   const inv = m.inventory;
   const invIds = new Set(inv.map((i) => i.id));
   const weapons = inv.filter((it) => it.ref !== null && (it.container === null || !invIds.has(it.container)));
   const ordered = [...weapons.filter((w) => w.equipped), ...weapons.filter((w) => !w.equipped)];
+  const itemOf = new Map((dp?.items ?? []).map((x) => [x.item, x]));
   for (const it of ordered) {
     const p = page(it.ref);
-    const w = p?.item?.weapon;
+    const di = itemOf.get(it.id);
+    // Magische Waffe ohne eigene Werte (Waffe +1 …): Werte des Grundgegenstands, Name und Bonus des Exemplars.
+    const basePage = !p?.item?.weapon && di?.base ? page(di.base) : undefined;
+    const w = p?.item?.weapon ?? basePage?.item?.weapon;
+    if (p && !w && di?.baseKind === 'weapon') {
+      attacks.push({ itemId: it.id, page: p.id, name: it.name || p.title, kindLabel: 'Waffe', activation: 'action', range: '', toHit: null, save: null, damage: '', damageType: '', properties: [], mastery: null, masteryPage: null, proficient: true, hints: ['Grundwaffe wählen'] });
+      continue;
+    }
     if (p && !w) continue;
     if (!p) {
       attacks.push({ itemId: it.id, page: it.ref, name: it.name || it.ref || 'Waffe', kindLabel: 'Waffe', activation: 'action', range: '', toHit: null, save: null, damage: '', damageType: '', properties: [], mastery: null, masteryPage: null, proficient: true, hints: ['Seite fehlt im freigegebenen Regelwerk'] });
       continue;
     }
     if (!w) continue;
-    attacks.push(weaponAttack(it, p, w, { mods, pb, profs: weaponProfs, masteries }));
+    const own = di?.weapon ? [{ amount: di.weapon.attack, to: 'attack' as const, weapons: 'all' as const, source: di.title }, { amount: di.weapon.damage, to: 'damage' as const, weapons: 'all' as const, source: di.title }].filter((b) => b.amount !== 0) : [];
+    const row = weaponAttack(it, basePage ?? p, w, { mods, pb, profs: weaponProfs, masteries, bonuses: [...weaponBonuses, ...own] });
+    attacks.push(basePage ? { ...row, page: p.id, name: it.name.trim() || p.title } : row);
   }
   // Waffenloser Angriff (jede Figur).
   {
@@ -648,7 +737,9 @@ export function sheetPlay(input: PlayInput): SheetPlay {
   const usedIds = new Set<string>();
   for (const a of dp?.actions ?? []) {
     if (a.usesId) usedIds.add(a.usesId);
-    actions.push({ page: a.page, title: a.title, activation: a.activation, source: page(a.source)?.title ?? a.source, uses: useOf(a.usesId) });
+    const row: ActionRow = { page: a.page, title: a.title, activation: a.activation, source: page(a.source)?.title ?? a.source, uses: useOf(a.usesId) };
+    if (a.heal) row.heal = healModel(a.heal, mods, a.classLevel ?? level);
+    actions.push(row);
   }
   for (const r of spellRows) {
     if (r.activation !== 'bonus' && r.activation !== 'reaction') continue;
@@ -659,7 +750,7 @@ export function sheetPlay(input: PlayInput): SheetPlay {
   for (const b of BASIC_ACTIONS) actions.push({ page: page(b.page) ? b.page : null, title: b.label, activation: b.activation, source: '', uses: null });
 
   // Inventar.
-  const inventory = inventoryModel(inv, page, m, hints);
+  const inventory = inventoryModel(inv, page, m, hints, itemOf);
 
   // Merkmale mit ihren Kästchen.
   const features: FeatureCard[] = (dp?.features ?? []).map((f) => ({
@@ -702,6 +793,7 @@ export function sheetPlay(input: PlayInput): SheetPlay {
     speeds,
     trackers,
     stable: e[`st/${STATE.stable}`]?.v === true,
+    restGains: (dp?.restGains ?? []).map((g) => ({ ...g })),
     hints: [...new Set(hints)],
   };
 }
@@ -839,8 +931,30 @@ export function weaponTraits(properties: string): WeaponTraits {
 
 type WeaponInfo = NonNullable<NonNullable<RulesPage['item']>['weapon']>;
 
+/**
+ * Summe der Waffenboni für einen Angriff mit einer Fern- oder Nahkampfwaffe (Wurfwaffen sind Nahkampfwaffen)
+ * und je Quelle ein Hinweis („Bogenschießen +2 Angriff“).
+ */
+export function weaponBonusFor(bonuses: readonly WeaponBonus[], kind: 'ranged' | 'melee'): { attack: number; damage: number; hints: string[] } {
+  let attack = 0;
+  let damage = 0;
+  const hints: string[] = [];
+  for (const b of bonuses) {
+    if (b.weapons !== 'all' && b.weapons !== kind) continue;
+    if (b.to === 'attack') attack += b.amount;
+    else damage += b.amount;
+    hints.push(`${b.source} ${b.amount >= 0 ? '+' : '−'}${Math.abs(b.amount)} ${b.to === 'attack' ? 'Angriff' : 'Schaden'}`);
+  }
+  return { attack, damage, hints };
+}
+
 /** Angriffszeile einer Waffe (Regeln siehe sheetPlay). `profs` null = Bogen von Hand: Übung unbekannt, gilt als geübt. */
-export function weaponAttack(it: InventoryItem, p: RulesPage, w: WeaponInfo, c: { mods: Record<AbilityKey, number>; pb: number; profs: ReadonlySet<string> | null; masteries: ReadonlySet<string> }): AttackRow {
+export function weaponAttack(
+  it: InventoryItem,
+  p: RulesPage,
+  w: WeaponInfo,
+  c: { mods: Record<AbilityKey, number>; pb: number; profs: ReadonlySet<string> | null; masteries: ReadonlySet<string>; bonuses?: readonly WeaponBonus[] },
+): AttackRow {
   const tr = weaponTraits(w.properties);
   const ranged = w.ranged;
   const ability: AbilityKey = ranged ? 'dex' : tr.finesse ? (c.mods.dex > c.mods.str ? 'dex' : 'str') : 'str';
@@ -856,6 +970,8 @@ export function weaponAttack(it: InventoryItem, p: RulesPage, w: WeaponInfo, c: 
   const melee = tr.reach ? '3 m' : '1,5 m';
   const range = ranged ? (tr.range ? fmt(tr.range) : '') : tr.thrown && tr.range ? `${melee} · Wurf ${fmt(tr.range)}` : melee;
   const mastery = c.masteries.has(p.id) && w.mastery ? w.mastery : null;
+  const bonus = weaponBonusFor(c.bonuses ?? [], ranged ? 'ranged' : 'melee');
+  hints.push(...bonus.hints);
   return {
     itemId: it.id,
     page: p.id,
@@ -863,9 +979,9 @@ export function weaponAttack(it: InventoryItem, p: RulesPage, w: WeaponInfo, c: 
     kindLabel: ranged ? 'Fernkampfwaffe' : 'Nahkampfwaffe',
     activation: 'action',
     range,
-    toHit: signed(mod + (proficient ? c.pb : 0)),
+    toHit: signed(mod + (proficient ? c.pb : 0) + bonus.attack),
     save: null,
-    damage: dice ? withMod(dice, mod) : '',
+    damage: dice ? withMod(dice, mod + bonus.damage) : '',
     damageType: type,
     properties: tr.list,
     mastery,
@@ -875,14 +991,22 @@ export function weaponAttack(it: InventoryItem, p: RulesPage, w: WeaponInfo, c: 
   };
 }
 
-/** Wirkung eines Zaubers kurz („2W10 Feuer“, „Heilung 2W8+3“); Zaubertricks wachsen auf Stufe 5, 11, 17. */
-export function spellEffectText(eff: SpellEffect, spellLevel: number, charLevel: number, mod: number): string {
+/**
+ * Wirkung eines Zaubers kurz („2W10 Feuer“, „Heilung 2W8+3“); Zaubertricks wachsen auf Stufe 5, 11, 17, Zauber mit
+ * Würfeln je Grad wachsen mit dem gewirkten Grad (`castLevel`, fehlt = Grad des Zaubers).
+ */
+export function spellEffectText(eff: SpellEffect, spellLevel: number, charLevel: number, mod: number, castLevel: number = spellLevel): string {
   let dice = eff.dice;
+  let extra = 0;
   if (spellLevel === 0 && eff.cantripStep) {
     const tier = (charLevel >= 5 ? 1 : 0) + (charLevel >= 11 ? 1 : 0) + (charLevel >= 17 ? 1 : 0);
-    const m = /^(\d+)W(\d+)(.*)$/.exec(dice);
-    if (m && tier > 0) dice = `${Number(m[1]) + tier * eff.cantripStep}W${m[2]}${m[3]}`;
+    extra = tier * eff.cantripStep;
+  } else if (spellLevel > 0 && eff.slotStep) {
+    // „über dem N.“ zählt ab N; nie unter dem Grad des Zaubers (dessen Würfel stehen schon in der Grundwirkung).
+    extra = Math.max(0, Math.min(9, castLevel) - Math.max(spellLevel, eff.slotFrom ?? spellLevel)) * eff.slotStep;
   }
+  const m = /^(\d+)W(\d+)(.*)$/.exec(dice);
+  if (m && extra > 0) dice = `${Number(m[1]) + extra}W${m[2]}${m[3]}`;
   if (eff.kind === 'heal') return `Heilung ${eff.addMod ? withMod(dice, mod) : dice}`;
   const type = eff.damage ? labelOf(DAMAGE_TYPES, eff.damage) : '';
   return `${eff.addMod ? withMod(dice, mod) : dice}${type ? ` ${type}` : ''}`;
@@ -899,7 +1023,7 @@ export function sizeOf(text: string | undefined): SizeKey {
 
 const CONTAINER_WORDS = /(rucksack|beutel|truhe|kiste|köcher|sack|fass|korb|tasche|behälter|futteral|kasten)/i;
 
-function inventoryModel(inv: readonly InventoryItem[], page: (id: string | null) => RulesPage | undefined, m: SheetModel, hints: string[]): InventoryModel {
+function inventoryModel(inv: readonly InventoryItem[], page: (id: string | null) => RulesPage | undefined, m: SheetModel, hints: string[], items: ReadonlyMap<string, PlayItem> = new Map()): InventoryModel {
   const ids = new Set(inv.map((i) => i.id));
   const byId = new Map(inv.map((i) => [i.id, i]));
   // Behälter nur, wenn es ihn gibt und kein Kreis entsteht (sonst am Körper).
@@ -929,8 +1053,11 @@ function inventoryModel(inv: readonly InventoryItem[], page: (id: string | null)
   };
   const rows: InventoryRow[] = inv.map((it) => {
     const p = page(it.ref);
+    const di = items.get(it.id);
+    // Magische Rüstung ohne eigene Werte zeigt die RK ihres Grundgegenstands.
     const info = p?.item;
-    return {
+    const baseInfo = !info?.armor && di?.base ? page(di.base)?.item : undefined;
+    const row: InventoryRow = {
       item: it,
       page: p ? p.id : it.ref,
       kindLabel: info ? ITEM_KIND_LABELS[info.kind === 'armor' && info.armor?.type === 'shield' ? 'shield' : info.kind] : '',
@@ -940,7 +1067,10 @@ function inventoryModel(inv: readonly InventoryItem[], page: (id: string | null)
       needsAttunement: info?.attunement === true,
       container: container.get(it.id) ?? null,
       isContainer: kids.has(it.id) || (it.box ?? (CONTAINER_WORDS.test(it.name) || CONTAINER_WORDS.test(p?.title ?? ''))),
+      armorText: armorText(info?.armor ?? baseInfo?.armor),
     };
+    if (di) row.effect = { active: di.active, summary: di.summary, hint: di.hint, base: di.base, baseKind: di.baseKind, choices: di.choices };
+    return row;
   });
   const carried = round2(rows.filter((r) => r.container === null).reduce((n, r) => n + r.totalWeight, 0));
   const str = numberIn(m.abilities.find((a) => a.key === 'str')?.score?.text);
@@ -985,6 +1115,12 @@ export function trackerChanges(t: Pick<Tracker, 'path'>, used: number): CharChan
   return { [t.path]: n > 0 ? n : null };
 }
 
+/** Übrige Anzahl eines Zählers eintragen (Vorrat über 20, z. B. Handauflegen): verbraucht = max − übrig, 0 … max. */
+export function trackerLeftChanges(t: Pick<Tracker, 'path' | 'max'>, left: number): CharChanges {
+  if (!Number.isFinite(left)) return {};
+  return trackerChanges(t, Math.min(t.max, Math.max(0, t.max - Math.floor(left))));
+}
+
 /** Ein Kästchen antippen: das n-te (ab 1) an → n verbraucht; das schon letzte verbrauchte → eins weniger. */
 export function trackerToggleChanges(t: Pick<Tracker, 'path' | 'used'>, box: number): CharChanges {
   return trackerChanges(t, box === t.used ? box - 1 : box);
@@ -1004,6 +1140,13 @@ export interface ShortRestInput {
   play: SheetPlay;
   /** Stand der Todesrettungswürfe: wer bei 0 TP durch die Heilung aufsteht, verliert sie (wie bei jeder Heilung). */
   death?: DeathState;
+  /** Heldische Inspiration ist schon an (dann ändert eine Rast daran nichts). */
+  inspired?: boolean;
+}
+
+/** Quellen, die nach dieser Rast Heldische Inspiration geben (die Lange Rast zählt auch für „nach Kurzer Rast“). */
+export function restInspiration(play: Pick<SheetPlay, 'restGains'>, rest: RestKind): string[] {
+  return [...new Set((play.restGains ?? []).filter((g) => g.what === 'inspiration' && (g.rest === 'short' || rest === 'long')).map((g) => g.source))];
 }
 
 /**
@@ -1021,6 +1164,7 @@ export function shortRestHeal(rolls: readonly number[], conMod: number): number 
 export function shortRestChanges(input: ShortRestInput): CharChanges {
   const { hp, conMod, spend, play, death } = input;
   const out: CharChanges = {};
+  if (!input.inspired && restInspiration(play, 'short').length) out[`st/${STATE.inspiration}`] = true;
   let rolls: number[] = [];
   for (const s of spend) {
     const hd = play.hitDice.find((h) => h.classPage === s.classPage);
@@ -1042,7 +1186,8 @@ export function shortRestChanges(input: ShortRestInput): CharChanges {
 /**
  * Lange Rast nach SRD 5.2.1 („Lange Rast“): alle TP zurück, eine verringerte Höchstzahl wieder normal (negative
  * Anpassung endet), **alle** verbrauchten Trefferwürfel zurück, temporäre TP weg, Todesrettungswürfe und „stabil“ weg,
- * alle Plätze und Nutzungen zurück (auch solche, die keine Regel mehr nennt), Erschöpfung −1.
+ * alle Plätze und Nutzungen zurück (auch solche, die keine Regel mehr nennt), Erschöpfung −1; Heldische Inspiration, wenn
+ * ein Merkmal sie nach der Rast gibt (Einfallsreich).
  */
 export function longRestChanges(input: { hp: HpState | null; play: SheetPlay; entries: CharEntries }): CharChanges {
   const { hp, entries: e } = input;
@@ -1058,6 +1203,8 @@ export function longRestChanges(input: { hp: HpState | null; play: SheetPlay; en
   for (const path of Object.keys(e)) if (/^(use|slot|hd)\//.test(path) && live(path)) out[path] = null;
   const ex = liveNum(e, PLAY.exhaustion);
   if (ex > 0) out[PLAY.exhaustion] = ex - 1 > 0 ? ex - 1 : null;
+  // Heldische Inspiration aus einem Merkmal (Einfallsreich): nur einschalten, nie ausschalten.
+  if (e[`st/${STATE.inspiration}`]?.v !== true && restInspiration(input.play, 'long').length) out[`st/${STATE.inspiration}`] = true;
   return out;
 }
 
@@ -1078,6 +1225,21 @@ export function itemPlayChanges(id: string, change: { container?: string | null;
   if (change.cost !== undefined) out[PLAY.itemCost(id)] = change.cost.trim() === '' ? null : change.cost.trim();
   if (change.attuned !== undefined) out[PLAY.itemAttuned(id)] = change.attuned ? true : null;
   return out;
+}
+
+/** Grundgegenstand einer magischen Waffe/Rüstung setzen (Seite); null = wieder offen. */
+export function itemBaseChanges(id: string, page: string | null): CharChanges {
+  return { [P.item(id, 'base')]: page && page !== '' ? page : null };
+}
+
+/** Seiten, die als Grundgegenstand passen: Waffen, Körperrüstungen bzw. Schilde des Regelwerks, nach Titel. */
+export function itemBaseCandidates(rules: RulesLookup | null, kind: ItemBaseKind): { id: string; title: string }[] {
+  if (!rules) return [];
+  return rules
+    .all()
+    .filter((p) => (kind === 'weapon' ? p.item?.weapon !== undefined : kind === 'shield' ? p.item?.armor?.type === 'shield' : p.item?.armor !== undefined && p.item.armor.type !== 'shield'))
+    .map((p) => ({ id: p.id, title: p.title }))
+    .sort((a, b) => a.title.localeCompare(b.title, 'de'));
 }
 
 /** Wann Nutzungen zurückkommen, kurz: „Kurze Rast“, „Lange Rast“, „Lange Rast · 1 nach Kurzer Rast“; nie = ''. */
@@ -1185,4 +1347,97 @@ export function rollDice(expr: DiceExpr, rand: () => number): RollResult {
   const parts = rolls.length ? rolls.join(' + ') : '';
   const calc = expr.bonus === 0 ? (rolls.length > 1 ? `${parts} = ${total}` : `${total}`) : `${parts || 0} ${expr.bonus > 0 ? '+' : '−'} ${Math.abs(expr.bonus)} = ${total}`;
   return { rolls, total, text: `${name}${bonus}: ${calc}` };
+}
+
+// ---------------------------------------------------------------- Heilen über eine Aktion
+
+/** Heilwirkung mit den Werten des Bogens: Bonus „+ Klassenstufe“ bzw. Attributsmod. wird zur Zahl. */
+export function healModel(h: HealSpec, mods: Record<AbilityKey, number>, classLevel: number): HealModel {
+  switch (h.mode) {
+    case 'roll': {
+      const b = h.bonus;
+      const bonus = b === undefined ? 0 : typeof b === 'number' ? b : 'classLevel' in b ? Math.max(0, classLevel) : mods[b.ability];
+      return { mode: 'roll', dice: h.dice, bonus, formula: withMod(h.dice, bonus), cost: h.cost ?? 1 };
+    }
+    case 'points':
+      return { mode: 'points', cure: h.cure ? { conditions: [...h.cure.conditions], cost: h.cure.cost } : null };
+    case 'dice': {
+      const p = h.perUse;
+      return { mode: 'dice', sides: h.sides, perUse: p === undefined ? null : typeof p === 'number' ? p : Math.max(1, mods[p.ability]) };
+    }
+  }
+}
+
+/** Übrig im Vorrat (ohne Zähler: unbegrenzt). */
+const leftOf = (uses: Pick<Tracker, 'max' | 'used'> | null): number => (uses ? Math.max(0, uses.max - uses.used) : Infinity);
+
+/**
+ * Vorschlag für die Menge im Heilfenster: TP-Vorrat bis zum Höchsten (höchstens der Rest, bei vollen TP 0), Würfel-Vorrat so viele wie
+ * je Einsatz erlaubt (höchstens der Rest, mindestens 1), gewürfelte Heilung 1.
+ */
+export function healDefaultCount(heal: HealModel, uses: Pick<Tracker, 'max' | 'used'> | null, hp: { cur: number; max: number } | null): number {
+  const left = leftOf(uses);
+  if (heal.mode === 'points') {
+    // Volle TP (oder keine bekannt): 0 – sonst verbraucht „Anwenden“ ungefragt den ganzen Vorrat.
+    const missing = hp ? Math.max(0, hp.max - hp.cur) : 0;
+    return Math.max(0, Math.min(left, missing));
+  }
+  if (heal.mode === 'dice') {
+    const n = Math.min(left, heal.perUse ?? 1);
+    return Number.isFinite(n) ? Math.max(1, n) : 1;
+  }
+  return 1;
+}
+
+/**
+ * Was ein Einsatz verbraucht und was gewürfelt wird. `count` = gewählte Menge (TP bzw. Würfel); `cure` = Zustand
+ * entfernen (nur TP-Vorrat, kostet dessen Punkte zusätzlich). Nie gesperrt: zu viel gibt nur Hinweise.
+ */
+export function healPlan(heal: HealModel, uses: Pick<Tracker, 'max' | 'used'> | null, count: number, cure = false): { spend: number; expr: string | null; hints: string[] } {
+  const n = Math.max(0, Math.floor(Number.isFinite(count) ? count : 0));
+  const hints: string[] = [];
+  let spend: number;
+  let expr: string | null = null;
+  if (heal.mode === 'roll') {
+    spend = heal.cost;
+    expr = heal.formula;
+  } else if (heal.mode === 'points') {
+    spend = n + (cure && heal.cure ? heal.cure.cost : 0);
+  } else {
+    spend = n;
+    expr = n > 0 ? `${n}W${heal.sides}` : null;
+    if (heal.perUse !== null && n > heal.perUse) hints.push(`Je Einsatz höchstens ${heal.perUse} Würfel – ${n} gewählt.`);
+  }
+  const left = leftOf(uses);
+  if (spend > left) hints.push(`Vorrat reicht nicht – ${spend - left} über.`);
+  return { spend, expr, hints };
+}
+
+export interface HealActionInput {
+  hp: HpState | null;
+  death: DeathState;
+  /** Zähler des Vorrats bzw. der Nutzungen; null = keiner. */
+  uses: Pick<Tracker, 'path' | 'used'> | null;
+  /** Was verbraucht wird (healPlan). */
+  spend: number;
+  /** Geheilte TP (Wurf bzw. gewählte Menge). */
+  amount: number;
+  /** 'self' heilt die eigene Figur; 'other' verbraucht nur (die Heilung trifft jemand anderen). */
+  target: 'self' | 'other';
+  /** Zustand, der entfernt wird (nur bei 'self' gespeichert). */
+  cure?: ConditionKey | null;
+}
+
+/**
+ * Eine Heil-Aktion anwenden: immer den Vorrat verbrauchen; nur „auf mich“ heilt die eigenen TP (bis zum Höchsten, wer
+ * von 0 TP aufsteht, verliert die Todesrettungswürfe) und entfernt den Zustand. „Anderes Ziel“ ändert die eigenen TP nie.
+ */
+export function healActionChanges(input: HealActionInput): CharChanges {
+  const out: CharChanges = {};
+  if (input.uses && input.spend > 0) Object.assign(out, trackerChanges(input.uses, input.uses.used + input.spend));
+  if (input.target !== 'self') return out;
+  const amount = Math.max(0, Math.floor(Number.isFinite(input.amount) ? input.amount : 0));
+  if (input.hp && amount > 0) Object.assign(out, healChanges(input.hp, amount, input.death));
+  if (input.cure) Object.assign(out, conditionChanges(input.cure, false));
+  return out;
 }

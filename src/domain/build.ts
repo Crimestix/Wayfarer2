@@ -78,6 +78,7 @@ export const BUILTIN_CHOICES = {
  * | `choice/<Quellseite>/<Wahl>/<Stufe>`   | string[] (gewählte Kennungen; bei Attributen mit Wiederholung) |
  * | `choice/<Seite>/<Wahl>/<Stufe>-<Mal>`  | dasselbe für eine **gewährte** Seite (Talent …): `<Mal>` = instanceTag(wer gewährt) |
  * | `equip/<Quellseite>`                   | EquipPick ('A', 'B' …, 'gold')|
+ * | `equipgp/<Quellseite>`                 | Zahl: Gold, das die gewählte Startausrüstung gutgeschrieben hat (für einen späteren Wechsel) |
  * | `st/built`                             | true, sobald „Zum Bogen“ einmal gedrückt wurde |
  * | `gm/lvl`                               | Zahl 1–20: Aufstieg freigegeben bis zu dieser Charakterstufe (schreibt nur der Spielleiter) |
  *
@@ -99,6 +100,8 @@ export const B = {
   abilityRolls: 'abil/rolls',
   choice: (sourcePage: string, choiceId: string, level: number, inst?: string): string => `choice/${sourcePage}/${choiceId}/${level}${inst ? `-${inst}` : ''}`,
   equip: (sourcePage: string): string => `equip/${sourcePage}`,
+  /** Gold, das die gewählte Startausrüstung dieser Quelle auf st/gp gutgeschrieben hat (fehlt bei älteren Figuren). */
+  equipGold: (sourcePage: string): string => `equipgp/${sourcePage}`,
   built: 'st/built',
   /** Freigabe des Aufstiegs: höchste Charakterstufe, die der Spieler selbst erreichen darf (nur Spielleiter). */
   release: 'gm/lvl',

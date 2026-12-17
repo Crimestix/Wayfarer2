@@ -7705,8 +7705,102 @@
       {
        "rule": {
         "variant": "feature",
-        "choices": [],
-        "effects": [],
+        "choices": [
+         {
+          "id": "arcanum-6",
+          "label": "Mystisches Arkanum (6. Grad)",
+          "count": 1,
+          "at": [
+           11
+          ],
+          "from": {
+           "from": "spells",
+           "minLevel": 6,
+           "maxLevel": 6,
+           "mode": "known",
+           "uses": "arcanum-6"
+          }
+         },
+         {
+          "id": "arcanum-7",
+          "label": "Mystisches Arkanum (7. Grad)",
+          "count": 1,
+          "at": [
+           13
+          ],
+          "from": {
+           "from": "spells",
+           "minLevel": 7,
+           "maxLevel": 7,
+           "mode": "known",
+           "uses": "arcanum-7"
+          }
+         },
+         {
+          "id": "arcanum-8",
+          "label": "Mystisches Arkanum (8. Grad)",
+          "count": 1,
+          "at": [
+           15
+          ],
+          "from": {
+           "from": "spells",
+           "minLevel": 8,
+           "maxLevel": 8,
+           "mode": "known",
+           "uses": "arcanum-8"
+          }
+         },
+         {
+          "id": "arcanum-9",
+          "label": "Mystisches Arkanum (9. Grad)",
+          "count": 1,
+          "at": [
+           17
+          ],
+          "from": {
+           "from": "spells",
+           "minLevel": 9,
+           "maxLevel": 9,
+           "mode": "known",
+           "uses": "arcanum-9"
+          }
+         }
+        ],
+        "effects": [
+         {
+          "t": "uses",
+          "id": "arcanum-6",
+          "label": "Arkanum 6. Grad",
+          "count": 1,
+          "rest": "long",
+          "level": 11
+         },
+         {
+          "t": "uses",
+          "id": "arcanum-7",
+          "label": "Arkanum 7. Grad",
+          "count": 1,
+          "rest": "long",
+          "level": 13
+         },
+         {
+          "t": "uses",
+          "id": "arcanum-8",
+          "label": "Arkanum 8. Grad",
+          "count": 1,
+          "rest": "long",
+          "level": 15
+         },
+         {
+          "t": "uses",
+          "id": "arcanum-9",
+          "label": "Arkanum 9. Grad",
+          "count": 1,
+          "rest": "long",
+          "level": 17
+         }
+        ],
         "levels": [
          11,
          13,
@@ -8827,7 +8921,14 @@
          {
           "t": "action",
           "activation": "bonus",
-          "uses": "second-wind"
+          "uses": "second-wind",
+          "heal": {
+           "mode": "roll",
+           "dice": "1W10",
+           "bonus": {
+            "classLevel": true
+           }
+          }
          }
         ],
         "levels": [
@@ -15727,7 +15828,16 @@
          {
           "t": "action",
           "activation": "bonus",
-          "uses": "lay-on-hands"
+          "uses": "lay-on-hands",
+          "heal": {
+           "mode": "points",
+           "cure": {
+            "conditions": [
+             "poisoned"
+            ],
+            "cost": 5
+           }
+          }
          }
         ],
         "levels": [

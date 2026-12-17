@@ -15,6 +15,7 @@ import {
   type SrdEntry, type SrdProblem, type SrdRuleOut, type SrdStructure, type SrdTemplateSpec,
 } from './srdFormat';
 import { srdPageHash, untouchedSinceImport, type SrdSnapshot } from './srdImport';
+import { srdItemRule } from './srdItems';
 import type { DocNode, Page } from './types';
 
 /** Ein Regelbaustein für eine Seite der Übernahme. */
@@ -83,6 +84,12 @@ export function srdRuleBlocks(entry: SrdEntry): SrdRuleBlockOut[] {
     case 'feats':
       add(entry.id, entry.rules);
       break;
+    case 'magicItems': {
+      // Gegenstände: Baustein aus Text und Art-Zeile (domain/srdItems), nicht aus dem Datenstand.
+      const rule = srdItemRule(entry);
+      if (rule) out.push({ pageId: srdPageId(entry.id), blockId: srdRuleBlockId(srdPageId(entry.id)), rule: srdRuleForPage(rule) });
+      break;
+    }
     default:
       break;
   }
@@ -138,7 +145,7 @@ export function validateSrdRules(snapshot: SrdSnapshot): SrdProblem[] {
   };
   const checkChoices = (at: string, list: readonly Choice[], columns: ReadonlySet<string> | null) => {
     for (const c of list) {
-      if (typeof c.count !== 'number' && !(columns?.has(c.count.column) ?? false)) out.push({ at, text: `Wahl „${c.id}“: Spalte „${c.count.column}“ fehlt im Stufen-Block` });
+      if (typeof c.count !== 'number' && 'column' in c.count && !(columns?.has(c.count.column) ?? false)) out.push({ at, text: `Wahl „${c.id}“: Spalte „${c.count.column}“ fehlt im Stufen-Block` });
       checkFrom(`${at}/${c.id}`, c.from);
       if (c.from.from === 'list')
         for (const o of c.from.options) {
@@ -190,7 +197,8 @@ export interface RuleBackfillItem {
   page: Page;
   /** Kennungen der eingefügten Blöcke. */
   added: string[];
-  /** Kennungen vorhandener Klassen-Bausteine, die nur „Bei Klassenkombination“ dazubekommen (sonst unverändert). */
+  /** Kennungen vorhandener Bausteine, die nur ergänzt werden: Klassen „Bei Klassenkombination“, unbearbeitete frühere
+   * SRD-Fassungen ihre heute rechenbaren Wirkungen (Wachsam, Bogenschießen, Einfallsreich, Durchschnaufen, Handauflegen) – sonst unverändert. */
   patched: string[];
 }
 
@@ -209,6 +217,81 @@ function patchMulticlass(nodes: readonly DocNode[], wanted: readonly SrdRuleBloc
       if (src && src.variant === 'class' && src.multiclass && rule['variant'] === 'class' && rule['multiclass'] === undefined) {
         patched.push(data['id']);
         return { ...n, attrs: { ...n.attrs, data: { ...data, rule: { ...rule, multiclass: JSON.parse(JSON.stringify(src.multiclass)) as unknown } } } };
+      }
+    }
+    return n.content ? { ...n, content: n.content.map(visit) } : n;
+  };
+  const out = nodes.map(visit);
+  return { nodes: patched.length ? out : [...nodes], patched };
+}
+
+/**
+ * Früher ausgelieferte Fassungen einzelner SRD-Bausteine (nur Wahlen und Wirkungen), die heute rechenbar sind. Steht
+ * ein Baustein Feld für Feld genau so in der Kampagne, hat ihn niemand bearbeitet – dann bekommt er die neuen Wahlen und
+ * Wirkungen aus dem Schnappschuss. Alles andere (auch selbst geänderte Bausteine, Text, Titel) bleibt unverändert.
+ */
+const SUPERSEDED: Record<string, { effects: unknown[]; choices: unknown[] }> = {
+  // Wachsam: Übungsbonus auf die Initiative (bis 0.1.24 nur ein Hinweis).
+  [srdRuleBlockId(srdPageId('srd-5.2.1:feats:alert'))]: { effects: [{ t: 'note', text: 'Übungsbonus auf die Initiative.' }], choices: [] },
+  // Bogenschießen: +2 auf Fernkampfangriffe (bis 0.1.24 nur ein Hinweis).
+  [srdRuleBlockId(srdPageId('srd-5.2.1:feats:archery'))]: { effects: [{ t: 'note', text: '+2 auf Angriffswürfe mit Fernkampfwaffen.' }], choices: [] },
+  // Einfallsreich (Mensch): Heldische Inspiration nach der Langen Rast (bis 0.1.24 leer).
+  [srdRuleBlockId(srdPageId('srd-5.2.1:species:human'), 'einfallsreich')]: { effects: [], choices: [] },
+  // Durchschnaufen: 1W10 + Kämpferstufe heilen (bis 0.1.24 nur Nutzungen).
+  [srdRuleBlockId(srdPageId('srd-5.2.1:classes:fighter/second-wind'))]: {
+    effects: [
+      { t: 'uses', id: 'second-wind', label: 'Durchschnaufen', count: { column: 'srd521-c-second-wind' }, rest: 'long', shortRegain: 1 },
+      { t: 'action', activation: 'bonus', uses: 'second-wind' },
+    ],
+    choices: [],
+  },
+  // Mystisches Arkanum: je ein Zauber des 6.–9. Grades mit eigener Nutzung (bis 0.1.24 leer).
+  [srdRuleBlockId(srdPageId('srd-5.2.1:classes:warlock/mystic-arcanum'))]: { effects: [], choices: [] },
+  // Handauflegen: Menge aus dem Vorrat heilen, Vergiftet für 5 entfernen (bis 0.1.24 nur Nutzungen).
+  [srdRuleBlockId(srdPageId('srd-5.2.1:classes:paladin/lay-on-hands'))]: {
+    effects: [
+      { t: 'uses', id: 'lay-on-hands', label: 'Heilvorrat (TP)', count: { perLevel: 5 }, rest: 'long' },
+      { t: 'action', activation: 'bonus', uses: 'lay-on-hands' },
+    ],
+    choices: [],
+  },
+};
+
+/** Gleich als JSON-Wert (Reihenfolge der Schlüssel egal). */
+function sameJson(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => sameJson(x, b[i]));
+  if (isObj(a) || isObj(b)) {
+    if (!isObj(a) || !isObj(b)) return false;
+    const ka = Object.keys(a).filter((k) => a[k] !== undefined);
+    const kb = Object.keys(b).filter((k) => b[k] !== undefined);
+    return ka.length === kb.length && ka.every((k) => sameJson(a[k], b[k]));
+  }
+  return a === b;
+}
+
+/**
+ * Unbearbeitete Bausteine in früher ausgelieferter Fassung (SUPERSEDED) bekommen Wahlen und Wirkungen aus dem
+ * Schnappschuss. Rein; liefert die neuen Knoten und die Kennungen der ergänzten Blöcke.
+ */
+function patchSuperseded(nodes: readonly DocNode[], wanted: readonly SrdRuleBlockOut[]): { nodes: DocNode[]; patched: string[] } {
+  const patched: string[] = [];
+  const byId = new Map(wanted.filter((b) => SUPERSEDED[b.blockId] !== undefined).map((b) => [b.blockId, b.rule]));
+  if (!byId.size) return { nodes: [...nodes], patched };
+  const visit = (n: DocNode): DocNode => {
+    const data = n.type === 'wwBlock' ? n.attrs?.['data'] : undefined;
+    if (isObj(data) && data['kind'] === 'rule' && typeof data['id'] === 'string' && isObj(data['rule'])) {
+      const rule = data['rule'];
+      const old = SUPERSEDED[data['id']];
+      const src = byId.get(data['id']);
+      const fresh = src ? { effects: src.effects, choices: src.choices } : null;
+      if (
+        old && src && fresh && rule['variant'] === src.variant &&
+        sameJson(rule['effects'] ?? [], old.effects) && sameJson(rule['choices'] ?? [], old.choices) &&
+        !sameJson(fresh, old)
+      ) {
+        patched.push(data['id']);
+        const copy = JSON.parse(JSON.stringify(fresh)) as { effects: unknown; choices: unknown };
+        return { ...n, attrs: { ...n.attrs, data: { ...data, rule: { ...rule, effects: copy.effects, choices: copy.choices } } } };
       }
     }
     return n.content ? { ...n, content: n.content.map(visit) } : n;
@@ -274,8 +357,9 @@ export function planRuleBackfill(pages: readonly Page[], snapshot: SrdSnapshot, 
     const embedded = (b: SrdRuleBlockOut) => b.slug !== undefined;
     const missing = list.filter((b) => !have.ids.has(b.blockId) && (embedded(b) || !have.variants.has(b.rule.variant)));
     const mc = patchMulticlass(p.content.content ?? [], list);
-    if (!missing.length && !mc.patched.length) continue;
-    const nodes = mc.nodes;
+    const sup = patchSuperseded(mc.nodes, list);
+    if (!missing.length && !mc.patched.length && !sup.patched.length) continue;
+    const nodes = sup.nodes;
     const statsId = `${srdPageId(p.origin.id)}-stats`;
     let at = nodes.findIndex((n) => containsBlock(n, statsId)) + 1;
     for (const b of missing.filter((x) => !embedded(x))) nodes.splice(at++, 0, ruleBlockNode(b));
@@ -292,7 +376,7 @@ export function planRuleBackfill(pages: readonly Page[], snapshot: SrdSnapshot, 
     const untouched = untouchedSinceImport(p);
     const page: Page = { ...p, content: { ...p.content, content: nodes }, updatedAt: now };
     if (untouched && p.origin) page.origin = { ...p.origin, hash: srdPageHash(page) };
-    out.push({ pageId: p.id, title: p.title, page, added: missing.map((b) => b.blockId), patched: mc.patched });
+    out.push({ pageId: p.id, title: p.title, page, added: missing.map((b) => b.blockId), patched: [...mc.patched, ...sup.patched] });
   }
   return out;
 }

@@ -407,6 +407,14 @@ button.cs-link:hover:not(:disabled) {
   min-width: 5ch;
   text-align: center;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cs-boxes-left {
+  width: 5ch;
+  min-height: 28px;
+  padding: 0 4px;
+  text-align: center;
 }
 
 /* Stufenwahl (Erschöpfung 0–6, Filter) */

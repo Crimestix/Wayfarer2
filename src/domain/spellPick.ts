@@ -88,10 +88,15 @@ function spellNote(rules: RulesLookup, id: string): string | undefined {
 }
 
 /** Wohin eine Zauberwahl gehört: zur Klasse (Klasse, Unterklasse, ihre Merkmale) oder zu ihrer eigenen Quelle. */
-function groupKey(d: Derived, c: ChoiceState): { key: string; classPage: string | null } {
+function groupKey(d: Derived, c: ChoiceState): { key: string; classPage: string | null; owner?: string } {
   if (c.classPage) {
     const cls = d.classes.find((x) => x.page === c.classPage);
-    if (cls && (c.source === cls.page || c.source === cls.subclass?.page)) return { key: cls.page, classPage: cls.page };
+    if (cls && (c.source === cls.page || c.source === cls.subclass?.page)) {
+      // Zauber mit eigener Nutzung ohne Platz (Mystisches Arkanum: je ein Zauber des 6.–9. Grades, einmal je Langer
+      // Rast) sind kein Teil des Kontingents der Klasse: je Wahl eine eigene Gruppe, Grad nach der Wahl.
+      if (c.choice.from.from === 'spells' && c.choice.from.uses) return { key: `${cls.page}|${c.choice.id}`, classPage: null, owner: cls.page };
+      return { key: cls.page, classPage: cls.page };
+    }
   }
   const p = parseBuildPath(c.path);
   const inst = p?.kind === 'choice' ? p.inst : undefined;
@@ -102,20 +107,22 @@ const pbOf = (level: number): number => 2 + Math.floor((Math.max(1, level) - 1) 
 
 /** Gruppen des Schritts „Zauber“: Klassen in Reihenfolge der Ableitung, dann Spezies/Hintergrund/Talente. */
 export function spellGroups(d: Derived, rules: RulesLookup): SpellGroup[] {
-  const buckets = new Map<string, { classPage: string | null; source: string; choices: ChoiceState[] }>();
+  const buckets = new Map<string, { classPage: string | null; source: string; choices: ChoiceState[]; owner?: string }>();
   for (const c of d.choices) {
     if (!isSpellChoice(c)) continue;
-    const { key, classPage } = groupKey(d, c);
-    const b = buckets.get(key) ?? { classPage, source: c.source, choices: [] };
+    const { key, classPage, owner } = groupKey(d, c);
+    const b = buckets.get(key) ?? { classPage, source: c.source, choices: [], ...(owner ? { owner } : {}) };
     b.choices.push(c);
     buckets.set(key, b);
   }
   const classOrder = d.classes.map((c) => c.page);
-  const keys = [...buckets.keys()].sort((a, b) => {
-    const ia = classOrder.indexOf(a);
-    const ib = classOrder.indexOf(b);
-    return (ia < 0 ? classOrder.length : ia) - (ib < 0 ? classOrder.length : ib);
-  });
+  // Eigene Gruppen einer Klasse (Arkanum) direkt nach ihrer Klasse, nach Grad.
+  const rank = (k: string): number => {
+    const b = buckets.get(k)!;
+    const i = classOrder.indexOf(b.owner ?? k);
+    return (i < 0 ? classOrder.length : i) * 100 + (b.owner ? 1 + (b.choices[0]!.choice.from.from === 'spells' ? (b.choices[0]!.choice.from as { minLevel: number }).minLevel : 0) : 0);
+  };
+  const keys = [...buckets.keys()].sort((a, b) => rank(a) - rank(b));
   const titles = new Map<string, number>();
   for (const k of keys) {
     const b = buckets.get(k)!;
@@ -127,8 +134,9 @@ export function spellGroups(d: Derived, rules: RulesLookup): SpellGroup[] {
   return keys.map((key): SpellGroup => {
     const b = buckets.get(key)!;
     const cls = b.classPage ? d.classes.find((x) => x.page === b.classPage) ?? null : null;
-    let title = cls ? cls.title : sourceTitle(d, b.source, rules);
-    if (!cls && (titles.get(title) ?? 0) > 1) title = `${title} (${STEP_NAMES[b.choices[0]!.step] ?? b.choices[0]!.step})`;
+    const ownerCls = b.owner ? d.classes.find((x) => x.page === b.owner) ?? null : null;
+    let title = cls ? cls.title : ownerCls ? b.choices[0]!.choice.label || ownerCls.title : sourceTitle(d, b.source, rules);
+    if (!cls && !ownerCls && (titles.get(title) ?? 0) > 1) title = `${title} (${STEP_NAMES[b.choices[0]!.step] ?? b.choices[0]!.step})`;
     const groupPaths = new Set(b.choices.map((c) => c.path));
     const groupSources = new Set<string>(cls ? [cls.page, ...(cls.subclass ? [cls.subclass.page] : [])] : [b.source]);
 
@@ -145,7 +153,7 @@ export function spellGroups(d: Derived, rules: RulesLookup): SpellGroup[] {
     const first = b.choices[0]!.choice.from;
     const fromSpells = d.spells.find((s) => s.path !== undefined && groupPaths.has(s.path))?.ability ?? null;
     const own: AbilityKey | null = first.from === 'spells' && first.ability ? first.ability : null;
-    const ability: AbilityKey | null = (cls ? cls.spellcasting : null) ?? own ?? fromSpells;
+    const ability: AbilityKey | null = (cls ? cls.spellcasting : null) ?? own ?? (ownerCls ? ownerCls.spellcasting : null) ?? fromSpells;
     const mod = ability ? d.abilities[ability].mod : null;
     const pb = pbOf(d.level);
     const attack = mod === null ? null : pb + mod;

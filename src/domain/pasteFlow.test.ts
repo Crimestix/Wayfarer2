@@ -322,6 +322,9 @@ describe('D&D-Beyond-Gerüst', () => {
     const levels = lv!;
     expect(levels.columns.map((c) => c.name)).toEqual(['Merkmale', 'Zaubertricks', 'Vorbereitete Zauber', 'Zauberplätze 1. Grad', 'Zauberplätze 2. Grad', 'Zauberplätze 3. Grad']);
     expect(levels.rows.map((r) => r.level)).toEqual([3, 4, 7, 9, 13]);
+    // Die Zahlen der Spalte „Prepared Spells“ sind keine immer vorbereiteten Zauber.
+    const head = (top.content.content ?? []).map((n) => (n.attrs?.['data'] as { kind?: string; rule?: RuleBlock } | undefined)).find((d) => d?.kind === 'rule')?.rule;
+    expect(head?.effects ?? []).toEqual([]);
     // Drittel-Zauberer: Plätze nach der eigenen Tabelle, in der Klassenkombination ein Drittel der Stufen.
     expect(casterShareOf(levels)).toBe('third');
     const cast = classCasting({ page: 'cls-schurke', level: 7 }, null, levels);
@@ -336,9 +339,57 @@ describe('D&D-Beyond-Gerüst', () => {
     const preparedCol = levels.columns.find((c) => c.name === 'Vorbereitete Zauber')!.id;
     expect(rule?.choices).toEqual([
       { id: 'cantrips', label: 'Zaubertricks', count: { column: cantripCol }, from: { from: 'spells', minLevel: 0, maxLevel: 0, mode: 'known', classPage: 'cls-magier', ability: 'int' } },
-      { id: 'spells', label: 'Vorbereitete Zauber', count: { column: preparedCol }, from: { from: 'spells', minLevel: 1, maxLevel: 9, mode: 'prepared', classPage: 'cls-magier', ability: 'int' } },
+      { id: 'spells', label: 'Vorbereitete Zauber', count: { column: preparedCol }, from: { from: 'spells', minLevel: 1, maxLevel: 3, mode: 'prepared', classPage: 'cls-magier', ability: 'int' } },
     ]);
     expect(reviveRuleBlock(JSON.parse(JSON.stringify(rule)))).toEqual(rule);
+  });
+
+  it('(b3) Drittel-Zauberer ohne Spalte „Cantrips“: Zaubertricks aus dem Text, Höchstgrad aus der Tabelle', () => {
+    const entries = parse(S.EN_DDB_THIRD_CASTER_TEXT_CANTRIPS);
+    const set = setsFor(entries, ddbCampaign()).find((s) => s.kind === 'subclass')!;
+    const top = set.drafts[0]!;
+    let lv: Levels | null = null;
+    for (const n of top.content.content ?? []) {
+      const data = n.attrs?.['data'] as { kind?: string; levels?: Levels } | undefined;
+      if (n.type === 'wwBlock' && data?.kind === 'levels' && data.levels) lv = data.levels;
+    }
+    expect(casterShareOf(lv!)).toBe('third');
+    expect(highestSlotLevel(lv!, 20)).toBe(4);
+    const cast = set.drafts.find((d) => d.title === 'Spellcasting')!;
+    const rule = (cast.content.content ?? []).map((n) => (n.attrs?.['data'] as { kind?: string; rule?: RuleBlock } | undefined)).find((d) => d?.kind === 'rule')?.rule;
+    const preparedCol = lv!.columns.find((c) => c.name === 'Vorbereitete Zauber')!.id;
+    const base = { from: 'spells', minLevel: 0, maxLevel: 0, mode: 'known', classPage: 'cls-magier', ability: 'int' };
+    expect(rule?.choices).toEqual([
+      { id: 'cantrips', label: 'Zaubertricks', count: 2, at: [3], from: base },
+      { id: 'cantrips-more', label: 'Weitere Zaubertricks', count: 1, at: [10], from: base },
+      { id: 'spells', label: 'Vorbereitete Zauber', count: { column: preparedCol }, from: { ...base, minLevel: 1, maxLevel: 4, mode: 'prepared' } },
+    ]);
+    expect(reviveRuleBlock(JSON.parse(JSON.stringify(rule)))).toEqual(rule);
+  });
+
+  it('(b4) Auswahl aus einem Teil mit Unterüberschriften und Würfelvorrat (Aufbau wie ein Kampfmeister)', () => {
+    const entries = parse(S.EN_DDB_DRILL_SERGEANT);
+    const set = setsFor(entries, ddbCampaign()).find((s) => s.kind === 'subclass')!;
+    const ruleOf = (title: string): RuleBlock | undefined => (set.drafts.find((d) => d.title === title)!.content.content ?? []).map((n) => (n.attrs?.['data'] as { kind?: string; rule?: RuleBlock } | undefined)).find((d) => d?.kind === 'rule')?.rule;
+    const cmd = ruleOf('Drill Command')!;
+    expect(cmd.choices.map((c) => [c.id, c.count, c.at])).toEqual([['drills', 3, [3]], ['drills-more', 2, [7, 10, 15]]]);
+    const options = cmd.choices[0]!.from.from === 'list' ? cmd.choices[0]!.from.options : [];
+    expect(options.map((o) => [o.id, o.label, o.text ?? null])).toEqual([
+      ['brace-call', 'Brace Call', null],
+      ['double-time', 'Double Time', null],
+      ['hold-the-line', 'Hold the Line', 'Prerequisite: Level 7+ Fighter'],
+      ['rally-cry', 'Rally Cry', null],
+    ]);
+    expect(cmd.effects.filter((e) => e.t === 'uses').map((e) => (e.t === 'uses' ? [e.id, e.count, e.rest, e.label, e.level ?? 3] : null))).toEqual([
+      ['drill-dice', 4, 'short', 'Drill Dice (d8)', 3],
+      ['drill-dice', 5, 'short', 'Drill Dice (d8)', 7],
+      ['drill-dice', 5, 'short', 'Drill Dice (d10)', 10],
+      ['drill-dice', 6, 'short', 'Drill Dice (d10)', 15],
+      ['drill-dice', 6, 'short', 'Drill Dice (d12)', 18],
+    ]);
+    // Die Auswahl steht nicht noch einmal am Teil der Möglichkeiten.
+    expect(ruleOf('Drill Options')?.choices ?? []).toEqual([]);
+    expect(reviveRuleBlock(JSON.parse(JSON.stringify(cmd)))).toEqual(cmd);
   });
 
   it('(b) einzelne Unterklasse ohne Überschrift „Subclasses“: Klasse aus dem Text geschlossen', () => {

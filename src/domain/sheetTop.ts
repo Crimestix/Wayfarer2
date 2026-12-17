@@ -7,7 +7,7 @@
  */
 import type { CharEntries } from './charDoc';
 import { hpSetChanges, STATE, type AbilityKey, type CharChanges, type HpState, type SheetModel } from './sheet';
-import { EXHAUSTION_MAX, shortRestHeal, type DefenseRow, type SaveNote, type SheetPlay, type Tracker } from './sheetPlay';
+import { EXHAUSTION_MAX, restInspiration, shortRestHeal, type DefenseRow, type SaveNote, type SheetPlay, type Tracker } from './sheetPlay';
 
 // ---------------------------------------------------------------- Zahlen und Würfel
 
@@ -271,8 +271,10 @@ export function shortRestPreviewHeal(rolls: readonly number[], conMod: number, h
 const restOf = (t: Tracker): string => t.label;
 
 /** Was die Kurze Rast außer der Heilung zurückgibt (Vorschau): Zähler der Kurzen Rast, teilweise die der Langen. */
-export function shortRestPreview(play: SheetPlay): string[] {
+export function shortRestPreview(play: SheetPlay, inspired = false): string[] {
   const out: string[] = [];
+  const insp = inspired ? [] : restInspiration(play, 'short');
+  if (insp.length) out.push(`Heldische Inspiration (${insp.join(', ')})`);
   for (const t of play.trackers) {
     if (t.used <= 0 || t.path.startsWith('hd/')) continue;
     if (t.rest === 'short') out.push(`${restOf(t)}: alle zurück`);
@@ -300,6 +302,7 @@ export function longRestPreview(changes: CharChanges, hp: HpState | null, play: 
   if (orphans.length) out.push(orphans.length === 1 ? '1 weiterer Zähler zurück' : `${orphans.length} weitere Zähler zurück`);
   const ex = play.conditions.exhaustion;
   if (ex > 0) out.push(`Erschöpfung ${ex} → ${ex - 1}`);
+  if (changes['st/inspiration'] === true) out.push(`Heldische Inspiration (${restInspiration(play, 'long').join(', ')})`);
   return out;
 }
 

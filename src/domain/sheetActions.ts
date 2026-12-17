@@ -26,6 +26,7 @@ import {
   withMod,
   type ActionFilter,
   type AttackRow,
+  type HealModel,
   type SheetPlay,
   type SpellRow,
   type SpellsModel,
@@ -351,6 +352,8 @@ export interface ActionItem {
   page: string | null;
   activation: Activation;
   uses: Tracker | null;
+  /** Heilwirkung (Knopf „Heilen …“). */
+  heal?: HealModel;
   ownId: string | null;
   /** Kurzer Text eines eigenen Eintrags (erste Zeile). */
   summary: string;
@@ -391,6 +394,7 @@ export function actionsView(play: SheetPlay, own: readonly OwnEntry[], c: PlayCt
   const basic: ActionItem[] = [];
   play.combat.actions.forEach((a, i) => {
     const item: ActionItem = { key: `x${i}:${a.page ?? a.title}`, title: a.title, source: a.source, page: a.page, activation: a.activation, uses: a.uses, ownId: null, summary: '', meta: metaOf(a.title, a.source, '') };
+    if (a.heal) item.heal = a.heal;
     (a.source === '' ? basic : rows).push(item);
   });
   // Eigene Angriffe mit Nutzungen stehen zusätzlich unter „Begrenzt“.
@@ -546,6 +550,25 @@ export function castOptions(model: SpellsModel, r: SpellRow): CastOption[] {
   if (model.pact && model.pactLevel >= r.level) out.push({ key: 'pact', label: `Paktmagie (${model.pactLevel}. Grad)`, tracker: model.pact, free: Math.max(0, model.pact.max - model.pact.used), level: model.pactLevel });
   if (r.ritual) out.push({ key: 'ritual', label: 'Als Ritual (ohne Platz)', tracker: null, free: Infinity, level: r.level });
   return out;
+}
+
+/**
+ * Grad, mit dem das Zauberfenster die Wirkung zeigt und würfelt: der zuletzt gewirkte (bis eine andere Wahl kommt),
+ * sonst die gewählte bzw. vorausgewählte Möglichkeit, sonst der Grad des Zaubers.
+ */
+export function shownCastLevel(options: readonly CastOption[], pick: string | null, castLevel: number | null, spellLevel: number): number {
+  if (castLevel !== null) return castLevel;
+  return (options.find((o) => o.key === pick) ?? defaultCast(options))?.level ?? spellLevel;
+}
+
+/** Wirkung eines Zaubers auf einem Grad („Heilung 18W8+2“); ohne Würfel je Grad die Grundwirkung. */
+export function effectAt(r: Pick<SpellRow, 'effect' | 'upcast' | 'level'>, level: number): string {
+  return level > r.level ? r.upcast?.[level] ?? r.effect : r.effect;
+}
+
+/** Auf diesem Grad ändert sich mehr, als der Bogen rechnet (Hinweis „siehe Regeltext“). */
+export function upcastHint(r: Pick<SpellRow, 'upcast' | 'upcastNote' | 'level'>, level: number): boolean {
+  return level > r.level && r.level > 0 && r.upcastNote === true && r.upcast?.[level] === undefined;
 }
 
 /** Vorauswahl beim Wirken: die erste Möglichkeit mit freiem Platz, sonst die erste. */

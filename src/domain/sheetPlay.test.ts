@@ -140,6 +140,22 @@ describe('Kleine Regeln', () => {
     expect(spellEffectText({ kind: 'damage', dice: '8W6', damage: 'fire' }, 3, 17, 3)).toBe('8W6 Feuer');
   });
 
+  it('Zauberwirkung auf höherem Grad: Würfel je Grad über dem Grad des Zaubers', () => {
+    const heal = { kind: 'heal' as const, dice: '2W8', addMod: true, slotStep: 2, slotFrom: 1 };
+    expect(spellEffectText(heal, 1, 20, 2, 1)).toBe('Heilung 2W8+2');
+    expect(spellEffectText(heal, 1, 20, 2, 2)).toBe('Heilung 4W8+2');
+    expect(spellEffectText(heal, 1, 20, 2, 9)).toBe('Heilung 18W8+2');
+    expect(spellEffectText(heal, 1, 20, 2)).toBe('Heilung 2W8+2');
+    expect(spellEffectText(heal, 1, 20, 2, 0)).toBe('Heilung 2W8+2');
+    const fire = { kind: 'damage' as const, dice: '8W6', damage: 'fire' as const, slotStep: 1 };
+    expect(spellEffectText(fire, 3, 5, 0, 5)).toBe('10W6 Feuer');
+    // „über dem 5.“ an einem Grad-3-Eintrag: zählt erst ab 5; nie unter dem Grad des Zaubers.
+    expect(spellEffectText({ ...fire, slotFrom: 5 }, 3, 5, 0, 6)).toBe('9W6 Feuer');
+    expect(spellEffectText({ ...fire, slotFrom: 2 }, 3, 5, 0, 3)).toBe('8W6 Feuer');
+    expect(spellEffectText({ ...fire, slotFrom: 2 }, 3, 5, 0, 4)).toBe('9W6 Feuer');
+    expect(spellEffectText({ kind: 'damage', dice: '1W4+1', slotStep: 1 }, 1, 5, 0, 3)).toBe('3W4+1');
+  });
+
   it('Größe, Gewicht, Traglast-Text', () => {
     expect(sizeOf('Klein')).toBe('small');
     expect(sizeOf('Mittelgroß')).toBe('medium');
@@ -459,6 +475,21 @@ describe('Zauber (SRD)', () => {
     expect(own.spells.levels.flatMap((l) => l.spells).find((s) => s.page === spell('cure-wounds'))).toMatchObject({ mode: 'own', source: 'von Hand', effect: 'Heilung 2W8+3' });
   });
 
+  it('Höherer Grad: Würfel je Grad aus dem Text, sonst Hinweis (WW-03)', () => {
+    const own = play(apply(wizard, ownSpellChanges(spell('cure-wounds'), 'prepared'))).p;
+    const cure = own.spells.levels.flatMap((l) => l.spells).find((s) => s.page === spell('cure-wounds'))!;
+    expect(cure.effect).toBe('Heilung 2W8+3');
+    expect(cure.upcast?.[2]).toBe('Heilung 4W8+3');
+    expect(cure.upcast?.[9]).toBe('Heilung 18W8+3');
+    expect(cure.upcast?.[1]).toBeUndefined();
+    expect(row('fireball').effect).toBe('8W6 Feuer');
+    expect(row('fireball').upcast?.[4]).toBe('9W6 Feuer');
+    expect(row('fireball').upcast?.[9]).toBe('14W6 Feuer');
+    expect(row('fire-bolt').upcast).toBeUndefined();
+    expect(row('magic-missile').upcast).toBeUndefined();
+    expect(row('magic-missile').upcastNote).toBe(true);
+  });
+
   it('Paktmagie getrennt, kommt mit der Kurzen Rast zurück', () => {
     const w = play(hero(FIVE('warlock'), { cha: 16 })).p;
     expect(w.spells.pact).toMatchObject({ path: 'slot/pact', max: 2, rest: 'short' });
@@ -613,5 +644,94 @@ describe('restText', () => {
     expect(restText({ rest: 'short' })).toBe('Kurze Rast');
     expect(restText({ rest: 'long', shortRegain: 1 })).toBe('Lange Rast · 1 nach Kurzer Rast');
     expect(restText({ rest: null })).toBe('');
+  });
+});
+
+describe('Wirkungen ohne Gegenstände (SRD): Wachsam, Bogenschießen, Verteidigung, Einfallsreich, Rüstungen', () => {
+  const human = srdPageId('srd-5.2.1:species:human');
+  const feat = (k: string) => srdPageId(`srd-5.2.1:feats:${k}`);
+  const style = (k: string): CharChanges => ({ [B.choice(cls('fighter/fighting-style'), 'style', 1)]: [feat(k)] });
+  const asHuman = (origin: string): CharChanges => ({ [B.species]: human, [B.choice(human, 'versatile', 1)]: [feat(origin)] });
+  const initOf = (e: CharEntries) => {
+    const d = deriveCharacter(SRD, e);
+    const sd = sheetDerived(SET.fields, d, SRD);
+    return sheetModel(SET, e, sd).singles.initiative;
+  };
+
+  it('Datenstand: Wachsam, Bogenschießen und Einfallsreich rechnen (keine Hinweise mehr)', () => {
+    const rulesOf = (id: string) => SRD.page(id)?.rules.map((r) => r.rule.effects) ?? [];
+    expect(rulesOf(feat('alert'))).toEqual([[{ t: 'initiative', amount: { pb: true } }]]);
+    expect(rulesOf(feat('archery'))).toEqual([[{ t: 'weaponBonus', amount: 2, to: 'attack', weapons: 'ranged' }]]);
+    expect(SRD.page(human)?.rules.find((r) => r.id.endsWith('-rule-einfallsreich'))?.rule.effects).toEqual([{ t: 'restGain', rest: 'long', what: 'inspiration' }]);
+  });
+
+  it('Wachsam: Übungsbonus auf die Initiative, wächst mit der Stufe; Hinweis nennt die Quelle', () => {
+    const one = initOf(hero(['fighter'], {}, asHuman('alert')));
+    expect(one?.text).toBe('+4'); // Ges +2, ÜB 2
+    expect(one?.hint).toContain('Wachsam +2');
+    expect(initOf(hero(Array<string>(20).fill('fighter'), {}, asHuman('alert')))?.text).toBe('+8');
+    // Anderes Herkunftstalent: nur noch der Ges-Mod, die alte Wahl wirkt nicht mehr.
+    expect(initOf(hero(['fighter'], {}, asHuman('tough')))?.text).toBe('+2');
+  });
+
+  it('Bogenschießen: +2 auf Fernkampfwaffen, nicht auf Nahkampf- oder Wurfwaffen; nach Wechsel weg', () => {
+    const gear = { ...item('sb', eq('shortbow'), 'Kurzbogen', { eq: true }), ...item('jv', eq('javelin'), 'Wurfspeer'), ...item('ls', eq('longsword'), 'Langschwert', { eq: true }) };
+    const e = apply(hero(Array<string>(20).fill('fighter'), {}, gear), style('archery'));
+    const p = play(e).p;
+    const atk = (iid: string) => p.combat.attacks.find((a) => a.itemId === iid);
+    expect(atk('sb')).toMatchObject({ toHit: '+10', damage: '1W6+2' }); // Ges 2 + ÜB 6 + 2
+    expect(atk('sb')?.hints).toContain('Bogenschießen +2 Angriff');
+    expect(atk('jv')?.toHit).toBe('+9'); // Stä 3 + ÜB 6
+    expect(atk('ls')?.toHit).toBe('+9');
+    const other = play(apply(e, style('defense'))).p;
+    expect(other.combat.attacks.find((a) => a.itemId === 'sb')?.toHit).toBe('+8');
+  });
+
+  it('Verteidigung auch mit später hinzugefügter Rüstung; zwei Rüstungen: die bessere zählt, mit Hinweis', () => {
+    const base = apply(hero(['fighter']), style('defense'));
+    const armored = (e: CharEntries) => deriveCharacter(SRD, e);
+    expect(armored(base).values.ac).toBe(12); // ohne Rüstung zählt Verteidigung nicht
+    const chain = apply(base, item('ch', eq('chain-mail'), 'Kettenpanzer', { eq: true }));
+    expect(armored(chain).values.ac).toBe(17);
+    // Plattenpanzer ist im deutschen SRD die Halbplatte (15 + Ges höchstens 2).
+    const both = apply(chain, item('hp', eq('half-plate-armor'), 'Plattenpanzer', { eq: true }));
+    const d = armored(both);
+    expect(d.values.ac).toBe(18);
+    expect(d.hints).toContain('Mehrere Rüstungen angelegt (Kettenpanzer, Plattenpanzer) – gezählt wird Plattenpanzer; getragen werden kann nur eine.');
+    const plate = apply(base, item('rr', eq('plate-armor'), 'Ritterrüstung', { eq: true }));
+    expect(armored(plate).values.ac).toBe(19);
+    // Abgelegt: wieder wie vorher, nichts gelöscht.
+    const off = apply(both, { [P.item('hp', 'eq')]: null });
+    expect(armored(off).values.ac).toBe(17);
+    expect(armored(off).hints.some((h) => h.startsWith('Mehrere Rüstungen'))).toBe(false);
+  });
+
+  it('zwei Schilde zählen einmal, mit Hinweis', () => {
+    const e = apply(hero(['fighter']), item('s1', eq('shield'), 'Schild', { eq: true }), item('s2', eq('shield'), 'Schild', { eq: true }));
+    const d = deriveCharacter(SRD, e);
+    expect(d.values.ac).toBe(14);
+    expect(d.hints.some((h) => h.startsWith('Mehrere Schilde angelegt'))).toBe(true);
+  });
+
+  it('Einfallsreich: Lange Rast schaltet Heldische Inspiration ein, nie aus; Kurze Rast nicht', () => {
+    const e = hero(['fighter'], {}, asHuman('alert'));
+    const s = play(e);
+    expect(s.p.restGains).toEqual([{ rest: 'long', what: 'inspiration', source: 'Einfallsreich' }]);
+    const ch = longRestChanges({ hp: s.hp, play: s.p, entries: e });
+    expect(ch['st/inspiration']).toBe(true);
+    const inspired = apply(e, { 'st/inspiration': true });
+    expect(longRestChanges({ hp: s.hp, play: play(inspired).p, entries: inspired })).not.toHaveProperty('st/inspiration');
+    expect(shortRestChanges({ hp: s.hp, conMod: 2, spend: [], play: s.p })).not.toHaveProperty('st/inspiration');
+    // Ohne Mensch: nichts.
+    const plain = hero(['fighter']);
+    expect(longRestChanges({ hp: play(plain).hp, play: play(plain).p, entries: plain })).not.toHaveProperty('st/inspiration');
+  });
+
+  it('Lange Rast gibt bei Klassenkombination alle Trefferwürfel beider Klassen zurück', () => {
+    const e = apply(hero(['fighter', 'fighter', 'wizard'], { int: 14 }), { [`hd/${cls('fighter')}`]: 2, [`hd/${cls('wizard')}`]: 1 });
+    const s = play(e);
+    const ch = longRestChanges({ hp: s.hp, play: s.p, entries: e });
+    expect(ch[`hd/${cls('fighter')}`]).toBeNull();
+    expect(ch[`hd/${cls('wizard')}`]).toBeNull();
   });
 });

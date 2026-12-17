@@ -19,9 +19,11 @@
 import { blockSources } from './blocks';
 import { reviveLevels, type Levels } from './levels';
 import { isEmptyDoc, pageDocs } from './pages';
-import { DAMAGE_TYPES, duplicateChoiceIds, isHeadVariant, reviveRuleBlockData, RULE_VARIANT_NAMES, type AbilityKey, type ArmorKey, type DamageType, type RuleBlock, type WeaponCategory } from './ruleBlocks';
+import { DAMAGE_TYPES, duplicateChoiceIds, isHeadVariant, reviveRuleBlockData, RULE_VARIANT_NAMES, type AbilityKey, type ArmorKey, type DamageType, type EquipOption, type RuleBlock, type WeaponCategory } from './ruleBlocks';
 import { normalize } from './search';
+import { equipKey, equipOptionsFromText } from './pasteEquip';
 import { playerRuleLine } from './rulesClient';
+import { cantripStepOf, germanDice, slotStepOf, SPELL_UPGRADE_HEAD } from './spellUpgrade';
 import { srdFieldId } from './srdFormat';
 import type { StatField, Stats, StatValue } from './stats';
 import type { DocNode, Page, ShelfArea } from './types';
@@ -87,6 +89,8 @@ export interface SpellInfo {
   save?: AbilityKey;
   /** Erste Würfelangabe für Schaden bzw. Heilung im Text (ohne „Verwenden von Zauberplätzen höheren Grades“). */
   effect?: SpellEffect;
+  /** Höhergrad-Absatz da, aber keine Würfel je Grad lesbar (mehr Ziele, Geschosse, Dauer …) – der Bogen weist auf den Text hin. */
+  upcastNote?: true;
 }
 
 export interface SpellEffect {
@@ -99,6 +103,10 @@ export interface SpellEffect {
   addMod?: boolean;
   /** Zaubertrick, dessen Würfel mit der Stufe wachsen (5., 11., 17.): so viele Würfel je Stufe dazu. */
   cantripStep?: number;
+  /** Höherer Grad: so viele Würfel derselben Art je Grad über `slotFrom` dazu („um 2W8 je Grad über dem 1.“). */
+  slotStep?: number;
+  /** Grad, ab dem `slotStep` zählt („über dem N.“); fehlt = Grad des Zaubers. */
+  slotFrom?: number;
 }
 
 /** Eine Seite im Verzeichnis. Kein Text (der steht im Stück `chunk`). */
@@ -249,6 +257,8 @@ export function buildRulesPackage(pages: readonly Page[], opts: { now: number; t
     if (!isClass(p.id)) continue;
     for (const n of [p.title, ...p.aliases]) if (n.trim() !== '' && !classByName.has(normalize(n.trim()))) classByName.set(normalize(n.trim()), p.id);
   }
+
+  completeTextRules(ordered, rulesOf, classByName, hints);
 
   // Zauber: Klassen aus der Zeile „Klassen:“ der Zauberseite und aus den Zauberlisten (Unterseite einer Klasse).
   const spellClasses = new Map<string, Set<string>>();
@@ -541,6 +551,118 @@ function numberOf(v: StatValue | undefined): number | null {
   return null;
 }
 
+/** Kopf-Baustein (der erste) aus den Bausteinen einer Seite und seine Stelle. */
+function headAt(rules: RulesPage['rules']): number {
+  return rules.findIndex((r) => isHeadVariant(r.rule.variant));
+}
+
+/**
+ * Was ein eingefügter Hintergrund (oder eine Klasse; Regelbaustein `<Seite>-rule`, nie ein von Hand eingefügter) nur
+ * als Text hat, kommt ins Paket – nie in die Seite:
+ * - Talent: Baustein ohne Talent, aber Zeile „Talent: Name“ / „Feat: Name“ → Verweis darin oder eindeutige Seite mit
+ *   Talent-Baustein (Titel oder Zweitname). Ein gesetztes Talent bleibt immer; fehlt nur die Klasse der Zauberliste
+ *   und nennt die Zeile „(Druide)“ eine eindeutige Klasse, kommt sie dazu.
+ * - Startausrüstung: Baustein ohne Möglichkeiten, Wert „Ausrüstung“ lesbar („(A) … (B) …“) → Möglichkeiten mit den
+ *   Gegenstandsseiten (Titel oder Zweitname). Gepflegte Möglichkeiten bleiben.
+ * Was sich nicht auflösen lässt, steht als ruhiger Hinweis bei der Freigabe.
+ */
+function completeTextRules(ordered: readonly Page[], rulesOf: Map<string, RulesPage['rules']>, classByName: ReadonlyMap<string, string>, hints: string[]): void {
+  const featNames = new Map<string, string[]>();
+  const isFeat = new Set<string>();
+  const itemNames = new Map<string, { id: string; title: string }[]>();
+  for (const p of ordered) {
+    const rules = rulesOf.get(p.id) ?? [];
+    const h = headAt(rules);
+    if (h >= 0 && rules[h]!.rule.variant === 'feat') {
+      isFeat.add(p.id);
+      for (const n of new Set([p.title, ...p.aliases].map(equipKey).filter(Boolean))) featNames.set(n, [...(featNames.get(n) ?? []), p.id]);
+    }
+    if (p.area === 'items' && firstStats(p)) {
+      for (const n of new Set([p.title, ...p.aliases].map(equipKey).filter(Boolean))) itemNames.set(n, [...(itemNames.get(n) ?? []), { id: p.id, title: p.title }]);
+    }
+  }
+  const findItem = (name: string) => {
+    const hits = itemNames.get(equipKey(name)) ?? [];
+    return hits.length === 1 ? hits[0]! : null;
+  };
+  for (const p of ordered) {
+    const rules = rulesOf.get(p.id) ?? [];
+    const at = headAt(rules);
+    const head = at >= 0 ? rules[at]! : undefined;
+    if (!head || (head.rule.variant !== 'background' && head.rule.variant !== 'class')) continue;
+    // Nur Bausteine des Einfüge-Imports (`<Seite>-rule`): ein von Hand gebauter, absichtlich leerer bleibt leer.
+    if (head.id !== `${p.id}-rule`) continue;
+    const rule = head.rule;
+    let next: RuleBlock | null = null;
+    if (rule.variant === 'background') {
+      const docs = pageDocs(openPage(p));
+      const line = labelText(docs, ['Talent', 'Feat']);
+      if (line) {
+        const name = line.text.replace(/\s*\([^)]*\)\s*$/, '').trim();
+        const inner = /\(([^)]*)\)\s*$/.exec(line.text)?.[1]?.trim() ?? '';
+        const param = inner ? classByName.get(normalize(inner)) : undefined;
+        if (rule.feat === null) {
+          const linked = line.links.filter((id) => isFeat.has(id));
+          const byName = featNames.get(equipKey(name)) ?? [];
+          const page = linked.length === 1 ? linked[0]! : linked.length === 0 && byName.length === 1 ? byName[0]! : null;
+          if (page) next = { ...rule, feat: param ? { page, param } : { page } };
+          else if (name) hints.push(byName.length > 1
+            ? `Hintergrund „${titleOf(p)}“: Talent „${name}“ gibt es mehrfach im Regelwerk – im Baustein wählen.`
+            : `Hintergrund „${titleOf(p)}“: Talent „${name}“ nicht im Regelwerk gefunden – Seite anlegen oder im Baustein wählen.`);
+        } else if (rule.feat.param === undefined && param) next = { ...rule, feat: { page: rule.feat.page, param } };
+      }
+    }
+    if (rule.equipment.length === 0) {
+      const stats = firstStats(p);
+      const text = stats ? textValue(statValue(stats, 'starting-equipment', ['Ausrüstung', 'Startausrüstung', 'Anfangsausrüstung', 'Starting Equipment', 'Equipment'])) : '';
+      if (text) {
+        const r = equipOptionsFromText(text, findItem);
+        if (r.options.length) {
+          next = { ...(next ?? rule), equipment: r.options } as RuleBlock;
+          if (r.unsure.length) hints.push(`${RULE_VARIANT_NAMES[rule.variant]} „${titleOf(p)}“: Startausrüstung ohne Gegenstandsseite (nur Name): ${r.unsure.join(', ')}.`);
+        }
+      }
+    }
+    if (next) rulesOf.set(p.id, rules.map((r, i) => (i === at ? { ...r, rule: next! } : r)));
+  }
+}
+
+export interface TextCompletion {
+  feat?: { page: string; param?: string };
+  equipment?: EquipOption[];
+}
+
+/**
+ * Was das Paket für einen Kopf-Baustein (Hintergrund, Klasse) aus dem Seitentext ergänzt hat, der Baustein selbst aber
+ * nicht hat – für „Aus dem Text: … – Übernehmen“ im Formular. Nichts = null. Rein; schreibt nichts.
+ */
+export function textCompletion(rule: RuleBlock, blockId: string, page: RulesPage | undefined): TextCompletion | null {
+  const packed = page?.rules.find((r) => r.id === blockId)?.rule;
+  if (!packed || packed.variant !== rule.variant || (rule.variant !== 'background' && rule.variant !== 'class')) return null;
+  const out: TextCompletion = {};
+  if (rule.variant === 'background' && packed.variant === 'background' && packed.feat && (rule.feat === null || (rule.feat.page === packed.feat.page && rule.feat.param === undefined && packed.feat.param !== undefined))) out.feat = packed.feat;
+  if ((packed.variant === 'background' || packed.variant === 'class') && rule.equipment.length === 0 && packed.equipment.length) out.equipment = packed.equipment;
+  return out.feat || out.equipment ? out : null;
+}
+
+/** Text und Verweise des Absatzes „<label>: …“ (erstes passendes Etikett; Verweise zählen mit ihrem Namen). */
+function labelText(docs: readonly DocNode[], labels: readonly string[]): { text: string; links: string[] } | null {
+  const want = new Set(labels.map((l) => normalize(l)));
+  let found: { text: string; links: string[] } | null = null;
+  const visit = (n: DocNode) => {
+    if (found) return;
+    if (n.type === 'paragraph') {
+      const text = plain(n);
+      const i = text.indexOf(':');
+      if (i > 0 && want.has(normalize(text.slice(0, i).trim()))) found = { text: text.slice(i + 1).trim(), links: linkIds([n]) };
+      return;
+    }
+    n.content?.forEach(visit);
+  };
+  docs.forEach(visit);
+  return found;
+}
+
 /** Kennungen aller Seitenverweise in den Texten (in Reihenfolge, ohne Doppel). */
 function linkIds(docs: readonly DocNode[]): string[] {
   const out: string[] = [];
@@ -691,6 +813,12 @@ const SAVE_WORDS: readonly [RegExp, AbilityKey][] = [
   [/intelligenz-?(?:ret|rw)/i, 'int'],
   [/weisheits?-?(?:ret|rw)/i, 'wis'],
   [/charisma-?(?:ret|rw)/i, 'cha'],
+  [/\bstrength saving throw/i, 'str'],
+  [/\bdexterity saving throw/i, 'dex'],
+  [/\bconstitution saving throw/i, 'con'],
+  [/\bintelligence saving throw/i, 'int'],
+  [/\bwisdom saving throw/i, 'wis'],
+  [/\bcharisma saving throw/i, 'cha'],
 ];
 
 /** Schadensarten nach Wortstamm („Feuerschaden“, „gleißenden Schaden“). */
@@ -706,7 +834,7 @@ function damageTypeOf(word: string): DamageType | undefined {
  * höheren Grades“ bzw. „Zaubertrick-Aufwertung“; was sich nicht eindeutig lesen lässt, bleibt leer (Hinweis-Modus:
  * dann zeigt der Bogen keine Zahl, der Text gilt).
  */
-export function spellMechanics(docs: readonly DocNode[]): Pick<SpellInfo, 'attack' | 'save' | 'effect'> {
+export function spellMechanics(docs: readonly DocNode[]): Pick<SpellInfo, 'attack' | 'save' | 'effect' | 'upcastNote'> {
   const paras: string[] = [];
   const visit = (n: DocNode) => {
     if (n.type === 'paragraph' || n.type === 'heading') {
@@ -716,12 +844,13 @@ export function spellMechanics(docs: readonly DocNode[]): Pick<SpellInfo, 'attac
     n.content?.forEach(visit);
   };
   docs.slice(0, 1).forEach(visit);
-  const upgradeAt = paras.findIndex((t) => /^(verwenden von zauberplätzen höheren grades|zaubertrick-aufwertung|auf höheren graden)/i.test(t));
-  const main = (upgradeAt >= 0 ? paras.slice(0, upgradeAt) : paras).join(' ');
+  const upgradeAt = paras.findIndex((t) => SPELL_UPGRADE_HEAD.test(t));
+  // Englische Würfel („4d6“) lesen sich wie deutsche („4W6“).
+  const main = germanDice((upgradeAt >= 0 ? paras.slice(0, upgradeAt) : paras).join(' '));
   const upgrade = upgradeAt >= 0 ? paras.slice(upgradeAt).join(' ') : '';
-  const out: Pick<SpellInfo, 'attack' | 'save' | 'effect'> = {};
-  if (/nahkampf-zauberangriff/i.test(main)) out.attack = 'melee';
-  else if (/fernkampf-zauberangriff/i.test(main)) out.attack = 'ranged';
+  const out: Pick<SpellInfo, 'attack' | 'save' | 'effect' | 'upcastNote'> = {};
+  if (/nahkampf-zauberangriff|melee spell attack/i.test(main)) out.attack = 'melee';
+  else if (/fernkampf-zauberangriff|ranged spell attack/i.test(main)) out.attack = 'ranged';
   let firstSave = Infinity;
   for (const [re, k] of SAVE_WORDS) {
     const m = re.exec(main);
@@ -730,21 +859,41 @@ export function spellMechanics(docs: readonly DocNode[]): Pick<SpellInfo, 'attac
       out.save = k;
     }
   }
-  const dmg = /(\d+W\d+(?:\s*\+\s*\d+)?)\s+([A-Za-zÄÖÜäöüß]+?)(?:schaden|en schaden|e[nr]? schaden)\b/i.exec(main) ?? /(\d+W\d+(?:\s*\+\s*\d+)?)\s+([A-Za-zÄÖÜäöüß]+)\s+schaden/i.exec(main);
-  const heal = /(\d+W\d+(?:\s*\+\s*\d+)?)(\s+plus\s+deinem\s+zauberwirken-attributsmodifikator)?[^.]{0,60}?trefferpunkt|trefferpunkt[^.]{0,80}?(\d+W\d+(?:\s*\+\s*\d+)?)(\s+plus\s+deinem\s+zauberwirken-attributsmodifikator)?/i.exec(main);
-  const healFirst = heal && !/trefferpunktemaximum/i.test(heal[0]) && (!dmg || heal.index < dmg.index) && /zurück|erhält|wiederher/i.test(main.slice(heal.index, heal.index + 200));
+  const dmgDe = /(\d+W\d+(?:\s*\+\s*\d+)?)\s+([A-Za-zÄÖÜäöüß]+?)(?:schaden|en schaden|e[nr]? schaden)\b/i.exec(main) ?? /(\d+W\d+(?:\s*\+\s*\d+)?)\s+([A-Za-zÄÖÜäöüß]+)\s+schaden/i.exec(main);
+  const dmgEn = DAMAGE_EN.exec(main);
+  // Nur wenn sonst nichts passt: „Feuerschaden in Höhe von 3W6 plus …“ bzw. „3W8 Schaden der gewählten Art“ (ohne Art).
+  const amount = dmgDe || dmgEn ? null : /([A-Za-zÄÖÜäöüß]+?)schaden\s+in\s+höhe\s+von\s+(\d+W\d+(?:\s*\+\s*\d+)?)(\s+plus\s+deinem\s+zauberwirken-attributsmodifikator)?/i.exec(main);
+  const bare = dmgDe || dmgEn || amount ? null : /(\d+W\d+(?:\s*\+\s*\d+)?)\s+schaden\b/i.exec(main);
+  const dmg = dmgDe && (!dmgEn || dmgDe.index <= dmgEn.index) ? dmgDe : dmgEn ?? amount ?? bare;
+  const heal =
+    /(\d+W\d+(?:\s*\+\s*\d+)?)(\s+plus\s+deinem\s+zauberwirken-attributsmodifikator)?[^.]{0,60}?trefferpunkt|trefferpunkt[^.]{0,80}?(\d+W\d+(?:\s*\+\s*\d+)?)(\s+plus\s+deinem\s+zauberwirken-attributsmodifikator)?/i.exec(main) ??
+    /regains?[^.]{0,60}?hit points?[^.]{0,40}?(\d+W\d+(?:\s*\+\s*\d+)?)(\s*(?:plus|\+)\s*your\s+spellcasting\s+ability\s+modifier)?/i.exec(main);
+  const healFirst = heal && !/trefferpunktemaximum|hit point maximum/i.test(heal[0]) && (!dmg || heal.index < dmg.index) && /zurück|erhält|wiederher|regain/i.test(main.slice(heal.index, heal.index + 200));
   if (healFirst && heal) {
     const dice = (heal[1] ?? heal[3] ?? '').replace(/\s+/g, '');
     if (dice) out.effect = { kind: 'heal', dice, ...(heal[2] || heal[4] ? { addMod: true } : {}) };
   } else if (dmg) {
-    const dice = dmg[1]!.replace(/\s+/g, '');
-    const type = damageTypeOf(dmg[2]!);
-    out.effect = { kind: 'damage', dice, ...(type ? { damage: type } : {}) };
-    const step = new RegExp(`um\\s+(?:jeweils\\s+)?(\\d+)W${dice.split('W')[1]?.replace(/\+.*/, '') ?? ''}\\b`, 'i').exec(upgrade);
-    if (step && /zaubertrick-aufwertung/i.test(upgrade)) out.effect.cantripStep = Number(step[1]);
+    const dice = (dmg === amount ? dmg[2]! : dmg[1]!).replace(/\s+/g, '');
+    const type =
+      dmg === dmgEn ? DAMAGE_TYPES.find((d) => d.key === dmg[2]!.toLowerCase())?.key : dmg === amount ? damageTypeOf(dmg[1]!) : dmg === bare ? undefined : damageTypeOf(dmg[2]!);
+    out.effect = { kind: 'damage', dice, ...(type ? { damage: type } : {}), ...(dmg === amount && dmg[3] ? { addMod: true } : {}) };
+    const step = cantripStepOf(upgrade, dice);
+    if (step !== null) out.effect.cantripStep = step;
   }
+  // Höherer Grad: Würfel je Grad nur bei derselben Würfelart, sonst gilt der Text (Hinweis am Bogen).
+  if (out.effect && out.effect.cantripStep === undefined) {
+    const slot = slotStepOf(upgrade, out.effect.dice);
+    if (slot) {
+      out.effect.slotStep = slot.step;
+      out.effect.slotFrom = slot.from;
+    }
+  }
+  if (upgrade !== '' && out.effect?.slotStep === undefined && out.effect?.cantripStep === undefined && !/^(?:zaubertrick-aufwertung|cantrip upgrade)/i.test(upgrade)) out.upcastNote = true;
   return out;
 }
+
+/** Englische Schadensangabe („taking 4d6 Fire damage“, nach germanDice: „4W6 Fire damage“). */
+const DAMAGE_EN = new RegExp(String.raw`(\d+W\d+(?:\s*\+\s*\d+)?)\s+(${DAMAGE_TYPES.map((d) => d.key).join('|')})\s+damage\b`, 'i');
 
 /** Lesbarer Text einer Seite (Hauptseite + Textreiter) und die Werte als Zeilen; null = nichts zu lesen. */
 function pageText(p: Page, known: ReadonlySet<string>, stats: Stats | null): RulesText | null {

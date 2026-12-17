@@ -73,7 +73,7 @@ export function PulseCount({ text, full, className }: { text: string; full: bool
 }
 
 export function SpellPicker({ groups, only, onChange, onLink, text, readOnly }: SpellPickerProps) {
-  const shown = only ? groups.filter((g) => g.key === only || g.classPage === only) : groups;
+  const shown = only ? groups.filter((g) => g.key === only || g.classPage === only || g.key.startsWith(`${only}|`)) : groups;
   if (!shown.length) return <p className="sp-pick-empty">Hier gibt es keine Zauber zu wählen.</p>;
   return (
     <div className="sp-pick">

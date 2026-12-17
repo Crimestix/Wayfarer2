@@ -5,6 +5,7 @@
  * ein `PasteDoc` – leer, wenn nichts Lesbares darin ist. Rein und deterministisch.
  */
 import { htmlIsPreOnly, htmlPlainText, htmlRawText, htmlToBlocks } from './pasteHtml';
+import { markdownPlainText, markdownToBlocks, type MarkdownMeta } from './pasteMarkdown';
 import { featureHeading, healPdfLines, HEADER_LABELS, isSpellLevelLine, plainToBlocks } from './pastePlain';
 import type { Confidence, PasteBlock, PasteDoc, PasteHtmlNode, PasteLang } from './pasteTypes';
 
@@ -72,6 +73,17 @@ export function pasteParse(html: PasteHtmlNode | null, text: string): PasteDoc {
   const hints = [...healed.hints, ...parsed.hints];
   if (sure === 'unsure' && parsed.blocks.length) hints.push(langHint(lang));
   return { source: 'text', lang, langSure: sure, blocks: parsed.blocks, hints };
+}
+
+/**
+ * Markdown-Datei (Großimport, Obsidian-Ordner) → PasteDoc mit `source: 'markdown'`, dazu der Vorspann (Zweitnamen,
+ * Schlagwörter). Gleiche Gliederung wie der HTML-Weg; pasteEntries & Co. laufen unverändert.
+ */
+export function pasteParseMarkdown(md: string): { doc: PasteDoc; meta: MarkdownMeta } {
+  const { blocks, hints, meta } = markdownToBlocks(md);
+  const { lang, sure } = detectLanguage(markdownPlainText(blocks));
+  if (sure === 'unsure' && blocks.length) hints.push(langHint(lang));
+  return { doc: { source: 'markdown', lang, langSure: sure, blocks, hints }, meta };
 }
 
 function langHint(lang: PasteLang): PasteDoc['hints'][number] {

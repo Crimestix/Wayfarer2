@@ -24,28 +24,40 @@ import {
   SIZES,
   SKILL_KEYS,
   SPEED_MODES,
+  sameSchool,
   TOOLS,
   WEAPON_CATEGORIES,
   type AbilityKey,
   type Activation,
+  type BonusAmount,
   type Choice,
   type ConditionKey,
   type ChoiceFrom,
   type DamageType,
   type Effect,
+  type HealSpec,
   type RestKind,
+  type RestGainKind,
   type UsesCount,
+  type WeaponGroup,
   type EquipItem,
   type EquipOption,
+  type ItemBaseKind,
+  type ItemNeeds,
   type ProfKind,
   type RuleBlock,
   type RuleVariant,
   type SenseKey,
   type SkillKey,
   type SpeedMode,
+  optionPrereq,
+  usesKey,
+  type ChoiceOption,
 } from './ruleBlocks';
 import type { RulesLookup, RulesPage } from './rulesPackage';
 import { normalize } from './search';
+import { SAME_AS_ABOVE } from './pasteEquip';
+import { effectText } from './ruleForm';
 import { ABILITIES, findField, SKILLS, type CharChanges } from './sheet';
 import { derivePlay, type DerivedPlay, type SaveNote } from './sheetPlay';
 import { lifeField, type StatField, type StatValue } from './stats';
@@ -78,6 +90,8 @@ export interface AbilityBreakdown {
   bonuses: { source: string; title: string; amount: number }[];
   /** Zusatzbonus aus der Rechentafel (abil/bonus-<k>). */
   other: number;
+  /** Wert, den ein Gegenstand setzt (Amulett der Gesundheit: 19), wenn er über dem eigenen liegt; `total` ist dann er. */
+  set?: { score: number; title: string };
   /** Obergrenze (meist 20); `total` darüber ergibt nur einen Hinweis. */
   max: number;
   /** Grundwert + Boni + Zusatzbonus; null ohne Grundwert. */
@@ -117,6 +131,33 @@ export interface ChoiceState {
   missing: number;
   /** Klasse, in deren Stufen die Wahl zählt (Klasse, Unterklasse und dort Gewährtes); null außerhalb von Klassen. */
   classPage: string | null;
+  /** Gegenstand im Inventar, an dessen Exemplar die Wahl hängt (Pfad `inv/<id>/o-<Wahl>`); fehlt sonst. */
+  item?: string;
+}
+
+/**
+ * Ein Gegenstand des Inventars mit Baustein 'item' (Ring des Schutzes, Waffe +1 …): ob er gerade wirkt, sein
+ * Grundgegenstand, der Waffenbonus nur für ihn, eine Kurzzeile der Wirkungen, ein ruhiger Hinweis und seine Wahlen.
+ */
+export interface DerivedItem {
+  /** Kennung im Inventar. */
+  item: string;
+  page: string;
+  /** Name im Inventar, sonst Seitentitel. */
+  title: string;
+  needs: ItemNeeds;
+  active: boolean;
+  /** Seite des Grundgegenstands (Waffe/Rüstung); null = keiner bzw. noch nicht gewählt. */
+  base: string | null;
+  /** Wählbarer Grundgegenstand (`inv/<id>/base`); null = fest oder keiner. */
+  baseKind: ItemBaseKind | null;
+  /** Bonus auf Angriff und Schaden nur mit diesem Gegenstand (Wirkung 'itemWeapon'); null = keiner. */
+  weapon: { attack: number; damage: number } | null;
+  /** „RK +1 · Rettungswürfe +1“; '' = nichts Rechenbares. */
+  summary: string;
+  /** „wirkt erst eingestimmt“, „Grundwaffe wählen“ …; null = nichts. */
+  hint: string | null;
+  choices: ChoiceState[];
 }
 
 /** Eine gewährte Fähigkeit als Karte (Klassenmerkmal, Merkmal der Spezies, Talent …). */
@@ -193,6 +234,8 @@ export interface Derived {
   orphaned: { path: string; picked: string[] }[];
   /** Ruhige Hinweise (fehlende Angaben, Obergrenzen, Voraussetzungen, Rüstung ohne Übung …). */
   hints: string[];
+  /** Gegenstände mit Baustein 'item' in Reihenfolge des Inventars (wirkt/wirkt nicht, Grundgegenstand, Wahlen). */
+  items: DerivedItem[];
   /** Übungen und Expertise mit Herkunft (je Kennung alle Quellen) – für Doppelwahlen (domain/duplicates). */
   granted: GrantIndex;
 }
@@ -204,15 +247,24 @@ export type UseCountBy = { ability: AbilityKey } | { pb: true };
 
 export interface DerivedExtras {
   /** Begrenzte Nutzungen, Anzahl schon gerechnet. `source` = Seite der Fähigkeit (Pfad `use/<source>/<id>`). */
-  uses: { source: string; block: string | null; id: string; label: string; max: number; rest: RestKind; shortRegain?: number; by?: UseCountBy }[];
+  uses: { source: string; block: string | null; id: string; label: string; max: number; rest: RestKind; shortRegain?: number; by?: UseCountBy; /** Schlüssel eines Gegenstand-Exemplars (sonst usesKey). */ key?: string }[];
   /** `source` = Seite der Quelle (Klasse, Spezies …), `page` = Seite der Fähigkeit. */
-  actions: { source: string; page: string; title: string; activation: Activation; usesId?: string }[];
+  /** `heal` = Heilwirkung, `classLevel` = Stufe der Klasse dazu (Bonus „+ Klassenstufe“, in der Klassenkombination nur diese). */
+  actions: { source: string; page: string; title: string; activation: Activation; usesId?: string; heal?: HealSpec; classLevel?: number }[];
   saveNotes: SaveNote[];
   /** `source` = Titel der Fähigkeit. */
   attacks: { source: string; name: string; ability: AbilityKey | 'best'; damage: string; range: string }[];
   attacksPerAction: number;
   /** Verteidigung mit Herkunft (Titel der Fähigkeit). */
   defenses: { kind: 'resistance' | 'immunity' | 'vulnerability' | 'condition'; key: DamageType | ConditionKey; source: string }[];
+  /** Initiative-Boni (Wirkung 'initiative'), schon gerechnet; `by` = nach ÜB/Attribut (der Bogen rechnet mit seinen Werten nach). */
+  initiative: { amount: number; source: string; by?: UseCountBy }[];
+  /** Waffenboni (Wirkung 'weaponBonus'), `source` = Titel der Fähigkeit. */
+  weaponBonuses: { amount: number; to: 'attack' | 'damage'; weapons: WeaponGroup; source: string }[];
+  /** Was eine Rast zusätzlich gewährt (Wirkung 'restGain'). */
+  restGains: { rest: RestKind; what: RestGainKind; source: string }[];
+  /** Boni auf Rettungswürfe (Wirkung 'saveBonus', Ring des Schutzes …), `source` = Titel der Quelle. */
+  saveBonuses: { abilities: AbilityKey[] | 'all'; amount: number; source: string }[];
 }
 
 // ---------------------------------------------------------------- Kleinigkeiten
@@ -255,7 +307,19 @@ interface Ctx {
   chain: string[];
   /** Mal der gewährten Seite (instanceTag), in deren Bausteinen gerade gezählt wird. */
   inst?: string;
+  /** Gegenstand im Inventar, dessen Baustein gerade zählt (Wahlen je Exemplar, Waffenbonus nur für ihn). */
+  item?: string;
+  /** Erstes Exemplar dieser Gegenstandsseite im Inventar: behält den alten Pfad `use/<Seite>/<id>`. */
+  itemFirst?: boolean;
 }
+
+/**
+ * Nutzung aus einem Gegenstand: je Exemplar ein eigener Zähler (zwei Zauberstäbe mit „charges“ teilen nichts). Das erste
+ * Exemplar einer Seite behält den Pfad `use/<Seite>/<id>` (gespeicherte Stände bleiben), weitere zählen unter
+ * `use/<Seite>/<Exemplar>-<id>`.
+ */
+const itemUse = (page: string, id: string, ctx: Ctx): { key: string; id: string } =>
+  ctx.item ? { key: `${page}@${ctx.item}#${id}`, id: ctx.itemFirst ? id : `${ctx.item}-${id}` } : { key: usesKey(page, id), id };
 
 interface ProfSource {
   title: string;
@@ -275,7 +339,8 @@ class Acc {
   bonus: Record<AbilityKey, { source: string; title: string; amount: number }[]> = { str: [], dex: [], con: [], int: [], wis: [], cha: [] };
   cap: Partial<Record<AbilityKey, number>> = {};
   acBase: { base: number; abilities: AbilityKey[]; shield: boolean }[] = [];
-  acBonus: { amount: number; armored: boolean }[] = [];
+  /** `item` = Gegenstand im Inventar, aus dessen Baustein der Bonus kommt (magische Rüstung zählt nur, wenn sie gezählt wird). */
+  acBonus: { amount: number; armored: boolean; item?: string }[] = [];
   speedSet = new Map<SpeedMode, number>();
   speedAdd = new Map<SpeedMode, number>();
   senses = new Map<SenseKey, number>();
@@ -292,12 +357,23 @@ class Acc {
   hints: string[] = [];
   /** Gewährte Talente: Seite → wie oft. */
   feats = new Map<string, number>();
-  uses = new Map<string, { source: string; block: string | null; label: string; count: UsesCount; rest: RestKind; shortRegain?: number; at: number; tables: (string | null)[]; classLevel: number }>();
+  uses = new Map<string, { id: string; key?: string; source: string; block: string | null; label: string; count: UsesCount; rest: RestKind; shortRegain?: number; at: number; tables: (string | null)[]; classLevel: number }>();
   actions: DerivedExtras['actions'] = [];
   saveNotes: SaveNote[] = [];
   attacks: DerivedExtras['attacks'] = [];
   attacksPerAction = 1;
   defenses: DerivedExtras['defenses'] = [];
+  /** Initiative-Boni, gerechnet erst in Schritt 9b (ÜB und Modifikatoren stehen dann fest). */
+  initiative: { amount: BonusAmount; source: string }[] = [];
+  weaponBonuses: DerivedExtras['weaponBonuses'] = [];
+  restGains: DerivedExtras['restGains'] = [];
+  saveBonuses: DerivedExtras['saveBonuses'] = [];
+  /** Attribut auf Wert (Wirkung 'abilitySet'): der höchste gilt. */
+  abilitySet: Partial<Record<AbilityKey, { score: number; title: string }>> = {};
+  /** Waffenbonus je Gegenstand (Wirkung 'itemWeapon'), summiert. */
+  itemWeapon = new Map<string, { attack: number; damage: number }>();
+  /** Wahlen an Gegenständen (getrennt von denen des Charakterbaus – der Bau zählt sie nicht). */
+  itemPending: Pending[] = [];
 
   prof(what: ProfKind, id: string, src: ProfSource): void {
     this.profs[what].set(id, [...(this.profs[what].get(id) ?? []), src]);
@@ -310,7 +386,8 @@ const MAX_DEPTH = 8;
 export const SPELLBOOK_CHOICE = 'spellbook';
 
 class Deriver {
-  readonly acc = new Acc();
+  /** Sammler; für Gegenstände, die gerade nicht wirken, kurz ein Wegwerf-Sammler (ihre Wahlen bleiben sichtbar). */
+  acc = new Acc();
   readonly view: BuildView;
   readonly charLevel: number;
 
@@ -364,7 +441,7 @@ class Deriver {
         a.acBase.push({ base: eff.base, abilities: eff.abilities, shield: eff.shield });
         return;
       case 'acBonus':
-        a.acBonus.push({ amount: eff.amount, armored: eff.armored === true });
+        a.acBonus.push({ amount: eff.amount, armored: eff.armored === true, ...(ctx.item ? { item: ctx.item } : {}) });
         return;
       case 'speed':
         if (eff.op === 'set') a.speedSet.set(eff.mode, Math.max(a.speedSet.get(eff.mode) ?? 0, eff.meters));
@@ -383,22 +460,28 @@ class Deriver {
         for (const c of eff.conditions) a.defenses.push({ kind: 'condition', key: c, source: card.title });
         return;
       case 'spell': {
-        const sp: Derived['spells'][number] = { page: eff.spell, mode: eff.mode, ability: eff.ability ?? this.spellcastingOf(ctx.param ?? ctx.classPage), source: ctx.source };
+        const chosen = eff.abilityChoice ? this.chosenAbility(card.page, eff.abilityChoice, ctx) : null;
+        const sp: Derived['spells'][number] = { page: eff.spell, mode: eff.mode, ability: eff.ability ?? chosen ?? this.spellcastingOf(ctx.param ?? ctx.classPage), source: ctx.source };
         if (eff.mode === 'prepared') sp.always = true;
-        if (eff.uses) sp.usesId = eff.uses;
+        if (eff.uses) sp.usesId = itemUse(card.page, eff.uses, ctx).key;
         a.spells.push(sp);
         return;
       }
       case 'uses': {
-        const old = a.uses.get(eff.id);
+        const { key, id } = itemUse(card.page, eff.id, ctx);
+        const old = a.uses.get(key);
         if (old && old.at > at) return;
-        const u = { source: old?.source ?? card.page, block: old ? old.block : card.block, label: eff.label?.trim() || old?.label || card.title, count: eff.count, rest: eff.rest, at, tables: [card.page, ctx.source, ctx.classPage], classLevel: ctx.level };
-        a.uses.set(eff.id, eff.shortRegain ? { ...u, shortRegain: eff.shortRegain } : u);
+        const u = { id, ...(ctx.item ? { key } : {}), source: old?.source ?? card.page, block: old ? old.block : card.block, label: eff.label?.trim() || old?.label || card.title, count: eff.count, rest: eff.rest, at, tables: [card.page, ctx.source, ctx.classPage], classLevel: ctx.level };
+        a.uses.set(key, eff.shortRegain ? { ...u, shortRegain: eff.shortRegain } : u);
         return;
       }
       case 'action': {
         const act: DerivedExtras['actions'][number] = { source: ctx.source, page: card.page, title: card.title, activation: eff.activation };
-        if (eff.uses) act.usesId = eff.uses;
+        if (eff.uses) act.usesId = itemUse(card.page, eff.uses, ctx).key;
+        if (eff.heal) {
+          act.heal = eff.heal;
+          act.classLevel = ctx.level;
+        }
         a.actions.push(act);
         return;
       }
@@ -411,6 +494,32 @@ class Deriver {
       case 'extraAttack':
         a.attacksPerAction = Math.max(a.attacksPerAction, eff.count);
         return;
+      case 'initiative':
+        a.initiative.push({ amount: eff.amount, source: card.title });
+        return;
+      case 'weaponBonus':
+        if (eff.amount !== 0) a.weaponBonuses.push({ amount: eff.amount, to: eff.to, weapons: eff.weapons, source: card.title });
+        return;
+      case 'restGain':
+        a.restGains.push({ rest: eff.rest, what: eff.what, source: card.title });
+        return;
+      case 'saveBonus':
+        if (eff.amount !== 0) a.saveBonuses.push({ abilities: eff.abilities, amount: eff.amount, source: card.title });
+        return;
+      case 'abilitySet': {
+        const old = a.abilitySet[eff.ability];
+        if (!old || eff.score > old.score) a.abilitySet[eff.ability] = { score: eff.score, title: card.title };
+        return;
+      }
+      case 'itemWeapon': {
+        if (!ctx.item) {
+          a.hints.push(`${card.title}: „Magische Waffe“ wirkt nur im Baustein eines Gegenstands.`);
+          return;
+        }
+        const old = a.itemWeapon.get(ctx.item) ?? { attack: 0, damage: 0 };
+        a.itemWeapon.set(ctx.item, { attack: old.attack + eff.attack, damage: old.damage + eff.damage });
+        return;
+      }
       case 'hpPerLevel': {
         // Aus Klasse oder Unterklasse zählt die Klassenstufe (ctx.level), sonst die Charakterstufe (Schritt 6).
         const head = headRule(this.rules.page(ctx.source));
@@ -436,6 +545,16 @@ class Deriver {
     }
   }
 
+  /**
+   * Attribut aus einer Attributs-Wahl derselben Seite (`abilityChoice`, Talente: „das durch dieses Talent erhöhte
+   * Attribut“): die erste gewählte Möglichkeit auf der ersten Stufe der Quelle; null = noch nicht gewählt.
+   */
+  chosenAbility(page: string, choiceId: string, ctx: Ctx): AbilityKey | null {
+    const picked = this.view.choices[B.choice(page, choiceId, ctx.first, ctx.inst)] ?? [];
+    const k = picked.find((x) => (ABILITY_KEYS as readonly string[]).includes(x));
+    return k ? (k as AbilityKey) : null;
+  }
+
   // ------------------------------------------------ Wahlen
 
   /** Stufen, auf denen eine Wahl fällt, mit Anzahl. */
@@ -443,6 +562,15 @@ class Deriver {
     const levels = [...new Set((c.at ?? base).map((l) => Math.max(l, ctx.first)))].filter((l) => l <= ctx.level).sort((x, y) => x - y);
     const count = c.count;
     if (typeof count === 'number') return levels.map((level) => ({ level, count }));
+    if ('pb' in count) {
+      // So viele wie der Übungsbonus: auf der ersten Stufe der Wahl alle, danach je Erhöhung (Charakterstufe 5, 9 …) eine.
+      const first = levels[0];
+      if (first === undefined) return [];
+      const pbAt = (l: number) => 2 + Math.floor((Math.max(1, l) - 1) / 4);
+      const out = [{ level: first, count: pbAt(first) }];
+      for (const l of [5, 9, 13, 17]) if (l > first && l <= this.baseLevel) out.push({ level: l, count: 1 });
+      return out;
+    }
     const column = count.column;
     const table = [blockPage, ctx.source, ctx.classPage]
       .map((id) => (id ? this.rules.page(id)?.levels ?? null : null))
@@ -465,6 +593,18 @@ class Deriver {
 
   choices(list: readonly Choice[], blockPage: string, block: string | null, ctx: Ctx, base: readonly number[], card: GrantedFeature): void {
     for (const c of list) {
+      if (ctx.item) {
+        // Wahl am Exemplar eines Gegenstands: einmal, gespeichert am Gegenstand (fällt mit ihm weg).
+        const path = P.itemPick(ctx.item, c.id);
+        if (!isCharPath(path)) continue;
+        const raw = this.e[path]?.v;
+        const picked = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string' && x !== '') : [];
+        const count = typeof c.count === 'number' ? c.count : 1;
+        this.acc.itemPending.push({ path, source: ctx.source, block, card: card.page, step: ctx.step, choice: c, level: 1, count, picked, ctx, item: ctx.item });
+        card.choices.push(path);
+        this.picks(c, picked, ctx, blockPage, block, 1, card, path);
+        continue;
+      }
       for (const { level, count } of this.choiceLevels(c, base, ctx, blockPage)) {
         const path = B.choice(blockPage, c.id, level, ctx.inst);
         if (!isCharPath(path)) {
@@ -488,15 +628,20 @@ class Deriver {
     if (stale.length) a.hints.push(`${card.title}: ${stale.map((k) => pickLabel(c, k)).join(', ')} gehört nicht mehr zur Wahl „${c.label || c.id}“ – bitte neu wählen.`);
     const picked = stale.length ? all.filter((k) => !stale.includes(k)) : all;
     switch (from.from) {
-      case 'list':
+      case 'list': {
+        const all = choicePicksOf(this.view.choices, path);
         for (const id of new Set(picked)) {
           const opt = from.options.find((o) => o.id === id);
           if (!opt) continue;
+          // Voraussetzung nicht erfüllt: nur ein Hinweis, die Wirkungen gelten weiter (Hausregel bleibt möglich).
+          const miss = prereqMissing(opt, from.options, ctx.level, all);
+          if (miss) a.hints.push(`${c.label || card.title}: „${opt.label || opt.id}“ – ${miss}.`);
           this.effects(opt.effects, ctx, level, card);
           if (opt.page) this.grant(opt.page, ctx, level, undefined, `${path}|${id}`);
           if (opt.choices?.length) this.choices(opt.choices, blockPage, block, ctx, [level], card);
         }
         return;
+      }
       case 'skills':
         for (const k of new Set(picked)) {
           if (from.expertise) a.expertise.set(k, [...(a.expertise.get(k) ?? []), src]);
@@ -512,6 +657,7 @@ class Deriver {
           seen.set(ab, (seen.get(ab) ?? 0) + 1);
           a.bonus[ab].push({ source: ctx.source, title: card.title, amount: from.amount });
           if (from.max !== undefined) a.cap[ab] = Math.max(a.cap[ab] ?? ABILITY_CAP, from.max);
+          if (from.saveProf && (seen.get(ab) ?? 0) === 1) a.prof('save', ab, src);
         }
         for (const [k, n] of seen) if (n > maxPer) a.hints.push(`${card.title}: ${abilityLabel(k)} ${n}-mal gewählt (höchstens ${maxPer}).`);
         return;
@@ -541,8 +687,14 @@ class Deriver {
       case 'spells': {
         // Zauberbuch (Wahl `spellbook`, Magier): nur aufgeschrieben, nicht gewirkt – vorbereitet wird aus dem Buch.
         if (c.id === SPELLBOOK_CHOICE) return;
-        const ability = from.ability ?? this.spellcastingOf(from.classPage ?? ctx.param ?? ctx.classPage);
-        for (const id of new Set(picked)) a.spells.push({ page: id, mode: from.mode, ability, source: ctx.source, path });
+        const chosen = from.abilityChoice ? this.chosenAbility(blockPage, from.abilityChoice, ctx) : null;
+        const ability = from.ability ?? chosen ?? this.spellcastingOf(from.anyClass ? null : (from.classPage ?? ctx.param ?? ctx.classPage));
+        for (const id of new Set(picked)) {
+          const sp: Derived['spells'][number] = { page: id, mode: from.mode, ability, source: ctx.source, path };
+          if (from.mode === 'prepared' && (from.anyClass || from.abilityChoice)) sp.always = true;
+          if (from.uses) sp.usesId = itemUse(card.page, from.uses, ctx).key;
+          a.spells.push(sp);
+        }
         return;
       }
     }
@@ -690,6 +842,77 @@ class Deriver {
     });
   }
 
+  // ------------------------------------------------ Gegenstände
+
+  /**
+   * Gegenstände des Inventars mit Baustein 'item': wirkt der Gegenstand (im Besitz / angelegt / angelegt und
+   * eingestimmt), gelten seine Wirkungen und Wahlen wie die jeder Quelle; sonst werden nur seine Wahlen gezeigt. Nichts
+   * sperrt: mehr als drei eingestimmte wirken alle (Hinweis im Inventar).
+   */
+  items(): Omit<DerivedItem, 'choices'>[] {
+    const out: Omit<DerivedItem, 'choices'>[] = [];
+    const seen = new Set<string>();
+    /** Seiten, von denen schon ein Exemplar wirkt: gleichnamige Wirkungen gelten nicht doppelt (D&D 2024). */
+    const working = new Map<string, string>();
+    for (const it of viewOf(this.e).inventory) {
+      if (!it.ref) continue;
+      const p = this.rules.page(it.ref);
+      const head = headRule(p);
+      if (!p || !head || head.rule.variant !== 'item') continue;
+      const rule = head.rule;
+      const title = it.name.trim() || p.title;
+      const attunedOk = rule.needs !== 'attuned' || it.attuned;
+      const active = rule.needs === 'carried' || (it.equipped && attunedOk);
+      const ctx: Ctx = { source: p.id, step: 'equipment', level: this.baseLevel, first: 1, classPage: null, chain: [p.id], item: it.id, itemFirst: !seen.has(p.id) };
+      seen.add(p.id);
+      const card = this.card(p.id, head.id, title, ctx, 1);
+      const real = this.acc;
+      // Zweites wirkendes Exemplar derselben Seite: seine Wirkungen gelten nicht doppelt – nur, was je Exemplar zählt
+      // (Ladungen, Zauber und Aktionen damit, Waffenbonus, Wahlen), wird übernommen; ein Hinweis, nichts wird abgelegt.
+      const twin = active ? working.get(p.id) : undefined;
+      if (active && twin === undefined) working.set(p.id, title);
+      const scratch = active && twin === undefined ? real : new Acc();
+      this.acc = scratch;
+      try {
+        this.effects(rule.effects, ctx, 1, card);
+        this.choices(rule.choices, p.id, head.id, ctx, [1], card);
+      } finally {
+        this.acc = real;
+      }
+      if (twin !== undefined) {
+        real.itemPending.push(...scratch.itemPending);
+        for (const [k, u] of scratch.uses) real.uses.set(k, u);
+        real.spells.push(...scratch.spells);
+        real.actions.push(...scratch.actions);
+        const w = scratch.itemWeapon.get(it.id);
+        if (w) real.itemWeapon.set(it.id, w);
+        if (rule.effects.some((x) => x.t !== 'uses' && x.t !== 'spell' && x.t !== 'action' && x.t !== 'itemWeapon' && x.t !== 'note'))
+          real.hints.push(`${title}: weiteres Exemplar von ${twin} – seine Wirkungen gelten nicht doppelt (gleichnamige Wirkungen zählen nur einmal).`);
+      } else if (!active) {
+        real.itemPending.push(...scratch.itemPending);
+        // Eine nicht angelegte Waffe zeigt ihren Angriff trotzdem („nicht angelegt“) – mit ihrem Bonus.
+        const w = scratch.itemWeapon.get(it.id);
+        if (w && attunedOk) real.itemWeapon.set(it.id, w);
+      }
+      const baseKind = rule.base && 'pick' in rule.base ? rule.base.pick : null;
+      let base = rule.base === null ? null : 'page' in rule.base ? rule.base.page : it.base ?? null;
+      const hints: string[] = [];
+      if (base && !this.rules.page(base)) {
+        hints.push(`Grundgegenstand „${base}“ fehlt im freigegebenen Regelwerk`);
+        base = null;
+      } else if (baseKind && !base) hints.push(baseKind === 'weapon' ? 'Grundwaffe wählen' : baseKind === 'shield' ? 'Schild wählen' : 'Grundrüstung wählen');
+      if (rule.needs === 'attuned' && it.equipped && !it.attuned) hints.push('angelegt, wirkt erst eingestimmt');
+      if (rule.needs !== 'carried' && it.attuned && !it.equipped) hints.push('eingestimmt, aber nicht angelegt – wirkt erst angelegt');
+      const hint = hints.length ? hints.join(' · ') : null;
+      if (hint && it.equipped) this.acc.hints.push(`${title}: ${hint}.`);
+      const picked = rule.choices.flatMap((c) => (c.from.from === 'list' ? c.from.options.filter((o) => (it.picks?.[c.id] ?? []).includes(o.id)).flatMap((o) => o.effects) : []));
+      const titleOf = (id: string): string | null => this.rules.page(id)?.title ?? null;
+      const summary = [...rule.effects, ...picked].filter((x) => x.t !== 'note').map((x) => effectText(x, titleOf)).join(' · ');
+      out.push({ item: it.id, page: p.id, title, needs: rule.needs, active, base, baseKind, weapon: this.acc.itemWeapon.get(it.id) ?? null, summary, hint });
+    }
+    return out;
+  }
+
   // ------------------------------------------------ Eingebaute Wahlen
 
   builtin(path: string, choice: Choice, ctx: Ctx, level: number, count: number, card: string, picked: string[]): void {
@@ -828,16 +1051,23 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
     d.picks(choice, picked, ctx, BASE_SOURCE, null, 1, d.card(BASE_SOURCE, null, 'Sprachen', ctx, 1), path);
   }
 
-  // 5. Attribute (über der Obergrenze nur ein Hinweis).
+  // 4b. Gegenstände (vor den Attributen: Amulett der Gesundheit zählt auch für TP und RK).
+  const itemStates = d.items();
+
+  // 5. Attribute (über der Obergrenze nur ein Hinweis; ein Gegenstand, der einen Wert setzt, gilt, wenn er höher ist).
   const abilities = {} as Record<AbilityKey, AbilityBreakdown>;
   for (const k of ABILITY_KEYS) {
     const base = view.base[k] ?? null;
     const bonuses = acc.bonus[k];
     const other = view.bonus[k] ?? 0;
     const max = acc.cap[k] ?? ABILITY_CAP;
-    const total = base === null ? null : base + bonuses.reduce((s, b) => s + b.amount, 0) + other;
+    const own = base === null ? null : base + bonuses.reduce((s, b) => s + b.amount, 0) + other;
+    const set = acc.abilitySet[k];
+    const raised = own !== null && set !== undefined && set.score > own;
+    const total = raised ? set.score : own;
     abilities[k] = { base, bonuses, other, max, total, mod: total === null ? null : abilityMod(total) };
-    if (total !== null && total > max) acc.hints.push(`${abilityLabel(k)} ${total} liegt über der Obergrenze ${max}.`);
+    if (raised) abilities[k].set = { ...set };
+    if (own !== null && own > max) acc.hints.push(`${abilityLabel(k)} ${own} liegt über der Obergrenze ${max}.`);
   }
   const mod = (k: AbilityKey): number => abilities[k].mod ?? 0;
   // Voraussetzung der Klassenkombination (nur Hinweis): jede Klasse braucht ihr Attribut mit mindestens 13.
@@ -876,23 +1106,40 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
   });
 
   // 8. Rüstungsklasse: angelegte Rüstung, sonst das Beste aus 10 + Ges und „RK ohne Rüstung“; Schild; Boni.
+  // Magische Rüstung ohne eigene Werte (Rüstung +1 …): die ihres Grundgegenstands.
+  const baseOf = new Map(itemStates.map((x) => [x.item, x.base]));
   const worn = viewOf(e).inventory.flatMap((it) => {
     const page = it.equipped && it.ref ? rules.page(it.ref) : undefined;
-    const info = page?.item?.armor;
-    return info && page ? [{ armor: info, title: page.title }] : [];
+    const base = baseOf.get(it.id);
+    const info = page?.item?.armor ?? (base ? rules.page(base)?.item?.armor : undefined);
+    return info && page ? [{ armor: info, title: page.title, item: it.id }] : [];
   });
-  const body = worn.filter((w) => w.armor.type !== 'shield').sort((x, y) => y.armor.base - x.armor.base)[0];
-  const shield = worn.find((w) => w.armor.type === 'shield');
+  // Bonus aus dem Baustein des Exemplars selbst (Kettenpanzer +3): zählt bei der Wahl der besten Rüstung mit.
+  const ownBonus = (item: string): number => acc.acBonus.filter((b) => b.item === item).reduce((s, b) => s + b.amount, 0);
+  // Mehrere Körperrüstungen bzw. Schilde angelegt: gezählt wird die beste RK (bei Gleichstand die erste im Inventar),
+  // getragen werden kann nur eine – nur ein Hinweis, nichts wird abgelegt.
+  const bodyAc = (w: (typeof worn)[number]): number => {
+    const dm = w.armor.dexMax;
+    return w.armor.base + (dm === null ? mod('dex') : dm === 0 ? 0 : Math.min(mod('dex'), dm));
+  };
+  const bodies = worn.filter((w) => w.armor.type !== 'shield');
+  const body = bodies.reduce<(typeof worn)[number] | undefined>((best, w) => (best === undefined || bodyAc(w) + ownBonus(w.item) > bodyAc(best) + ownBonus(best.item) ? w : best), undefined);
+  const shields = worn.filter((w) => w.armor.type === 'shield');
+  const shieldAc = (w: (typeof worn)[number]): number => (w.armor.bonus ?? 2) + ownBonus(w.item);
+  const shield = shields.reduce<(typeof worn)[number] | undefined>((best, w) => (best === undefined || shieldAc(w) > shieldAc(best) ? w : best), undefined);
+  // Boni angelegter, aber nicht gezählter Rüstungen und Schilde gelten nicht.
+  const uncounted = new Set(worn.filter((w) => w !== body && w !== shield).map((w) => w.item));
+  if (bodies.length > 1 && body) acc.hints.push(`Mehrere Rüstungen angelegt (${bodies.map((w) => w.title).join(', ')}) – gezählt wird ${body.title}; getragen werden kann nur eine.`);
+  if (shields.length > 1 && shield) acc.hints.push(`Mehrere Schilde angelegt (${shields.map((w) => w.title).join(', ')}) – gezählt wird einer (${shield.title}).`);
   const shieldBonus = shield ? shield.armor.bonus ?? 2 : 0;
   let ac: number;
   if (body) {
-    const dm = body.armor.dexMax;
-    ac = body.armor.base + (dm === null ? mod('dex') : dm === 0 ? 0 : Math.min(mod('dex'), dm)) + shieldBonus;
+    ac = bodyAc(body) + shieldBonus;
   } else {
     const candidates = [10 + mod('dex') + shieldBonus, ...acc.acBase.map((b) => b.base + b.abilities.reduce((s, k) => s + mod(k), 0) + (b.shield ? shieldBonus : 0))];
     ac = Math.max(...candidates);
   }
-  ac += acc.acBonus.filter((b) => !b.armored || body).reduce((s, b) => s + b.amount, 0);
+  ac += acc.acBonus.filter((b) => (!b.armored || body) && !(b.item && uncounted.has(b.item))).reduce((s, b) => s + b.amount, 0);
   for (const w of [body, shield]) {
     if (!w) continue;
     if (!acc.profs.armor.has(w.armor.type)) acc.hints.push(`${w.title}: ohne Übung in ${labelOf(ARMOR_TRAINING, w.armor.type)}.`);
@@ -911,13 +1158,14 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
   // 9b. Begrenzte Nutzungen zählen (jetzt, wo Attribute und Stufe feststehen).
   const pb = 2 + Math.floor((Math.max(1, level) - 1) / 4);
   const uses: DerivedExtras['uses'] = [];
-  for (const [useId, u] of acc.uses) {
+  for (const u of acc.uses.values()) {
+    const useId = u.id;
     let max = 0;
     const c = u.count;
     if (typeof c === 'number') max = c;
     else if ('ability' in c) max = Math.max(1, mod(c.ability));
     else if ('pb' in c) max = pb;
-    else if ('perLevel' in c) max = c.perLevel * Math.max(1, u.classLevel);
+    else if ('perLevel' in c) max = c.perLevel * Math.max(1, u.classLevel) + (c.plus ?? 0);
     else {
       const table = u.tables.map((id) => (id ? rules.page(id)?.levels ?? null : null)).find((l): l is Levels => l !== null && l.columns.some((col) => col.id === c.column));
       const cell = table ? levelCell(table, u.classLevel, c.column) : undefined;
@@ -925,6 +1173,7 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
       max = typeof cell === 'number' ? cell : typeof cell === 'string' && /^\s*\d+/.test(cell) ? parseInt(cell, 10) : 0;
     }
     const out: DerivedExtras['uses'][number] = { source: u.source, block: u.block, id: useId, label: u.label, max: Math.max(0, max), rest: u.rest };
+    if (u.key) out.key = u.key;
     if (u.shortRegain) out.shortRegain = u.shortRegain;
     if (typeof c !== 'number' && 'ability' in c) out.by = { ability: c.ability };
     else if (typeof c !== 'number' && 'pb' in c) out.by = { pb: true };
@@ -937,6 +1186,16 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
     attacks: dedupe(acc.attacks, (x) => `${x.source}|${x.name}`),
     attacksPerAction: acc.attacksPerAction,
     defenses: dedupe(acc.defenses, (x) => `${x.kind}|${x.key}|${x.source}`),
+    // Gleiche Quelle zweimal (Talent doppelt gewählt): zählt einmal – der Hinweis „mehrfach gewählt“ kommt vom Talent.
+    initiative: dedupe(acc.initiative, (x) => `${x.source}|${JSON.stringify(x.amount)}`).map((b) => {
+      const x = b.amount;
+      if (typeof x === 'number') return { amount: x, source: b.source };
+      if ('pb' in x) return { amount: pb, source: b.source, by: { pb: true } as UseCountBy };
+      return { amount: mod(x.ability), source: b.source, by: { ability: x.ability } as UseCountBy };
+    }),
+    weaponBonuses: dedupe(acc.weaponBonuses, (x) => `${x.source}|${x.amount}|${x.to}|${x.weapons}`),
+    restGains: dedupe(acc.restGains, (x) => `${x.rest}|${x.what}|${x.source}`),
+    saveBonuses: dedupe(acc.saveBonuses, (x) => `${x.source}|${x.amount}|${x.abilities === 'all' ? 'all' : x.abilities.join(',')}`).map((x) => ({ ...x, abilities: x.abilities === 'all' ? 'all' : [...x.abilities] })),
   };
 
   // 10. Wahlen fertig machen (Möglichkeiten mit Hinweisen erst jetzt, wo alles gesammelt ist).
@@ -953,6 +1212,13 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
       return { ...rest, options, missing: Math.max(0, p.count - valid), classPage: ctx.classPage };
     })
     .sort((x, y) => order.indexOf(x.step) - order.indexOf(y.step));
+  const itemChoices: ChoiceState[] = acc.itemPending.map((p) => {
+    const options = optionsOf(d, p);
+    const { ctx, ...rest } = p;
+    const valid = p.picked.length - p.picked.filter((k) => stalePicks(p.choice, [k]).length).length;
+    return { ...rest, options, missing: Math.max(0, p.count - valid), classPage: ctx.classPage };
+  });
+  const items: DerivedItem[] = itemStates.map((x) => ({ ...x, choices: itemChoices.filter((c) => c.item === x.item) }));
   const active = new Set(choices.map((c) => c.path));
   const orphaned: Derived['orphaned'] = [];
   for (const [path, picked] of Object.entries(view.choices)) if (!active.has(path) && picked.length) orphaned.push({ path, picked });
@@ -1003,6 +1269,7 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
     equipment,
     orphaned,
     hints: [...new Set(acc.hints)],
+    items,
     granted: grantIndex(acc),
   };
 }
@@ -1123,10 +1390,12 @@ export function pageCandidates(rules: RulesLookup, from: Extract<ChoiceFrom, { f
 }
 
 /** Zauber einer Klasse (Seitenkennung; null = alle) von Grad bis Grad, nach Grad und Titel. */
-export function spellCandidates(rules: RulesLookup, classPage: string | null, minLevel: number, maxLevel: number): RulesPage[] {
+export function spellCandidates(rules: RulesLookup, classPage: string | null, minLevel: number, maxLevel: number, filter: { schools?: readonly string[] | undefined; ritual?: boolean } = {}): RulesPage[] {
+  const schools = filter.schools?.length ? filter.schools : null;
   return rules
     .all()
     .filter((p) => p.spell !== undefined && p.spell.level >= minLevel && p.spell.level <= maxLevel && (classPage === null || p.spell.classes.includes(classPage)))
+    .filter((p) => (schools === null || schools.some((s) => sameSchool(s, p.spell?.school ?? ''))) && (!filter.ritual || p.spell?.ritual === true))
     .sort((a, b) => (a.spell?.level ?? 0) - (b.spell?.level ?? 0) || a.title.localeCompare(b.title, 'de'));
 }
 
@@ -1203,6 +1472,27 @@ export function highestSlotLevel(levels: Levels | null | undefined, classLevel: 
   return max;
 }
 
+/** Alle Gewählten einer Wahl über alle Stufen (gleiche Quelle, gleiche Kennung): `choice/<Quelle>/<Wahl>/…`. */
+function choicePicksOf(choices: Readonly<Record<string, string[]>>, path: string): Set<string> {
+  const prefix = path.slice(0, path.lastIndexOf('/') + 1);
+  const out = new Set<string>();
+  for (const [k, v] of Object.entries(choices)) if (k.startsWith(prefix)) for (const x of v) out.add(x);
+  return out;
+}
+
+/**
+ * Fehlende Voraussetzung einer Möglichkeit als kurzer Text („verlangt Stufe 5 (jetzt 3)“, „setzt Pakt der Klinge
+ * voraus“); null = erfüllt. `level` = Klassenstufe der Wahl (sonst Charakterstufe). Nur Hinweis, nie gesperrt.
+ */
+export function prereqMissing(o: ChoiceOption, options: readonly ChoiceOption[], level: number, picked: ReadonlySet<string>): string | null {
+  const { minLevel, requires } = optionPrereq(o, options);
+  const parts: string[] = [];
+  if (minLevel !== null && level < minLevel) parts.push(`verlangt Stufe ${minLevel} (jetzt ${level})`);
+  const missing = requires.filter((r) => !picked.has(r)).map((r) => options.find((x) => x.id === r)?.label || r);
+  if (missing.length) parts.push(`setzt ${missing.join(' und ')} voraus`);
+  return parts.length ? `Voraussetzung: ${parts.join(', ')}` : null;
+}
+
 function optionsOf(d: Deriver, p: Pending): ChoiceOptionView[] {
   const { rules, acc } = d;
   const from = p.choice.from;
@@ -1213,13 +1503,15 @@ function optionsOf(d: Deriver, p: Pending): ChoiceOptionView[] {
   };
   const withHint = (o: ChoiceOptionView, hint: string | undefined): ChoiceOptionView => (hint ? { ...o, hint } : o);
   switch (from.from) {
-    case 'list':
+    case 'list': {
+      const all = choicePicksOf(d.view.choices, p.path);
       return from.options.map((o) => {
         const v: ChoiceOptionView = { id: o.id, label: o.label || o.id };
         if (o.page) v.page = o.page;
         if (o.text) v.note = o.text;
-        return v;
+        return withHint(v, prereqMissing(o, from.options, p.ctx.level, all) ?? undefined);
       });
+    }
     case 'skills':
       return (from.only?.length ? from.only : [...SKILL_KEYS])
         .map((k) => {
@@ -1229,7 +1521,10 @@ function optionsOf(d: Deriver, p: Pending): ChoiceOptionView[] {
         })
         .sort(byLabel);
     case 'abilities':
-      return (from.only?.length ? from.only : [...ABILITY_KEYS]).map((k) => ({ id: k, label: abilityLabel(k), note: `+${from.amount}` }));
+      return (from.only?.length ? from.only : [...ABILITY_KEYS]).map((k) => {
+        const o: ChoiceOptionView = { id: k, label: abilityLabel(k), note: from.saveProf ? `+${from.amount} und Rettungswurf` : `+${from.amount}` };
+        return from.saveProf ? withHint(o, already(acc.profs.save, k, 'Rettungswurf schon geübt')) : o;
+      });
     case 'languages': {
       const keys = from.only?.length ? from.only : LANGUAGES.filter((l) => from.rare || !l.rare).map((l) => l.key);
       return keys.map((k) => withHint({ id: k, label: labelOf(LANGUAGES, k) }, already(acc.profs.language, k, 'schon bekannt'))).sort(byLabel);
@@ -1270,10 +1565,11 @@ function optionsOf(d: Deriver, p: Pending): ChoiceOptionView[] {
           return o;
         });
     case 'spells': {
-      const cls = from.classPage ?? p.ctx.param ?? p.ctx.classPage;
+      const cls = from.anyClass ? null : (from.classPage ?? p.ctx.param ?? p.ctx.classPage);
       // Zauber der eigenen Klasse über dem höchsten Grad mit Plätzen: nur ein Hinweis (nichts sperrt).
-      const top = p.ctx.classPage && cls === p.ctx.classPage ? highestSlotLevel(rules.page(cls)?.levels, p.ctx.level) : null;
-      const cands = spellCandidates(rules, cls, from.minLevel, from.maxLevel);
+      // Wahl mit eigener Nutzung (Mystisches Arkanum): gewirkt ohne Platz, der Grad der Plätze sagt nichts.
+      const top = p.ctx.classPage && cls === p.ctx.classPage && !from.uses ? highestSlotLevel(rules.page(cls)?.levels, p.ctx.level) : null;
+      const cands = spellCandidates(rules, cls, from.minLevel, from.maxLevel, { schools: from.schools, ritual: from.ritual === true });
       // Alle Möglichkeiten desselben Grades: der Zusatz „Zaubertrick“ bzw. „1. Grad“ sagt nichts.
       const oneGrade = new Set(cands.map((s) => s.spell?.level ?? 0)).size <= 1;
       return cands.map((s) => {
@@ -1419,6 +1715,7 @@ export function equipChanges(rules: RulesLookup, e: CharEntries, sourcePage: str
   for (const [path, entry] of Object.entries(e)) if (path.startsWith(prefix) && entry.v !== null) out[path] = null;
   const chosen = pick && pick !== 'gold' ? options.find((o) => o.id === pick) : undefined;
   const variant = toolVariants(e, sourcePage);
+  const sameTool = pickedTool(e, sourcePage);
   let body = false;
   let shield = false;
   mergeEquipItems(chosen?.items ?? []).forEach((it, i) => {
@@ -1427,7 +1724,8 @@ export function equipChanges(rules: RulesLookup, e: CharEntries, sourcePage: str
     // Der Name aus der Ausrüstung ("Buch (Gebete)") sagt mehr als der Seitentitel ("Buch").
     const name = it.name.trim() || page?.title || it.name;
     // „Spielset“ in der Ausrüstung folgt der Wahl derselben Quelle („Spielset: Würfel“).
-    out[P.item(id, 'name')] = variant.get(normalize(name)) ?? name;
+    // „Artisan's Tools (same as above)“: das Werkzeug, das dieselbe Quelle wählen ließ.
+    out[P.item(id, 'name')] = variant.get(normalize(name)) ?? (sameTool && !it.page && SAME_AS_ABOVE.test(name) ? sameTool : name);
     out[P.item(id, 'qty')] = it.qty;
     if (it.page) out[P.item(id, 'ref')] = it.page;
     const armor = page?.item?.armor;
@@ -1438,9 +1736,49 @@ export function equipChanges(rules: RulesLookup, e: CharEntries, sourcePage: str
     }
   });
   const before = liveNum(e, P.state('gp'));
-  const gp = Math.max(0, before - equipGold(options, old) + equipGold(options, pick));
+  // Abgezogen wird, was die alte Wahl wirklich gutgeschrieben hat (gemerkt); ältere Figuren: nach den Möglichkeiten.
+  const credited = e[B.equipGold(sourcePage)]?.v;
+  const oldGold = old === null ? 0 : typeof credited === 'number' && Number.isFinite(credited) && credited >= 0 ? credited : equipGold(options, old);
+  const newGold = equipGold(options, pick);
+  const gp = Math.max(0, before - oldGold + newGold);
   if (gp !== before) out[P.state('gp')] = gp > 0 ? gp : null;
+  if (pick !== null || credited !== undefined) out[B.equipGold(sourcePage)] = pick !== null ? newGold : null;
   out[B.equip(sourcePage)] = pick;
+  return out;
+}
+
+/** Das eine Werkzeug, das eine Quelle wählen ließ (Bezeichnung) – für „(same as above)“; mehrere oder keins = null. */
+function pickedTool(e: CharEntries, sourcePage: string): string | null {
+  const prefix = `choice/${sourcePage}/`;
+  const labels = new Set<string>();
+  for (const [path, entry] of Object.entries(e)) {
+    if (!path.startsWith(prefix) || !Array.isArray(entry.v)) continue;
+    for (const id of entry.v) {
+      const label = typeof id === 'string' ? TOOLS.find((t) => t.key === id)?.label : undefined;
+      if (label) labels.add(label);
+    }
+  }
+  return labels.size === 1 ? [...labels][0]! : null;
+}
+
+/**
+ * Gegenstände der Startausrüstung einer Quelle, die schon von Hand im Inventar stehen (gleicher Name oder dieselbe
+ * Seite, nicht aus einer Startausrüstung) – nur für einen Hinweis vor der Wahl; nichts wird zusammengelegt.
+ */
+export function equipAlreadyOwned(rules: RulesLookup, e: CharEntries, sourcePage: string): string[] {
+  const h = headRule(rules.page(sourcePage));
+  const options = h && (h.rule.variant === 'class' || h.rule.variant === 'background') ? h.rule.equipment : [];
+  if (!options.length) return [];
+  const own = viewOf(e).inventory.filter((it) => !/^eq[0-9a-z]+-\d+$/.test(it.id));
+  const out: string[] = [];
+  for (const o of options) {
+    for (const it of o.items) {
+      const title = it.page ? rules.page(it.page)?.title : undefined;
+      const names = new Set([it.name, title ?? ''].map((n) => normalize(n.trim())).filter(Boolean));
+      const hit = own.find((x) => (it.page && x.ref === it.page) || names.has(normalize(x.name.trim())));
+      if (hit && !out.includes(hit.name)) out.push(hit.name);
+    }
+  }
   return out;
 }
 

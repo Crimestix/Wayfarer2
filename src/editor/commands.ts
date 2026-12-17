@@ -1,7 +1,7 @@
 import type { Editor, JSONContent, Range } from '@tiptap/core';
 import {
   AtSign, BedDouble, BookOpenText, ChevronRight, CircleQuestionMark, ClipboardList, ClipboardPaste, Columns2, Diamond, Code, EyeOff, Gauge, Heading1, Heading2, Heading3, Image, Info, Link2, List, ListOrdered, ListPlus, ListTodo, Minus, Pilcrow, Quote,
-  Award, Dna, GitBranch, ScrollText, ShieldHalf, Sparkles, Swords, Table, TableProperties,
+  Award, Dna, Gem, GitBranch, ScrollText, ShieldHalf, Sparkles, Swords, Table, TableProperties,
   type LucideIcon,
 } from 'lucide-react';
 import { emptyEncounter } from '../domain/encounter';
@@ -105,6 +105,13 @@ export const RULE_ITEMS: { variant: RuleVariant; title: string; description: str
     description: 'Ab welcher Stufe, welche Wahl, welche Wirkung – für Klasse, Spezies, Hintergrund oder Talent',
     keywords: 'feature merkmal klassenmerkmal fertigkeit wahl wirkung übung expertise dunkelsicht resistenz',
     icon: Sparkles,
+  },
+  {
+    variant: 'item',
+    title: 'Gegenstand',
+    description: 'Wirkt angelegt oder eingestimmt: RK, Rettungswürfe, Attribut, Resistenz, Ladungen, magische Waffe/Rüstung',
+    keywords: 'item gegenstand magisch ring amulett waffe rüstung einstimmung ladungen zauberstab',
+    icon: Gem,
   },
 ];
 

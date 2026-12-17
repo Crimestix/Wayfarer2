@@ -9,14 +9,14 @@
  */
 import { B, BASE_SOURCE, buildView, characterLevel, MAX_LEVEL } from './build';
 import type { WizardCard } from './buildWizard';
-import type { CharEntries, Json } from './charDoc';
+import { P, type CharEntries, type Json } from './charDoc';
 import { deriveCharacter, finishBuildChanges, headRule, multiclassRequirementHints, ruleList, type ChoiceState, type Derived, type GrantedFeature } from './character';
 import { choiceText, PROF_KIND_NAMES, profLabel } from './ruleForm';
 import type { ProfKind, RuleBlock } from './ruleBlocks';
 import type { RulesLookup } from './rulesPackage';
-import { ABILITIES, type CharChanges } from './sheet';
+import { ABILITIES, findField, type CharChanges } from './sheet';
 import { spellSlots } from './sheetPlay';
-import type { StatField } from './stats';
+import { lifeField, type StatField } from './stats';
 
 // ---------------------------------------------------------------- Freigabe
 
@@ -404,4 +404,36 @@ export function withHpFollow(rules: RulesLookup, fields: readonly StatField[], e
   const out: CharChanges = { ...changes };
   for (const [path, v] of Object.entries(hp)) if (!(path in out)) out[path] = v;
   return out;
+}
+
+/** Pfade, die die TP-Höchstzahl nach den Regeln nicht ändern (Zähler, Laufendes, Name …). */
+const HP_NEUTRAL = /^(?:use|slot|hd|st|tr)\/|^(?:name|img|notes)$/;
+
+/**
+ * Änderungen am Bogen (Gegenstand angelegt oder eingestimmt, Talent oder Hintergrund gewechselt …) samt TP-Höchstzahl:
+ * stand die gespeicherte Höchstzahl genau auf dem bisherigen Regelwert, folgt sie dem neuen (Amulett der Gesundheit
+ * 34 → 40, Zäh abgewählt 34 → 28). Ein voller Vorrat bleibt voll, ein verletzter behält seine TP (höchstens die neue
+ * Höchstzahl). Eine selbst gesetzte abweichende Höchstzahl bleibt unberührt, ebenso Änderungen am TP-Feld selbst.
+ */
+export function withRuleHpFollow(rules: RulesLookup, fields: readonly StatField[], e: CharEntries, changes: CharChanges): CharChanges {
+  const field = findField(fields, 'hp', ['TP', 'Trefferpunkte']) ?? lifeField(fields) ?? null;
+  if (!field) return changes;
+  const path = P.value(field.id);
+  const keys = Object.keys(changes);
+  if (!keys.length || path in changes || keys.every((k) => HP_NEUTRAL.test(k))) return changes;
+  const before = deriveCharacter(rules, e).hp.max;
+  if (before <= 0) return changes;
+  const own = e[path]?.v;
+  const pool = typeof own === 'object' && own !== null && !Array.isArray(own) && typeof own['cur'] === 'number' && typeof own['max'] === 'number' ? { cur: own['cur'], max: own['max'] } : null;
+  if (pool ? pool.max !== before : own !== before) return changes;
+  const after: CharEntries = { ...e };
+  for (const [k, v] of Object.entries(changes)) {
+    const old = after[k];
+    if (old) after[k] = { v, s: old.s };
+    else if (v !== null) after[k] = { v, s: { at: 0, n: 0, by: '' } };
+  }
+  const max = deriveCharacter(rules, after).hp.max;
+  if (max <= 0 || max === before) return changes;
+  const next: Json = pool ? { cur: pool.cur === pool.max ? max : Math.min(pool.cur, max), max } : max;
+  return { ...changes, [path]: next };
 }

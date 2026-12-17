@@ -82,10 +82,15 @@ export function Actions({ s }: PartProps) {
                     )}
                     {r.meta && <span className="cs-act-meta">{r.meta}</span>}
                   </div>
-                  {r.uses && r.uses.max > 0 && (
+                  {((r.uses && r.uses.max > 0) || (r.heal && r.page)) && (
                     <div className="cs-act-uses">
-                      <Boxes t={r.uses} readOnly={s.readOnly} onChange={s.commit} label={r.title} />
-                      {r.uses.rest && <span className="cs-act-rest">{restLabel(r.uses)}</span>}
+                      {r.uses && r.uses.max > 0 && <Boxes t={r.uses} readOnly={s.readOnly} onChange={s.commit} label={r.title} />}
+                      {r.uses && r.uses.max > 0 && r.uses.rest && <span className="cs-act-rest">{restLabel(r.uses)}</span>}
+                      {r.heal && r.page && (
+                        <button type="button" className="cs-btn cs-act-heal" onClick={() => s.open({ kind: 'heal', page: r.page!, title: r.title })}>
+                          Heilen …
+                        </button>
+                      )}
                     </div>
                   )}
                 </li>

@@ -179,7 +179,7 @@ export const isCharPath = (path: string): boolean => path.length <= PATH_MAX && 
 
 /** Teile eines Gegenstands: Seite, Name, Menge, angelegt, eingestimmt, Notiz, Behälter (`in`), Gewicht je Stück in kg
  * (`wt`), Kosten als Text (`cost`). */
-export type ItemKey = 'ref' | 'name' | 'qty' | 'eq' | 'att' | 'note' | 'in' | 'wt' | 'cost' | 'box';
+export type ItemKey = 'ref' | 'name' | 'qty' | 'eq' | 'att' | 'note' | 'in' | 'wt' | 'cost' | 'box' | 'base';
 
 /** Die Pfade der ersten Phase. Werte hängen an der Kennung des Feldes der Feldliste „Spielerfigur“. */
 export const P = {
@@ -190,6 +190,8 @@ export const P = {
   value: (fieldId: string): string => `v/${fieldId}`,
   /** Ein Teil eines Gegenstands im Inventar: Name, Menge, angelegt (eq) … */
   item: (id: string, k: ItemKey): string => `inv/${id}/${k}`,
+  /** Wahl am Exemplar eines Gegenstands (Baustein 'item': +1/+2/+3, Schadensart …) – Liste der Kennungen. */
+  itemPick: (id: string, choiceId: string): string => `inv/${id}/o-${choiceId}`,
   /** Laufendes (temporäre TP, Münzen …). */
   state: (k: string): string => `st/${k}`,
 } as const;
@@ -198,9 +200,11 @@ export type CharPath =
   | { kind: 'name' | 'image' | 'notes' }
   | { kind: 'value'; field: string }
   | { kind: 'item'; item: string; key: ItemKey }
+  | { kind: 'itemPick'; item: string; choice: string }
   | { kind: 'state'; key: string };
 
-const ITEM_KEYS: ReadonlySet<string> = new Set<ItemKey>(['ref', 'name', 'qty', 'eq', 'att', 'note', 'in', 'wt', 'cost', 'box']);
+const ITEM_KEYS: ReadonlySet<string> = new Set<ItemKey>(['ref', 'name', 'qty', 'eq', 'att', 'note', 'in', 'wt', 'cost', 'box', 'base']);
+const ITEM_PICK = /^o-([A-Za-z0-9_-]{1,40})$/;
 
 /** Bedeutung eines Pfades – null für Unbekanntes (bleibt gespeichert, wird nur nicht gezeigt). */
 export function parseCharPath(path: string): CharPath | null {
@@ -213,6 +217,8 @@ export function parseCharPath(path: string): CharPath | null {
   if (parts[0] === 'inv' && parts.length === 3 && parts[1] && parts[2] && ITEM_KEYS.has(parts[2])) {
     return { kind: 'item', item: parts[1], key: parts[2] as ItemKey };
   }
+  const pick = parts[0] === 'inv' && parts.length === 3 && parts[1] ? ITEM_PICK.exec(parts[2] ?? '') : null;
+  if (pick && parts[1]) return { kind: 'itemPick', item: parts[1], choice: pick[1]! };
   return null;
 }
 
@@ -237,6 +243,10 @@ export interface InventoryItem {
   cost: string;
   /** Ausdrücklich Behälter (true) bzw. keiner (false); fehlt = nach Name und Inhalt erkannt. */
   box?: boolean;
+  /** Gewählter Grundgegenstand (Seite einer Waffe bzw. Rüstung) einer magischen Waffe/Rüstung (`inv/<id>/base`). */
+  base?: string;
+  /** Wahlen am Exemplar (Baustein 'item'): Kennung der Wahl → gewählte Kennungen (`inv/<id>/o-<Wahl>`). */
+  picks?: Record<string, string[]>;
 }
 
 /** Was der Bogen zeigt: Name, Bild (Prüfsumme beim Dienst), Notizen, Werte nach Feldkennung, Inventar, Laufendes. */
@@ -306,6 +316,20 @@ export function viewOf(e: CharEntries): CharView {
         else if (p.key === 'wt' && isNum(v) && v >= 0) item.weight = v;
         else if (p.key === 'cost' && typeof v === 'string') item.cost = v;
         else if (p.key === 'box' && typeof v === 'boolean') item.box = v;
+        else if (p.key === 'base' && typeof v === 'string' && v !== '') item.base = v;
+        break;
+      }
+      case 'itemPick': {
+        let it = items.get(p.item);
+        if (!it) {
+          it = { first: entry.s, item: { id: p.item, ref: null, name: '', qty: 1, equipped: false, attuned: false, note: '', container: null, weight: null, cost: '' }, live: false };
+          items.set(p.item, it);
+        } else if (compareStamp(entry.s, it.first) < 0) it.first = entry.s;
+        // Eine Wahl allein macht keinen Gegenstand lebendig (nach dem Entfernen bleiben nur Grabsteine).
+        if (Array.isArray(v)) {
+          const ids = v.filter((x): x is string => typeof x === 'string' && x !== '');
+          if (ids.length) it.item.picks = { ...(it.item.picks ?? {}), [p.choice]: ids };
+        }
         break;
       }
     }

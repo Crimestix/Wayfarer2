@@ -6,7 +6,7 @@
 import { Dices, ImagePlus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { profChanges, profLabel, type CharChanges, type ProfCell, type SheetCell } from '../../domain/sheet';
-import { restText, trackerChanges, type Tracker } from '../../domain/sheetPlay';
+import { restText, trackerChanges, trackerLeftChanges, type Tracker } from '../../domain/sheetPlay';
 import type { StatField } from '../../domain/stats';
 import { SheetInput } from '../SheetInput';
 
@@ -104,7 +104,8 @@ export function ProfRow({ name, cell, prof, readOnly, onToggle, extra, onRoll }:
 
 /**
  * Kästchen eines Zählers: so viele wie `max`, die ersten `used` gefüllt. Antippen des n-ten setzt „n verbraucht“
- * (noch einmal antippen: eins weniger). Über 20 wird statt Kästchen „used / max“ mit − und + gezeigt.
+ * (noch einmal antippen: eins weniger). Über 20 wird statt Kästchen „übrig / max“ mit − und + gezeigt; die Zahl „übrig“
+ * ist ein Eingabefeld (Handauflegen: 78 eintragen statt 22 Mal tippen).
  */
 export function Boxes({ t, readOnly, onChange, label }: { t: Tracker; readOnly?: boolean; onChange: (c: CharChanges) => void; label?: string }) {
   const name = label ?? t.label;
@@ -115,7 +116,12 @@ export function Boxes({ t, readOnly, onChange, label }: { t: Tracker; readOnly?:
           −
         </button>
         <span className="cs-boxes-n">
-          {Math.max(0, t.max - t.used)} / {t.max}
+          {readOnly ? (
+            Math.max(0, t.max - t.used)
+          ) : (
+            <SheetInput className="cs-field cs-num cs-boxes-left" value={String(Math.max(0, t.max - t.used))} label={`${name}: übrig`} inputMode="numeric" accept={(v) => /^\s*\d{1,6}\s*$/.test(v)} onCommit={(v) => onChange(trackerLeftChanges(t, Number(v.trim())))} />
+          )}{' '}
+          / {t.max}
         </span>
         <button type="button" className="cs-icon" aria-label="eins verbrauchen" disabled={readOnly} onClick={() => onChange(trackerChanges(t, t.used + 1))}>
           +

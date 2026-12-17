@@ -57,7 +57,8 @@ export type PasteBlock =
   | { type: 'table'; caption?: string; head: PasteInline[][] | null; rows: PasteInline[][][] };
 
 export type PasteLang = 'en' | 'de';
-export type PasteSource = 'html' | 'text';
+/** `markdown`: Markdown-Datei (Großimport aus Dateien, pasteMarkdown.ts). */
+export type PasteSource = 'html' | 'text' | 'markdown';
 
 /** Sicherheit einer Erkennung: sicher (deutliches Muster) oder unsicher (Hinweis zeigen, Spielleiter prüft). */
 export type Confidence = 'sure' | 'unsure';
@@ -76,6 +77,8 @@ export type PasteHintCode =
   | 'heading-unsure'
   /** Nutzungen („einmal pro Langer Rast“ …) nicht sicher gedeutet. */
   | 'uses-unsure'
+  /** Heilwirkung (Würfel, Vorrat, Klassenstufe) nicht sicher gedeutet oder ohne Aktionsart. */
+  | 'heal-unsure'
   /** Aktionsart nicht sicher gedeutet. */
   | 'activation-unsure'
   /** Ein Regelfeld nicht gefunden – Vorgabe gelassen (z. B. Größe, Trefferwürfel). */
@@ -89,7 +92,9 @@ export type PasteHintCode =
   /** Feldliste aus dem SRD fehlt in der Kampagne – Werte stehen als Felder in der Seitenleiste. */
   | 'fieldset-missing'
   /** Text, der zu keinem Eintrag gehört (vor dem ersten Titel), ist als eigene Seite erkannt. */
-  | 'loose-text';
+  | 'loose-text'
+  /** Markdown: Kommentare (Obsidian `%%…%%`, HTML `<!-- … -->`) – dort verborgen, oft private Notizen – nicht übernommen. */
+  | 'comment-dropped';
 
 export interface PasteHint {
   code: PasteHintCode;
@@ -166,6 +171,11 @@ export interface PasteEntry {
    * `page`) die Klasse der Liste (Ziel neben den Unterklassen). Bleibt beim Umstellen der Art erhalten.
    */
   listParent?: string;
+  /**
+   * Zweitnamen, die nicht aus dem Text selbst stammen (Vorspann einer Markdown-Datei `aliases: …`): kommen an die
+   * oberste Seite und zählen bei der Doppel-Prüfung mit.
+   */
+  aliases?: string[];
   hints: PasteHint[];
 }
 

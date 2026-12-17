@@ -67,6 +67,7 @@ const PLURAL: Record<RuleVariant, [string, string]> = {
   background: ['Hintergrund', 'Hintergründe'],
   feat: ['Talent', 'Talente'],
   feature: ['Fähigkeit', 'Fähigkeiten'],
+  item: ['Gegenstand', 'Gegenstände'],
 };
 
 /** Umfang: „1.361 Seiten · 12 Klassen · 9 Spezies · 4 Hintergründe …“ (nur Sorten, die es gibt). */

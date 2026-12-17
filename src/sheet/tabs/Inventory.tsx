@@ -173,9 +173,12 @@ function InvTable({ s, rows, containerName, showWhere }: { s: SheetCtx; rows: In
 function InvRow({ s, r, where }: { s: SheetCtx; r: InventoryRow; where: string }) {
   const { item } = r;
   const props = r.page ? s.rules?.page(r.page)?.item?.weapon?.properties ?? '' : '';
-  const note = [item.note.trim(), props].filter(Boolean).join(' · ');
+  // Was der Gegenstand bewirkt („RK +1 · Rettungswürfe +1“) und warum er gerade nicht wirkt – gerechnet in domain/sheetPlay.
+  const fx = r.effect;
+  const effectNote = fx ? [fx.summary ? (fx.active ? fx.summary : `${fx.summary} (wirkt nicht)`) : '', fx.hint ?? ''].filter(Boolean).join(' · ') : '';
+  const note = [effectNote, item.note.trim(), props].filter(Boolean).join(' · ');
   const attunable = r.needsAttunement || item.attuned;
-  const sub = [r.kindLabel || (r.page ? '' : 'Eigener Gegenstand'), where ? `in ${where}` : ''].filter(Boolean).join(' · ');
+  const sub = [r.kindLabel || (r.page ? '' : 'Eigener Gegenstand'), r.armorText, where ? `in ${where}` : ''].filter(Boolean).join(' · ');
   return (
     <div className={`cs-inv-tr${item.equipped ? ' cs-inv-equipped' : ''}`} role="row">
       <span role="cell" className="cs-inv-c-act">

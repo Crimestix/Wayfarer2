@@ -324,6 +324,117 @@ describe('Regelbausteine nachtragen', () => {
   });
 });
 
+describe('Regelbausteine nachtragen: frühere Hinweise werden rechenbar (Wachsam, Bogenschießen, Einfallsreich, Durchschnaufen, Handauflegen)', () => {
+  /** Wirkungen eines Bausteins auf der Seite setzen (wie eine Kampagne mit älterem Datenstand). */
+  const withEffects = (p: Page, blockId: string, effects: unknown[]): Page => {
+    const visit = (n: DocNode): DocNode => {
+      const data = n.attrs?.['data'] as { kind?: string; id?: string; rule?: Record<string, unknown> } | undefined;
+      if (n.type === 'wwBlock' && data?.kind === 'rule' && data.id === blockId) return { ...n, attrs: { ...n.attrs, data: { ...data, rule: { ...data.rule, effects } } } };
+      return n.content ? { ...n, content: n.content.map(visit) } : n;
+    };
+    return { ...p, content: visit(p.content) };
+  };
+  const effectsOf = (p: Page, blockId: string): unknown => {
+    let out: unknown = null;
+    const visit = (n: DocNode) => {
+      const data = n.attrs?.['data'] as { kind?: string; id?: string; rule?: Record<string, unknown> } | undefined;
+      if (n.type === 'wwBlock' && data?.kind === 'rule' && data.id === blockId) out = data.rule?.['effects'];
+      n.content?.forEach(visit);
+    };
+    visit(p.content);
+    return out;
+  };
+  const cases = [
+    { page: 'srd521-feats-alert', block: 'srd521-feats-alert-rule', old: [{ t: 'note', text: 'Übungsbonus auf die Initiative.' }] },
+    { page: 'srd521-feats-archery', block: 'srd521-feats-archery-rule', old: [{ t: 'note', text: '+2 auf Angriffswürfe mit Fernkampfwaffen.' }] },
+    { page: 'srd521-species-human', block: 'srd521-species-human-rule-einfallsreich', old: [] },
+    {
+      page: 'srd521-classes-fighter--second-wind',
+      block: 'srd521-classes-fighter--second-wind-rule',
+      old: [
+        { t: 'uses', id: 'second-wind', label: 'Durchschnaufen', count: { column: 'srd521-c-second-wind' }, rest: 'long', shortRegain: 1 },
+        { t: 'action', activation: 'bonus', uses: 'second-wind' },
+      ],
+    },
+    {
+      page: 'srd521-classes-paladin--lay-on-hands',
+      block: 'srd521-classes-paladin--lay-on-hands-rule',
+      old: [
+        { t: 'uses', id: 'lay-on-hands', label: 'Heilvorrat (TP)', count: { perLevel: 5 }, rest: 'long' },
+        { t: 'action', activation: 'bonus', uses: 'lay-on-hands' },
+      ],
+    },
+  ];
+
+  it('unbearbeitete alte Fassung bekommt die neuen Wirkungen, sonst bleibt die Seite gleich; zweiter Lauf ändert nichts', () => {
+    for (const c of cases) {
+      const fresh = pageById.get(c.page)!;
+      const stale = withEffects(fresh, c.block, c.old);
+      const [it] = planRuleBackfill([stale], snapshot, structure, 9);
+      expect(it?.added, c.page).toEqual([]);
+      expect(it?.patched, c.page).toEqual([c.block]);
+      expect(canonical(it?.page.content), c.page).toBe(canonical(fresh.content));
+      expect(planRuleBackfill([it!.page], snapshot, structure, 10), c.page).toEqual([]);
+    }
+  });
+
+  it('vom Spielleiter geänderte Bausteine bleiben, wie sie sind', () => {
+    for (const c of cases) {
+      const fresh = pageById.get(c.page)!;
+      const own = withEffects(fresh, c.block, [...c.old, { t: 'note', text: 'Eigene Ergänzung.' }]);
+      expect(planRuleBackfill([own], snapshot, structure, 9), c.page).toEqual([]);
+      expect(effectsOf(own, c.block)).toEqual([...c.old, { t: 'note', text: 'Eigene Ergänzung.' }]);
+    }
+    // Von Hand geänderte Aktion (andere Aktivierung) bekommt keine Heilwirkung.
+    const sw = pageById.get('srd521-classes-fighter--second-wind')!;
+    const swOwn = withEffects(sw, 'srd521-classes-fighter--second-wind-rule', [cases[3]!.old[0], { t: 'action', activation: 'action', uses: 'second-wind' }]);
+    expect(planRuleBackfill([swOwn], snapshot, structure, 9)).toEqual([]);
+    const alert = pageById.get('srd521-feats-alert')!;
+    const changed = withEffects(alert, 'srd521-feats-alert-rule', [{ t: 'note', text: 'Übungsbonus auf die Initiative (selbst eintragen).' }]);
+    expect(planRuleBackfill([changed], snapshot, structure, 9)).toEqual([]);
+    expect(planRuleBackfill([{ ...withEffects(alert, 'srd521-feats-alert-rule', cases[0]!.old), deletedAt: 4 }], snapshot, structure, 9)).toEqual([]);
+  });
+});
+
+describe('Mystisches Arkanum (WW-06)', () => {
+  const PAGE = 'srd521-classes-warlock--mystic-arcanum';
+  const BLOCK = `${PAGE}-rule`;
+  const emptied = (p: Page, effects: unknown[] = []): Page => {
+    const visit = (n: DocNode): DocNode => {
+      const data = n.attrs?.['data'] as { kind?: string; id?: string; rule?: Record<string, unknown> } | undefined;
+      if (n.type === 'wwBlock' && data?.kind === 'rule' && data.id === BLOCK) return { ...n, attrs: { ...n.attrs, data: { ...data, rule: { ...data.rule, effects, choices: [] } } } };
+      return n.content ? { ...n, content: n.content.map(visit) } : n;
+    };
+    return { ...p, content: visit(p.content) };
+  };
+
+  it('Datenstand: vier Wahlen (Stufe 11/13/15/17, je ein Grad 6–9 mit eigener Nutzung) und vier Nutzungen', () => {
+    const warlock = classes.find((c) => c.id.endsWith(':warlock'))!;
+    const rule = warlock.features.find((x) => x.id.endsWith('/mystic-arcanum'))?.rules?.[0]?.rule;
+    expect(rule?.choices.map((c) => [c.id, c.at, c.from.from === 'spells' ? [c.from.minLevel, c.from.maxLevel, c.from.uses] : null])).toEqual([
+      ['arcanum-6', [11], [6, 6, 'arcanum-6']],
+      ['arcanum-7', [13], [7, 7, 'arcanum-7']],
+      ['arcanum-8', [15], [8, 8, 'arcanum-8']],
+      ['arcanum-9', [17], [9, 9, 'arcanum-9']],
+    ]);
+    expect(rule?.effects.map((e) => (e.t === 'uses' ? [e.id, e.count, e.rest, e.level] : null))).toEqual([
+      ['arcanum-6', 1, 'long', 11],
+      ['arcanum-7', 1, 'long', 13],
+      ['arcanum-8', 1, 'long', 15],
+      ['arcanum-9', 1, 'long', 17],
+    ]);
+  });
+
+  it('leerer Baustein einer älteren Kampagne wird ergänzt, ein selbst gefüllter bleibt; zweiter Lauf ändert nichts', () => {
+    const fresh = pageById.get(PAGE)!;
+    const [it] = planRuleBackfill([emptied(fresh)], snapshot, structure, 9);
+    expect(it?.patched).toEqual([BLOCK]);
+    expect(canonical(it?.page.content)).toBe(canonical(fresh.content));
+    expect(planRuleBackfill([it!.page], snapshot, structure, 10)).toEqual([]);
+    expect(planRuleBackfill([emptied(fresh, [{ t: 'note', text: 'Eigene Notiz.' }])], snapshot, structure, 9)).toEqual([]);
+  });
+});
+
 describe('Klassenkombination und Feinschliff im SRD', () => {
   it('jede Klasse hat „Bei Klassenkombination“; Schurke: Fertigkeit, Diebeswerkzeug; Barde: Instrument; Mönch: Ges und Wei', () => {
     for (const c of classes) {
@@ -346,5 +457,33 @@ describe('Klassenkombination und Feinschliff im SRD', () => {
     const f = rogue.features.find((x) => x.id.endsWith('/weapon-mastery'));
     const choice = f?.rules?.[0]?.rule.choices.find((c) => c.id === 'mastery');
     expect(choice?.from).toMatchObject({ from: 'weapons', mastery: true, properties: ['Finesse', 'Leicht'] });
+  });
+});
+
+describe('Magische Gegenstände des SRD: Baustein nach dem Werte-Block, wirkt am Bogen', () => {
+  const RING = 'srd521-magicItems-ring-of-protection';
+
+  it('Übernahme und Nachtragen setzen den Baustein direkt nach den Werte-Block; Text bleibt, zweiter Lauf leer', () => {
+    const page = pageById.get(RING)!;
+    const nodes = page.content.content ?? [];
+    const at = nodes.findIndex((n) => (n.attrs?.['data'] as BlockData | undefined)?.id === `${RING}-stats`);
+    expect((nodes[at + 1]?.attrs?.['data'] as BlockData | undefined)?.id).toBe(`${RING}-rule`);
+    const before = old(page);
+    const [it] = planRuleBackfill([before], snapshot, structure, 5);
+    expect(it?.added).toEqual([`${RING}-rule`]);
+    expect(canonical(strip(it!.page.content))).toBe(canonical(before.content));
+    expect(planRuleBackfill([it!.page], snapshot, structure, 6)).toEqual([]);
+    // Ein eigener Gegenstandsbaustein des Spielleiters wird nie überschrieben oder verdoppelt.
+    const own = { ...before, content: { ...before.content, content: [{ type: 'wwBlock', attrs: { data: { kind: 'rule', id: 'eigen', rule: { variant: 'item', needs: 'equipped', base: null, choices: [], effects: [] } } } }, ...(before.content.content ?? [])] } };
+    expect(planRuleBackfill([own], snapshot, structure, 6)).toEqual([]);
+  });
+
+  it('Ring des Schutzes angelegt und eingestimmt: RK +1; Amulett der Gesundheit: Konstitution 19', () => {
+    const e = apply({}, chooseClassChanges({}, 'srd521-classes-fighter'), { [B.abilityBase('dex')]: 12, [B.abilityBase('con')]: 14 });
+    const ac = deriveCharacter(lookup, e).values.ac as number;
+    const worn = apply(e, { [P.item('r', 'ref')]: RING, [P.item('r', 'name')]: 'Ring des Schutzes', [P.item('r', 'eq')]: true, [P.item('r', 'att')]: true });
+    expect(deriveCharacter(lookup, worn).values.ac).toBe(ac + 1);
+    const amu = apply(e, { [P.item('a', 'ref')]: 'srd521-magicItems-amulet-of-health', [P.item('a', 'name')]: 'Amulett', [P.item('a', 'eq')]: true, [P.item('a', 'att')]: true });
+    expect(deriveCharacter(lookup, amu).abilities.con.total).toBe(19);
   });
 });

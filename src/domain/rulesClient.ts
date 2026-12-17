@@ -70,8 +70,11 @@ function reviveSpell(raw: unknown): SpellInfo | undefined {
     if (isDamageType(e['damage'])) effect.damage = e['damage'];
     if (e['addMod'] === true) effect.addMod = true;
     if (isNum(e['cantripStep']) && e['cantripStep'] > 0) effect.cantripStep = e['cantripStep'];
+    if (isNum(e['slotStep']) && Number.isInteger(e['slotStep']) && e['slotStep'] > 0) effect.slotStep = e['slotStep'];
+    if (isNum(e['slotFrom']) && Number.isInteger(e['slotFrom']) && e['slotFrom'] >= 0 && e['slotFrom'] <= 9) effect.slotFrom = e['slotFrom'];
     out.effect = effect;
   }
+  if (raw['upcastNote'] === true) out.upcastNote = true;
   return out;
 }
 

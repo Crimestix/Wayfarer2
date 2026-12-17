@@ -356,7 +356,10 @@ describe('Echter Schnappschuss (SRD 5.2.1)', () => {
     expect(sp('fireball')).toMatchObject({ save: 'dex', effect: { kind: 'damage', dice: '8W6', damage: 'fire' } });
     expect(sp('fireball')?.effect?.cantripStep).toBeUndefined();
     expect(sp('fireball')?.attack).toBeUndefined();
-    expect(sp('cure-wounds')).toMatchObject({ effect: { kind: 'heal', dice: '2W8', addMod: true } });
+    expect(sp('cure-wounds')).toMatchObject({ effect: { kind: 'heal', dice: '2W8', addMod: true, slotStep: 2, slotFrom: 1 } });
+    expect(sp('fireball')?.effect).toMatchObject({ slotStep: 1, slotFrom: 3 });
+    expect(sp('fire-bolt')?.effect?.slotStep).toBeUndefined();
+    expect(sp('magic-missile')?.upcastNote).toBe(true);
     expect(sp('healing-word')).toMatchObject({ castingTime: 'Bonusaktion', effect: { kind: 'heal', addMod: true } });
     expect(sp('sacred-flame')).toMatchObject({ save: 'dex', effect: { kind: 'damage', damage: 'radiant', cantripStep: 1 } });
     expect(sp('shield')?.castingTime).toMatch(/^Reaktion/);

@@ -25,6 +25,7 @@ import { LkMapCatchUp } from './LkMapCatchUp';
 import { LkTimelineCatchUp } from './LkTimelineCatchUp';
 import { WayfarerImportDialog } from './WayfarerImport';
 import { SrdImportDialog } from './SrdImport';
+import { PasteRefreshDialog } from './PasteRefresh';
 import { PlayersDialog } from './Players';
 import { useKeepPlayerLink } from './playerLink';
 import { lacksLkMaps, lacksLkTimelines } from '../import/legendkeeper';
@@ -118,6 +119,7 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
   /** „Aus Text übernehmen …“: offen mit Ziel-Vorschlag und schon Eingefügtem; danach ggf. „Spieler am Tisch“. */
   const [pasteImport, setPasteImport] = useState<PasteImportRequest | null>(null);
   const [pastePlayers, setPastePlayers] = useState(false);
+  const [pasteRefresh, setPasteRefresh] = useState(false);
   const focusTitleFor = useRef<string | null>(null);
 
   useEffect(() => {
@@ -299,6 +301,10 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
         flushEditors();
         setPasteImport(req ?? {});
       },
+      openPasteRefresh: () => {
+        flushEditors();
+        setPasteRefresh(true);
+      },
       openStoryKindNames: () => {
         flushEditors();
         setKindNamesOpen(true);
@@ -372,6 +378,7 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
           onOpenPlayers={() => setPastePlayers(true)}
         />
       )}
+      {pasteRefresh && <PasteRefreshDialog onClose={() => setPasteRefresh(false)} onOpenPlayers={() => setPastePlayers(true)} />}
       {pastePlayers && <PlayersDialog onClose={() => setPastePlayers(false)} />}
     </AppContext.Provider>
   );
@@ -680,6 +687,7 @@ ${ws.store.location}`} onClick={props.onLeave}>
             { label: 'Mitschrift aus Wayfarer übernehmen …', icon: <History size={15} />, onSelect: () => setW1Import(true) },
             { label: 'Regelwerk übernehmen … (SRD 5.2.1, 5E-kompatibel)', icon: <Library size={15} />, onSelect: () => setSrdImport(true) },
             { label: 'Aus Text übernehmen …', note: 'Kopierten Regeltext als neue Seiten anlegen', icon: <ClipboardPaste size={15} />, onSelect: () => app.openPasteImport?.() },
+            { label: 'Eingefügte Regeln nachbessern …', note: 'Talente, Hintergründe, Klassen, Unterklassen, Merkmale: was der Seitentext heute ergibt, nur ergänzen', icon: <ClipboardPaste size={15} />, onSelect: () => app.openPasteRefresh?.() },
             { label: 'Projekt exportieren …', icon: <Download size={15} />, onSelect: () => void exportNow() },
           ]}
         />

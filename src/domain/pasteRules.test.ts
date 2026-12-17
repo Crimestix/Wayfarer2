@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { duplicateChoiceIds, reviveRuleBlock, type Choice, type Effect, type RuleBlock } from './ruleBlocks';
-import { castingTimeDe, inferRules, itemLine, itemLineDe, parseActivation, parseUses, schoolName, spellLevelLine } from './pasteRules';
+import { cantripsFromText, castingTimeDe, inferRules, parseHeal, itemLine, itemLineDe, parseActivation, parseUses, schoolName, spellLevelLine } from './pasteRules';
 import type { PasteBlock, PasteEntry, PasteInline, PastePart } from './pasteTypes';
 import { newPage } from './pages';
 import type { DocNode, Page, ShelfArea } from './types';
@@ -426,9 +426,13 @@ describe('inferRules Hintergrund und Spezies (B9, B10)', () => {
     expect(r.effects).toContainEqual({ t: 'prof', what: 'skill', ids: ['perception', 'stealth'] });
     expect(r.effects).toContainEqual({ t: 'prof', what: 'tool', ids: ['tinkers-tools'] });
     expect(r.feat).toBeNull();
-    expect(r.equipment).toEqual([]);
+    // Ohne Gegenstandsseiten: A/B mit Namen und Gold, die Namen als Hinweis.
+    expect(r.equipment).toEqual([
+      { id: 'A', items: [{ name: "Tinker's Tools", qty: 1 }, { name: 'Lamp', qty: 1 }, { name: 'Oil', qty: 2 }, { name: "Traveler's Clothes", qty: 1 }], gold: 9 },
+      { id: 'B', items: [], gold: 50 },
+    ]);
     expect(inf.hints.some((h) => h.code === 'field-missing' && h.at === 'feat')).toBe(true);
-    expect(inf.hints.some((h) => h.code === 'field-missing' && h.at === 'equipment')).toBe(true);
+    expect(inf.hints.some((h) => h.code === 'field-unsure' && h.at === 'equipment')).toBe(true);
     expect(inf.consumed).toEqual([0, 1, 2, 3, 4]);
     survives(r);
     const withFeat = inferRules(EN_BACKGROUND, [page('feat-alert', 'Aufmerksam', 'rules', { aliases: ['Alert'] })]).head!.rule;
@@ -869,5 +873,99 @@ describe('Funde der Prüfung', () => {
       intro: [P(I('General Feat')), P('You study the coals. You can take this feat more than once.')],
     }));
     expect(again.values.find((v) => v.key === 'repeatable')).toEqual({ key: 'repeatable', value: 'Ja', sure: 'sure', quote: 'You can take this feat more than once.' });
+  });
+});
+
+describe('Heilwirkung aus dem Text (erfundene Sätze)', () => {
+  const feat = (title: string, lang: 'en' | 'de', ...ps: string[]) => inferRules(entry({ kind: 'subclass', title: 'Hainwächter', lang, parts: [part(title, 3, ps.map((x) => P(x)))] }));
+  const actionOf = (inf: ReturnType<typeof inferRules>) => effectsOf(inf, 0).find((e) => e.t === 'action');
+  const usesOf = (inf: ReturnType<typeof inferRules>) => effectsOf(inf, 0).find((e) => e.t === 'uses');
+
+  it('englisch, würfeln: 1d8 plus Klassenstufe als Bonusaktion, zweimal je Langer Rast', () => {
+    const inf = feat('Mossy Breath', 'en', 'As a Bonus Action, you can regain Hit Points equal to 1d8 plus your Warden level.', 'You can use this feature twice, and you regain all expended uses when you finish a Long Rest.');
+    expect(actionOf(inf)).toEqual({ t: 'action', activation: 'bonus', uses: 'u0', heal: { mode: 'roll', dice: '1W8', bonus: { classLevel: true } } });
+    expect(usesOf(inf)).toMatchObject({ count: 2, rest: 'long' });
+    for (const p of inf.parts) survives(p.rule.rule);
+  });
+
+  it('deutsch, würfeln: 2W6 plus Weisheitsmodifikator', () => {
+    const inf = feat('Moosatem', 'de', 'Als Bonusaktion kannst du Trefferpunkte in Höhe von 2W6 plus deinem Weisheitsmodifikator zurückerhalten.', 'Du kannst dieses Merkmal einmal anwenden und erhältst es nach einer langen Rast zurück.');
+    expect(actionOf(inf)).toMatchObject({ activation: 'bonus', heal: { mode: 'roll', dice: '2W6', bonus: { ability: 'wis' } } });
+  });
+
+  it('englisch, TP-Vorrat: dreimal Klassenstufe, Verängstigt entfernen für 4', () => {
+    const inf = feat(
+      'Sap of Mending',
+      'en',
+      'You have a pool of sap that replenishes when you finish a Long Rest. With that pool, you can restore a total number of Hit Points equal to three times your Warden level.',
+      'As a Bonus Action, you can touch a creature and draw sap from the pool to restore Hit Points.',
+      'Alternatively, expend 4 Hit Points from the pool to end the Frightened condition on that creature.',
+    );
+    expect(usesOf(inf)).toMatchObject({ count: { perLevel: 3 }, rest: 'long' });
+    expect(actionOf(inf)).toEqual({ t: 'action', activation: 'bonus', uses: 'u0', heal: { mode: 'points', cure: { conditions: ['frightened'], cost: 4 } } });
+  });
+
+  it('deutsch, TP-Vorrat: das Dreifache deiner Hüterstufe, Zustand Vergiftet für 4', () => {
+    const inf = feat(
+      'Harz der Heilung',
+      'de',
+      'Du hast einen Vorrat an Harz, der nach einer langen Rast aufgefüllt wird. Mit diesem Vorrat kannst du das Dreifache deiner Hüterstufe an Trefferpunkten wiederherstellen.',
+      'Als Bonusaktion kannst du eine Kreatur berühren und Harz aus dem Vorrat ziehen.',
+      'Du kannst auch 4 Trefferpunkte aus dem Vorrat verbrauchen, um den Zustand Vergiftet von der Kreatur zu entfernen.',
+    );
+    expect(usesOf(inf)).toMatchObject({ count: { perLevel: 3 }, rest: 'long' });
+    expect(actionOf(inf)).toMatchObject({ activation: 'bonus', heal: { mode: 'points', cure: { conditions: ['poisoned'], cost: 4 } } });
+  });
+
+  it('englisch, Würfel-Vorrat: d8s, 2 plus Klassenstufe, je Einsatz Weisheitsmod., alle Würfel nach Langer Rast', () => {
+    const inf = feat(
+      'Grove Glow',
+      'en',
+      'You keep a pool of d8s for this mending. The number of dice in your pool equals 2 plus your Ranger level.',
+      'As a Bonus Action, you can spend dice from the pool to mend a nearby creature. You can spend dice at once up to a number equal to your Wisdom modifier. The creature regains Hit Points equal to the total rolled. The grove regains all expended dice after you finish a Long Rest.',
+    );
+    expect(usesOf(inf)).toMatchObject({ count: { perLevel: 1, plus: 2 }, rest: 'long' });
+    expect(actionOf(inf)).toEqual({ t: 'action', activation: 'bonus', uses: 'u0', heal: { mode: 'dice', sides: 8, perUse: { ability: 'wis' } } });
+    for (const p of inf.parts) survives(p.rule.rule);
+  });
+
+  it('deutsch, Würfel-Vorrat: Vorrat aus W6, 1 plus Hüterstufe', () => {
+    const inf = feat(
+      'Hainlicht',
+      'de',
+      'Du hast einen Vorrat aus W6. Die Anzahl der Würfel im Vorrat entspricht 1 plus deiner Hüterstufe.',
+      'Als Bonusaktion kannst du Würfel aus dem Vorrat ausgeben. Die Anzahl der Würfel, die du auf einmal ausgeben kannst, entspricht deinem Charismamodifikator. Nach einer langen Rast erhältst du alle verbrauchten Würfel zurück.',
+    );
+    expect(usesOf(inf)).toMatchObject({ count: { perLevel: 1, plus: 1 }, rest: 'long' });
+    expect(actionOf(inf)).toMatchObject({ heal: { mode: 'dice', sides: 6, perUse: { ability: 'cha' } } });
+  });
+
+  it('Vorrat ohne Größe: Hinweis statt stiller Aktion', () => {
+    const inf = feat('Bark Reserve', 'en', 'You have a pool of bark to fuel this ability.', 'As a Bonus Action, you can expend bark from the pool to harden your skin. The pool regains all expended bark when you finish a Long Rest.');
+    expect(usesOf(inf)).toBeUndefined();
+    expect(inf.hints.some((h) => h.code === 'uses-unsure' && h.text.includes('Vorrat erkannt'))).toBe(true);
+  });
+});
+
+describe('cantripsFromText (Drittel-Zauberer ohne Spalte)', () => {
+  it('englisch: Anzahl und weitere Stufen, „replace … another cantrip“ zählt nicht', () => {
+    expect(cantripsFromText('You know two cantrips of your choice from the Wizard spell list. Whenever you gain a level, you can replace one of these cantrips with another cantrip. When you reach Fighter level 10, you learn another Wizard cantrip of your choice.'))
+      .toEqual({ count: 2, more: [{ level: 10, count: 1 }] });
+    expect(cantripsFromText('You know three cantrips. You learn one more cantrip of your choice at Rogue levels 7 and 13.')).toEqual({ count: 3, more: [{ level: 7, count: 1 }, { level: 13, count: 1 }] });
+  });
+  it('deutsch', () => {
+    expect(cantripsFromText('Du kennst zwei Zaubertricks deiner Wahl aus der Zauberliste des Magiers. Wenn du Kämpferstufe 10 erreichst, lernst du einen weiteren Zaubertrick deiner Wahl.'))
+      .toEqual({ count: 2, more: [{ level: 10, count: 1 }] });
+  });
+  it('nichts erkannt', () => {
+    expect(cantripsFromText('You can cast spells.')).toBeNull();
+  });
+});
+
+describe('parseHeal: temporäre Trefferpunkte sind keine Heilung', () => {
+  it('englisch und deutsch', () => {
+    expect(parseHeal('You gain Temporary Hit Points equal to 1d10 plus your Runecaller level.', 'en')).toBeNull();
+    expect(parseHeal('Du erhältst temporäre Trefferpunkte in Höhe von 1W10 plus deine Runenruferstufe.', 'de')).toBeNull();
+    expect(parseHeal('You regain Hit Points equal to 1d10 plus your Runecaller level.', 'en')?.heal).toEqual({ mode: 'roll', dice: '1W10', bonus: { classLevel: true } });
   });
 });

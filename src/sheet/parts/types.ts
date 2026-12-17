@@ -27,7 +27,9 @@ export type PanelRequest =
   /** Nur Regeltext einer Seite (Grundaktion, Zustand, Eigenschaft einer Waffe …). */
   | { kind: 'rule'; page: string; title: string }
   /** Zauber wählen bzw. vorbereiten (Zauberwahl wie im Bau; tabs/SpellbookPanel, UI-B). `classPage` = nur diese Gruppe. */
-  | { kind: 'spellbook'; classPage?: string };
+  | { kind: 'spellbook'; classPage?: string }
+  /** Heilen über eine Aktion mit Heilwirkung (tabs/HealPanel): Seite und Titel der Aktion. */
+  | { kind: 'heal'; page: string; title: string };
 
 export interface SheetCtx {
   m: SheetModel;

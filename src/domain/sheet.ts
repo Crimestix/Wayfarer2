@@ -11,7 +11,7 @@
  */
 import type { SheetDerived } from './character';
 import { P, viewOf, type CharEntries, type CharView, type InventoryItem, type Json, type Stamp } from './charDoc';
-import { dropDerived, formulaResults, shownValue, type FormulaResult } from './formula';
+import { dropDerived, formatNumber, formulaResults, shownValue, type FormulaResult } from './formula';
 import type { CharacterFieldSet } from './playerProtocol';
 import { normalize } from './search';
 import { srdFieldId } from './srdFormat';
@@ -262,6 +262,25 @@ function cellOf(stats: Stats, field: StatField, results: Record<string, FormulaR
   return cell;
 }
 
+/**
+ * Initiative (und Rettungswürfe) mit Boni aus dem Charakterbau: Rechnung (bzw. Vorgabe-Rechnung einer Zahl) + Summe der Boni; der Hinweis
+ * nennt die Quellen („Wachsam +6“). Ein eigener Wert geht vor – dann zeigt `rule` den Wert nach dem Regelwerk.
+ */
+export function withInitiativeBonus(cell: SheetCell, bonuses: readonly { source: string; amount: number }[], result: FormulaResult | undefined, own: StatValue | undefined): SheetCell {
+  const sum = bonuses.reduce((n, b) => n + b.amount, 0);
+  if (!bonuses.length) return cell;
+  const base = result && 'value' in result ? result.value : null;
+  if (base === null) return cell;
+  const text = formatNumber(base + sum, true);
+  const why = bonuses.map((b) => `${b.source} ${b.amount >= 0 ? '+' : '−'}${Math.abs(b.amount)}`).join(', ');
+  const out: SheetCell = { ...cell, hint: cell.hint ? `${cell.hint} · ${why}` : why };
+  if (own === undefined) {
+    out.text = text;
+    out.input = text;
+  } else if (cell.text !== text) out.rule = text;
+  return out;
+}
+
 function profOf(stats: Stats, field: StatField, layers: Layers = NO_LAYERS): ProfCell {
   const max = field.max !== undefined && field.max >= 1 ? Math.floor(field.max) : 1;
   const levelOf = (v: StatValue | undefined): number => {
@@ -314,6 +333,39 @@ export function sheetModel(fieldSet: CharacterFieldSet | null, e: CharEntries, d
     save: cell(findField(fields, `${a.key}-save`, [`${a.short}-RW`, `${a.label}-RW`])),
     saveProf: prof(findField(fields, `${a.key}-save-prof`, [`${a.short}-RW geübt`, `${a.label}-RW geübt`])),
   }));
+
+  // Initiative-Boni aus dem Charakterbau (Wachsam …) kommen auf die Rechnung; ein eigener Wert geht weiter vor.
+  if (singles.initiative && derived?.play?.initiative?.length) {
+    const num = (t: string | undefined): number | null => {
+      const n = Number((t ?? '').trim().replace('−', '-').replace('+', ''));
+      return t !== undefined && t.trim() !== '' && Number.isFinite(n) ? n : null;
+    };
+    const pbNow = num(singles.pb?.text);
+    const modNow = (k: AbilityKey): number | null => num(abilities.find((a) => a.key === k)?.mod?.text);
+    const bonuses = derived.play.initiative.map((b) => ({
+      source: b.source,
+      amount: b.by ? ('pb' in b.by ? pbNow ?? b.amount : modNow(b.by.ability) ?? b.amount) : b.amount,
+    }));
+    const fid = singles.initiative.field.id;
+    const own = layers.own[fid];
+    // Mit eigenem Wert rechnet die Vorgabe-Rechnung nicht – für „Regel: …“ ohne ihn nachrechnen.
+    const ruleResult = own === undefined ? results[fid] : formulaResults({ ...stats, values: Object.fromEntries(Object.entries(stats.values).filter(([k]) => k !== fid)) }, fields)[fid];
+    singles.initiative = withInitiativeBonus(singles.initiative, bonuses, ruleResult, own);
+  }
+
+  // Boni auf Rettungswürfe (Ring des Schutzes …) kommen auf die Rechnung des Rettungswurfs; eigene Werte gehen vor.
+  const saveBonuses = derived?.play?.saveBonuses ?? [];
+  if (saveBonuses.length) {
+    for (const row of abilities) {
+      if (!row.save) continue;
+      const list = saveBonuses.filter((b) => b.abilities === 'all' || b.abilities.includes(row.key)).map((b) => ({ source: b.source, amount: b.amount }));
+      if (!list.length) continue;
+      const fid = row.save.field.id;
+      const own = layers.own[fid];
+      const ruleResult = own === undefined ? results[fid] : formulaResults({ ...stats, values: Object.fromEntries(Object.entries(stats.values).filter(([k]) => k !== fid)) }, fields)[fid];
+      row.save = withInitiativeBonus(row.save, list, ruleResult, own);
+    }
+  }
 
   const short = (k: AbilityKey) => ABILITIES.find((a) => a.key === k)?.short ?? '';
   const skills: SkillRow[] = SKILLS.map((s) => {

@@ -8,7 +8,11 @@ import {
   castOptions,
   damageRollExpr,
   defaultCast,
+  effectAt,
+  effectParts,
   quickCast,
+  shownCastLevel,
+  upcastHint,
   hitRollExpr,
   OWN,
   ownChanges,
@@ -210,6 +214,42 @@ describe('Reiter Zauber', () => {
     expect(castOptions(model, spell('Wunsch', 9))).toEqual([]);
     const withUses = spell('Nebelschritt', 2, { uses: tr('use/f/mist', 1) });
     expect(castOptions(model, withUses)[0]).toMatchObject({ key: 'uses', free: 1 });
+  });
+
+  it('Höherer Grad: Wirkung folgt der Wahl, nach dem Verbrauch bleibt der verbrauchte Grad (WW-03)', () => {
+    const slots: SpellsModel['levels'] = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((g) => ({ level: g, spells: [], slots: tr(`slot/${g}`, 1, g === 9 ? 1 : 0) }));
+    const upcast: Record<number, string> = {};
+    for (let g = 2; g <= 9; g++) upcast[g] = `Heilung ${2 * g}W8+2`;
+    const heal = spell('Lindernde Hand', 1, { effect: 'Heilung 2W8+2', upcast });
+    const druid: SpellsModel = { ...model, levels: slots, pact: null, pactLevel: 0 };
+    const opts = castOptions(druid, heal);
+    // Grad 9 gewählt und verbraucht (1/1): die Wahl bleibt, gewürfelt wird mit 18W8+2.
+    expect(opts.find((o) => o.key === 'slot9')?.free).toBe(0);
+    const lv = shownCastLevel(opts, 'slot9', 9, heal.level);
+    expect(lv).toBe(9);
+    expect(effectAt(heal, lv)).toBe('Heilung 18W8+2');
+    expect(damageRollExpr(effectParts(effectAt(heal, lv)).dice)).toBe('18W8+2');
+    expect(effectAt(heal, 2)).toBe('Heilung 4W8+2');
+    expect(effectAt(heal, 1)).toBe('Heilung 2W8+2');
+    // Ohne Wahl: Vorschau auf dem ersten freien Platz; nach dem Wirken bleibt der Grad, auch wenn er jetzt 0 frei hat.
+    expect(shownCastLevel(opts, null, null, 1)).toBe(1);
+    const after = castOptions({ ...druid, levels: slots.map((l) => (l.level === 1 ? { ...l, slots: tr('slot/1', 1, 1) } : l)) }, heal);
+    expect(shownCastLevel(after, null, null, 1)).toBe(2);
+    expect(shownCastLevel(after, 'slot1', 1, 1)).toBe(1);
+    // Paktmagie, Ritual und eigene Nutzung
+    const pact = castOptions({ ...druid, levels: [], pact: tr('slot/pact', 2), pactLevel: 5 }, heal);
+    expect(shownCastLevel(pact, 'pact', null, 1)).toBe(5);
+    expect(effectAt(heal, 5)).toBe('Heilung 10W8+2');
+    const rit = spell('Wächterlicht', 1, { ritual: true });
+    expect(shownCastLevel(castOptions(druid, rit), 'ritual', null, 1)).toBe(1);
+    const own = spell('Nebelschritt', 2, { uses: tr('use/f/mist', 1) });
+    expect(shownCastLevel(castOptions(druid, own), 'uses', null, 2)).toBe(2);
+    // Ohne Würfel je Grad: Grundwirkung und Hinweis nur mit upcastNote
+    const missile = spell('Funkenhagel', 1, { effect: '1W4+1 Energie', upcastNote: true });
+    expect(effectAt(missile, 4)).toBe('1W4+1 Energie');
+    expect(upcastHint(missile, 4)).toBe(true);
+    expect(upcastHint(missile, 1)).toBe(false);
+    expect(upcastHint(heal, 9)).toBe(false);
   });
 
   it('Wirken in der Liste: erste freie Möglichkeit, sonst keine (Zaubertrick, nichts frei)', () => {

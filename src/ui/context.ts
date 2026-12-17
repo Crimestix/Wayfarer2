@@ -90,6 +90,8 @@ export interface AppApi {
   notify(notice: Notice): void;
   /** Öffnet „Aus Text übernehmen …“ (Einfüge-Import); fehlt in Teil-Ansichten ohne dieses Fenster. */
   openPasteImport?: (req?: PasteImportRequest) => void;
+  /** Öffnet „Eingefügte Regeln nachbessern …“; fehlt in Teil-Ansichten ohne dieses Fenster. */
+  openPasteRefresh?: () => void;
   /** Öffnet das kleine Fenster, in dem die Arten der Geschichte (Akt, Kapitel, Szene) umbenannt werden. */
   openStoryKindNames(): void;
   /** Wird nach dem Öffnen einer neuen Seite gesetzt, damit der Titel den Fokus bekommt. */

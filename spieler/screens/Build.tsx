@@ -43,6 +43,7 @@ import {
   abilityMethodHints,
   abilityScoreChanges,
   deriveCharacter,
+  equipAlreadyOwned,
   equipChanges,
   finishBuildChanges,
   headRule,
@@ -825,11 +826,14 @@ function EquipmentStep({ d, e, lookup, onChange }: { d: Derived; e: CharEntries;
   return (
     <div className="bw-step">
       {d.equipment.length === 0 && <p className="quiet">Klasse und Hintergrund geben hier keine Startausrüstung vor.</p>}
-      {d.equipment.map((eq) => (
+      {d.equipment.map((eq) => {
+        const owned = eq.pick === null ? equipAlreadyOwned(lookup, e, eq.source) : [];
+        return (
         <section key={eq.source} className="bw-card bw-card-plain">
           <h3>
             Startausrüstung: {lookup.page(eq.source)?.title ?? eq.source} <Bang show={eq.pick === null} label="Noch nicht entschieden" />
           </h3>
+          {owned.length > 0 && <p className="quiet">Schon im Inventar: {owned.join(', ')} – vielleicht schon von Hand eingetragen? Dann lieber nur das Gold wählen oder später entscheiden.</p>}
           <div className="bw-radios" role="radiogroup">
             {eq.options.map((o) => (
               <label key={o.id} className={eq.pick === o.id ? 'bw-radio bw-on' : 'bw-radio'}>
@@ -843,7 +847,8 @@ function EquipmentStep({ d, e, lookup, onChange }: { d: Derived; e: CharEntries;
             </label>
           </div>
         </section>
-      ))}
+        );
+      })}
       <h3 className="bw-h">Aktuelles Inventar ({view.inventory.length})</h3>
       {view.inventory.length === 0 ? (
         <p className="quiet">Noch nichts im Inventar.</p>

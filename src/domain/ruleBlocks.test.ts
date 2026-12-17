@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { isCharPath, type CharEntries } from './charDoc';
 import { B, buildView, classLevels, discardOrphanChanges, equipItemId, equipItemPrefix, parseBuildPath } from './build';
 import { isItemId, SKILLS } from './sheet';
-import { choiceIds, duplicateChoiceIds, emptyRule, reviveEffect, reviveRuleBlock, reviveRuleBlockData, SKILL_KEYS } from './ruleBlocks';
+import { choiceIds, type RuleBlock, duplicateChoiceIds, emptyRule, optionPrereq, reviveEffect, reviveRuleBlock, reviveRuleBlockData, SKILL_KEYS } from './ruleBlocks';
 import { DORNENPFAD, LEVEL_PAGES, RULES_WORLD, STURMRUFER } from './__fixtures__/rulesWorld';
 import { rulesLookup } from './rulesPackage';
 
@@ -107,6 +107,9 @@ describe('Wirkungen fürs Spielen', () => {
     expect(reviveEffect({ t: 'uses', id: 'x', count: { pb: true } })).toEqual({ t: 'uses', id: 'x', count: { pb: true }, rest: 'long' });
     expect(reviveEffect({ t: 'uses', id: 'x', count: { perLevel: 5 } })).toEqual({ t: 'uses', id: 'x', count: { perLevel: 5 }, rest: 'long' });
     expect(reviveEffect({ t: 'uses', id: 'x', count: { perLevel: 0 } })).toEqual({ t: 'uses', id: 'x', count: 1, rest: 'long' });
+    expect(reviveEffect({ t: 'uses', id: 'x', count: { perLevel: 1, plus: 1 } })).toEqual({ t: 'uses', id: 'x', count: { perLevel: 1, plus: 1 }, rest: 'long' });
+    expect(reviveEffect({ t: 'uses', id: 'x', count: { perLevel: 5, plus: 0 } })).toEqual({ t: 'uses', id: 'x', count: { perLevel: 5 }, rest: 'long' });
+    expect(reviveEffect({ t: 'uses', id: 'x', count: { perLevel: 5, plus: 'viel' } })).toEqual({ t: 'uses', id: 'x', count: { perLevel: 5 }, rest: 'long' });
     expect(reviveEffect({ t: 'uses', id: 'x', count: 'viele', shortRegain: 0 })).toEqual({ t: 'uses', id: 'x', count: 1, rest: 'long' });
     expect(reviveEffect({ t: 'uses', id: 'kein gültiger name!', count: 1 })).toBeNull();
     expect(reviveEffect({ t: 'uses', count: 1 })).toBeNull();
@@ -155,5 +158,42 @@ describe('Alte Wahlen verwerfen (discardOrphanChanges)', () => {
     };
     const d = { orphaned: [{ path: 'choice/a/x/1' }, { path: 'choice/a/y/1' }, { path: 'sub/a' }, { path: 'equip/a' }] };
     expect(discardOrphanChanges(e, d)).toEqual({ 'choice/a/x/1': null });
+  });
+});
+
+describe('Heilwirkung an einer Aktion', () => {
+  const act = (heal: unknown) => reviveEffect({ t: 'action', activation: 'bonus', uses: 'atem', heal });
+  it('liest die drei Arten', () => {
+    expect(act({ mode: 'roll', dice: '1w10', bonus: { classLevel: true } })).toEqual({ t: 'action', activation: 'bonus', uses: 'atem', heal: { mode: 'roll', dice: '1W10', bonus: { classLevel: true } } });
+    expect(act({ mode: 'roll', dice: '2d8', bonus: 3, cost: 2 })).toMatchObject({ heal: { mode: 'roll', dice: '2W8', bonus: 3, cost: 2 } });
+    expect(act({ mode: 'roll', dice: '1W6', bonus: { ability: 'wis' } })).toMatchObject({ heal: { mode: 'roll', dice: '1W6', bonus: { ability: 'wis' } } });
+    expect(act({ mode: 'points', cure: { conditions: ['poisoned', 'poisoned'], cost: 5 } })).toMatchObject({ heal: { mode: 'points', cure: { conditions: ['poisoned'], cost: 5 } } });
+    expect(act({ mode: 'points' })).toMatchObject({ heal: { mode: 'points' } });
+    expect(act({ mode: 'dice', sides: 6, perUse: { ability: 'cha' } })).toMatchObject({ heal: { mode: 'dice', sides: 6, perUse: { ability: 'cha' } } });
+    expect(act({ mode: 'dice', sides: 8, perUse: 3 })).toMatchObject({ heal: { mode: 'dice', sides: 8, perUse: 3 } });
+  });
+  it('Kaputtes fällt weg, die Aktion bleibt', () => {
+    const plain = { t: 'action', activation: 'bonus', uses: 'atem' };
+    expect(act({ mode: 'roll', dice: '' })).toEqual(plain);
+    expect(act({ mode: 'roll', dice: '1W1' })).toEqual(plain);
+    expect(act({ mode: 'dice', sides: 1 })).toEqual(plain);
+    expect(act({ mode: 'zaubern' })).toEqual(plain);
+    expect(act('heilen')).toEqual(plain);
+    // Unbekannter Zustand: die Heilung bleibt, nur das Entfernen fällt weg.
+    expect(act({ mode: 'points', cure: { conditions: ['müde'], cost: 5 } })).toEqual({ ...plain, heal: { mode: 'points' } });
+    expect(act({ mode: 'dice', sides: 6, perUse: 'viele' })).toEqual({ ...plain, heal: { mode: 'dice', sides: 6 } });
+  });
+});
+
+describe('Voraussetzungen einer Möglichkeit', () => {
+  it('Hin und zurück mit minLevel und requires', () => {
+    const rule: RuleBlock = { variant: 'feature', levels: [1], effects: [], choices: [{ id: 'x', label: 'X', count: 1, from: { from: 'list', options: [{ id: 'a', label: 'A', effects: [], minLevel: 7, requires: ['b'] }, { id: 'b', label: 'B', effects: [] }] } }] };
+    expect(reviveRuleBlock(JSON.parse(JSON.stringify(rule)))).toEqual(rule);
+  });
+  it('aus dem Text: deutsch und englisch', () => {
+    const options = [{ id: 'klinge', label: 'Pakt der Klinge' }, { id: 'ember', label: 'Ember Pact' }];
+    expect(optionPrereq({ id: 'x', text: 'Voraussetzung: Ab 5. Hexenmeisterstufe, Anrufung Pakt der Klinge' }, options)).toEqual({ minLevel: 5, requires: ['klinge'] });
+    expect(optionPrereq({ id: 'y', text: 'Prerequisite: Level 7+ Runecaller, Ember Pact Invocation' }, options)).toEqual({ minLevel: 7, requires: ['ember'] });
+    expect(optionPrereq({ id: 'z', text: 'Ein Hinweis ohne Voraussetzung, Stufe 5.' }, options)).toEqual({ minLevel: null, requires: [] });
   });
 });

@@ -281,13 +281,24 @@ Wirkung `note` („Immer vorbereitet ab Stufe 3: Light“) + Hinweis.
   (PDF macht daraus eine Tabelle). `hitDie` (Hit Point Die D8 / Trefferpunktwürfel W8), `primary`, Rettungswürfe (`prof save`), Rüstung,
   Waffen, Werkzeuge, Fertigkeitswahl (Kennung `skills`, count + only), `spellcasting` (Spellcasting Ability /
   Zauberattribut), `subclassLevel` (Zeile der Stufentabelle oder Teil mit „Subclass/Unterklasse“, sonst 3 + Hinweis).
-  Startausrüstung bleibt Text (`equipment: []` + Hinweis `field-missing`).
+  Startausrüstung: siehe unten (pasteEquip, wie beim Hintergrund).
 - `subclass`: Wirkungen nur aus der Zaubertabelle; alles Weitere in den Teilen.
 - `species`: `size` (Small/Medium/Klein/Mittelgroß; „Small or Medium“ → beide), `speed` (Meter), `creatureType` wie
   gedruckt; Dunkelsicht etc. in den Teilen.
-- `background`: `abilities` (drei Attribute), `feat` (Seite, wenn eindeutig, sonst null + Hinweis), Fertigkeiten,
-  Werkzeug als `prof`; `equipment: []` + Hinweis (Text bleibt). Die Verweiszeile „Talent: …“ nimmt den Wert der
+- `background`: `abilities` (drei Attribute), `feat` (pasteRules.featRefOf: Talentseite eindeutig nach Titel oder
+  Zweitname, Seiten mit Talent-Baustein zuerst; Zusatz „(Druid)“ = eindeutige Klassenseite → `param`; sonst null +
+  Hinweis), Fertigkeiten, Werkzeug als `prof`. Steht das Talent im selben Einfügen, zeigt der Hintergrund auf dessen
+  Entwurf (entriesToPages, Baustein und Verweiszeile). Die Verweiszeile „Talent: …“ nimmt den Wert der
   Kopfzeile (auch bei „**Feat**: Alert“ oder schlicht „Feat: Alert“).
+- Startausrüstung (Hintergrund und Klasse, pasteEquip.equipOptionsFromText): „Choose A or B: (A) …; or (B) 50 GP“ /
+  „Wähle A oder B aus: (A) … und 8 GM oder (B) 50 GM“ → `equipment` A, B …; Gold aus „n GP/GM“; Mengen vorn
+  („2 Pouches“, „Zwei Dolche“) und in Klammern („Oil (3 flasks)“); Gegenstandsseite nach Titel/Zweitname, auch als
+  Einzahl und umgedreht („Traveler’s Clothes“ → „Clothes, Traveler’s“); englischer Text bekommt den deutschen
+  Seitentitel. Ohne Seite bleibt der Name (Hinweis `field-unsure`). „(same as above)“ nimmt beim Wählen das
+  Werkzeug, das dieselbe Quelle wählen ließ. Der Text bleibt zusätzlich als Wert „Ausrüstung“.
+- Früher Eingefügtes (Talent null, `equipment: []`): das Regelpaket (rulesPackage.completeTextRules) liest Talent-Zeile
+  und Wert „Ausrüstung“ nach – nur im Paket, nie in der Seite; gesetzte Talente und gepflegte Möglichkeiten bleiben.
+  Das Formular zeigt „Aus dem Text … – Übernehmen“ (schreibt erst auf Klick).
 - `feat`: `category` aus der Kategorie-Zeile, `prerequisite` wie gedruckt, `minLevel` aus „Level 4+“/„Stufe 4+“,
   `repeatable` nur aus einem eindeutigen Satz: eigene Zeile oder fetter Anfang „Repeatable.“/„Wiederholbar.“ oder
   „You can take this feat more than once“ / „Du kannst dieses Talent mehrmals wählen“ (Zitat = dieser Satz; ein „not
@@ -595,3 +606,51 @@ Tests: `pasteFlow.test.ts` („D&D-Beyond-Gerüst“ (a)–(d) und „Funde der 
 - Das Merkmal „Spellcasting“/„Zauberwirken“ bekommt die Wahlen „Zaubertricks“ und „Vorbereitete Zauber“ nach diesen
   Spalten; Zauberliste („Wizard spell list“) und Zauberattribut („Intelligence is your spellcasting ability“) aus dem
   Text, sonst ein Hinweis.
+
+## 13. Großimport (17. 12. 2026)
+
+Wunsch: nicht jeden Zauber einzeln einfügen. Zwei Wege, beide durch dieselbe Kette (pasteEntries → entriesToPages →
+planPasteImport), mit denselben Regelbausteinen, derselben Doppel-Prüfung und demselben „Zurücknehmen“.
+Nicht gebaut und nicht erlaubt: 5etools, dnd-wiki oder ähnliche Kopien, Abruf von D&D Beyond.
+
+### 13.1 Dateien und Ordner (Paket 1)
+
+- Zugang im Fenster „Aus Text übernehmen“: „Dateien wählen …“, „Ordner wählen …“ (Tauri-Dialog, `dialog:default`) oder
+  Dateien auf das Einfügefeld ziehen. Rust-Befehl `text_files_read(paths)` (src-tauri/src/textfiles.rs) liest nur:
+  `.html/.htm/.xhtml/.md/.markdown/.txt`, Ordner mit Unterordnern; übersprungen werden versteckte Ordner (`.obsidian`,
+  `.trash`), Begleitordner gespeicherter Seiten (`*_files`), Dateien über 8 MB, mehr als 5000 Dateien. BOM weg, nicht
+  lesbares UTF-8 ersetzt und gemeldet. Kein fs-Plugin, keine neue Abhängigkeit.
+- `pasteMarkdown.ts`: `markdownToBlocks(md)` (Überschriften, Absätze, fett/kursiv, Listen, Pipe-Tabellen, Zitate und
+  Obsidian-Kästen, `[[Seite|Text]]`, Codeblöcke als Text mit Hinweis `table-unsure`; Vorspann `aliases`/`tags`).
+  `pasteParseMarkdown(md)` → PasteDoc mit `source: 'markdown'`. Zeilen, die mit einer Marke beginnen („**Range:** …“),
+  sind eigene Absätze; umbrochene Zeilen ohne Satzende werden zusammengefügt.
+- `htmlMainContent(tree)` (pasteHtml.ts): ganze gespeicherte Seite → `<main>`/`role=main`, sonst die tiefste Stelle mit
+  ≥ 80 % des Inhaltstexts; Menüs, Randspalten, Fußzeilen, Formulare und Rahmen-Klassen fallen weg. Nur beim Großimport.
+- `pasteBulk.ts`: `bulkEntries(files)` (Schlüssel `f<Datei>e<Eintrag>`, Herkunft je Eintrag, Titel aus dem Dateinamen,
+  wenn vorn keine Überschrift steht, Zweitnamen des Vorspanns an den ersten Eintrag über `PasteEntry.aliases`),
+  `bulkDefaultChoices` (Seiten ohne Regelbezug und der zweite gleichnamige Eintrag abgewählt vorbelegt – nur
+  vorbelegt), `bulkSummary` / `bulkSummaryText` („412 werden angelegt · 37 gibt es schon (übersprungen) · 18 bitte
+  prüfen“). Ab 20 Einträgen zeigt die Vorschau die Sammelzeile; die Liste zeigt zuerst „Bitte prüfen“ (unsichere
+  Hinweise), darunter die Arten eingeklappt.
+- Leistung: `pagesNamed` nutzt ein Namensverzeichnis je Seitenliste, `targetLabel` ein Kennungs-Verzeichnis
+  (Seitenlisten gelten als unveränderlich, die Länge sichert ab). 500 Einträge gegen 3000 Seiten: unter 0,1 s.
+
+### 13.2 Open5e (Paket 2)
+
+- api.open5e.com v2 (geprüft 17. 12.): 24 Bücher, CORS `*`, `limit` frei, `next`-Verweis, Filter `document__key`.
+  `srd-2024` ist das SRD 5.2 (CC-BY-4.0) – liegt schon deutsch vor, daher abgewählt vorbelegt. Der Gewinn sind die
+  Drittverlags-Bände (Deep Magic 515 Zauber, Vault of Magic 1063 Gegenstände, Tome of Heroes, Level Up A5E …), fast
+  alle für 5e 2014 – die Auswahl sagt das je Buch.
+- `open5e.ts` (rein): Prüffunktionen je Art (kaputte Datensätze gezählt), Umformung zu kleinen Markdown-Dateien mit den
+  englischen Kopfzeilen, die inferRules liest (Grad-Zeile, Casting Time … „or Ritual“, Components mit Material,
+  Duration mit „Concentration, …“, „Using a Higher-Level Spell Slot.“; Gegenstand „Category, rarity (requires
+  attunement …)“; Talent „General Feat (Prerequisite: …)“ mit Vorteilen als Liste). Jede Seite endet mit
+  „Quelle: Buch (Verlag) – Lizenz; über Open5e“. Danach bulkEntries wie bei Dateien.
+- `src/ui/open5eClient.ts`: Seiten zu 500, nur Adressen von api.open5e.com, 429/5xx bis zu dreimal wiederholt,
+  abbrechbar. `src/ui/Open5eImport.tsx`: Bücher mit Verlag, Regelstand, Lizenz; Arten Zauber, Magische Gegenstände,
+  Talente. CSP bleibt `null` (falls später eine gesetzt wird: `connect-src https://api.open5e.com`).
+- Doppel: über Titel und Zweitnamen – „Acid Arrow“ trifft die deutsche SRD-Seite mit dem Zweitnamen und wird
+  übersprungen, der deutsche Name bleibt vorn.
+- Neu erkannte Gegenstandsarten (auch beim Einfügen): „Shield“/„Schild“, „Ammunition“/„Munition“.
+- Offen: Klassen, Unterklassen, Spezies, Hintergründe aus Open5e; eigene Quellenseite je Buch; Merken übernommener
+  Kennungen (`open5e.imported`), Klammer-Varianten („Adamantine Armor (Breastplate)“) gegen den Grundnamen.

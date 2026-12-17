@@ -6,6 +6,10 @@
  * Titel, Art, Ziel, Doppel-Wahl und Häkchen sind änderbar; „Anlegen“ = ein `ws.put` nur mit neuen Seiten, Meldung mit
  * „Zurücknehmen“ (Papierkorb) und – war das Regelwerk schon freigegeben – dem Hinweis aufs Neu-Freigeben. Gerechnet
  * wird in src/domain/paste*.ts; hier wird nur gezeigt und gewählt. Kein Speichern vor „Anlegen“, kein Netz.
+ *
+ * Großimport: statt einzufügen auch „Dateien wählen …“ / „Ordner wählen …“ oder Dateien auf das Feld ziehen
+ * (gespeicherte Webseiten, Markdown, Text – siehe bulkFiles.ts und pasteBulk.ts). Ab BULK_VIEW_FROM Einträgen steht über
+ * der Liste die Sammelzeile, die Liste zeigt zuerst „Bitte prüfen“ und den Rest eingeklappt nach Art.
  */
 import { ChevronLeft, CircleAlert, CornerLeftUp, Info } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
@@ -14,6 +18,7 @@ import { keyLabel } from '../domain/keys';
 import type { LevelCell, Levels } from '../domain/levels';
 import { makeId } from '../domain/pages';
 import { ancestors } from '../domain/tree';
+import { BULK_VIEW_FROM, type BulkFile, bulkDefaultChoices, bulkEntries, bulkSummary, bulkSummaryText, type BulkSummary } from '../domain/pasteBulk';
 import { pasteEntries } from '../domain/pasteEntries';
 import { buildPasteContext, entriesToPages } from '../domain/pastePages';
 import { pasteParse } from '../domain/pasteParse';
@@ -32,7 +37,10 @@ import { StatsBlock } from '../editor/StatsBlock';
 import { useApp, useWorkspace } from './context';
 import { PageIcon } from './icons';
 import { Dialog } from './Menu';
+import { Open5ePicker } from './Open5eImport';
+import { pickRuleFiles, pickRuleFolder, readDropped, readFileList, toBulkFiles, type RawTextFiles } from './bulkFiles';
 import { clipboardTree, readClipboard } from './pasteClipboard';
+import { isTauri } from '../storage/tauriStore';
 import { usePlayerLink } from './playerLink';
 
 export interface PasteImportProps {
@@ -46,6 +54,36 @@ export interface PasteImportProps {
 }
 
 const OTHER = '__other__';
+
+/** Was ein Großimport aus Dateien zusätzlich weiß: Herkunft je Eintrag, Dateien ohne Inhalt, Übersprungenes. */
+interface BulkInfo {
+  fileOf: Record<string, string>;
+  /** Dateien, in denen nichts gefunden wurde. */
+  emptyFiles: string[];
+  skipped: string[];
+  fileCount: number;
+}
+
+/** Eine Gruppe der Liste im Großimport. */
+interface ListGroup {
+  id: string;
+  label: string;
+  keys: string[];
+}
+
+function listGroups(summary: BulkSummary): ListGroup[] {
+  const groups: ListGroup[] = [];
+  if (summary.review.length) groups.push({ id: 'review', label: 'Bitte prüfen', keys: summary.review });
+  for (const k of PASTE_KINDS) {
+    const keys = summary.byKind[k];
+    if (keys.length) groups.push({ id: k, label: k === 'page' ? 'Seiten' : PASTE_KIND_GROUP[k], keys });
+  }
+  return groups;
+}
+
+const PASTE_KIND_GROUP: Record<PasteKind, string> = {
+  class: 'Klassen', subclass: 'Unterklassen', species: 'Spezies', background: 'Hintergründe', feat: 'Talente', spell: 'Zauber', item: 'Gegenstände', page: 'Seiten',
+};
 
 function parseClip(clip: { html: string | null; text: string }): PasteEntry[] {
   return pasteEntries(pasteParse(clipboardTree(clip.html), clip.text));
@@ -68,6 +106,16 @@ export function PasteImportDialog({ onClose, near, initial, onOpenPlayers }: Pas
   const [askAgain, setAskAgain] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  /** Großimport aus Dateien (sonst null). */
+  const [bulk, setBulk] = useState<BulkInfo | null>(null);
+  /** Fortschritt beim Lesen vieler Dateien. */
+  const [loading, setLoading] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  /** Auswahl „Aus Open5e …“ offen. */
+  const [open5e, setOpen5e] = useState(false);
+  /** Eingeklappte Gruppen der Liste (Großimport). */
+  const [ownCollapsed, setCollapsed] = useState<ReadonlySet<string> | null>(null);
 
   const reviewing = entries.length > 0;
 
@@ -78,6 +126,11 @@ export function PasteImportDialog({ onClose, near, initial, onOpenPlayers }: Pas
   }, [entries, ws, near]);
   const plan = useMemo(() => planPasteImport(sets, choices, ws.all(), 0), [sets, choices, ws]);
   const twins = useMemo(() => pasteTwins(sets, choices, ws.all()), [sets, choices, ws]);
+  const big = sets.length >= BULK_VIEW_FROM;
+  const summary = useMemo(() => (big ? bulkSummary(sets, choices, ws.all()) : null), [big, sets, choices, ws]);
+  const groups = useMemo(() => (summary ? listGroups(summary) : null), [summary]);
+  // Vorgabe: gibt es etwas zu prüfen, sind die Arten darunter eingeklappt; sonst ist alles offen.
+  const collapsed: ReadonlySet<string> = ownCollapsed ?? new Set(summary?.review.length ? PASTE_KINDS : []);
 
   const selIndex = Math.max(0, sets.findIndex((s) => s.entryKey === selKey));
   const sel = sets[selIndex];
@@ -91,6 +144,8 @@ export function PasteImportDialog({ onClose, near, initial, onOpenPlayers }: Pas
 
   const take = (clip: { html: string | null; text: string }) => {
     const list = parseClip(clip);
+    setBulk(null);
+    setCollapsed(null);
     setEmpty(list.length === 0);
     setEntries(list);
     setChoices({});
@@ -101,7 +156,52 @@ export function PasteImportDialog({ onClose, near, initial, onOpenPlayers }: Pas
     setAskAgain(false);
   };
 
+  /** Viele Dateien auf einmal: lesen, gliedern, Vorbelegung (lose Seiten und Doppel im selben Rutsch abgewählt). */
+  const takeFiles = async (raw: RawTextFiles | null) => {
+    if (!raw) return;
+    if (!raw.files.length) {
+      setBulk({ fileOf: {}, emptyFiles: [], skipped: raw.skipped, fileCount: 0 });
+      setEmpty(true);
+      return;
+    }
+    setLoading(`Lese 0 von ${raw.files.length.toLocaleString('de-DE')} Dateien …`);
+    try {
+      const files = await toBulkFiles(raw.files, (done, total) => setLoading(`Lese ${done.toLocaleString('de-DE')} von ${total.toLocaleString('de-DE')} Dateien …`));
+      await takeBulk(files, raw.skipped);
+    } finally {
+      setLoading(null);
+    }
+  };
+
+  /** Gegliederte Dateien (aus Dateien oder aus Open5e) → Einträge und Vorbelegung. */
+  const takeBulk = async (files: BulkFile[], skipped: string[]) => {
+    setOpen5e(false);
+    try {
+      setLoading('Erkenne Einträge …');
+      await new Promise((r) => setTimeout(r, 0));
+      const r = bulkEntries(files);
+      const pages = ws.all();
+      const firstSets = entriesToPages(r.entries, buildPasteContext(pages, makeId, Date.now(), near));
+      const defaults = bulkDefaultChoices(r.entries, firstSets, pages);
+      const firstReview = r.entries.length >= BULK_VIEW_FROM ? bulkSummary(firstSets, defaults, pages).review[0] : undefined;
+      setBulk({ fileOf: r.fileOf, emptyFiles: r.files.filter((f) => f.entries === 0).map((f) => f.name), skipped, fileCount: files.length });
+      setEmpty(r.entries.length === 0);
+      setEntries(r.entries);
+      setChoices(defaults);
+      setSelKey(firstReview ?? r.entries[0]?.key ?? null);
+      setDraftId(null);
+      setPicking(false);
+      setEdited(false);
+      setAskAgain(false);
+      setCollapsed(null);
+    } finally {
+      setLoading(null);
+    }
+  };
+
   const again = () => {
+    setBulk(null);
+    setCollapsed(null);
     setEntries([]);
     setChoices({});
     setTyped('');
@@ -161,10 +261,22 @@ export function PasteImportDialog({ onClose, near, initial, onOpenPlayers }: Pas
             </p>
             <textarea
               ref={field}
-              className="input paste-import-field"
+              className={`input paste-import-field${open5e ? ' is-small' : ''}`}
               placeholder={`Hier einfügen (${keyLabel('Strg+V')})`}
               value={typed}
               onChange={(e) => setTyped(e.target.value)}
+              onDragOver={(e) => {
+                if (!e.dataTransfer.types.includes('Files')) return;
+                e.preventDefault();
+                setDragOver(true);
+              }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={(e) => {
+                setDragOver(false);
+                if (!e.dataTransfer.files.length) return;
+                e.preventDefault();
+                void readDropped(e.dataTransfer).then(takeFiles);
+              }}
               onPaste={(e) => {
                 const clip = readClipboard(e.clipboardData);
                 if (clip.html === null && clip.text.trim() === '') return;
@@ -173,11 +285,65 @@ export function PasteImportDialog({ onClose, near, initial, onOpenPlayers }: Pas
                 take(clip);
               }}
             />
-            {empty && <p className="dialog-text muted paste-import-empty">Darin war kein Text zu finden.</p>}
+            <div className={`paste-import-files${dragOver ? ' is-over' : ''}`}>
+              <span className="muted">Oder viele auf einmal: gespeicherte Webseiten ({keyLabel('Strg+S')}), Markdown (z. B. ein Obsidian-Ordner) oder Textdateien – auch hierher ziehen.</span>
+              <span className="paste-import-files-buttons">
+                {isTauri() ? (
+                  <>
+                    <button type="button" className="btn" disabled={loading !== null} onClick={() => void pickRuleFiles().then(takeFiles)}>
+                      Dateien wählen …
+                    </button>
+                    <button type="button" className="btn" disabled={loading !== null} onClick={() => void pickRuleFolder().then(takeFiles)}>
+                      Ordner wählen …
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" className="btn" disabled={loading !== null} onClick={() => fileInput.current?.click()}>
+                    Dateien wählen …
+                  </button>
+                )}
+                <button type="button" className={`btn${open5e ? ' active' : ''}`} disabled={loading !== null} onClick={() => setOpen5e((v) => !v)}>
+                  Aus Open5e …
+                </button>
+              </span>
+              <input
+                ref={fileInput}
+                type="file"
+                multiple
+                hidden
+                accept=".html,.htm,.md,.markdown,.txt"
+                onChange={(e) => {
+                  const files = e.target.files;
+                  if (files?.length) void readFileList(files).then(takeFiles);
+                  e.target.value = '';
+                }}
+              />
+            </div>
+            {open5e && <Open5ePicker busy={loading !== null} onLoaded={(files, skipped) => void takeBulk(files, skipped)} onProgress={setLoading} />}
+            {loading && <p className="dialog-text muted paste-import-empty">{loading}</p>}
+            {empty && !loading && (
+              <p className="dialog-text muted paste-import-empty">
+                {bulk ? 'In den Dateien war kein Text zu finden.' : 'Darin war kein Text zu finden.'}
+                {bulk?.skipped.length ? ` Übersprungen: ${bulk.skipped.join(', ')}.` : ''}
+              </p>
+            )}
           </>
         ) : (
           sel &&
           selEntry && (
+            <>
+            {summary && (
+              <div className="paste-import-summary">
+                <span>{bulkSummaryText(summary)}</span>
+                {bulk && (bulk.emptyFiles.length > 0 || bulk.skipped.length > 0) && (
+                  <span className="muted" title={[...bulk.emptyFiles.map((f) => `${f} (nichts gefunden)`), ...bulk.skipped].join('\n')}>
+                    {bulk.fileCount.toLocaleString('de-DE')} Dateien gelesen
+                    {bulk.emptyFiles.length ? ` · ${bulk.emptyFiles.length} ohne Einträge` : ''}
+                    {bulk.skipped.length ? ` · ${bulk.skipped.length} übersprungen` : ''}
+                  </span>
+                )}
+              </div>
+            )}
             <div className="paste-import-body">
               <EntryList
                 listRef={list}
@@ -186,6 +352,17 @@ export function PasteImportDialog({ onClose, near, initial, onOpenPlayers }: Pas
                 selIndex={selIndex}
                 onSelect={select}
                 onInclude={(key, include) => setChoice(key, { include })}
+                groups={groups}
+                collapsed={collapsed}
+                onToggleGroup={(id) =>
+                  setCollapsed(() => {
+                    const next = new Set(collapsed);
+                    if (next.has(id)) next.delete(id);
+                    else next.add(id);
+                    return next;
+                  })
+                }
+                fileOf={bulk?.fileOf}
               />
               <div className="paste-import-detail">
                 <EntryEdit
@@ -231,6 +408,7 @@ export function PasteImportDialog({ onClose, near, initial, onOpenPlayers }: Pas
                 )}
               </div>
             </div>
+            </>
           )
         )}
       </div>
@@ -252,7 +430,7 @@ export function PasteImportDialog({ onClose, near, initial, onOpenPlayers }: Pas
               className="btn paste-import-again"
               onClick={() => (edited || Object.keys(choices).length > 0 ? setAskAgain(true) : again())}
             >
-              Anderen Text einfügen
+              {bulk ? 'Andere Dateien wählen' : 'Anderen Text einfügen'}
             </button>
             <span className="paste-import-count muted">{pasteCountText(plan)}</span>
             <button type="button" className="btn" onClick={onClose}>
@@ -267,7 +445,7 @@ export function PasteImportDialog({ onClose, near, initial, onOpenPlayers }: Pas
             <button type="button" className="btn" onClick={onClose}>
               Abbrechen
             </button>
-            <button type="button" className="btn primary" disabled={typed.trim() === ''} onClick={() => take({ html: null, text: typed })}>
+            <button type="button" className="btn primary" disabled={typed.trim() === '' || loading !== null} onClick={() => take({ html: null, text: typed })}>
               Erkennen
             </button>
           </>
@@ -286,10 +464,19 @@ function EntryList(props: {
   selIndex: number;
   onSelect: (key: string) => void;
   onInclude: (key: string, include: boolean) => void;
+  /** Großimport: Gruppen („Bitte prüfen“, dann nach Art), einklappbar. Ohne: eine schlichte Liste. */
+  groups?: ListGroup[] | null;
+  collapsed?: ReadonlySet<string>;
+  onToggleGroup?: (id: string) => void;
+  /** Herkunft je Eintrag (Dateiname) beim Großimport. */
+  fileOf?: Record<string, string> | undefined;
 }) {
   const ws = useWorkspace();
   const pages = ws.all();
-  const { sets, choices, selIndex, onSelect } = props;
+  const { sets, choices, selIndex, onSelect, groups, collapsed } = props;
+  const byKey = new Map(sets.map((s) => [s.entryKey, s]));
+  const visible: string[] = groups ? groups.flatMap((g) => (collapsed?.has(g.id) ? [] : g.keys)) : sets.map((s) => s.entryKey);
+  const selKey = sets[selIndex]?.entryKey;
   return (
     <div
       ref={props.listRef}
@@ -307,14 +494,34 @@ function EntryList(props: {
           return;
         }
         const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
-        const next = sets[selIndex + step];
-        if (step === 0 || !next) return;
+        const at = selKey === undefined ? -1 : visible.indexOf(selKey);
+        const next = visible[at < 0 ? 0 : at + step];
+        if (step === 0 || next === undefined) return;
         e.preventDefault();
-        onSelect(next.entryKey);
+        onSelect(next);
       }}
     >
       <div className="paste-import-list-head muted">{sets.length === 1 ? '1 Eintrag erkannt' : `${sets.length.toLocaleString('de-DE')} Einträge erkannt`}</div>
-      {sets.map((set, i) => {
+      {groups
+        ? groups.map((g) => {
+            const open = !collapsed?.has(g.id);
+            return (
+              <Fragment key={g.id}>
+                <button type="button" className={`paste-group${g.id === 'review' ? ' is-review' : ''}`} aria-expanded={open} onClick={() => props.onToggleGroup?.(g.id)}>
+                  <ChevronLeft size={13} className={open ? 'is-open' : ''} />
+                  <span>{g.label}</span>
+                  <span className="muted">{g.keys.length.toLocaleString('de-DE')}</span>
+                </button>
+                {open && g.keys.map((k) => byKey.get(k)).map((set) => set && row(set))}
+              </Fragment>
+            );
+          })
+        : sets.map((set) => row(set))}
+    </div>
+  );
+
+  function row(set: PasteDraftSet) {
+        const i = sets.indexOf(set);
         const choice = choices[set.entryKey];
         const on = willCreate(set, choice, pages);
         const dup = chosenDuplicate(set, choice, pages);
@@ -345,6 +552,7 @@ function EntryList(props: {
                 {PASTE_KIND_NAMES[set.kind]}
                 {subs > 0 ? ` mit ${subs} ${subs === 1 ? 'Merkmal' : 'Merkmalen'}` : ''} · {chosenTarget(set, choice, pages).label}
               </span>
+              {props.fileOf?.[set.entryKey] && <span className="paste-row-meta">aus {props.fileOf[set.entryKey]}</span>}
               {dup && (
                 <span className="paste-row-hint is-dup">
                   {choice?.onDuplicate === 'new' ? 'Gibt es schon – wird als neue Seite angelegt' : 'Gibt es schon – wird übersprungen'}
@@ -359,9 +567,7 @@ function EntryList(props: {
             </span>
           </div>
         );
-      })}
-    </div>
-  );
+  }
 }
 
 // ---------------------------------------------------------------- Kopf rechts: Titel, Art, Ziel, Doppel, Hinweise

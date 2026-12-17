@@ -14,12 +14,20 @@ export function FeaturePanel({ s, req }: PanelProps<'feature'>) {
   const summary = ft?.summary ?? '';
   // Merkmal ohne eigene Seite: zuerst nur sein Abschnitt, sonst die ganze Seite.
   const text = (f && ft && !ft.own ? s.ruleText?.(req.page, f.title) : null) ?? s.ruleText?.(req.page);
+  const heal = s.play.combat.actions.find((a) => a.page === req.page && a.heal);
   return (
     <Panel title={title} sub={f ? featureOrigin(f) : undefined} onClose={s.close}>
       {f && (
         <div className="cs-ft-panel">
           <FeatureDetails s={s} f={f} editMax />
         </div>
+      )}
+      {heal && (
+        <p>
+          <button type="button" className="cs-btn" onClick={() => s.open({ kind: 'heal', page: req.page, title: heal.title })}>
+            Heilen …
+          </button>
+        </p>
       )}
       {text ?? (summary ? <p className="cs-ft-summary">{summary}</p> : <p className="cs-muted">Kein Regeltext vorhanden.</p>)}
     </Panel>

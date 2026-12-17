@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { B } from './build';
 import { mergeEntries, type CharEntries } from './charDoc';
 import { chooseClassChanges, deriveCharacter } from './character';
-import { buildRulesPackage, rulesLookup } from './rulesPackage';
+import { buildRulesPackage, rulesLookup, type RulesPage } from './rulesPackage';
 import { SRD_CATEGORIES, type SrdStructure } from './srdFormat';
 import { planSrdImport, type SrdSnapshot } from './srdImport';
 import { stampChanges, type CharChanges } from './sheet';
@@ -226,5 +226,84 @@ describe('SRD 5.2.1: Magier, Kleriker und alle Zauberklassen', () => {
       expect(opts.every((o) => srd.page(o.id)?.spell?.classes.includes(cls.id)), cls.title).toBe(true);
       expect(g!.maxGrade, cls.title).toBeGreaterThanOrEqual(1);
     }
+  });
+});
+
+describe('Mystisches Arkanum: eigene Gruppen je Grad 6–9, nicht im Kontingent der Klasse (WW-06)', () => {
+  const SB = 'sb-siegelbinder';
+  const ARK = 'sb-siegel-arkanum';
+  const PACT = 'sb-paktzauber';
+  const pg = (p: Partial<RulesPage> & Pick<RulesPage, 'id' | 'title'>): RulesPage => ({ icon: 'file', parentId: null, order: 0, area: 'rules', kindIds: [], rules: [], levels: null, ...p });
+  const grades = [[6, 11], [7, 13], [8, 15], [9, 17]] as const;
+  const world: RulesPage[] = [
+    pg({
+      id: SB,
+      title: 'Siegelbinder',
+      rules: [{ id: `${SB}-rule`, rule: { variant: 'class', hitDie: 8, primary: ['cha'], spellcasting: 'cha', subclassLevel: 3, effects: [], choices: [], equipment: [] } }],
+      levels: {
+        title: 'Siegelbinder',
+        first: 1,
+        last: 20,
+        columns: [
+          { id: 'srd521-c-features', name: 'Merkmale', type: 'refs' },
+          { id: 'srd521-c-prepared', name: 'Vorbereitete Zauber', type: 'number' },
+          { id: 'srd521-c-pact-slots', name: 'Zauberplätze', type: 'number' },
+          { id: 'srd521-c-slot-level', name: 'Grad der Plätze', type: 'number' },
+        ],
+        rows: Array.from({ length: 20 }, (_, i) => ({
+          level: i + 1,
+          cells: {
+            'srd521-c-pact-slots': 2,
+            'srd521-c-slot-level': Math.min(5, Math.ceil((i + 1) / 2)),
+            ...(i === 0 ? { 'srd521-c-prepared': 2, 'srd521-c-features': [{ id: PACT, label: 'Paktzauber' }] } : {}),
+            ...(i === 10 ? { 'srd521-c-features': [{ id: ARK, label: 'Siegel-Arkanum' }] } : {}),
+          },
+        })),
+      },
+    }),
+    pg({ id: PACT, title: 'Paktzauber', parentId: SB, rules: [{ id: `${PACT}-rule`, rule: { variant: 'feature', levels: [1], effects: [], choices: [{ id: 'prepared', label: 'Vorbereitete Zauber', count: { column: 'srd521-c-prepared' }, from: { from: 'spells', minLevel: 1, maxLevel: 5, mode: 'prepared' } }] } }] }),
+    pg({
+      id: ARK,
+      title: 'Siegel-Arkanum',
+      parentId: SB,
+      rules: [{
+        id: `${ARK}-rule`,
+        rule: {
+          variant: 'feature',
+          levels: [11, 13, 15, 17],
+          choices: grades.map(([g, at]) => ({ id: `arcanum-${g}`, label: `Arkanum (${g}. Grad)`, count: 1, at: [at], from: { from: 'spells' as const, minLevel: g, maxLevel: g, mode: 'known' as const, uses: `arcanum-${g}` } })),
+          effects: grades.map(([g, at]) => ({ t: 'uses' as const, id: `arcanum-${g}`, label: `Arkanum ${g}. Grad`, count: 1, rest: 'long' as const, level: at })),
+        },
+      }],
+    }),
+    ...[1, 5, 6, 7, 8, 9].map((g) => pg({ id: `sb-zauber-${g}`, title: `Siegel ${g}`, area: 'spells', spell: { level: g, classes: [SB] } })),
+  ];
+  const r = rulesLookup(world);
+  const at = (n: number): CharEntries => apply({}, chooseClassChanges({}, SB), levels(SB, 2, n));
+  const gs = (e: CharEntries) => spellGroups(deriveCharacter(r, e), r);
+
+  it('Stufe 10: keine eigene Gruppe; Stufe 11: „Arkanum (6. Grad)“ mit einem Zauber des 6. Grades, erreichbar', () => {
+    expect(gs(at(10)).map((g) => g.key)).toEqual([SB]);
+    const g11 = gs(at(11));
+    expect(g11.map((g) => g.key)).toEqual([SB, `${SB}|arcanum-6`]);
+    const ark = g11[1]!;
+    expect(ark).toMatchObject({ title: 'Arkanum (6. Grad)', ability: 'cha', classPage: null, maxGrade: 6 });
+    expect(ark.spells).toMatchObject({ total: 1, picked: 0 });
+    expect(ark.spells!.options.map((o) => [o.id, o.reachable])).toEqual([['sb-zauber-6', true]]);
+    // Auch die Wahl selbst nennt keinen „Grad noch nicht erreicht“ (Arkanum braucht keinen Platz).
+    const choice = deriveCharacter(r, at(11)).choices.find((c) => c.choice.id === 'arcanum-6');
+    expect(choice?.options.map((o) => [o.id, o.hint])).toEqual([['sb-zauber-6', undefined]]);
+    // Das Kontingent der Klasse bleibt bei Grad 1–5.
+    expect(g11[0]!.spells!.options.map((o) => o.level)).toEqual([1, 5]);
+    expect(openSpellCount(g11)).toBe(g11[0]!.spells!.total + 1);
+  });
+
+  it('Stufe 17: vier Gruppen; gewählter Zauber hat seine eigene Nutzung (1 je Langer Rast)', () => {
+    const e17 = at(17);
+    expect(gs(e17).map((g) => g.key)).toEqual([SB, ...grades.map(([g]) => `${SB}|arcanum-${g}`)]);
+    const picked = apply(e17, spellToggleChanges(gs(e17)[1]!.spells!, 'sb-zauber-6'));
+    const d = deriveCharacter(r, picked);
+    expect(d.spells.find((s) => s.page === 'sb-zauber-6')?.usesId).toBe('arcanum-6');
+    expect(d.play.uses.filter((u) => u.id.startsWith('arcanum-')).map((u) => [u.id, u.max, u.rest])).toEqual(grades.map(([g]) => [`arcanum-${g}`, 1, 'long']));
   });
 });

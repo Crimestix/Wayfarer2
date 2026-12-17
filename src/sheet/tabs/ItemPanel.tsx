@@ -4,7 +4,8 @@
  * der Seite. Jede Eingabe schreibt sofort.
  */
 import { itemChanges, removeItemChanges } from '../../domain/sheet';
-import { ATTUNE_MAX, containerChoices, formatKg, itemPlayChanges, parseWeight } from '../../domain/sheetPlay';
+import { choiceChanges, toggleChoiceChanges } from '../../domain/character';
+import { ATTUNE_MAX, containerChoices, formatKg, itemBaseCandidates, itemBaseChanges, itemPlayChanges, parseWeight } from '../../domain/sheetPlay';
 import { Panel } from '../parts/Panel';
 import type { PanelProps } from '../parts/types';
 import { SheetInput } from '../SheetInput';
@@ -26,7 +27,8 @@ export function ItemPanel({ s, req }: PanelProps<'item'>) {
   const info = row.page ? s.rules?.page(row.page)?.item : undefined;
   const pageWeight = info?.weight ?? null;
   const choices = containerChoices(s.play.inventory.rows, item.id);
-  const sub = [row.kindLabel, info?.weapon?.properties, row.needsAttunement ? 'braucht Einstimmung' : ''].filter(Boolean).join(' · ');
+  const fx = row.effect;
+  const sub = [row.kindLabel, row.armorText, info?.weapon?.properties, row.needsAttunement ? 'braucht Einstimmung' : ''].filter(Boolean).join(' · ');
 
   return (
     <Panel title={item.name || 'Gegenstand'} sub={sub || undefined} onClose={s.close}>
@@ -50,6 +52,51 @@ export function ItemPanel({ s, req }: PanelProps<'item'>) {
             {s.play.inventory.attuned} / {ATTUNE_MAX}
           </span>
         </div>
+        {fx && (
+          <p className={`cs-inv-form-note${fx.active ? '' : ' cs-muted'}`}>
+            {fx.summary ? `${fx.active ? 'Wirkt' : 'Wirkt nicht'}: ${fx.summary}` : fx.active ? 'Wirkt' : 'Wirkt nicht'}
+            {fx.hint ? ` – ${fx.hint}` : ''}
+          </p>
+        )}
+        {fx?.baseKind && (
+          <label className="cs-inv-form-row">
+            <span>{fx.baseKind === 'weapon' ? 'Grundwaffe' : fx.baseKind === 'shield' ? 'Schild' : 'Grundrüstung'}</span>
+            <select className="cs-field cs-inv-select" value={fx.base ?? ''} disabled={ro} onChange={(e) => s.commit(itemBaseChanges(item.id, e.target.value || null))}>
+              <option value="">– wählen –</option>
+              {itemBaseCandidates(s.rules, fx.baseKind).map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {fx?.choices.map((c) =>
+          c.count === 1 ? (
+            <label key={c.path} className="cs-inv-form-row">
+              <span>{c.choice.label || 'Wahl'}</span>
+              <select className="cs-field cs-inv-select" value={c.picked[0] ?? ''} disabled={ro} onChange={(e) => s.commit(choiceChanges(c.path, e.target.value ? [e.target.value] : []))}>
+                <option value="">– wählen –</option>
+                {c.options.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <div key={c.path} className="cs-inv-form-row">
+              <span>{c.choice.label || 'Wahl'}</span>
+              <span className="cs-inv-form-note">
+                {c.options.map((o) => (
+                  <button key={o.id} type="button" className={`cs-inv-att${c.picked.includes(o.id) ? ' cs-on' : ''}`} aria-pressed={c.picked.includes(o.id)} disabled={ro} onClick={() => s.commit(toggleChoiceChanges(c, o.id))}>
+                    {o.label}
+                  </button>
+                ))}
+              </span>
+            </div>
+          ),
+        )}
         <label className="cs-inv-form-row">
           <span>Gewicht je Stück</span>
           <SheetInput

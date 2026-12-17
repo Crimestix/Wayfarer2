@@ -246,6 +246,12 @@
   margin-left: auto;
 }
 
+.cs-act-heal {
+  min-height: 28px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+
 .cs-act-rest {
   font-size: 12px;
   color: var(--cs-text-3);

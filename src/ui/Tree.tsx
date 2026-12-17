@@ -215,6 +215,7 @@ export function Tree({ section, expanded, setExpanded, rootId = null, showCurren
       ...(section === 'story' ? [...storyMenuEntries(app, page, tree.children(page.id, section).length > 0), 'separator' as const] : []),
       { label: section === 'story' ? 'Unterseite anlegen …' : 'Unterseite anlegen', icon: <Plus size={15} />, onSelect: () => newChild(page, at) },
       ...(near && app.openPasteImport ? [{ label: 'Aus Text übernehmen …', icon: <ClipboardPaste size={15} />, onSelect: () => app.openPasteImport?.({ near }) }] : []),
+      ...(section === 'rules' && app.openPasteRefresh ? [{ label: 'Eingefügte Regeln nachbessern …', icon: <ClipboardPaste size={15} />, onSelect: () => app.openPasteRefresh?.() }] : []),
       ...(section === 'story'
         ? [{ label: 'Art …', icon: <Shapes size={15} />, hint: kind ? kindName(ws.story.kindNames, kind) : 'keine', onSelect: () => setSubMenu({ at, entries: kindChoiceEntries(app, page) }) }]
         : []),

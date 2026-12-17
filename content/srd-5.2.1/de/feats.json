@@ -521,8 +521,10 @@
       "choices": [],
       "effects": [
        {
-        "t": "note",
-        "text": "+2 auf Angriffswürfe mit Fernkampfwaffen."
+        "t": "weaponBonus",
+        "amount": 2,
+        "to": "attack",
+        "weapons": "ranged"
        }
       ],
       "category": "fighting-style",
@@ -1012,8 +1014,10 @@
       "choices": [],
       "effects": [
        {
-        "t": "note",
-        "text": "Übungsbonus auf die Initiative."
+        "t": "initiative",
+        "amount": {
+         "pb": true
+        }
        }
       ],
       "category": "origin",

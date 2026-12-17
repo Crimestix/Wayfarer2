@@ -10,16 +10,16 @@ import { AREA_INFO } from './areas';
 import { blockSources, type BlockData } from './blocks';
 import { dropDerived } from './formula';
 import type { LevelCell, LevelColumn, LevelLink, LevelRow, Levels } from './levels';
-import { slotGradeOfName } from './multiclass';
+import { slotColumns, slotGradeOfName } from './multiclass';
 import { cloneJson } from './pages';
 import {
-  abilitiesIn, blockTexts, headerOf, inferRules, inlineText, levelOfCell, nameKey, PASTE_VALUE_LABELS, pagesNamed, splitList, uniquePage,
+  abilitiesIn, blockTexts, cantripsFromText, headerOf, inferRules, inlineText, levelOfCell, nameKey, PASTE_VALUE_LABELS, pagesNamed, splitList, uniquePage,
 } from './pasteRules';
 import type {
   InferredPart, PasteBlock, PasteChoice, PasteContext, PasteDraftSet, PasteDuplicate, PasteEntry, PasteFieldSet, PasteFieldSetKey, PasteHint,
   PasteInference, PasteInline, PasteKind, PasteTarget, PasteValue, PageDraft,
 } from './pasteTypes';
-import type { Choice, FeatureRule } from './ruleBlocks';
+import type { Choice, FeatureRule, RuleBlockData } from './ruleBlocks';
 import { srdFieldId, srdNameSlug } from './srdFormat';
 import { ruleBlockNode } from './srdRules';
 import type { StatValue, Stats } from './stats';
@@ -209,11 +209,25 @@ export const AREA_OF_KIND: Record<PasteKind, ShelfArea | null> = {
   spell: 'spells', item: 'items', class: 'rules', subclass: 'rules', species: 'rules', background: 'rules', feat: 'rules', page: null,
 };
 
-const live = (ctx: PasteContext, id: string): Page | undefined => ctx.pages.find((p) => p.id === id && p.deletedAt === null && !p.isTemplate);
+const live = (ctx: PasteContext, id: string): Page | undefined => {
+  const p = pagesById(ctx.pages).get(id);
+  return p && p.deletedAt === null && !p.isTemplate ? p : undefined;
+};
 
 /** Pfad zur Anzeige: „Regelwerk › Klassen › Barbar“. */
+const BY_ID = new WeakMap<readonly Page[], { length: number; map: Map<string, Page> }>();
+
+/** Seiten nach Kennung, je Seitenliste einmal gebaut (Listen gelten als unveränderlich, die Länge sichert ab). */
+function pagesById(pages: readonly Page[]): Map<string, Page> {
+  const cached = BY_ID.get(pages);
+  if (cached && cached.length === pages.length) return cached.map;
+  const map = new Map(pages.map((p) => [p.id, p]));
+  BY_ID.set(pages, { length: pages.length, map });
+  return map;
+}
+
 export function targetLabel(pages: readonly Page[], area: ShelfArea, parentId: string | null): string {
-  const byId = new Map(pages.map((p) => [p.id, p]));
+  const byId = pagesById(pages);
   const chain: string[] = [];
   const seen = new Set<string>();
   for (let cur = parentId === null ? undefined : byId.get(parentId); cur && !seen.has(cur.id); cur = cur.parentId === null ? undefined : byId.get(cur.parentId)) {
@@ -261,7 +275,7 @@ const COLLECTION_NAME = /(?:\bsubclass|-?unterklasse)$/iu;
  * eine lebende Unterseite der Klasse, deren Titel oder Zweitname auf „Subclass“/„-Unterklasse“ endet (beim SRD das
  * Merkmal „Kämpfer-Unterklasse“). null = keine Klasse.
  */
-function classPlace(ctx: PasteContext, name: string): { cls: Page; collection: Page | undefined } | null {
+function classPlace(ctx: Pick<PasteContext, 'pages'>, name: string): { cls: Page; collection: Page | undefined } | null {
   const hits = name ? pagesNamed(ctx.pages, 'rules', name) : [];
   const cls = hits.find((p) => hasRuleVariant(p, 'class')) ?? hits[0];
   if (!cls) return null;
@@ -354,14 +368,14 @@ function targetsFor(entry: PasteEntry, inf: PasteInference, ctx: PasteContext, h
 }
 
 function duplicateOf(entry: PasteEntry, area: ShelfArea, ctx: PasteContext): PasteDuplicate | null {
-  const hit = pagesNamed(ctx.pages, area, entry.title)[0];
+  const hit = [entry.title, ...(entry.aliases ?? [])].map((n) => pagesNamed(ctx.pages, area, n)[0]).find((p) => p !== undefined);
   return hit ? { pageId: hit.id, title: hit.title, where: targetLabel(ctx.pages, area, hit.parentId) } : null;
 }
 
 // ---------------------------------------------------------------- Stufentabelle
 
 /** Ist die Tabelle eine Stufentabelle (erste Spalte Stufen 1–20)? */
-const isLevelTable = (b: PasteBlock): b is Extract<PasteBlock, { type: 'table' }> =>
+export const isLevelTable = (b: PasteBlock): b is Extract<PasteBlock, { type: 'table' }> =>
   b.type === 'table' && b.rows.length >= 1 && b.rows.every((r) => levelOfCell(inlineText(r[0] ?? [])) !== null) && (b.head?.length ?? b.rows[0]?.length ?? 0) >= 2;
 
 const NUMERIC = /^[+−-]?\d+(?:[.,]\d+)?$/;
@@ -371,7 +385,7 @@ const EMPTY_CELL = /^[—–-]?$/;
  * Feste Namen für Spalten, die die Ableitung liest: Zauberplätze („1“, „1st“, „Spell Slots per Spell Level 1“ →
  * „Zauberplätze 1. Grad“), Zaubertricks, vorbereitete Zauber, Paktmagie. Alles andere bleibt, wie es gedruckt ist.
  */
-function canonicalColumn(name: string): string {
+export function canonicalColumn(name: string): string {
   const g = slotGradeOfName(name);
   if (g !== null) return `Zauberplätze ${g}. Grad`;
   const t = name.trim();
@@ -383,10 +397,13 @@ function canonicalColumn(name: string): string {
 }
 
 /** Hat die Tabelle Spalten zum Zauberwirken (Plätze, Zaubertricks, vorbereitete Zauber)? */
-const isSpellTable = (b: Extract<PasteBlock, { type: 'table' }>): boolean =>
-  (b.head ?? []).some((c) => {
+export const isSpellTable = (b: Extract<PasteBlock, { type: 'table' }>): boolean =>
+  (b.head ?? []).some((c, j) => {
     const n = canonicalColumn(inlineText(c));
-    return n === 'Zaubertricks' || n === 'Vorbereitete Zauber' || n.startsWith('Zauberplätze');
+    if (!(n === 'Zaubertricks' || n === 'Vorbereitete Zauber' || n.startsWith('Zauberplätze'))) return false;
+    // Nur Zahlen: „Prepared Spells“ mit Zaubernamen (immer vorbereitete Zauber einer Unterklasse) ist keine Zaubertabelle.
+    const filled = b.rows.map((r) => inlineText(r[j] ?? [])).filter((t) => !EMPTY_CELL.test(t));
+    return filled.length > 0 && filled.every((t) => NUMERIC.test(t));
   });
 
 /** Stufentabelle einer Unterklasse mit Spalten zum Zauberwirken: im Einleitungstext oder in einem Merkmal. */
@@ -401,15 +418,15 @@ function subclassSpellTable(entry: PasteEntry): { part: number | null; index: nu
   return null;
 }
 
-const SPELLCASTING_PART = /^(?:spellcasting|zauberwirken|zauberei)$/i;
+export const SPELLCASTING_PART = /^(?:spellcasting|zauberwirken|zauberei)$/i;
 
 /**
  * Wahlen „Zaubertricks“ und „Vorbereitete Zauber“ nach den Spalten des Stufen-Blocks – für das Merkmal „Spellcasting“
  * einer eingefügten Klasse oder Unterklasse. Die Zauberliste („Wizard spell list“) und das Zauberattribut („Intelligence
  * is your spellcasting ability“) kommen aus dem Text, wenn sie dort stehen; sonst ein Hinweis.
  */
-function spellChoices(levels: Levels, text: string, ctx: PasteContext, hints: PasteHint[]): Choice[] {
-  const col = (name: string) => levels.columns.find((c) => c.name === name)?.id;
+export function spellChoices(levels: Levels, text: string, ctx: Pick<PasteContext, 'pages'>, hints: PasteHint[], firstLevel: number | null = null): Choice[] {
+  const col = (name: string) => levels.columns.find((c) => c.name === name && c.type === 'number')?.id;
   const cantrips = col('Zaubertricks');
   const prepared = col('Vorbereitete Zauber');
   if (!cantrips && !prepared) return [];
@@ -422,14 +439,34 @@ function spellChoices(levels: Levels, text: string, ctx: PasteContext, hints: Pa
   const base = (minLevel: number, maxLevel: number, mode: 'known' | 'prepared') => ({
     from: 'spells' as const, minLevel, maxLevel, mode, ...(listPage ? { classPage: listPage.id } : {}), ...(ability ? { ability } : {}),
   });
+  // Höchster Grad: der höchste Platz der Tabelle (Drittel-Zauberer: 4), sonst 9.
+  const grades = slotColumns(levels).filter((c) => levels.rows.some((r) => typeof r.cells[c.id] === 'number' && (r.cells[c.id] as number) > 0)).map((c) => c.grade);
+  const maxLevel = grades.length ? Math.min(9, Math.max(...grades)) : 9;
   const out: Choice[] = [];
   if (cantrips) out.push({ id: 'cantrips', label: 'Zaubertricks', count: { column: cantrips }, from: base(0, 0, 'known') });
-  if (prepared) out.push({ id: 'spells', label: 'Vorbereitete Zauber', count: { column: prepared }, from: base(1, 9, 'prepared') });
+  else {
+    // Keine Spalte „Zaubertricks“ (Drittel-Zauberer bei D&D Beyond): die Anzahl steht im Text.
+    const ct = cantripsFromText(text);
+    const first = firstLevel ?? levels.rows[0]?.level ?? 1;
+    if (ct) {
+      out.push({ id: 'cantrips', label: 'Zaubertricks', count: ct.count, at: [first], from: base(0, 0, 'known') });
+      const extra = ct.more.filter((m) => m.level > first);
+      if (extra.length) {
+        // Ein weiterer je Stufe (Kämpfer 10: einer mehr); gleiche Anzahl auf allen Stufen → eine Wahl mit mehreren Stufen.
+        const same = extra.every((m) => m.count === extra[0]!.count);
+        if (same) out.push({ id: 'cantrips-more', label: 'Weitere Zaubertricks', count: extra[0]!.count, at: extra.map((m) => m.level), from: base(0, 0, 'known') });
+        else extra.forEach((m) => out.push({ id: `cantrips-${m.level}`, label: `Weitere Zaubertricks (Stufe ${m.level})`, count: m.count, at: [m.level], from: base(0, 0, 'known') }));
+      }
+    } else if (/cantrips?|zaubertricks?/i.test(text)) {
+      hints.push({ code: 'field-unsure', text: 'Zaubertricks nicht erkannt – bitte im Regelbaustein „Zauberwirken“ prüfen.', at: 'spells' });
+    }
+  }
+  if (prepared) out.push({ id: 'spells', label: 'Vorbereitete Zauber', count: { column: prepared }, from: base(1, maxLevel, 'prepared') });
   return out;
 }
 
 /** Stufen-Blöcke zusammenlegen (Merkmale der Unterklasse + ihre Zaubertabelle): Spalten nebeneinander, Zeilen je Stufe. */
-function mergeLevels(a: Levels, b: Levels): Levels {
+export function mergeLevels(a: Levels, b: Levels): Levels {
   const rows = new Map<number, LevelRow>();
   for (const r of [...a.rows, ...b.rows]) {
     const cur = rows.get(r.level);
@@ -439,7 +476,7 @@ function mergeLevels(a: Levels, b: Levels): Levels {
   return { title: a.title || b.title, first: list[0]?.level ?? 1, last: 20, columns: [...a.columns, ...b.columns.filter((c) => !a.columns.some((x) => x.id === c.id))], rows: list };
 }
 
-function levelsFrom(
+export function levelsFrom(
   pageId: string,
   table: Extract<PasteBlock, { type: 'table' }>,
   partDrafts: readonly { name: string; id: string }[],
@@ -575,7 +612,7 @@ export function entryToPages(entry: PasteEntry, ctx: PasteContext): PasteDraftSe
   const content: DocNode[] = [...val.nodes];
   const head = inference.head ? [ruleBlockNode({ blockId: `${id}-rule`, rule: inference.head.rule })] : [];
   const drafts: PageDraft[] = [];
-  const top: PageDraft = { id, parentDraft: null, order: 0, title: entry.title, icon: tpl.icon, content: { type: 'doc' }, blocks: val.blocks, kindIds: tpl.kindIds, aliases: [] };
+  const top: PageDraft = { id, parentDraft: null, order: 0, title: entry.title, icon: tpl.icon, content: { type: 'doc' }, blocks: val.blocks, kindIds: tpl.kindIds, aliases: [...(entry.aliases ?? [])] };
   drafts.push(top);
   const consumed = new Set(inference.consumed);
 
@@ -674,7 +711,7 @@ export function entryToPages(entry: PasteEntry, ctx: PasteContext): PasteDraftSe
       // Merkmal „Spellcasting“: Wahlen der Zaubertricks und Zauber nach den Spalten des Stufen-Blocks.
       const castPart = pageLevels ? (entry.parts.findIndex((p) => SPELLCASTING_PART.test(p.name.trim())) >= 0 ? entry.parts.findIndex((p) => SPELLCASTING_PART.test(p.name.trim())) : tablePart) : null;
       const castChoices = pageLevels && castPart !== null && castPart >= 0
-        ? spellChoices(pageLevels, entry.parts[castPart]!.blocks.flatMap(blockTexts).join(' '), ctx, hints)
+        ? spellChoices(pageLevels, entry.parts[castPart]!.blocks.flatMap(blockTexts).join(' '), ctx, hints, entry.parts[castPart]!.level)
         : [];
       content.push(...pasteBlocksToDoc(without(entry.intro, drop)));
       const feat = templateFor(ctx, 'feature');
@@ -736,13 +773,84 @@ export function pasteTargetOf(pages: readonly Page[], t: Pick<PasteTarget, 'area
   return { area: t.area, parentId: t.parentId, label: targetLabel(pages, t.area, t.parentId), sure: 'sure' };
 }
 
+/** Talent-Zeile „Talent: Name (Zusatz)“ eines Hintergrund-Entwurfs: Name ohne Zusatz; null = keine. */
+function featLineName(doc: DocNode): string | null {
+  for (const n of doc.content ?? []) {
+    if (n.type !== 'paragraph') continue;
+    const first = n.content?.[0];
+    if (first?.type !== 'text' || !(first.marks ?? []).some((m) => m.type === 'bold') || nameKey(first.text ?? '') !== 'talent') continue;
+    const rest = (n.content ?? []).slice(1);
+    if (rest.some((x) => x.type === 'pageLink')) return null;
+    const text = rest.map((x) => x.text ?? '').join('').trim();
+    return text.replace(/\s*\([^)]*\)\s*$/, '').trim() || null;
+  }
+  return null;
+}
+
+/** Den Text-Namen in der Talent-Zeile zum Verweis machen und den Hintergrund-Baustein auf die Seite zeigen lassen. */
+function withFeatLink(n: DocNode, name: string, featId: string): DocNode {
+  if (n.type === 'wwBlock') {
+    const data = n.attrs?.['data'];
+    if (typeof data === 'object' && data !== null && (data as { kind?: unknown }).kind === 'rule') {
+      const d = data as RuleBlockData;
+      if (d.rule.variant === 'background' && d.rule.feat === null) return { ...n, attrs: { ...n.attrs, data: { ...d, rule: { ...d.rule, feat: { page: featId } } } } };
+    }
+    return n;
+  }
+  if (n.type === 'paragraph') {
+    const first = n.content?.[0];
+    if (first?.type === 'text' && (first.marks ?? []).some((m) => m.type === 'bold') && nameKey(first.text ?? '') === 'talent') {
+      const out: DocNode[] = [first];
+      for (const x of (n.content ?? []).slice(1)) {
+        const t = x.type === 'text' && !(x.marks ?? []).length ? x.text ?? '' : null;
+        const at = t === null ? -1 : t.indexOf(name);
+        if (t === null || at < 0) {
+          out.push(x);
+          continue;
+        }
+        if (at > 0) out.push(textNode(t.slice(0, at), []));
+        out.push({ type: 'pageLink', attrs: { id: featId, label: name } });
+        if (at + name.length < t.length) out.push(textNode(t.slice(at + name.length), []));
+      }
+      return { ...n, content: out };
+    }
+    return n;
+  }
+  return n.content ? { ...n, content: n.content.map((c) => withFeatLink(c, name, featId)) } : n;
+}
+
+/**
+ * Hintergrund und sein Talent im selben Text (in beliebiger Reihenfolge): fand der Hintergrund keine Talentseite in der
+ * Kampagne, zeigt er auf den Entwurf des Talents (Titel eindeutig, kein Doppel) – Baustein und Talent-Zeile; der
+ * Hinweis „keine Seite im Regelwerk“ fällt weg. Rein; sonst bleibt alles, wie es ist.
+ */
+function linkSameTextFeats(sets: PasteDraftSet[]): PasteDraftSet[] {
+  const feats = sets.filter((s) => s.kind === 'feat' && !s.duplicate && s.drafts[0]);
+  if (!feats.length) return sets;
+  return sets.map((set) => {
+    const head = set.inference.head?.rule;
+    const top = set.drafts[0];
+    if (set.kind !== 'background' || !top || head?.variant !== 'background' || head.feat !== null) return set;
+    const name = featLineName(top.content);
+    if (!name) return set;
+    const hits = feats.filter((f) => nameKey(f.drafts[0]!.title) === nameKey(name));
+    if (hits.length !== 1) return set;
+    const featId = hits[0]!.drafts[0]!.id;
+    const content = withFeatLink(top.content, name, featId);
+    const rule = { ...head, feat: { page: featId } };
+    const inference = { ...set.inference, head: set.inference.head ? { ...set.inference.head, rule } : null };
+    const hints = set.hints.filter((h) => !(h.at === 'feat' && h.code === 'field-missing'));
+    return { ...set, drafts: [{ ...top, content }, ...set.drafts.slice(1)], inference, hints };
+  });
+}
+
 /**
  * Alle Einträge eines Einfügens → Entwürfe. Wie `entryToPages` je Eintrag; dazu: steht die Klasse einer Unterklasse
  * (oder einer Unterklassen-Liste) nicht in der Kampagne, aber als Klasse im selben Text, kommt die Unterklasse unter
  * deren neue Sammelseite („Tinkerer Subclass“) bzw. unter die neue Klasse. Rein; vorhandene Seiten nur gelesen.
  */
 export function entriesToPages(entries: readonly PasteEntry[], ctx: PasteContext): PasteDraftSet[] {
-  const sets = entries.map((e) => entryToPages(e, ctx));
+  const sets = linkSameTextFeats(entries.map((e) => entryToPages(e, ctx)));
   const classes = entries
     .map((e, i) => ({ e, set: sets[i]! }))
     .filter((x) => x.e.kind === 'class' && !x.set.duplicate);

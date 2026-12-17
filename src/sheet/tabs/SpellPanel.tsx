@@ -5,7 +5,7 @@
  * Von Hand dazugenommene Zauber lassen sich hier wieder vom Bogen nehmen.
  */
 import { useState } from 'react';
-import { castChanges, castOptions, defaultCast, effectParts, levelShort, MODE_LABELS } from '../../domain/sheetActions';
+import { type CastOption, castChanges, castOptions, defaultCast, effectAt, effectParts, levelShort, MODE_LABELS, shownCastLevel, upcastHint } from '../../domain/sheetActions';
 import { ownSpellChanges, type SpellRow } from '../../domain/sheetPlay';
 import { Panel } from '../parts/Panel';
 import { Boxes, restLabel } from '../parts/common';
@@ -17,17 +17,39 @@ export function SpellPanel({ s, req }: PanelProps<'spell'>) {
   const page = s.rules?.page(req.page);
   const info = page?.spell;
   const [confirm, setConfirm] = useState(false);
+  // Gewählte Möglichkeit und zuletzt gewirkter Grad: nach dem Wirken bleibt der verbrauchte Grad stehen (Wurf mit ihm),
+  // statt auf den nächsten freien Platz zu springen.
+  const [pick, setPick] = useState<string | null>(null);
+  const [castLevel, setCastLevel] = useState<number | null>(null);
   const title = row?.title ?? page?.title ?? s.m.derived?.spells.find((x) => x.page === req.page)?.title ?? 'Zauber';
   const level = row?.level ?? info?.level ?? 0;
   const school = row?.school ?? info?.school ?? '';
   const sub = [levelShort(level), school, row ? MODE_LABELS[row.mode] : ''].filter(Boolean).join(' · ');
   const penalty = s.play.conditions.d20Penalty;
-  const eff = effectParts(row?.effect ?? '');
+  const shown = row ? shownCastLevel(castOptions(s.play.spells, row), pick, castLevel, row.level) : level;
+  const effect = row ? effectAt(row, shown) : '';
+  const eff = effectParts(effect);
+  const upLabel = row && shown > row.level ? `Wirkung (${levelShort(shown)})` : 'Wirkung';
   return (
     <Panel title={title} sub={sub} onClose={s.close}>
       <div className="cs-act-panel">
-        {row && <RollPair s={s} name={title} toHit={row.toHit} save={row.save} damage={eff.dice || row.effect} damageType={eff.dice ? eff.type : ''} damageLabel="Wirkung" penalty={penalty} />}
-        {row && <CastBox s={s} row={row} />}
+        {row && <RollPair s={s} name={title} toHit={row.toHit} save={row.save} damage={eff.dice || effect} damageType={eff.dice ? eff.type : ''} damageLabel={upLabel} penalty={penalty} />}
+        {row && upcastHint(row, shown) && <p className="cs-hint">Auf diesem Grad ändert sich mehr – siehe Regeltext.</p>}
+        {row && (
+          <CastBox
+            s={s}
+            row={row}
+            pick={pick}
+            onPick={(key) => {
+              setPick(key);
+              setCastLevel(null);
+            }}
+            onCast={(o) => {
+              setPick(o.key);
+              setCastLevel(o.level);
+            }}
+          />
+        )}
         {row?.uses && (
           <div className="cs-act-uses cs-act-uses-panel">
             <Boxes t={row.uses} readOnly={s.readOnly} onChange={s.commit} label={row.uses.label} />
@@ -43,7 +65,7 @@ export function SpellPanel({ s, req }: PanelProps<'spell'>) {
           <Fact label="Konzentration">{(row?.concentration ?? info?.concentration) ? 'ja' : ''}</Fact>
           <Fact label="Ritual">{(row?.ritual ?? info?.ritual) ? 'ja' : ''}</Fact>
           <Fact label="Treffer/SG">{row?.save ?? row?.toHit ?? ''}</Fact>
-          <Fact label="Wirkung">{row?.effect ?? ''}</Fact>
+          <Fact label={upLabel}>{effect}</Fact>
           <Fact label="Herkunft">{row?.source ?? ''}</Fact>
         </dl>
 
@@ -84,10 +106,11 @@ export function SpellPanel({ s, req }: PanelProps<'spell'>) {
  * Wirken mit Gradwahl: Möglichkeiten (Plätze ab dem Grad des Zaubers, Paktmagie, eigene Nutzung, Ritual) als Knöpfe mit
  * „n frei“, darunter „Wirken“. Ohne freien Platz bleibt Wirken möglich, mit ruhigem Hinweis.
  */
-export function CastBox({ s, row }: { s: SheetCtx; row: SpellRow }) {
+export function CastBox({ s, row, pick: outerPick, onPick, onCast }: { s: SheetCtx; row: SpellRow; pick?: string | null; onPick?: (key: string) => void; onCast?: (o: CastOption) => void }) {
   const options = castOptions(s.play.spells, row);
-  const [pick, setPick] = useState<string | null>(null);
+  const [ownPick, setOwnPick] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const pick = outerPick !== undefined ? outerPick : ownPick;
   if (options.length === 0) return <p className="cs-hint cs-sp-cast-none">Keine Zauberplätze für diesen Grad.</p>;
   const chosen = options.find((o) => o.key === pick) ?? defaultCast(options);
   if (!chosen) return null;
@@ -97,7 +120,11 @@ export function CastBox({ s, row }: { s: SheetCtx; row: SpellRow }) {
       {options.length > 1 && (
         <div className="cs-seg" role="radiogroup" aria-label="Wirken mit">
           {options.map((o) => (
-            <button key={o.key} type="button" role="radio" aria-checked={chosen.key === o.key} className={`cs-seg-btn cs-sp-cast-opt${chosen.key === o.key ? ' cs-on' : ''}`} onClick={() => setPick(o.key)}>
+            <button key={o.key} type="button" role="radio" aria-checked={chosen.key === o.key} className={`cs-seg-btn cs-sp-cast-opt${chosen.key === o.key ? ' cs-on' : ''}`} onClick={() => {
+                setDone(null);
+                setOwnPick(o.key);
+                onPick?.(o.key);
+              }}>
               <span>{o.label}</span>
               {o.tracker && <span className="cs-sp-cast-free">{freeText(o.free)}</span>}
             </button>
@@ -111,6 +138,9 @@ export function CastBox({ s, row }: { s: SheetCtx; row: SpellRow }) {
           disabled={s.readOnly}
           onClick={() => {
             s.commit(castChanges(chosen));
+            // Die Wahl festschreiben: nach dem Verbrauch springt sie nicht auf den nächsten freien Platz.
+            setOwnPick(chosen.key);
+            onCast?.(chosen);
             const left = chosen.tracker ? Math.max(0, chosen.free - 1) : null;
             setDone(left === null ? `Gewirkt (${chosen.label}).` : `Gewirkt mit ${chosen.label} – noch ${left} frei.`);
           }}

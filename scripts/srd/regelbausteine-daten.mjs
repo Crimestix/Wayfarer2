@@ -198,7 +198,7 @@ export const FEATURES = {
   'paladin/lay-on-hands': {
     effects: [
       { t: 'uses', id: 'lay-on-hands', label: 'Heilvorrat (TP)', count: { perLevel: 5 }, rest: 'long' },
-      { t: 'action', activation: 'bonus', uses: 'lay-on-hands' },
+      { t: 'action', activation: 'bonus', uses: 'lay-on-hands', heal: { mode: 'points', cure: { conditions: ['poisoned'], cost: 5 } } },
     ],
   },
   'paladin/aura-of-protection': { effects: [{ t: 'saveNote', abilities: 'all', text: 'Bonus in Höhe deines Charisma-Modifikators (mindestens +1), auch für Verbündete in der Aura' }] },
@@ -211,7 +211,7 @@ export const FEATURES = {
   'fighter/second-wind': {
     effects: [
       { t: 'uses', id: 'second-wind', label: 'Durchschnaufen', count: { column: 'second-wind' }, rest: 'long', shortRegain: 1 },
-      { t: 'action', activation: 'bonus', uses: 'second-wind' },
+      { t: 'action', activation: 'bonus', uses: 'second-wind', heal: { mode: 'roll', dice: '1W10', bonus: { classLevel: true } } },
     ],
   },
   'fighter/action-surge': {
@@ -240,6 +240,14 @@ export const FEATURES = {
   'sorcerer/font-of-magic': { effects: [{ t: 'uses', id: 'sorcery-points', label: 'Zaubereipunkte', count: { column: 'sorcery-points' }, rest: 'long' }] },
   'wizard/arcane-recovery': { effects: [{ t: 'uses', id: 'arcane-recovery', label: 'Arkane Erholung', count: 1, rest: 'long' }] },
   'warlock/magical-cunning': { effects: [{ t: 'uses', id: 'magical-cunning', label: 'Magische Raffinesse', count: 1, rest: 'long' }] },
+  // Mystisches Arkanum: je ein Zauber des 6.–9. Grades (Hexenmeisterstufe 11/13/15/17), jeder einmal je Langer Rast ohne Platz.
+  'warlock/mystic-arcanum': {
+    choices: [[6, 11], [7, 13], [8, 15], [9, 17]].map(([g, at]) => ({
+      id: `arcanum-${g}`, label: `Mystisches Arkanum (${g}. Grad)`, count: 1, at: [at],
+      from: { from: 'spells', minLevel: g, maxLevel: g, mode: 'known', uses: `arcanum-${g}` },
+    })),
+    effects: [[6, 11], [7, 13], [8, 15], [9, 17]].map(([g, at]) => ({ t: 'uses', id: `arcanum-${g}`, label: `Arkanum ${g}. Grad`, count: 1, rest: 'long', level: at })),
+  },
   'ability-score-improvement': { choices: [{ id: 'feat', label: 'Talent', count: 1, from: { from: 'pages', variant: 'feat', featCategory: 'general' } }] },
   'epic-boon': { choices: [{ id: 'feat', label: 'Epische Gabe', count: 1, from: { from: 'pages', variant: 'feat', featCategory: 'epic-boon' } }] },
 };
@@ -283,9 +291,9 @@ export const FEATS = {
     ],
     effects: [{ t: 'note', text: 'Zauberliste: Druide, Kleriker oder Magier – die Zauber kommen alle aus derselben Liste.' }],
   },
-  alert: { effects: [{ t: 'note', text: 'Übungsbonus auf die Initiative.' }] },
+  alert: { effects: [{ t: 'initiative', amount: { pb: true } }] },
   defense: { effects: [{ t: 'acBonus', amount: 1, armored: true }] },
-  archery: { effects: [{ t: 'note', text: '+2 auf Angriffswürfe mit Fernkampfwaffen.' }] },
+  archery: { effects: [{ t: 'weaponBonus', amount: 2, to: 'attack', weapons: 'ranged' }] },
   'boon-of-dimensional-travel': { choices: [abilityBoost(null, 30)] },
   'boon-of-combat-prowess': { choices: [abilityBoost(null, 30)] },
   'boon-of-the-night-spirit': { choices: [abilityBoost(null, 30)] },
@@ -307,6 +315,7 @@ export const TRAITS = {
   'goliath#Große Gestalt': { levels: [5] },
   'elf#Scharfe Sinne': { choices: [{ id: 'keen-senses', label: 'Fertigkeit', count: 1, from: { from: 'skills', only: ['insight', 'perception', 'survival'] } }] },
   'human#Geschickt': { choices: [{ id: 'skillful', label: 'Fertigkeit', count: 1, from: { from: 'skills' } }] },
+  'human#Einfallsreich': { effects: [{ t: 'restGain', rest: 'long', what: 'inspiration' }] },
   'human#Vielseitig': { choices: [{ id: 'versatile', label: 'Herkunftstalent', count: 1, from: { from: 'pages', variant: 'feat', featCategory: 'origin' } }] },
   'tiefling#Außerweltliche Präsenz': { effects: [known('thaumaturgy')] },
   'dwarf#Zwergische Unverwüstlichkeit': { effects: [{ t: 'resist', damage: ['poison'] }] },

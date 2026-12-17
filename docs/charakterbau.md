@@ -838,6 +838,24 @@ Regeln (5E 2024, fest; Zahlen aus Ableitung + eigenen Werten des Modells, eigene
   nicht in einem Behälter mit „Gewicht zählt nicht“ liegt (heute: alles); `capacity` aus Größe × Stä; Einstimmung > 3 →
   Hinweis.
 - **Rettungswurf-Hinweise** und **Verteidigungen mit Herkunft** aus den Wirkungen (Titel der Quelle).
+- **Initiative-Bonus** (Wirkung `{t:'initiative'; amount: number | {pb:true} | {ability}}`, Wachsam): kommt im Bogen
+  (`sheetModel`) auf die Rechnung bzw. Vorgabe-Rechnung des Felds Initiative, Hinweis nennt die Quelle („Wachsam +6“);
+  ein eigener Wert geht vor, dann „Regel: …“.
+- **Waffenbonus** (`{t:'weaponBonus'; amount; to: 'attack'|'damage'; weapons: 'ranged'|'melee'|'all'}`, Bogenschießen):
+  nur für Waffen (Wurfwaffen sind Nahkampfwaffen; waffenlose und natürliche Angriffe bekommen nichts), Hinweis je Quelle.
+- **Bei Rast** (`{t:'restGain'; rest; what: 'inspiration'}`, Einfallsreich): Lange Rast (bei `rest: 'short'` auch die
+  Kurze) schaltet `st/inspiration` ein, nie aus; die Vorschau nennt die Quelle.
+- **Mehrere Rüstungen angelegt**: gezählt wird die Körperrüstung mit der besten RK (Gleichstand: die erste im Inventar),
+  bei mehreren Schilden einer – nur ein Hinweis, nichts wird abgelegt. Das Inventar zeigt die RK-Angabe der Rüstung.
+- **Heilen über eine Aktion** (`heal` an `{t:'action'}`): `{mode:'roll'; dice; bonus?: number | {classLevel:true} |
+  {ability}; cost?}` (Durchschnaufen 1W10 + Kämpferstufe), `{mode:'points'; cure?: {conditions; cost}}` (Handauflegen:
+  Menge frei, Vergiftet entfernen für 5), `{mode:'dice'; sides; perUse?: number | {ability}}` (Vorrat aus Würfeln).
+  Vorrat „1 + Klassenstufe“: `count: {perLevel: 1, plus: 1}`. Im Bogen „Heilen …“ an der Aktion: Menge bzw. Würfel,
+  Ergebnis würfeln oder eintragen, „Auf mich anwenden“ (verbraucht und heilt die eigenen TP, ggf. Zustand weg) oder
+  „Anderes Ziel“ (verbraucht nur). Zu viel gibt nur Hinweise. Rechnung: `healPlan`/`healActionChanges` in sheetPlay.
+- **Vorrat über 20** (Kästchen als Zahl): die Zahl „übrig“ ist ein Eingabefeld (`trackerLeftChanges`), − und + bleiben.
+- **Regelbausteine nachtragen** ergänzt außerdem unbearbeitete frühere SRD-Fassungen (Wachsam, Bogenschießen,
+  Einfallsreich, Durchschnaufen, Handauflegen: `SUPERSEDED` in `srdRules.ts`, genauer Vergleich von Wirkungen und Wahlen); selbst geänderte bleiben.
 
 Kern erweitert dafür (eigene Dateien, siehe 5):
 - `ruleBlocks.ts` neue Wirkungen: `{t:'uses'; id; label?; count: number | {column} | {ability} | {pb: true}; rest:

@@ -1,0 +1,294 @@
+/**
+ * „Eingefügte Talente nachbessern“: früher per „Aus Text übernehmen“ eingefügte Talentseiten bekommen, was die
+ * Erkennung heute aus ihrem eigenen Seitentext liest (TP je Stufe, Attribut mit Rettungswurf-Übung, Schadensart,
+ * Waffenmeisterschaft, Werkzeugwahl, feste und gewählte Zauber …). Rein additiv: vorhandene Wahlen und Wirkungen
+ * bleiben, wie sie sind (auch alles, was der Spielleiter selbst geändert hat); nur Fehlendes kommt dazu, und an einer
+ * vorhandenen Wahl mit gleicher Kennung und gleicher Quelle nur neue, bisher fehlende Zusatzangaben (z. B.
+ * „mit Rettungswurf-Übung“). Kennungen vorhandener Wahlen ändern sich nie – gespeicherte Wahlen der Figuren bleiben
+ * gültig. SRD-Seiten sind ausgenommen (dafür gibt es „Regelbausteine nachtragen“). Ein zweiter Lauf findet nichts mehr.
+ */
+import { SRD_SOURCE } from './srdFormat';
+import { pasteEntries, retypeEntry } from './pasteEntries';
+import { detectLanguage } from './pasteParse';
+import { inferRules } from './pasteRules';
+import { EFFECT_NAMES, reviveRuleBlockData, type Choice, type ChoiceFrom, type Effect, type RuleBlock, type RuleBlockData } from './ruleBlocks';
+import type { HeadingLevel, PasteBlock, PasteInline } from './pasteTypes';
+import type { DocNode, Page } from './types';
+
+// ---------------------------------------------------------------- Seite → Gliederung
+
+const hasMark = (n: DocNode, type: string): boolean => (n.marks ?? []).some((m) => m.type === type);
+
+function inlineOf(nodes: readonly DocNode[] | undefined): PasteInline[] {
+  const out: PasteInline[] = [];
+  for (const n of nodes ?? []) {
+    if (n.type === 'text' && n.text) {
+      const x: PasteInline = { text: n.text };
+      if (hasMark(n, 'bold')) x.b = true;
+      if (hasMark(n, 'italic')) x.i = true;
+      out.push(x);
+    } else if (n.type === 'hardBreak') out.push({ text: ' ' });
+    else if (n.content) out.push(...inlineOf(n.content));
+  }
+  return out;
+}
+
+const plain = (c: readonly PasteInline[]): string => c.map((x) => x.text).join('').trim();
+
+/**
+ * Gegenrichtung zu pasteBlocksToDoc: Absätze (fett/kursiv), Überschriften, Listen und Tabellen. Bausteine (`wwBlock`)
+ * und leere Absätze fallen weg; Überschriften kommen mindestens auf Ebene 3, damit sie den Eintrag nicht teilen.
+ */
+export function docToPasteBlocks(nodes: readonly DocNode[]): PasteBlock[] {
+  const out: PasteBlock[] = [];
+  for (const n of nodes) {
+    switch (n.type) {
+      case 'paragraph': {
+        const c = inlineOf(n.content);
+        if (plain(c)) out.push({ type: 'p', c });
+        break;
+      }
+      case 'heading': {
+        const c = inlineOf(n.content);
+        const lvl = typeof n.attrs?.['level'] === 'number' ? n.attrs['level'] : 3;
+        if (plain(c)) out.push({ type: 'h', level: Math.min(6, Math.max(3, lvl)) as HeadingLevel, c });
+        break;
+      }
+      case 'bulletList':
+      case 'orderedList': {
+        const items = (n.content ?? []).map((it) => docToPasteBlocks(it.content ?? [])).filter((x) => x.length);
+        if (items.length) out.push({ type: n.type === 'bulletList' ? 'ul' : 'ol', items });
+        break;
+      }
+      case 'table': {
+        const rows = (n.content ?? []).filter((r) => r.type === 'tableRow');
+        const cells = rows.map((r) => (r.content ?? []).map((c) => inlineOf(c.content)));
+        const headed = rows[0] !== undefined && (rows[0].content ?? []).length > 0 && (rows[0].content ?? []).every((c) => c.type === 'tableHeader');
+        if (!cells.length) break;
+        out.push({ type: 'table', head: headed ? cells[0]! : null, rows: headed ? cells.slice(1) : cells });
+        break;
+      }
+      case 'wwBlock':
+        break;
+      default:
+        if (n.content) out.push(...docToPasteBlocks(n.content));
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- Zusammenführen
+
+const stable = (x: unknown): string =>
+  JSON.stringify(x, (_k, v: unknown) => (typeof v === 'object' && v !== null && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, (v as Record<string, unknown>)[k]])) : v));
+
+/** Zusatzangaben einer Wahl, die eine neuere Erkennung an einer vorhandenen Wahl ergänzen darf (nie überschreiben). */
+const EXTRA_KEYS: Partial<Record<ChoiceFrom['from'], string[]>> = {
+  abilities: ['saveProf'],
+  spells: ['anyClass', 'schools', 'ritual', 'uses', 'abilityChoice'],
+};
+const SPELL_EXTRA = ['abilityChoice', 'uses'];
+
+/** Was das Nachbessern an einem Baustein tut. */
+export interface RuleMerge {
+  rule: RuleBlock;
+  /** Neue Wahlen und Wirkungen, als kurze Beschreibung (für die Vorschau). */
+  added: { choices: Choice[]; effects: Effect[]; extended: string[] };
+}
+
+/**
+ * `fresh` (neu erkannt) in `old` einfügen, rein additiv. Wirkungen: nur, wenn es dieselbe noch nicht gibt; Nutzungen
+ * nur mit freier Kennung; TP je Stufe nur, wenn noch keine; ein Zauber, der schon da ist, bekommt höchstens fehlende
+ * Zusatzangaben (Attribut aus der Wahl, Nutzung). Wahlen: nur mit freier Kennung; gleiche Kennung und Quelle → nur
+ * fehlende Zusatzangaben. null = nichts zu tun.
+ */
+/**
+ * Platz einer Wirkung im Baustein: gibt es dort schon eine Wirkung mit demselben Platz (gleiche Art und gleiches Ziel),
+ * aber anderem Wert, hat der Spielleiter sie geändert (Hausregel) oder ein älterer Erkenner schrieb sie anders – die neu
+ * erkannte käme sonst obendrauf und zählte doppelt. null = Wirkungen, die nebeneinander stehen dürfen (Zauber, Aktionen …).
+ */
+function effectSlot(e: Effect): string | null {
+  const at = `@${e.level ?? ''}`;
+  switch (e.t) {
+    case 'ability':
+    case 'abilitySet':
+      return `${e.t}|${e.ability}${at}`;
+    case 'acBonus':
+      return `acBonus|${e.armored === true}${at}`;
+    case 'speed':
+      return `speed|${e.mode}|${e.op}${at}`;
+    case 'sense':
+      return `sense|${e.sense}${at}`;
+    case 'weaponBonus':
+      return `weaponBonus|${e.to}|${e.weapons}${at}`;
+    case 'saveBonus':
+      return `saveBonus|${e.abilities === 'all' ? 'all' : [...e.abilities].sort().join(',')}${at}`;
+    case 'resist':
+      return `resist|${e.immune === true}|${e.vulnerable === true}${at}`;
+    case 'prof':
+      return `prof|${e.what}${at}`;
+    case 'acBase':
+    case 'initiative':
+    case 'itemWeapon':
+    case 'extraAttack':
+    case 'expertise':
+    case 'conditionImmune':
+      return `${e.t}${at}`;
+    default:
+      return null;
+  }
+}
+
+export function mergeRuleAdditive(old: RuleBlock, fresh: RuleBlock): RuleMerge | null {
+  const rule: RuleBlock = { ...old, choices: old.choices.map((c) => ({ ...c, from: { ...c.from } as ChoiceFrom })), effects: old.effects.map((e) => ({ ...e })) };
+  const added: RuleMerge['added'] = { choices: [], effects: [], extended: [] };
+  const allIds = new Set(rule.choices.map((c) => c.id));
+  for (const c of fresh.choices) {
+    const same = rule.choices.find((x) => x.id === c.id);
+    if (!same) {
+      if (allIds.has(c.id)) continue;
+      rule.choices.push(c);
+      allIds.add(c.id);
+      added.choices.push(c);
+      continue;
+    }
+    if (same.from.from !== c.from.from) continue;
+    const from = same.from as unknown as Record<string, unknown>;
+    const src = c.from as unknown as Record<string, unknown>;
+    for (const k of EXTRA_KEYS[c.from.from] ?? []) {
+      if (from[k] !== undefined || src[k] === undefined) continue;
+      from[k] = src[k];
+      added.extended.push(`${same.label || same.id}: ${k}`);
+    }
+  }
+  const usesIds = new Set(rule.effects.flatMap((e) => (e.t === 'uses' ? [e.id] : [])));
+  const have = new Set(rule.effects.map(stable));
+  // Plätze, die der Baustein vor dem Nachbessern schon belegt (neu hinzugekommene dürfen nebeneinander stehen).
+  const taken = new Set(old.effects.map(effectSlot).filter((x): x is string => x !== null));
+  const kept: string[] = [];
+  for (const e of fresh.effects) {
+    if (have.has(stable(e))) continue;
+    const slot = effectSlot(e);
+    if (slot !== null && taken.has(slot)) {
+      kept.push(EFFECT_NAMES[e.t]);
+      continue;
+    }
+    if (e.t === 'uses' && usesIds.has(e.id)) continue;
+    if (e.t === 'hpPerLevel' && rule.effects.some((x) => x.t === 'hpPerLevel')) continue;
+    if (e.t === 'note' && rule.effects.some((x) => x.t === 'note' && x.text === e.text)) continue;
+    if (e.t === 'spell') {
+      const was = rule.effects.find((x): x is Extract<Effect, { t: 'spell' }> => x.t === 'spell' && x.spell === e.spell);
+      if (was) {
+        const w = was as unknown as Record<string, unknown>;
+        const n = e as unknown as Record<string, unknown>;
+        for (const k of SPELL_EXTRA) {
+          if (w[k] !== undefined || n[k] === undefined) continue;
+          w[k] = n[k];
+          added.extended.push(`Zauber: ${k}`);
+        }
+        continue;
+      }
+    }
+    // Eine Nutzung, auf die sich neu erkannte Zauber beziehen, muss es geben (sonst zählt ihr Zähler nicht).
+    rule.effects.push(e);
+    have.add(stable(e));
+    if (e.t === 'uses') usesIds.add(e.id);
+    added.effects.push(e);
+  }
+  if (!added.choices.length && !added.effects.length && !added.extended.length) return null;
+  // Nur ein Hinweis: die Wirkung im Baustein bleibt, wie sie ist.
+  for (const k of new Set(kept)) added.extended.push(`schon anders gesetzt, bleibt: ${k}`);
+  return { rule, added };
+}
+
+// ---------------------------------------------------------------- Seiten
+
+/** Ein Vorschlag des Nachbesserns für eine Seite. */
+export interface PasteRefreshItem {
+  pageId: string;
+  title: string;
+  /** Die Seite danach (nur der Talent-Baustein ist ergänzt, Text und alles andere Byte für Byte gleich). */
+  page: Page;
+  added: RuleMerge['added'];
+  /** Übungen, die nach Satzresten aussehen („three different … of your choice“) – nur genannt, nie entfernt. */
+  suspicious: string[];
+  /** Seite, ohne deren Ergänzung dieser Vorschlag nicht stimmt (wird sie abgewählt, fällt er mit weg). */
+  needs?: string;
+}
+
+/** Übung, die nach einem Satzrest statt nach einem Namen aussieht („three different … of your choice from the … table“). */
+const isSuspicious = (id: string): boolean => /\s/.test(id) && /\bof your choice\b|\bdeiner Wahl\b|\bif you\b|\bfalls du\b|\btable\b|\bTabelle\b/i.test(id);
+
+const isSrdPage = (p: Page): boolean => p.origin?.source === SRD_SOURCE || p.id.startsWith('srd521-');
+
+/**
+ * Talent-Baustein, den der Einfüge-Import angelegt hat (Kennung `<Seite>-rule`, oben oder eingebettet). Von Hand
+ * eingefügte Bausteine (andere Kennung) fasst das Nachbessern nie an – dort hat der Spielleiter selbst entschieden.
+ */
+function featBlockOf(nodes: readonly DocNode[], id: string): RuleBlockData | null {
+  for (const n of nodes) {
+    if (n.type === 'wwBlock') {
+      const d = reviveRuleBlockData(n.attrs?.['data']);
+      if (d && d.rule.variant === 'feat' && d.id === id) return d;
+    }
+    if (n.content) {
+      const inner = featBlockOf(n.content, id);
+      if (inner) return inner;
+    }
+  }
+  return null;
+}
+
+function replaceBlock(nodes: readonly DocNode[], id: string, data: RuleBlockData): DocNode[] {
+  return nodes.map((n) => {
+    if (n.type === 'wwBlock') {
+      const raw = n.attrs?.['data'];
+      if (typeof raw === 'object' && raw !== null && (raw as Record<string, unknown>)['id'] === id) return { ...n, attrs: { ...n.attrs, data } };
+    }
+    return n.content ? { ...n, content: replaceBlock(n.content, id, data) } : n;
+  });
+}
+
+/** Neu erkannter Talent-Baustein aus dem Seitentext; null = der Text ergibt kein Talent. */
+export function featRuleFromPage(page: Page, pages: readonly Page[]): RuleBlock | null {
+  const blocks = docToPasteBlocks(page.content.content ?? []);
+  if (!blocks.length) return null;
+  const text = blocks.map((b) => (b.type === 'p' || b.type === 'h' ? plain(b.c) : '')).join(' ');
+  const lang = detectLanguage(text).lang;
+  const [first] = pasteEntries({ source: 'html', lang, langSure: 'sure', blocks: [{ type: 'h', level: 1, c: [{ text: page.title }] }, ...blocks], hints: [] });
+  if (!first) return null;
+  const entry = first.kind === 'feat' ? first : retypeEntry(first, 'feat');
+  const head = inferRules(entry, pages).head?.rule;
+  return head && head.variant === 'feat' ? head : null;
+}
+
+/**
+ * Vorschau und Plan des Nachbesserns: jede lebende, eingefügte (nicht SRD-)Seite mit Talent-Baustein, deren Text heute
+ * mehr ergibt, als ihr Baustein hat. `now` = neuer Zeitstempel der Seite. Rein; ein zweiter Lauf liefert [].
+ */
+export function planPasteRefresh(pages: readonly Page[], now: number, opts: { removeSuspicious?: boolean } = {}): PasteRefreshItem[] {
+  const out: PasteRefreshItem[] = [];
+  for (const p of pages) {
+    if (p.deletedAt !== null || p.isTemplate || isSrdPage(p)) continue;
+    const nodes = p.content.content ?? [];
+    const block = featBlockOf(nodes, `${p.id}-rule`);
+    if (!block) continue;
+    const fresh = featRuleFromPage(p, pages);
+    if (!fresh) continue;
+    const merged = mergeRuleAdditive(block.rule, fresh);
+    if (!merged) continue;
+    const suspicious = merged.rule.effects.flatMap((e) => (e.t === 'prof' ? e.ids.filter(isSuspicious) : []));
+    // Satzreste als Übung nur auf ausdrücklichen Wunsch entfernen (der Spielleiter hakt es an).
+    if (opts.removeSuspicious && suspicious.length) {
+      merged.rule.effects = merged.rule.effects.flatMap((e) => {
+        if (e.t !== 'prof' || !e.ids.some(isSuspicious)) return [e];
+        const ids = e.ids.filter((id) => !isSuspicious(id));
+        return ids.length ? [{ ...e, ids }] : [];
+      });
+    }
+    const data: RuleBlockData = { kind: 'rule', id: block.id, rule: merged.rule };
+    const page: Page = { ...p, content: { ...p.content, content: replaceBlock(nodes, block.id, data) }, updatedAt: now };
+    out.push({ pageId: p.id, title: p.title, page, added: merged.added, suspicious });
+  }
+  return out;
+}

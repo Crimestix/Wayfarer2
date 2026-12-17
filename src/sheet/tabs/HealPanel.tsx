@@ -1,0 +1,155 @@
+/**
+ * Seitenfenster „Heilen“ einer Aktion mit Heilwirkung (Durchschnaufen, Handauflegen, Vorrat aus Würfeln): Menge bzw.
+ * Würfel wählen, in der App würfeln oder das echte Ergebnis eintragen, dann „Auf mich anwenden“ (verbraucht und heilt
+ * die eigenen TP) oder „Anderes Ziel“ (verbraucht nur). Die Kästchen bleiben daneben von Hand änderbar. Gerechnet wird
+ * in domain/sheetPlay (healPlan, healActionChanges) und domain/sheetTop (hpPreview).
+ */
+import { useState } from 'react';
+import { parseAmount } from '../../domain/sheet';
+import { CONDITIONS, healActionChanges, healDefaultCount, healPlan, parseDice, rollDice, type ConditionKey } from '../../domain/sheetPlay';
+import { hpPreview } from '../../domain/sheetTop';
+import { Boxes, restLabel } from '../parts/common';
+import { Panel } from '../parts/Panel';
+import type { PanelProps } from '../parts/types';
+
+const conditionLabel = (k: ConditionKey): string => CONDITIONS.find((c) => c.key === k)?.label ?? k;
+
+export function HealPanel({ s, req }: PanelProps<'heal'>) {
+  const all = s.play.combat.actions.filter((x) => x.page === req.page && x.heal);
+  const a = all.find((x) => x.title === req.title) ?? all[0];
+  const hp = s.m.hp;
+  const heal = a?.heal;
+  const uses = a?.uses ?? null;
+  const [count, setCount] = useState(() => (heal ? String(healDefaultCount(heal, uses, hp)) : '1'));
+  const [result, setResult] = useState('');
+  const [rolled, setRolled] = useState('');
+  const [cure, setCure] = useState<ConditionKey | null>(null);
+  if (!a || !heal) {
+    return (
+      <Panel title={req.title} onClose={s.close}>
+        <p className="cs-muted">Diese Aktion hat keine Heilwirkung (mehr).</p>
+      </Panel>
+    );
+  }
+
+  const n = parseAmount(count) ?? 0;
+  const plan = healPlan(heal, uses, n, cure !== null);
+  const amount = heal.mode === 'points' ? n : parseAmount(result) ?? 0;
+  const left = uses ? Math.max(0, uses.max - uses.used) : null;
+  const unit = heal.mode === 'dice' ? `W${heal.sides}` : heal.mode === 'points' ? 'TP' : '';
+  const needsResult = heal.mode !== 'points' && parseAmount(result) === null;
+  const preview = hp && hp.set && amount > 0 ? hpPreview(hp, amount).heal : null;
+
+  const roll = () => {
+    const expr = plan.expr ? parseDice(plan.expr) : null;
+    if (!expr) return;
+    const r = rollDice(expr, s.rand);
+    setResult(String(r.total));
+    setRolled(r.text);
+  };
+  const applyTo = (target: 'self' | 'other') => {
+    s.commit(healActionChanges({ hp, death: { ok: s.m.deathOk, fail: s.m.deathFail, stable: s.m.stable }, uses, spend: plan.spend, amount, target, cure }));
+    s.close();
+  };
+
+  return (
+    <Panel title={a.title} sub={a.source || undefined} onClose={s.close}>
+      <div className="cs-rest">
+        <p className="cs-muted">
+          {heal.mode === 'roll'
+            ? `Heilt ${heal.formula} TP${heal.cost > 1 ? ` und verbraucht ${heal.cost} Nutzungen` : ''}.`
+            : heal.mode === 'points'
+              ? 'Heilt so viele TP, wie du aus dem Vorrat nimmst.'
+              : `Würfel aus dem Vorrat (W${heal.sides}) ausgeben${heal.perUse !== null ? `, je Einsatz höchstens ${heal.perUse}` : ''}; das Ergebnis wird geheilt.`}
+        </p>
+
+        {uses && uses.max > 0 && (
+          <div className="cs-rest-head">
+            <span className="cs-rest-name">
+              Übrig {left} von {uses.max}
+              {unit ? ` ${unit}` : ''}
+            </span>
+            {uses.rest && <span className="cs-muted">{restLabel(uses)}</span>}
+          </div>
+        )}
+        {uses && uses.max > 0 && <Boxes t={uses} readOnly={s.readOnly} onChange={s.commit} label={`${a.title} verbraucht`} />}
+
+        {!s.readOnly && heal.mode !== 'roll' && (
+          <label className="cs-rest-spend">
+            <span>{heal.mode === 'points' ? 'Menge (TP)' : 'Würfel'}</span>
+            <button type="button" className="cs-icon" aria-label="einen weniger" disabled={n <= 0} onClick={() => setCount(String(Math.max(0, n - 1)))}>
+              −
+            </button>
+            <input className="cs-field cs-num cs-rest-roll" type="text" inputMode="numeric" enterKeyHint="done" autoComplete="off" aria-label={heal.mode === 'points' ? 'Menge in TP' : 'Anzahl Würfel'} value={count} onChange={(e) => setCount(e.target.value)} />
+            <button type="button" className="cs-icon" aria-label="einen mehr" onClick={() => setCount(String(n + 1))}>
+              +
+            </button>
+          </label>
+        )}
+
+        {!s.readOnly && heal.mode === 'points' && heal.cure && (
+          <div className="cs-rest-spend" role="group" aria-label="Zustand entfernen">
+            {heal.cure.conditions.map((k) => (
+              <label key={k} className="cs-hpe-crit">
+                <input type="checkbox" checked={cure === k} onChange={(e) => {
+                    setCure(e.target.checked ? k : null);
+                    // Zustand entfernen kostet seine Punkte; die Menge dazu beginnt bei 0 (sonst Heilung + Kosten).
+                    if (e.target.checked) setCount('0');
+                  }}
+                /> {conditionLabel(k)} entfernen ({heal.cure!.cost})
+              </label>
+            ))}
+          </div>
+        )}
+
+        {!s.readOnly && heal.mode !== 'points' && (
+          <div className="cs-rest-spend">
+            <span>Ergebnis</span>
+            <input className="cs-field cs-num cs-rest-roll" type="text" inputMode="numeric" enterKeyHint="done" autoComplete="off" aria-label="Geheilte TP" placeholder={plan.expr ?? '–'} value={result} onChange={(e) => setResult(e.target.value)} />
+            {plan.expr && (
+              <button type="button" className="cs-btn" onClick={roll}>
+                {plan.expr} würfeln
+              </button>
+            )}
+          </div>
+        )}
+        {rolled && <p className="cs-muted">{rolled}</p>}
+
+        {plan.hints.map((h) => (
+          <p key={h} className="cs-rest-hint">
+            {h}
+          </p>
+        ))}
+
+        {!s.readOnly && (
+          <p className="cs-rest-sum" aria-live="polite">
+            Verbraucht <strong>{plan.spend}</strong>
+            {amount > 0 && (
+              <>
+                {' '}
+                · heilt <strong>{amount}</strong>
+              </>
+            )}
+            {preview !== null && hp && (
+              <>
+                {' '}
+                · TP {hp.cur} → <strong>{preview}</strong>
+              </>
+            )}
+          </p>
+        )}
+
+        {!s.readOnly && (
+          <>
+            <button type="button" className="cs-btn cs-rest-go" disabled={needsResult && cure === null} title={needsResult ? 'Erst würfeln oder das Ergebnis eintragen' : undefined} onClick={() => applyTo('self')}>
+              Auf mich anwenden
+            </button>
+            <button type="button" className="cs-btn" onClick={() => applyTo('other')} title="Verbraucht nur – die eigenen TP bleiben">
+              Anderes Ziel (nur verbrauchen)
+            </button>
+          </>
+        )}
+      </div>
+    </Panel>
+  );
+}
