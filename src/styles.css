@@ -9676,6 +9676,22 @@ path.map-plain {
 
 /* ---------- Regelwerk übernehmen (SRD 5.2.1) ---------- */
 
+/* Lange Listen scrollen im Fenster; die Knöpfe darunter bleiben immer sichtbar. */
+.dialog > .srd-import {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.dialog > .dialog-actions {
+  flex-shrink: 0;
+}
+
+.srd-import-list li > .w1-check {
+  margin: 6px 0 2px;
+}
+
 .srd-import-list {
   margin: 0 0 14px;
   padding-left: 18px;
