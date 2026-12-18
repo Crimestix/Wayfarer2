@@ -1,13 +1,13 @@
 /**
- * „Eingefügte Regeln nachbessern …“: Talente, Hintergründe, Klassen, Unterklassen und Merkmale, die früher per „Aus Text
+ * „Eingefügte Regeln nachbessern …“: Talente, Hintergründe, Klassen, Unterklassen, Merkmale und Gegenstände, die früher per „Aus Text
  * übernehmen“ kamen, bekommen, was die Erkennung heute aus ihrem eigenen Text liest (Talent-Wahlen, Talent und
  * Startausrüstung der Hintergründe, Stufen-Block, Zaubertabelle und Zauberwahl …). Vorschau nach Gruppen mit einem
  * Häkchen je Seite; erst „Übernehmen“ schreibt, danach lässt es sich mit einer Meldung in einem Schritt zurücknehmen.
  * Rechnen tut domain/pasteRepair.
  */
 import { useMemo, useState } from 'react';
-import type { PasteRefreshItem } from '../domain/pasteRefresh';
-import { pickRepairItems, planRulesRepair, REPAIR_GROUPS, repairGroupOf, undoRulesRepair } from '../domain/pasteRepair';
+import { refreshSiblings, type PasteRefreshItem } from '../domain/pasteRefresh';
+import { pickRepairItems, planRulesRepair, planTemporaryNotes, REPAIR_GROUPS, repairGroupOf, undoRulesRepair } from '../domain/pasteRepair';
 import { choiceText, effectText } from '../domain/ruleForm';
 import { flushEditors, reloadEditors } from '../editor/flush';
 import type { Page } from '../domain/types';
@@ -16,10 +16,11 @@ import { Dialog } from './Menu';
 import { usePlayerLink } from './playerLink';
 
 function itemLines(it: PasteRefreshItem, title: (id: string) => string | null): string[] {
+  const siblings = refreshSiblings(it);
   return [
-    ...it.added.choices.map((c) => `Wahl: ${choiceText(c, title)}`),
-    ...it.added.effects.map((e) => effectText(e, title)),
-    ...it.added.extended.map((x) => (/^(Talent|Startausrüstung|Stufen-Block|ohne Gegenstandsseite|schon anders gesetzt)\b/.test(x) ? x : `ergänzt: ${x}`)),
+    ...it.added.choices.map((c) => `Wahl: ${choiceText(c, title, [], siblings)}`),
+    ...it.added.effects.map((e) => effectText(e, title, siblings)),
+    ...it.added.extended.map((x) => (/^(Talent|Startausrüstung|Stufen-Block|ohne Gegenstandsseite|schon anders gesetzt|Neuer Gegenstand-Baustein|Grundgegenstand)\b/.test(x) ? x : `ergänzt: ${x}`)),
   ];
 }
 
@@ -32,6 +33,9 @@ export function PasteRefreshDialog({ onClose, onOpenPlayers }: { onClose: () => 
   const [removeJunk, setRemoveJunk] = useState(false);
   const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
   const plan = useMemo(() => planRulesRepair(ws.all(), 0, { removeSuspicious: removeJunk }), [ws, removeJunk]);
+  const notes = useMemo(() => planTemporaryNotes(ws.all()), [ws]);
+  const noteOf = new Map(notes.map((n) => [n.pageId, n]));
+  const looseNotes = notes.filter((n) => !plan.some((it) => it.pageId === n.pageId));
   const title = (id: string) => ws.get(id)?.title ?? null;
   const junk = plan.flatMap((it) => it.suspicious.map((s) => `${it.title}: „${s}“`));
   const picked = new Set(pickRepairItems(plan, skipped).map((i) => i.pageId));
@@ -49,7 +53,11 @@ export function PasteRefreshDialog({ onClose, onOpenPlayers }: { onClose: () => 
 
   const run = () => {
     flushEditors();
-    const items = pickRepairItems(planRulesRepair(ws.all(), Date.now(), { removeSuspicious: removeJunk }), skipped);
+    // Vorschläge, die nur einen Satzrest nennen, ändern die Seite nicht – sie werden nicht geschrieben.
+    const items = pickRepairItems(planRulesRepair(ws.all(), Date.now(), { removeSuspicious: removeJunk }), skipped).filter((i) => {
+      const cur = ws.get(i.pageId);
+      return !cur || JSON.stringify([cur.content, cur.tabs]) !== JSON.stringify([i.page.content, i.page.tabs]);
+    });
     if (!items.length) return;
     const before = items.map((i) => ws.get(i.pageId)).filter((p): p is Page => p !== undefined);
     const applied = items.map((i) => i.page);
@@ -78,15 +86,16 @@ export function PasteRefreshDialog({ onClose, onOpenPlayers }: { onClose: () => 
   return (
     <Dialog title="Eingefügte Regeln nachbessern" onClose={onClose} width={640}>
       <div className="srd-import">
-        {plan.length === 0 ? (
+        {plan.length === 0 && looseNotes.length === 0 ? (
           <p className="dialog-text">Alles auf dem neuesten Stand – alle eingefügten Regelseiten haben, was Weltwerk heute aus ihrem Text liest.</p>
         ) : (
           <>
-            <p className="dialog-text">
+            {plan.length === 0 && <p className="dialog-text">Nichts zu ergänzen – nur Hinweise zum selbst Prüfen. Es wird nichts geändert.</p>}
+            {plan.length > 0 && <p className="dialog-text">
               {plan.length === 1 ? 'Eine eingefügte Seite bekommt' : `${plan.length.toLocaleString('de-DE')} eingefügte Seiten bekommen`}, was Weltwerk heute aus ihrem Text
               liest. Es kommt nur Fehlendes dazu – vorhandene Wahlen, Wirkungen und deine eigenen Änderungen bleiben, wie sie sind, gespeicherte Wahlen der Figuren
               bleiben gültig. Neue Wahlen erscheinen bei den Figuren als offen. Abgewählte Seiten bleiben unverändert.
-            </p>
+            </p>}
             {groups.map((g) => {
               const ids = g.items.map((i) => i.pageId);
               const all = ids.every((id) => picked.has(id));
@@ -110,6 +119,11 @@ export function PasteRefreshDialog({ onClose, onOpenPlayers }: { onClose: () => 
                             {l}
                           </div>
                         ))}
+                        {noteOf.get(it.pageId)?.effects.map((e) => (
+                          <div key={`t-${effectText(e, title)}`} className="muted">
+                            Wirkt vermutlich nur zeitweise (bleibt, bitte selbst prüfen): {effectText(e, title)}
+                          </div>
+                        ))}
                         {it.needs && !picked.has(it.needs) && <div className="muted">Braucht die Ergänzung von „{title(it.needs) ?? '?'}“ – bleibt deshalb aus.</div>}
                       </li>
                     ))}
@@ -117,6 +131,23 @@ export function PasteRefreshDialog({ onClose, onOpenPlayers }: { onClose: () => 
                 </div>
               );
             })}
+            {looseNotes.length > 0 && (
+              <div>
+                <strong>Nur Hinweise ({looseNotes.length.toLocaleString('de-DE')})</strong>
+                <ul className="srd-import-list">
+                  {looseNotes.map((n) => (
+                    <li key={n.pageId}>
+                      <strong>{n.title}</strong>
+                      {n.effects.map((e) => (
+                        <div key={effectText(e, title)} className="muted">
+                          Wirkt vermutlich nur zeitweise (bleibt, bitte im Baustein selbst prüfen): {effectText(e, title)}
+                        </div>
+                      ))}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {junk.length > 0 && (
               <label className="w1-check">
                 <input type="checkbox" checked={removeJunk} onChange={() => setRemoveJunk(!removeJunk)} />

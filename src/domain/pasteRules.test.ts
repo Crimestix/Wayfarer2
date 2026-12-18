@@ -47,7 +47,7 @@ const EN_SUBCLASS = entry({
   parts: [
     part('Kindled Fury', 3, [P('While your Rage is active, your melee weapon hits deal an extra 1d4 Fire damage. You can use this benefit a number of times equal to your Proficiency Bonus, and you regain all expended uses when you finish a Long Rest.')]),
     part('Ashen Tongue', 3, [P('You gain proficiency in the Intimidation skill, and you learn to speak, read, and write Primordial.')]),
-    part('Hearthward', 6, [P("You have Resistance to Cold damage. When a creature within 10 feet of you takes damage, you can take a Reaction to reduce that damage by 1d10. Once you use this feature, you can't use it again until you finish a Short or Long Rest.")]),
+    part('Hearthward', 6, [P("You have Resistance to Cold damage. When a creature within 10 feet of you takes damage, you can take a Reaction to reduce that damage by 1d10. After one use, you can't use it again until you finish a Short Rest or a Long Rest.")]),
     part('Smoke Stride', 10, [P('Your Speed increases by 10 feet, and you gain Darkvision with a range of 60 feet.')]),
     part('Heart of the Pyre', 14, [
       P('As a Bonus Action, you can flare the coal for 1 minute. While it burns, you shed Bright Light in a 20-foot radius. You can do this once per Long Rest.'),
@@ -131,7 +131,7 @@ const EN_FEAT = entry({
   title: 'Moss Walker',
   intro: [P(I('General Feat (Prerequisite: Level 4+)')), P('You gain the following benefits.')],
   parts: [
-    part('Ability Score Increase', null, [P(' Increase your Strength or Constitution score by 1, to a maximum of 20.')], 'lead'),
+    part('Ability Score Increase', null, [P(' Increase your Strength or Constitution score by 1, up to a maximum of 20.')], 'lead'),
     part('Soft Tread', null, [P(" Difficult Terrain made of plants doesn't cost you extra movement.")], 'lead'),
   ],
 });
@@ -196,7 +196,7 @@ const EN_CLASS = entry({
     ]),
   ],
   parts: [
-    part('Wick Sense', 1, [P('You can sense candles, lamps, and fires within 30 feet of you. You can use this feature a number of times equal to your Wisdom modifier (minimum of once), and you regain all expended uses when you finish a Long Rest.')]),
+    part('Wick Sense', 1, [P('You can sense candles, lamps, and fires within 30 feet of you. This works a number of times equal to your Wisdom modifier (minimum of once), regaining every spent use after a Long Rest.')]),
     part('Shade Step', 2, [P('As a Bonus Action, you teleport up to 15 feet to an unoccupied space you can see that is in Dim Light or Darkness.')]),
   ],
 });
@@ -208,9 +208,9 @@ describe('parseUses (B1)', () => {
     expect(parseUses('You can use this benefit a number of times equal to your Proficiency Bonus, and you regain all expended uses when you finish a Long Rest.', 'en'))
       .toMatchObject({ count: { pb: true }, rest: 'long', sure: 'sure' });
     expect(parseUses('You can do this once per Long Rest.', 'en')).toMatchObject({ count: 1, rest: 'long', sure: 'sure' });
-    expect(parseUses("Once you use this feature, you can't use it again until you finish a Short or Long Rest.", 'en')).toMatchObject({ count: 1, rest: 'short', sure: 'sure' });
+    expect(parseUses("After one use, you can't use it again until you finish a Short Rest or a Long Rest.", 'en')).toMatchObject({ count: 1, rest: 'short', sure: 'sure' });
     expect(parseUses('until you finish a Short or Long Rest', 'en')).toMatchObject({ count: 1, rest: 'short' });
-    expect(parseUses('You can use this feature a number of times equal to your Wisdom modifier (minimum of once), and you regain all expended uses when you finish a Long Rest.', 'en'))
+    expect(parseUses('This works a number of times equal to your Wisdom modifier (minimum of once), regaining every spent use after a Long Rest.', 'en'))
       .toMatchObject({ count: { ability: 'wis' }, rest: 'long', sure: 'sure' });
     expect(parseUses('You can use it twice, and you regain all expended uses when you finish a Long Rest.', 'en')).toMatchObject({ count: 2, rest: 'long' });
     expect(parseUses("Once used, this property can't be used again until the next dawn.", 'en')).toMatchObject({ count: 1, rest: 'long', sure: 'unsure' });
@@ -389,7 +389,8 @@ describe('inferRules Talent (B8)', () => {
     expect(r.prerequisite).toBe('');
     expect(r.effects).toContainEqual({ t: 'prof', what: 'skill', ids: ['nature'] });
     expect(r.effects).toContainEqual({ t: 'uses', id: 'u1', label: 'Warme Hände', count: 1, rest: 'long' });
-    expect(r.effects).toContainEqual({ t: 'action', activation: 'action', uses: 'u1' });
+    // „… erhält 1W4 temporäre Trefferpunkte“: die Aktion wird ein Knopf für temporäre TP (statt einer schlichten Aktion).
+    expect(r.effects).toContainEqual({ t: 'tempHp', dice: '1W4', activation: 'action', uses: 'u1' });
     expect(inf.parts).toEqual([]);
     survives(r);
     expect(valueOf(inf, 'feat-category')).toBe('Herkunftstalent');
@@ -470,15 +471,37 @@ describe('inferRules Hintergrund und Spezies (B9, B10)', () => {
 // ---------------------------------------------------------------- B11/B12 Gegenstand, Klasse, nichts erfinden
 
 describe('inferRules Gegenstand, Klasse, Seite (B11, B12)', () => {
-  it('Gegenstand: Art, Seltenheit, Einstimmung, Gewicht; keine Regel', () => {
+  it('Gegenstand: Art, Seltenheit, Einstimmung, Gewicht; Baustein mit Aktion einmal bis zum Morgengrauen', () => {
     const inf = inferRules(EN_ITEM);
     expect(valueOf(inf, 'item-category')).toBe('Wundersamer Gegenstand');
     expect(valueOf(inf, 'rarity')).toBe('Selten');
     expect(valueOf(inf, 'attunement')).toBe('Ja (Requires Attunement by a Bard or Cleric)');
     expect(valueOf(inf, 'weight')).toBe('2 lb.');
-    expect(inf.head).toBeNull();
+    expect(inf.head?.rule).toEqual({
+      variant: 'item', needs: 'attuned', base: null, choices: [],
+      effects: [{ t: 'uses', id: 'dawn', label: 'Einmal bis zum Morgengrauen', count: 1, rest: 'long' }, { t: 'action', activation: 'action', uses: 'dawn' }],
+    });
     expect(inf.parts).toEqual([]);
     expect(inf.consumed).toEqual([0, 2]);
+  });
+  it('Gegenstand mit Zauber: kursiver englischer Name findet die Zauberseite über den Zweitnamen; feste SG; ohne Einstimmung „angelegt“', () => {
+    const pages = [page('sp-frost', 'Frostlicht', 'spells', { aliases: ['Frost Glimmer'] }), page('sp-other', 'Glutpfeil', 'spells')];
+    const inf = inferRules(entry({
+      kind: 'item',
+      title: 'Wand of Pale Stars',
+      blocks: [
+        P(I('Wand, Uncommon')),
+        P('This wand has 5 charges. While holding it, you can expend 1 charge to cast ', I('Frost Glimmer'), ' (save DC 13) from it. The wand regains 1d4 + 1 expended charges daily at dawn.'),
+      ],
+    }), pages);
+    const r = inf.head!.rule;
+    expect(r.variant === 'item' && r.needs).toBe('equipped');
+    expect(r.effects).toContainEqual({ t: 'spellDc', spell: 'sp-frost', dc: 13 });
+    expect(r.effects.find((e) => e.t === 'spell')).toMatchObject({ spell: 'sp-frost', uses: 'charges' });
+    expect(r.effects.some((e) => e.t === 'spell' && e.spell === 'sp-other')).toBe(false);
+    survives(r);
+    // Tränke und Schriftrollen bekommen keinen Baustein.
+    expect(inferRules(entry({ kind: 'item', title: 'Draught', blocks: [P(I('Potion, Common')), P('You have Resistance to Fire damage for 1 hour.')] })).head).toBeNull();
   });
   it('Art-Zeilen deutsch und ohne Einstimmung', () => {
     expect(itemLine('Wundersamer Gegenstand, ungewöhnlich (erfordert Einstimmung)')).toEqual({ category: 'Wundersamer Gegenstand', rarity: 'ungewöhnlich', attunement: 'erfordert Einstimmung' });
@@ -800,7 +823,7 @@ describe('Schulen wie im deutschen SRD', () => {
 describe('Art-Zeile eines Gegenstands auf Deutsch', () => {
   it('Art, Seltenheit und Einstimmung wie im deutschen SRD', () => {
     expect(itemLineDe({ category: 'Wondrous Item', rarity: 'Uncommon', attunement: 'Requires Attunement' })).toEqual({ category: 'Wundersamer Gegenstand', rarity: 'Ungewöhnlich', attunement: 'Ja' });
-    expect(itemLineDe({ category: 'Armor (Plate)', rarity: 'very rare or legendary', attunement: 'Nein' })).toEqual({ category: 'Rüstung (Plate)', rarity: 'Sehr selten oder legendär', attunement: 'Nein' });
+    expect(itemLineDe({ category: 'Armor (Plate)', rarity: 'very rare or legendary', attunement: 'Nein' })).toEqual({ category: 'Rüstung (Ritterrüstung)', rarity: 'Sehr selten oder legendär', attunement: 'Nein' });
     expect(itemLineDe({ category: 'Wundersamer Gegenstand', rarity: 'ungewöhnlich', attunement: 'erfordert Einstimmung' })).toEqual({ category: 'Wundersamer Gegenstand', rarity: 'Ungewöhnlich', attunement: 'Ja' });
   });
 });
@@ -949,7 +972,7 @@ describe('Heilwirkung aus dem Text (erfundene Sätze)', () => {
 
 describe('cantripsFromText (Drittel-Zauberer ohne Spalte)', () => {
   it('englisch: Anzahl und weitere Stufen, „replace … another cantrip“ zählt nicht', () => {
-    expect(cantripsFromText('You know two cantrips of your choice from the Wizard spell list. Whenever you gain a level, you can replace one of these cantrips with another cantrip. When you reach Fighter level 10, you learn another Wizard cantrip of your choice.'))
+    expect(cantripsFromText('You know two cantrips, picked from the Wizard spell list. On each new level you may replace one of them with another cantrip. At Fighter level 10, you learn another Wizard cantrip of your choice.'))
       .toEqual({ count: 2, more: [{ level: 10, count: 1 }] });
     expect(cantripsFromText('You know three cantrips. You learn one more cantrip of your choice at Rogue levels 7 and 13.')).toEqual({ count: 3, more: [{ level: 7, count: 1 }, { level: 13, count: 1 }] });
   });
@@ -967,5 +990,63 @@ describe('parseHeal: temporäre Trefferpunkte sind keine Heilung', () => {
     expect(parseHeal('You gain Temporary Hit Points equal to 1d10 plus your Runecaller level.', 'en')).toBeNull();
     expect(parseHeal('Du erhältst temporäre Trefferpunkte in Höhe von 1W10 plus deine Runenruferstufe.', 'de')).toBeNull();
     expect(parseHeal('You regain Hit Points equal to 1d10 plus your Runecaller level.', 'en')?.heal).toEqual({ mode: 'roll', dice: '1W10', bonus: { classLevel: true } });
+  });
+});
+
+describe('Würfe aus dem Text (erfundene Sätze, P6)', () => {
+  const feature = (title: string, lang: 'en' | 'de', ...ps: string[]) => inferRules(entry({ kind: 'subclass', title: 'Hainwächter', lang, parts: [part(title, 3, ps.map((x) => P(x)))] }));
+
+  it('Vorteil auf Initiative und Fertigkeit wird Wirkung, mit Bedingung als Hinweis', () => {
+    const inf = feature('Quick Roots', 'en', 'You have Advantage on Initiative rolls.', 'You also have Advantage on Wisdom (Survival) checks made to follow tracks.');
+    const es = effectsOf(inf, 0);
+    expect(es).toContainEqual({ t: 'advantage', on: 'initiative' });
+    expect(es.find((e) => e.t === 'advantage' && e.on === 'skill')).toMatchObject({ ids: ['survival'] });
+    expect((es.find((e) => e.t === 'advantage' && e.on === 'skill') as { note?: string }).note).toContain('tracks');
+    survives(inf.parts[0]!.rule.rule);
+  });
+
+  it('Zeitweiser Vorteil („for 1 hour“) bleibt mit Bedingung, statt zu verschwinden', () => {
+    const inf = feature('Bark Hide', 'en', 'As a Bonus Action, you can harden your skin. For 1 minute, you have Advantage on Strength checks.');
+    const adv = effectsOf(inf, 0).find((e) => e.t === 'advantage');
+    expect(adv).toMatchObject({ t: 'advantage', on: 'ability', ids: ['str'] });
+    expect((adv as { note?: string }).note).toBeTruthy();
+  });
+
+  it('Todesrettungswürfe: Vorteil-Zeichen statt Hinweis für alle Rettungswürfe', () => {
+    const es = effectsOf(feature('Stubborn Sap', 'en', 'You have Advantage on Death Saving Throws.'), 0);
+    expect(es).toContainEqual({ t: 'advantage', on: 'deathSave' });
+    expect(es.some((e) => e.t === 'saveNote')).toBe(false);
+  });
+
+  it('Deutsch: Mindestwurf auf geübte Fertigkeiten, Rettungswürfe + Charisma', () => {
+    const a = effectsOf(feature('Feste Wurzel', 'de', 'Wenn du einen Attributswurf mit einer Fertigkeit machst, in der du geübt bist, kannst du einen W20-Wurf von 9 oder weniger als 10 behandeln.'), 0);
+    expect(a).toContainEqual({ t: 'rollFloor', on: 'proficientSkills', min: 10 });
+    const b = effectsOf(feature('Schutzhain', 'de', 'Du und Verbündete in 3 Metern erhalten einen Bonus in Höhe deines Charismamodifikators (mindestens +1) auf Rettungswürfe.'), 0);
+    expect(b).toContainEqual({ t: 'saveBonusAbility', ability: 'cha', saves: 'all', min: 1 });
+  });
+
+  it('Talent „Übung, schon geübt: Expertise“: Wahl mit der alten Kennung expertise', () => {
+    const inf = inferRules(entry({
+      kind: 'feat', title: 'Wacher Blick', intro: [P(I('General Feat'))],
+      parts: [part('Sharp Eye', null, [P(' Choose one of the following skills: Insight, Investigation, or Perception. You gain proficiency in that skill, and if you already have proficiency in it, you gain Expertise in it instead.')], 'lead')],
+    }));
+    const r = inf.head!.rule;
+    const c = r.choices.find((x) => x.id === 'expertise');
+    expect(c?.from).toEqual({ from: 'skills', profOrExpertise: true, only: ['insight', 'investigation', 'perception'] });
+    expect(r.choices.filter((x) => x.from.from === 'skills')).toHaveLength(1);
+    survives(r);
+  });
+
+  it('„one of these skills of your choice: A or B … already proficient … Expertise instead“: Übung oder Expertise', () => {
+    const en = inferRules(entry({
+      kind: 'feat', title: 'Mooswächter', intro: [P(I('General Feat'))],
+      parts: [part('Keen Moss', null, [P(' You gain proficiency in one of these skills of your choice: Nature or Survival. If you are already proficient in it, you gain Expertise instead.')], 'lead')],
+    })).head!.rule;
+    expect(en.choices.filter((x) => x.from.from === 'skills')).toEqual([expect.objectContaining({ count: 1, from: { from: 'skills', profOrExpertise: true, only: ['nature', 'survival'] } })]);
+    const de = inferRules(entry({
+      kind: 'feat', title: 'Mooswächter', lang: 'de', intro: [P(I('Allgemeines Talent'))],
+      parts: [part('Wacher Moosblick', null, [P(' Du wirst in einer dieser Fertigkeiten deiner Wahl geübt: Naturkunde oder Überlebenskunst. Bist du bereits geübt, erhältst du stattdessen Expertise.')], 'lead')],
+    })).head!.rule;
+    expect(de.choices.filter((x) => x.from.from === 'skills')).toEqual([expect.objectContaining({ count: 1, from: { from: 'skills', profOrExpertise: true, only: ['nature', 'survival'] } })]);
   });
 });

@@ -11811,3 +11811,22 @@ path.map-plain {
   min-height: 70px;
   height: 70px;
 }
+
+/* Einfügen: kurze Anleitung und Sammelkorb („Weiteren Text dazulegen“) */
+.paste-import-guide {
+  margin: 8px 0 0;
+  font-size: 12px;
+}
+
+.paste-import-add {
+  margin: 0 0 8px;
+  font-size: 12px;
+}
+
+.paste-import-add-field {
+  width: 100%;
+  min-height: 52px;
+  height: 52px;
+  resize: none;
+  font-size: 13px;
+}

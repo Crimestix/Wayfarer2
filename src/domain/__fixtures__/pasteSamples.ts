@@ -16,7 +16,7 @@ export const EN_HTML_SUBCLASS = `
 <h3>Level 3: Ashen Tongue</h3>
 <p>You gain proficiency in the Intimidation skill, and you learn to speak, read, and write Primordial.</p>
 <h3>Level 6: Hearthward</h3>
-<p>You have Resistance to Cold damage. When a creature within 10 feet of you takes damage, you can take a Reaction to reduce that damage by 1d10. Once you use this feature, you can't use it again until you finish a Short or Long Rest.</p>
+<p>You have Resistance to Cold damage. When a creature within 10 feet of you takes damage, you can take a Reaction to reduce that damage by 1d10. After one use, you can't use it again until you finish a Short Rest or a Long Rest.</p>
 <h3>Level 10: Smoke Stride</h3>
 <p>Your Speed increases by 10 feet, and you gain Darkvision with a range of 60 feet.</p>
 <h3>Level 14: Heart of the Pyre</h3>
@@ -103,9 +103,9 @@ Level    Proficiency Bonus    Class Features    Glimmers
 Elaris Compendium    41
 
 Level 1: Wick Sense
-You can sense candles, lamps, and fires within 30 feet of you. You can use this feature a number of
-times equal to your Wisdom modifier (minimum of once), and you regain all expended uses when you
-finish a Long Rest.
+You can sense candles, lamps, and fires within 30 feet of you. This works a number of
+times equal to your Wisdom modifier (minimum of once), regaining every spent use after a
+Long Rest.
 
 Level 2: Shade Step
 As a Bonus Action, you teleport up to 15 feet to an unoccupied space you can see that is in Dim Light
@@ -128,7 +128,7 @@ export const EN_HTML_FEAT_GENERAL = `
 <h2>Moss Walker</h2>
 <p><em>General Feat (Prerequisite: Level 4+)</em></p>
 <p>You gain the following benefits.</p>
-<p><strong><em>Ability Score Increase.</em></strong> Increase your Strength or Constitution score by 1, to a maximum of 20.</p>
+<p><strong><em>Ability Score Increase.</em></strong> Increase your Strength or Constitution score by 1, up to a maximum of 20.</p>
 <p><strong><em>Soft Tread.</em></strong> Difficult Terrain made of plants doesn't cost you extra movement.</p>
 `;
 
@@ -259,7 +259,7 @@ export const EN_DDB_SINGLE_SUBCLASS = ddbSub('Hollow Blade', `
 <h4>Level 3: Quiet Stance</h4>
 <p>You gain proficiency in the Stealth skill.</p>
 <h4>Level 7: Ringing Parry</h4>
-<p>As a Reaction, you can add 2 to your Armor Class against one attack. Once you use this feature, you can't use it again until you finish a Short or Long Rest.</p>`);
+<p>As a Reaction, you can add 2 to your Armor Class against one attack. After one use, you can't use it again until you finish a Short Rest or a Long Rest.</p>`);
 
 /** (b2) Drittel-Zauberer-Unterklasse: Zaubertabelle im Merkmal „Spellcasting“ mit zweizeiliger Kopfzeile wie bei D&D Beyond. */
 export const EN_DDB_THIRD_CASTER = `
@@ -294,7 +294,7 @@ export const EN_DDB_THIRD_CASTER_TEXT_CANTRIPS = `
 ${ddbSub('Rune Squire', `
 <p><em>Carve a few sparks into your shield.</em></p>
 <h4>Level 3: Spellcasting</h4>
-<p>You have learned to channel small sparks. <strong>Cantrips.</strong> You know two cantrips of your choice from the Wizard spell list. A new Fighter level lets you trade one of them for a different spark. At Fighter level 10, you learn one more Wizard cantrip of your choice.</p>
+<p>You have learned to channel small sparks. <strong>Cantrips.</strong> You know two cantrips, picked from the Wizard spell list. A new Fighter level lets you trade one of them for a different spark. At Fighter level 10, you learn one more Wizard cantrip of your choice.</p>
 <p><strong>Spellcasting Ability.</strong> Intelligence is your spellcasting ability for these spells.</p>
 <table>
   <thead>

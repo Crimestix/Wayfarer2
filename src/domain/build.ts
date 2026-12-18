@@ -6,8 +6,8 @@
  * Alle Pfade passen in die Gestalt, die der Dienst prüft (charDoc.isCharPath: Kleinbuchstaben vorn, höchstens drei
  * Abschnitte aus [A-Za-z0-9_-]{1,80}) – der laufende Dienst muss dafür nicht geändert werden.
  *
- * Aufstieg (Entscheidung 3) hängt nur weitere `lvl/<n>` an; die Freigabe des Spielleiters steht unter `gm/lvl`
- * (Vertrag „Aufstieg, Klassenkombination, Zauber“ in docs/charakterbau.md; Rechnungen in domain/levelUp).
+ * Aufstieg (Entscheidung 3) hängt nur weitere `lvl/<n>` an, frei bis 20 (seit 17. 12. 2026 ohne Freigabe; ein altes
+ * `gm/lvl` bleibt gespeichert) (Vertrag „Aufstieg, Klassenkombination, Zauber“ in docs/charakterbau.md; Rechnungen in domain/levelUp).
  *
  * Diese Datei: Typen, Pfade und kleine Leser. Vertrag in docs/charakterbau.md („Vertrag Charakterbau“).
  */
@@ -80,7 +80,8 @@ export const BUILTIN_CHOICES = {
  * | `equip/<Quellseite>`                   | EquipPick ('A', 'B' …, 'gold')|
  * | `equipgp/<Quellseite>`                 | Zahl: Gold, das die gewählte Startausrüstung gutgeschrieben hat (für einen späteren Wechsel) |
  * | `st/built`                             | true, sobald „Zum Bogen“ einmal gedrückt wurde |
- * | `gm/lvl`                               | Zahl 1–20: Aufstieg freigegeben bis zu dieser Charakterstufe (schreibt nur der Spielleiter) |
+ * | `hp/<n>` (n = 1 … 20)                  | Zahl ≥ 1: TP-Höchstwert insgesamt auf Stufe n, von Hand eingetragen (ersetzt die Würfe bis n; activeHpTotal); festgehalten `{max, bonus}` (bonus = TP-Anteil ohne Würfel beim Festhalten, settleHpTotalChanges) |
+ * | `gm/lvl`                               | Zahl 1–20: frühere Freigabe des Aufstiegs (schreibt nur der Spielleiter; seit 17. 12. 2026 ohne Wirkung, bleibt gespeichert) |
  *
  * `<Stufe>` einer Wahl: die Stufe, auf der sie fällt – Klassenstufe bei Klasse/Unterklasse und ihren Fähigkeiten
  * (und bei dort gewährten Talenten), sonst die Charakterstufe (Spezies, Hintergrund, Herkunftstalent: 1).
@@ -103,8 +104,11 @@ export const B = {
   /** Gold, das die gewählte Startausrüstung dieser Quelle auf st/gp gutgeschrieben hat (fehlt bei älteren Figuren). */
   equipGold: (sourcePage: string): string => `equipgp/${sourcePage}`,
   built: 'st/built',
-  /** Freigabe des Aufstiegs: höchste Charakterstufe, die der Spieler selbst erreichen darf (nur Spielleiter). */
+  /** Frühere Freigabe des Aufstiegs (nur Spielleiter); bleibt gespeichert, begrenzt seit 17. 12. 2026 nichts mehr. */
   release: 'gm/lvl',
+  /** TP-Höchstwert insgesamt auf Stufe n (Wunsch 17. 12. 2026, wie „Trefferpunkte überschreiben“ bei D&D Beyond): ersetzt
+   * die Würfe der Stufen 1 … n; spätere Stufen kommen wieder mit Wurf dazu. Siehe activeHpTotal. */
+  hpTotal: (n: number): string => `hp/${n}`,
 } as const;
 
 /** Vorsatz der Pfade, die nur der Spielleiter schreibt (der Dienst lehnt sie von Spielern ab: playerTable.acceptPush). */
@@ -138,7 +142,8 @@ export type BuildPath =
   | { kind: 'abilityRolls' }
   | { kind: 'choice'; source: string; choice: string; level: number; inst?: string }
   | { kind: 'equip'; source: string }
-  | { kind: 'release' };
+  | { kind: 'release' }
+  | { kind: 'hpTotal'; n: number };
 
 const isAbility = (x: string): x is AbilityKey => (ABILITY_KEYS as readonly string[]).includes(x);
 const posInt = (x: string | undefined): number | null => (x && /^[1-9][0-9]{0,2}$/.test(x) ? Number(x) : null);
@@ -153,6 +158,10 @@ export function parseBuildPath(path: string): BuildPath | null {
   if (p[0] === 'lvl' && p.length === 2) {
     const n = posInt(p[1]);
     return n ? { kind: 'level', n } : null;
+  }
+  if (p[0] === 'hp' && p.length === 2) {
+    const n = posInt(p[1]);
+    return n && n <= MAX_LEVEL ? { kind: 'hpTotal', n } : null;
   }
   if (p[0] === 'sub' && p.length === 2 && p[1]) return { kind: 'subclass', classPage: p[1] };
   if (p[0] === 'abil' && p.length === 2 && p[1]) {
@@ -187,8 +196,12 @@ export interface BuildView {
   equip: Record<string, EquipPick>;
   /** „Zum Bogen“ wurde einmal gedrückt (danach zeigt die App beim Öffnen den Bogen). */
   built: boolean;
-  /** Freigabe des Spielleiters (`gm/lvl`): Aufstieg bis zu dieser Charakterstufe; null = keine Freigabe. */
+  /** Frühere Freigabe des Spielleiters (`gm/lvl`), nur noch gelesen, begrenzt nichts mehr; null = keine. */
   released: number | null;
+  /** Eingetragene TP-Höchstwerte insgesamt: Stufe → Zahl (`hp/<n>`; es gilt activeHpTotal). */
+  hpTotals: Record<number, number>;
+  /** Festgehaltener Anteil ohne Würfel je eingetragenem Wert (`hp/<n>` als `{max, bonus}`); fehlt = noch nicht festgehalten. */
+  hpTotalBonus: Record<number, number>;
 }
 
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
@@ -201,7 +214,7 @@ function levelEntry(v: Json): LevelEntry | null {
 
 /** Die Wahlen aus den Einträgen. Rein; Unbekanntes bleibt in den Einträgen und wird hier nur übergangen. */
 export function buildView(e: CharEntries): BuildView {
-  const view: BuildView = { levels: [], subclasses: {}, species: null, background: null, method: null, base: {}, bonus: {}, rolls: [], choices: {}, equip: {}, built: e[B.built]?.v === true, released: null };
+  const view: BuildView = { levels: [], subclasses: {}, species: null, background: null, method: null, base: {}, bonus: {}, rolls: [], choices: {}, equip: {}, built: e[B.built]?.v === true, released: null, hpTotals: {}, hpTotalBonus: {} };
   const levels = new Map<number, LevelEntry>();
   for (const [path, entry] of Object.entries(e)) {
     const p = parseBuildPath(path);
@@ -245,10 +258,81 @@ export function buildView(e: CharEntries): BuildView {
       case 'release':
         if (isNum(v) && v >= 1) view.released = Math.min(MAX_LEVEL, Math.floor(v));
         break;
+      case 'hpTotal':
+        if (isNum(v) && v >= 1) view.hpTotals[p.n] = Math.round(v);
+        else if (isObj(v) && isNum(v['max']) && v['max'] >= 1) {
+          view.hpTotals[p.n] = Math.round(v['max']);
+          if (isNum(v['bonus'])) view.hpTotalBonus[p.n] = Math.round(v['bonus']);
+        }
+        break;
     }
   }
   for (let n = 1; levels.has(n); n++) view.levels.push(levels.get(n)!);
   return view;
+}
+
+/**
+ * Der geltende TP-Höchstwert insgesamt: der eingetragene der höchsten Stufe, die die Figur hat (`hp/<n>` mit n ≤
+ * Charakterstufe); null = keiner (dann zählen die Würfe). Er ersetzt die Würfe der Stufen 1 … upTo samt der Boni, die
+ * damals galten; spätere Stufen kommen mit Wurf dazu. Solange er nicht festgehalten ist (`bonus` fehlt: Bau oder
+ * Aufstieg noch nicht „Fertig“), gilt er für die Figur, wie sie jetzt dasteht; festgehalten wirken spätere
+ * Änderungen an Kon (Gegenstand, Zusatzbonus, Talent …) wie gewohnt auf alle Stufen (deriveCharacter, Vertrag in
+ * docs/charakterbau.md, „TP-Höchstwert insgesamt“).
+ */
+export function activeHpTotal(v: Pick<BuildView, 'levels' | 'hpTotals'> & Partial<Pick<BuildView, 'hpTotalBonus'>>): { max: number; upTo: number; bonus?: number } | null {
+  for (let n = Math.min(v.levels.length, MAX_LEVEL); n >= 1; n--) {
+    const max = v.hpTotals[n];
+    if (max === undefined) continue;
+    const bonus = v.hpTotalBonus?.[n];
+    return bonus === undefined ? { max, upTo: n } : { max, upTo: n, bonus };
+  }
+  return null;
+}
+
+/** Stufe, bis zu der ein eingetragener TP-Höchstwert die Würfe ersetzt (0 = keiner). */
+export const hpCoveredUpTo = (v: Pick<BuildView, 'levels' | 'hpTotals'>): number => activeHpTotal(v)?.upTo ?? 0;
+
+/**
+ * TP-Höchstwert insgesamt eintragen (für die jetzige Charakterstufe, `hp/<Stufe>`) bzw. mit null zurücknehmen (nur
+ * der geltende wird Grabstein – ein früherer gilt dann wieder, sonst die Würfe; sie bleiben immer gespeichert).
+ * Eingetragene Werte höherer Stufen (von einer zurückgenommenen Stufe) gehen mit weg, damit sie später nicht
+ * unerwartet gelten. Ganze Zahl 1–9999; ohne Klasse nichts. `bonus` (TP-Anteil ohne Würfel der Figur jetzt,
+ * Derived.hp.bonus) hält den Wert gleich fest – für den fertigen Bogen; ohne ihn hält „Fertig“ ihn fest.
+ */
+export function hpTotalChanges(e: CharEntries, max: number | null, bonus?: number): CharChanges {
+  const v = buildView(e);
+  const level = v.levels.length;
+  if (level < 1) return {};
+  const out: CharChanges = {};
+  if (max === null || !Number.isFinite(max)) {
+    const active = activeHpTotal(v);
+    if (active) out[B.hpTotal(active.upTo)] = null;
+    return out;
+  }
+  const value = Math.max(1, Math.min(9999, Math.round(max)));
+  const fixed = bonus !== undefined && Number.isFinite(bonus) ? Math.round(bonus) : undefined;
+  if (fixed !== undefined) {
+    if (v.hpTotals[level] !== value || v.hpTotalBonus[level] !== fixed) out[B.hpTotal(level)] = { max: value, bonus: fixed };
+  } else if (v.hpTotals[level] !== value) out[B.hpTotal(level)] = value;
+  return { ...out, ...staleHpTotalChanges(e, level) };
+}
+
+/** Grabsteine für eingetragene TP-Höchstwerte oberhalb von Stufe `level` (nach dem Zurücknehmen von Stufen). */
+export function staleHpTotalChanges(e: CharEntries, level: number): CharChanges {
+  const out: CharChanges = {};
+  for (const n of Object.keys(buildView(e).hpTotals).map(Number)) if (n > level) out[B.hpTotal(n)] = null;
+  return out;
+}
+
+/** Einträge der Figur bis Stufe `n` (höhere `lvl/*` fallen weg; alles andere bleibt). */
+export function entriesUpTo(e: CharEntries, n: number): CharEntries {
+  const out: CharEntries = {};
+  for (const [path, entry] of Object.entries(e)) {
+    const m = /^lvl\/([1-9][0-9]{0,2})$/.exec(path);
+    if (m && Number(m[1]) > n) continue;
+    out[path] = entry;
+  }
+  return out;
 }
 
 /** Charakterstufe = Anzahl der lückenlosen Stufen (0 = noch keine Klasse gewählt). */

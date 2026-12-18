@@ -1,23 +1,19 @@
 /*
- * Freigabe des Aufstiegs und „Stufe hinzufügen“ in Weltwerk (UI-A, Vorsatz lr-). Ruhig: nur Gold am Gewählten, Übergänge
+ * Stufe je Figur und „Stufe hinzufügen“ in Weltwerk (UI-A, Vorsatz lr-). Ruhig: nur Gold am Gewählten, Übergänge
  * wie in der Spieler-App (160/200 ms, nur opacity und transform).
  */
 
-.lr-release {
+.lr-check {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--text-3);
+  gap: 6px;
+  cursor: pointer;
 }
 
 .lr-text {
+  font-size: 12px;
   color: var(--text-2);
   white-space: nowrap;
-}
-
-.lr-release.lr-on .lr-text {
-  color: var(--text);
 }
 
 .lr-select {
@@ -33,14 +29,6 @@
 
 .lr-select:focus {
   border-color: var(--gold-line, var(--line-strong));
-}
-
-.lr-release.lr-on .lr-select {
-  border-color: var(--gold-line, var(--line-strong));
-}
-
-.lr-compact {
-  flex-wrap: wrap;
 }
 
 .lr-add {
@@ -103,23 +91,13 @@
   border-left: 2px solid var(--line-strong);
 }
 
-/* „Spieler am Tisch“: Freigabe je Figur und für alle, ruhiger Abstand vor „Gezeigt“ (UA7). */
+/* „Spieler am Tisch“: Stufe je Figur, ruhiger Abstand vor „Gezeigt“ (UA7). */
 
 .lr-char {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-}
-
-.lr-all {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin: 6px 0 2px;
-  font-size: 12px;
-  color: var(--text-2);
 }
 
 .pl-section.lr-gap {

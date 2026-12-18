@@ -7,11 +7,13 @@ import { reviveRuleBlock, SKILL_KEYS, type RuleBlock } from './ruleBlocks';
 import { buildRulesPackage, rulesLookup } from './rulesPackage';
 import { stampChanges, type CharChanges } from './sheet';
 import {
-  checkSrdLinks, collectSrdRefs, ownSrdIds, SRD_CATEGORIES, SRD_FORMAT, srdNameSlug, validateSrdFile, validateSrdStructure,
+  checkSrdLinks, collectSrdRefs, ownSrdIds, SRD_CATEGORIES, SRD_FORMAT, srdNameSlug, srdPageId, validateSrdFile, validateSrdStructure,
   type SrdClass, type SrdEntry, type SrdStructure,
 } from './srdFormat';
 import { canonical, planSrdImport, srdPageHash, untouchedSinceImport, type SrdSnapshot } from './srdImport';
 import { planRuleBackfill, srdRuleBlocks, srdRuleForPage, validateSrdRules } from './srdRules';
+import { srdItemRule } from './srdItems';
+import { SRD_SUPERSEDED } from './srdSuperseded';
 import { SKILLS } from './sheet';
 import type { DocNode, Page } from './types';
 
@@ -364,7 +366,56 @@ describe('Regelbausteine nachtragen: frühere Hinweise werden rechenbar (Wachsam
         { t: 'action', activation: 'bonus', uses: 'lay-on-hands' },
       ],
     },
+    { page: 'srd521-classes-rogue--thief--second-story-work', block: 'srd521-classes-rogue--thief--second-story-work-rule', old: [] },
+    {
+      page: 'srd521-classes-ranger--roving',
+      block: 'srd521-classes-ranger--roving-rule',
+      old: [{ t: 'speed', mode: 'walk', meters: 3, op: 'add' }, { t: 'note', text: 'Klettern und Schwimmen so schnell wie die Bewegungsrate; nicht in schwerer Rüstung.' }],
+    },
   ];
+
+  it('Schauerliche Anrufungen: eine unbearbeitete Liste bekommt die Wirkungen ihrer Möglichkeiten (Stand bis 0.1.26 und danach)', () => {
+    const PAGE = 'srd521-classes-warlock--eldritch-invocations';
+    const BLOCK = `${PAGE}-rule`;
+    const fresh = pageById.get(PAGE)!;
+    /** Möglichkeiten wie in einem früheren Stand: `keep` behält Gabe der Tiefen samt Schwimmbewegung (Stand nach 0.1.26). */
+    const strip = (p: Page, keep: boolean): Page => {
+      const visit = (n: DocNode): DocNode => {
+        const data = n.attrs?.['data'] as { kind?: string; id?: string; rule?: { choices?: { from?: { options?: { id: string; effects: unknown[]; choices?: unknown[] }[] } }[] } } | undefined;
+        if (n.type === 'wwBlock' && data?.kind === 'rule' && data.id === BLOCK) {
+          const rule = JSON.parse(JSON.stringify(data.rule)) as typeof data.rule;
+          for (const c of rule?.choices ?? [])
+            for (const o of c.from?.options ?? []) {
+              if (keep && o.id === 'gabe-der-tiefen') o.effects = [{ t: 'speedEqual', mode: 'swim', factor: 1 }];
+              else o.effects = [];
+              delete o.choices;
+            }
+          return { ...n, attrs: { ...n.attrs, data: { ...data, rule } } };
+        }
+        return n.content ? { ...n, content: n.content.map(visit) } : n;
+      };
+      return { ...p, content: visit(p.content) };
+    };
+    for (const keep of [false, true]) {
+      expect(canonical(strip(fresh, keep).content)).not.toBe(canonical(fresh.content));
+      const [it] = planRuleBackfill([strip(fresh, keep)], snapshot, structure, 9);
+      expect(it?.patched).toEqual([BLOCK]);
+      expect(canonical(it?.page.content)).toBe(canonical(fresh.content));
+      expect(planRuleBackfill([it!.page], snapshot, structure, 10)).toEqual([]);
+    }
+    // Eine selbst bearbeitete Möglichkeit (hier: Hexensicht mit eigenem Hinweis) verhindert das Ergänzen.
+    const own = strip(fresh, false);
+    const mark = (n: DocNode): DocNode => {
+      const data = n.attrs?.['data'] as { kind?: string; id?: string; rule?: { choices?: { from?: { options?: { id: string; effects: unknown[] }[] } }[] } } | undefined;
+      if (n.type === 'wwBlock' && data?.kind === 'rule' && data.id === BLOCK) {
+        const rule = JSON.parse(JSON.stringify(data.rule)) as typeof data.rule;
+        for (const c of rule?.choices ?? []) for (const o of c.from?.options ?? []) if (o.id === 'hexensicht') o.effects = [{ t: 'note', text: 'eigener Hinweis' }];
+        return { ...n, attrs: { ...n.attrs, data: { ...data, rule } } };
+      }
+      return n.content ? { ...n, content: n.content.map(mark) } : n;
+    };
+    expect(planRuleBackfill([{ ...own, content: mark(own.content) }], snapshot, structure, 11)).toEqual([]);
+  });
 
   it('unbearbeitete alte Fassung bekommt die neuen Wirkungen, sonst bleibt die Seite gleich; zweiter Lauf ändert nichts', () => {
     for (const c of cases) {
@@ -485,5 +536,203 @@ describe('Magische Gegenstände des SRD: Baustein nach dem Werte-Block, wirkt am
     expect(deriveCharacter(lookup, worn).values.ac).toBe(ac + 1);
     const amu = apply(e, { [P.item('a', 'ref')]: 'srd521-magicItems-amulet-of-health', [P.item('a', 'name')]: 'Amulett', [P.item('a', 'eq')]: true, [P.item('a', 'att')]: true });
     expect(deriveCharacter(lookup, amu).abilities.con.total).toBe(19);
+  });
+});
+
+// ---------------------------------------------------------------- P2: Nutzungen, Aktionen, feste Wirkungen, Merkmalszauber
+
+describe('SRD rechnet mehr: Nutzungen, Aktionsarten, feste Wirkungen und Merkmalszauber', () => {
+  const levelsUpTo = (cls: string, to: number): CharChanges[] => Array.from({ length: to - 1 }, (_, i) => ({ [B.level(i + 2)]: { cls, hp: 5 } }));
+  const figure = (cls: string, level: number, more: CharChanges = {}): CharEntries => apply({}, chooseClassChanges({}, cls), ...levelsUpTo(cls, level), more);
+  const use = (d: ReturnType<typeof deriveCharacter>, id: string) => d.play.uses.find((u) => u.id === id);
+  const action = (d: ReturnType<typeof deriveCharacter>, title: string) => d.play.actions.find((a) => a.title === title);
+
+  it('Barbar 14 (Berserker): Vergeltung als Reaktion, Einschüchternde Präsenz einmal je Langer Rast als Bonusaktion, Urwissen als Fertigkeitswahl', () => {
+    const BAR = 'srd521-classes-barbarian';
+    const d = deriveCharacter(lookup, figure(BAR, 14, { [B.subclass(BAR)]: `${BAR}--path-of-the-berserker` }));
+    expect(d.level).toBe(14);
+    expect(use(d, 'intimidating-presence')).toMatchObject({ max: 1, rest: 'long' });
+    expect(action(d, 'Einschüchternde Präsenz')).toMatchObject({ activation: 'bonus', usesId: 'intimidating-presence' });
+    expect(action(d, 'Vergeltung')?.activation).toBe('reaction');
+    const primal = choicesAt(d, `${BAR}--primal-knowledge`, 'primal-skill', 3)[0];
+    expect(primal?.options.map((o) => o.id).sort()).toEqual(['animal-handling', 'athletics', 'intimidation', 'nature', 'perception', 'survival']);
+    // Kampfrausch rechnet weiter wie bisher.
+    expect(use(d, 'rage')).toMatchObject({ rest: 'long', shortRegain: 1 });
+  });
+
+  it('Kleriker 10 (Leben): Göttliche Intervention einmal je Langer Rast, Leben erhalten verbraucht Göttliche Macht, Gesegnete Schläge als Wahl', () => {
+    const CLE = 'srd521-classes-cleric';
+    const d = deriveCharacter(lookup, figure(CLE, 10, { [B.subclass(CLE)]: `${CLE}--life-domain` }));
+    expect(use(d, 'divine-intervention')).toMatchObject({ max: 1, rest: 'long' });
+    expect(action(d, 'Göttliche Intervention')).toMatchObject({ activation: 'action', usesId: 'divine-intervention' });
+    expect(action(d, 'Leben erhalten')).toMatchObject({ activation: 'action', usesId: 'channel-divinity' });
+    expect(use(d, 'channel-divinity')?.max).toBeGreaterThanOrEqual(2);
+    const strikes = choicesAt(d, `${CLE}--blessed-strikes`, 'blessed-strikes', 7)[0];
+    expect(strikes?.options.map((o) => o.id)).toEqual(['divine-strike', 'potent-spellcasting']);
+  });
+
+  it('Druide 10 (Zirkel des Landes): Schutz der Natur gibt Immunität gegen Vergiftet und die Resistenz des gewählten Landes; Nutzungen', () => {
+    const DRU = 'srd521-classes-druid';
+    const WARD = `${DRU}--circle-of-the-land--natures-ward`;
+    let e = figure(DRU, 10, { [B.subclass(DRU)]: `${DRU}--circle-of-the-land` });
+    let d = deriveCharacter(lookup, e);
+    expect(d.play.defenses).toContainEqual(expect.objectContaining({ kind: 'condition', key: 'poisoned' }));
+    expect(d.resist.some((r) => r.damage === 'cold')).toBe(false);
+    e = apply(e, { [B.choice(WARD, 'ward', 10)]: ['polares-land'] });
+    d = deriveCharacter(lookup, e);
+    expect(d.resist).toContainEqual({ damage: 'cold', immune: false });
+    expect(use(d, 'natural-recovery')).toMatchObject({ max: 1, rest: 'long' });
+    expect(use(d, 'natural-recovery-spell')).toMatchObject({ max: 1, rest: 'long' });
+    expect(use(d, 'wild-resurgence')?.max).toBe(1);
+    expect(action(d, 'Heiligtum der Natur')).toBeUndefined(); // erst ab Stufe 14
+    expect(action(d, 'Wilder Gefährte')).toMatchObject({ activation: 'action', usesId: 'wild-shape' });
+  });
+
+  it('Zwerg: Vorteil gegen Vergiftet, Giftresistenz, Steingespür so oft wie der Übungsbonus als Bonusaktion', () => {
+    const e = apply({}, chooseClassChanges({}, 'srd521-classes-fighter'), { [B.species]: 'srd521-species-dwarf' });
+    const d = deriveCharacter(lookup, e);
+    expect(d.play.saveNotes).toContainEqual(expect.objectContaining({ abilities: 'all', text: 'Vorteil gegen den Zustand Vergiftet' }));
+    expect(d.resist).toContainEqual({ damage: 'poison', immune: false });
+    expect(use(d, 'stonecunning')).toMatchObject({ max: 2, rest: 'long', by: { pb: true } });
+    expect(action(d, 'Steingespür')).toMatchObject({ activation: 'bonus', usesId: 'stonecunning' });
+  });
+
+  it('Elf (Hochelf) 5: Feenblut, Zauber der 3. und 5. Stufe immer vorbereitet mit je einer Nutzung ohne Platz', () => {
+    const WIZ = 'srd521-classes-wizard';
+    const e = apply(figure(WIZ, 5), { [B.species]: 'srd521-species-elf' }, { [B.choice('srd521-species-elf', 'lineage', 1)]: ['hochelf'] });
+    const d = deriveCharacter(lookup, e);
+    expect(d.play.saveNotes).toContainEqual(expect.objectContaining({ text: 'Vorteil gegen den Zustand Bezaubert' }));
+    const spell = (slug: string) => d.spells.find((s) => s.page === `srd521-spells-${slug}`);
+    expect(spell('detect-magic')?.usesId).toBeDefined();
+    expect(spell('misty-step')?.usesId).toBeDefined();
+    expect(use(d, 'lineage-3')).toMatchObject({ max: 1, rest: 'long' });
+    expect(use(d, 'lineage-5')).toMatchObject({ max: 1, rest: 'long' });
+    // Auf Stufe 2 gibt es beides noch nicht.
+    const low = deriveCharacter(lookup, apply(figure(WIZ, 2), { [B.species]: 'srd521-species-elf' }, { [B.choice('srd521-species-elf', 'lineage', 1)]: ['hochelf'] }));
+    expect(use(low, 'lineage-3')).toBeUndefined();
+    expect(low.spells.some((s) => s.page === 'srd521-spells-misty-step')).toBe(false);
+  });
+
+  it('Riesische Abstammung: jede Möglichkeit zählt ihre Nutzungen unter eigener Kennung; Talent und Gabe: Eingeweihter der Magie, Schicksal', () => {
+    const e = apply({}, chooseClassChanges({}, 'srd521-classes-fighter'), { [B.species]: 'srd521-species-goliath' }, { [B.choice('srd521-species-goliath', 'ancestry', 1)]: ['wolkensprung-wolkenriese'] });
+    const d = deriveCharacter(lookup, e);
+    expect(use(d, 'giant-cloud')).toMatchObject({ max: 2, by: { pb: true } });
+    expect(use(d, 'giant-stone')).toBeUndefined();
+    expect(d.play.actions.find((a) => a.usesId === 'giant-cloud')?.activation).toBe('bonus');
+    const feat = (slug: string) => {
+      const f = entries('feats').find((x) => x.id.endsWith(`:${slug}`));
+      return f?.category === 'feats' ? head(f.rules) : undefined;
+    };
+    const mi = feat('magic-initiate');
+    expect(mi?.choices.find((c) => c.id === 'spell')?.from).toMatchObject({ uses: 'magic-initiate' });
+    expect(mi?.effects).toContainEqual({ t: 'uses', id: 'magic-initiate', label: 'Ohne Zauberplatz', count: 1, rest: 'long' });
+    const fate = feat('boon-of-fate');
+    expect(fate?.effects).toContainEqual({ t: 'uses', id: 'improve-fate', label: 'Schicksal verbessern', count: 1, rest: 'short' });
+  });
+
+  it('Freigabepaket liefert die neuen Zähler und Aktionen mit (Seiten der Merkmale)', () => {
+    const page = lookup.page('srd521-classes-barbarian--path-of-the-berserker--intimidating-presence');
+    const effects = page?.rules.flatMap((r) => r.rule.effects) ?? [];
+    expect(effects).toContainEqual(expect.objectContaining({ t: 'uses', id: 'intimidating-presence' }));
+    expect(effects).toContainEqual(expect.objectContaining({ t: 'action', activation: 'bonus' }));
+    const dwarf = lookup.page('srd521-species-dwarf');
+    expect(dwarf?.rules.flatMap((r) => r.rule.effects)).toContainEqual(expect.objectContaining({ t: 'uses', id: 'stonecunning' }));
+  });
+});
+
+describe('Gemerkte frühere Stände (srdSuperseded): Nachtragen ergänzt nur Unbearbeitetes', () => {
+  /** SRD-Regelbaustein (Datenstand-Form) zu einem Schlüssel aus srdSuperseded.ts. */
+  const srdRuleOf = (key: string): RuleBlock | undefined => {
+    const [id, slug] = key.split('#') as [string, string | undefined];
+    for (const c of SRD_CATEGORIES)
+      for (const e of entries(c)) {
+        const all: { id: string; rules?: { rule: RuleBlock; slug?: string }[] }[] = [e, ...(e.category === 'classes' ? [...e.features, ...e.subclasses.flatMap((s) => [s, ...s.features])] : [])];
+        const hit = all.find((x) => x.id === id);
+        // Gegenstände: Baustein aus Text und Art-Zeile (srdItems), nicht aus dem Datenstand.
+        if (hit && e.category === 'magicItems') return srdItemRule(e) ?? undefined;
+        if (hit) return hit.rules?.find((r) => r.slug === slug)?.rule;
+      }
+    return undefined;
+  };
+  /** Seite mit dem Baustein in einem früheren Stand (wie damals übernommen). */
+  const withOld = (key: string, old: { effects: unknown[]; choices: unknown[] }, edit?: (r: Record<string, unknown>) => void): { page: Page; block: string } => {
+    const [id, slug] = key.split('#') as [string, string | undefined];
+    const pageId = srdPageId(id);
+    const block = slug ? `${pageId}-rule-${slug}` : `${pageId}-rule`;
+    const srd = srdRuleOf(key)!;
+    const rule = srdRuleForPage({ ...srd, effects: old.effects, choices: old.choices } as RuleBlock) as unknown as Record<string, unknown>;
+    edit?.(rule);
+    const visit = (n: DocNode): DocNode => {
+      const data = n.attrs?.['data'] as { kind?: string; id?: string } | undefined;
+      if (n.type === 'wwBlock' && data?.kind === 'rule' && data.id === block) return { ...n, attrs: { ...n.attrs, data: { ...data, rule } } };
+      return n.content ? { ...n, content: n.content.map(visit) } : n;
+    };
+    const p = pageById.get(pageId)!;
+    // Wie damals übernommen und seitdem nicht angefasst: Prüfsumme passt zum Inhalt.
+    const page: Page = { ...p, content: visit(p.content) };
+    return { page: page.origin ? { ...page, origin: { ...page.origin, hash: srdPageHash(page) } } : page, block };
+  };
+
+  it('ein leerer früherer Stand mit gefülltem Nachfolger: auf einer bearbeiteten Seite bleibt der Baustein leer', () => {
+    const key = 'srd-5.2.1:classes:barbarian/path-of-the-berserker/intimidating-presence';
+    const states = SRD_SUPERSEDED[key]!;
+    expect(states[0]).toEqual({ effects: [], choices: [] });
+    const { page, block } = withOld(key, states[0]!);
+    // Unberührt seit der Übernahme: wird ergänzt.
+    expect(planRuleBackfill([page], snapshot, structure, 9)[0]?.patched).toEqual([block]);
+    // Der Spielleiter hat die Seite bearbeitet (z. B. den Baustein selbst geleert): bleibt leer.
+    const touched: Page = { ...page, origin: { ...page.origin!, hash: 'anders' } };
+    expect(planRuleBackfill([touched], snapshot, structure, 9)[0]?.patched ?? []).not.toContain(block);
+    // Ein gefüllter früherer Stand wird auch auf einer bearbeiteten Seite ergänzt.
+    const later = withOld(key, states[1]!);
+    expect(planRuleBackfill([{ ...later.page, origin: { ...later.page.origin!, hash: 'anders' } }], snapshot, structure, 9)[0]?.patched).toEqual([later.block]);
+  });
+
+  it('jeder gemerkte Stand wird ergänzt (genau wie eine neue Übernahme), ein bearbeiteter bleibt; zweiter Lauf ändert nichts', () => {
+    const keys = Object.keys(SRD_SUPERSEDED);
+    expect(keys.length).toBeGreaterThanOrEqual(60);
+    for (const key of keys) {
+      for (const old of SRD_SUPERSEDED[key]!) {
+        const { page, block } = withOld(key, old);
+        const fresh = pageById.get(page.id)!;
+        expect(canonical(page.content), key).not.toBe(canonical(fresh.content));
+        const [it] = planRuleBackfill([page], snapshot, structure, 9);
+        expect(it?.patched, key).toEqual([block]);
+        expect(canonical(it?.page.content), key).toBe(canonical(fresh.content));
+        expect(planRuleBackfill([it!.page], snapshot, structure, 10), key).toEqual([]);
+        // Selbst bearbeitet (eigener Hinweis dazu): bleibt, wie er ist.
+        const own = withOld(key, old, (r) => {
+          r['effects'] = [...(r['effects'] as unknown[]), { t: 'note', text: 'eigener Hinweis' }];
+        });
+        expect(planRuleBackfill([own.page], snapshot, structure, 9), key).toEqual([]);
+      }
+    }
+  }, 60_000);
+
+  it('Zauberwirken des Magiers: alte Fassung ohne Zauberbuch bekommt die Wahl, der Stufen-Block die Spalte Zauberbuch', () => {
+    const WIZ = 'srd521-classes-wizard';
+    const SC = `${WIZ}--spellcasting`;
+    const dropBook = (n: DocNode): DocNode => {
+      const data = n.attrs?.['data'] as { kind?: string; id?: string; rule?: { choices: { id: string }[] }; levels?: { columns: { id: string }[]; rows: { cells: Record<string, unknown> }[] } } | undefined;
+      if (n.type === 'wwBlock' && data?.kind === 'rule' && data.id === `${SC}-rule`)
+        return { ...n, attrs: { ...n.attrs, data: { ...data, rule: { ...data.rule, choices: data.rule!.choices.filter((c) => c.id !== 'spellbook') } } } };
+      if (n.type === 'wwBlock' && data?.kind === 'levels' && data.levels) {
+        const levels = JSON.parse(JSON.stringify(data.levels)) as NonNullable<typeof data.levels>;
+        levels.columns = levels.columns.filter((c) => c.id !== 'srd521-c-spellbook');
+        for (const r of levels.rows) delete r.cells['srd521-c-spellbook'];
+        return { ...n, attrs: { ...n.attrs, data: { ...data, levels } } };
+      }
+      return n.content ? { ...n, content: n.content.map(dropBook) } : n;
+    };
+    const cls = pageById.get(WIZ)!;
+    const sc = pageById.get(SC)!;
+    const oldCls = { ...cls, content: dropBook(cls.content) };
+    const oldSc = { ...sc, content: dropBook(sc.content) };
+    expect(canonical(oldCls.content)).not.toBe(canonical(cls.content));
+    const items = planRuleBackfill([oldCls, oldSc], snapshot, structure, 9);
+    expect(items.map((i) => i.patched)).toEqual([[`${WIZ}-levels`], [`${SC}-rule`]]);
+    expect(canonical(items[0]!.page.content)).toBe(canonical(cls.content));
+    expect(canonical(items[1]!.page.content)).toBe(canonical(sc.content));
+    expect(planRuleBackfill(items.map((i) => i.page), snapshot, structure, 10)).toEqual([]);
   });
 });

@@ -9,7 +9,9 @@ import './Actions.css';
 import { Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { actionsView, attackNotes, damageRollExpr, hitRollExpr, ownEntries, playCtx, type ActionItem, type AttackItem } from '../../domain/sheetActions';
-import { ACTION_FILTERS, type ActionFilter } from '../../domain/sheetPlay';
+import { ACTION_FILTERS, healButtonLabel, type ActionFilter, type ResourceRow } from '../../domain/sheetPlay';
+import type { CharChanges } from '../../domain/sheet';
+import { initiativePlan, optionUsePlan, refillPlan, refillVia, undoChanges, type ResourcePlan } from '../../domain/sheetResources';
 import { Boxes, restLabel } from '../parts/common';
 import type { PartProps, SheetCtx } from '../parts/types';
 import { OwnPanel, type OwnOpen } from './AttackPanel';
@@ -21,6 +23,24 @@ export function Actions({ s }: PartProps) {
   const owns = useMemo(() => ownEntries(s.entries), [s.entries]);
   const view = actionsView(s.play, owns, ctx, filter);
   const penalty = s.play.conditions.d20Penalty;
+  // Letzter Knopf mit Vorrat (Einsetzen, Zurückholen, Auffüllen): „Rückgängig“ stellt die Werte von vorher wieder her.
+  const [undo, setUndo] = useState<{ text: string; changes: CharChanges } | null>(null);
+  const apply = (plan: ResourcePlan, text: string) => {
+    if (!Object.keys(plan.changes).length) {
+      if (plan.hints.length) setUndo({ text: plan.hints.join(' '), changes: {} });
+      return;
+    }
+    setUndo({ text: [text, ...plan.hints].join(' '), changes: undoChanges(s.entries, plan.changes) });
+    s.commit(plan.changes);
+  };
+  const resButton = (r: ResourceRow) => {
+    if (r.kind === 'recover') return { label: 'Plätze zurückholen …', go: () => s.open({ kind: 'resource', key: r.key, title: r.title }) };
+    if (r.kind === 'convert') return { label: 'Umwandeln …', go: () => s.open({ kind: 'resource', key: r.key, title: r.title }) };
+    if (r.kind === 'initiative') return { label: `Initiative: auf ${r.refillTo}`, go: () => apply(initiativePlan(r), `${r.target.label} aufgefüllt (${r.title}).`), off: r.target.max - r.target.used >= r.refillTo };
+    // Zurückholen mit einem Platz: Platz im Fenster wählen; mit einem anderen Vorrat gleich hier.
+    if (r.slotMin !== undefined) return { label: `Zurückholen (${refillVia(r)}) …`, go: () => s.open({ kind: 'resource', key: r.key, title: r.title }), off: r.target.used <= 0 };
+    return { label: `Zurückholen (${refillVia(r)})`, go: () => apply(refillPlan(r, s.play), `${r.target.label} zurückgeholt.`), off: r.target.used <= 0 };
+  };
 
   const openItem = (a: ActionItem) => {
     if (a.ownId) return setOwn({ id: a.ownId, kind: 'action' });
@@ -43,6 +63,27 @@ export function Actions({ s }: PartProps) {
           </button>
         ))}
       </div>
+
+      {undo && (
+        <p className="cs-muted cs-act-undo" aria-live="polite">
+          {undo.text}
+          {!s.readOnly && Object.keys(undo.changes).length > 0 && (
+            <>
+              {' '}
+              <button
+                type="button"
+                className="cs-btn"
+                onClick={() => {
+                  s.commit(undo.changes);
+                  setUndo(null);
+                }}
+              >
+                Rückgängig
+              </button>
+            </>
+          )}
+        </p>
+      )}
 
       {view.empty && <p className="cs-muted cs-empty">{filter === 'limited' ? 'Nichts mit begrenzten Nutzungen.' : 'Hier gibt es nichts.'}</p>}
 
@@ -82,15 +123,29 @@ export function Actions({ s }: PartProps) {
                     )}
                     {r.meta && <span className="cs-act-meta">{r.meta}</span>}
                   </div>
-                  {((r.uses && r.uses.max > 0) || (r.heal && r.page)) && (
+                  {((r.uses && r.uses.max > 0) || (r.heal && r.page) || r.res?.length || r.cost) && (
                     <div className="cs-act-uses">
                       {r.uses && r.uses.max > 0 && <Boxes t={r.uses} readOnly={s.readOnly} onChange={s.commit} label={r.title} />}
                       {r.uses && r.uses.max > 0 && r.uses.rest && <span className="cs-act-rest">{restLabel(r.uses)}</span>}
                       {r.heal && r.page && (
                         <button type="button" className="cs-btn cs-act-heal" onClick={() => s.open({ kind: 'heal', page: r.page!, title: r.title })}>
-                          Heilen …
+                          {healButtonLabel(r.heal)}
                         </button>
                       )}
+                      {!s.readOnly && r.cost && r.uses && (
+                        <button type="button" className="cs-btn cs-act-heal" title={`Verbraucht ${r.cost}`} onClick={() => apply(optionUsePlan({ ...r, cost: r.cost }), `${r.title}: ${r.cost} verbraucht.`)}>
+                          Einsetzen
+                        </button>
+                      )}
+                      {!s.readOnly &&
+                        (r.res ?? []).map((x) => {
+                          const b = resButton(x);
+                          return (
+                            <button key={x.key} type="button" className="cs-btn cs-act-heal" disabled={b.off === true} onClick={b.go}>
+                              {b.label}
+                            </button>
+                          );
+                        })}
                     </div>
                   )}
                 </li>

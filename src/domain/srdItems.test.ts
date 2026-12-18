@@ -67,10 +67,11 @@ describe('SRD: magische Gegenstände bekommen Bausteine', () => {
     has(wand.effects, { t: 'spell', spell: 'srd-5.2.1:spells:magic-missile', mode: 'known', uses: 'charges' });
   });
 
-  it('Armschienen der Verteidigung: Bedingung „ohne Rüstung“ wird ein Hinweis statt RK', () => {
+  it('Armschienen der Verteidigung: RK +2 nur ohne Rüstung und ohne Schild; Robe der Erzmagier: RK 15 + Ges ohne Rüstung', () => {
     const r = rule('bracers-of-defense');
     expect(r.effects.some((e) => e.t === 'acBonus')).toBe(false);
-    expect(r.effects.some((e) => e.t === 'note')).toBe(true);
+    has(r.effects, { t: 'acBonusUnarmored', amount: 2 });
+    has(rule('robe-of-the-archmagi').effects, { t: 'acBase', base: 15, abilities: ['dex'], shield: true });
   });
 
   it('Tränke und Schriftrollen ohne Baustein; jeder Baustein übersteht das Wiederbeleben unverändert', () => {

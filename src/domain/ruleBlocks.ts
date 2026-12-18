@@ -112,12 +112,15 @@ export const DAMAGE_TYPES: readonly { key: DamageType; label: string }[] = [
   { key: 'thunder', label: 'Schall' },
 ];
 
-export type SenseKey = 'darkvision' | 'blindsight' | 'tremorsense' | 'truesight';
+/** Sinne mit Reichweite; `telepathy` = Telepathie (sprechen ohne Worte, Reichweite wie ein Sinn). Ältere Spieler-Apps
+ * kennen Telepathie nicht und heben die Wirkung beim Wiederbeleben unverändert in `rest` auf. */
+export type SenseKey = 'darkvision' | 'blindsight' | 'tremorsense' | 'truesight' | 'telepathy';
 export const SENSES: readonly { key: SenseKey; label: string }[] = [
   { key: 'darkvision', label: 'Dunkelsicht' },
   { key: 'blindsight', label: 'Blindsicht' },
   { key: 'tremorsense', label: 'Erschütterungssinn' },
   { key: 'truesight', label: 'Wahrer Blick' },
+  { key: 'telepathy', label: 'Telepathie' },
 ];
 
 export type SpeedMode = 'walk' | 'fly' | 'swim' | 'climb' | 'burrow';
@@ -128,6 +131,10 @@ export const SPEED_MODES: readonly { key: SpeedMode; label: string }[] = [
   { key: 'climb', label: 'Klettern' },
   { key: 'burrow', label: 'Graben' },
 ];
+
+/** Bewegungsarten, die „gleich deiner Bewegungsrate“ sein können (Wirkung 'speedEqual'). */
+export type SpeedEqualMode = 'fly' | 'swim' | 'climb';
+export const SPEED_EQUAL_MODES: readonly { key: SpeedEqualMode; label: string }[] = SPEED_MODES.filter((m): m is { key: SpeedEqualMode; label: string } => m.key === 'fly' || m.key === 'swim' || m.key === 'climb');
 
 export type SizeKey = 'tiny' | 'small' | 'medium' | 'large' | 'huge' | 'gargantuan';
 export const SIZES: readonly { key: SizeKey; label: string }[] = [
@@ -207,6 +214,32 @@ export type HealSpec =
 /** Bonus einer gewürfelten Heilung: Zahl, Stufe der Klasse (in der Klassenkombination nur diese) oder Attributsmod. */
 export type HealBonus = number | { classLevel: true } | { ability: AbilityKey };
 
+/**
+ * Ein Summand temporärer TP bzw. einer Heilung ('tempHp', 'healFrom'): feste Zahl, Attributsmodifikator, Modifikator des
+ * in einer Attributs-Wahl derselben Seite gewählten Attributs (Talente), `n` × Klassenstufe (in der Klassenkombination
+ * nur diese), `n` × Charakterstufe oder der Übungsbonus.
+ */
+export type HealTerm = number | { ability: AbilityKey } | { abilityChoice: string } | { classLevel: number } | { characterLevel: number } | { pb: true };
+
+/**
+ * Gemeinsame Angaben von 'tempHp' und 'healFrom'. `dice` = feste Würfel („1W8“); `column` = Würfel aus einer Spalte des
+ * Stufen-Blocks der Klasse (Zelle „W8“, „1W8“ oder „d8“), `rolls` = so oft gewürfelt (Vorgabe 1); `bonus` = Summanden;
+ * `min` = mindestens so viel; `uses` = Kennung des Zählers, der verbraucht wird (eigener oder benannter fremder Vorrat),
+ * `cost` = so viele je Einsatz (Vorgabe 1); `activation` = Aktionsart am Bogen (fehlt = „Andere“); `label` = Name des
+ * Knopfes (fehlt = Titel des Merkmals).
+ */
+export interface GainSpec {
+  dice?: string;
+  column?: string;
+  rolls?: number;
+  bonus?: HealTerm[];
+  min?: number;
+  uses?: string;
+  cost?: number;
+  activation?: Activation;
+  label?: string;
+}
+
 export const HEAL_MODES: readonly { key: HealSpec['mode']; label: string }[] = [
   { key: 'roll', label: 'Würfeln' },
   { key: 'points', label: 'Vorrat an TP' },
@@ -248,6 +281,12 @@ export type ProfKind = 'skill' | 'save' | 'armor' | 'weapon' | 'tool' | 'languag
  */
 export type Effect = EffectBody & { level?: number };
 
+/**
+ * Wirkungsarten. „Ältere Spieler-Apps heben sie unverändert in `rest` auf“ gilt für Wirkungen oben im Baustein (und in
+ * „Bei Klassenkombination“). In Möglichkeiten einer Liste (Anrufungen, Metamagie …) verwerfen Fassungen vor 0.1.27 eine
+ * unbekannte Art beim Lesen still – dort fehlt sie dann in der älteren App (nichts stürzt ab, die Kampagne schreibt die
+ * Spieler-App nie zurück). Seit 0.1.27 heben Möglichkeiten sie unter `rest` auf.
+ */
 export type EffectBody =
   | { t: 'prof'; what: ProfKind; ids: string[] }
   /** Expertise (doppelter ÜB) in diesen Fertigkeiten. */
@@ -258,8 +297,16 @@ export type EffectBody =
   | { t: 'acBase'; base: number; abilities: AbilityKey[]; shield: boolean }
   /** RK-Bonus; `armored`: nur mit angelegter Rüstung (Kampfstil Verteidigung). */
   | { t: 'acBonus'; amount: number; armored?: true }
+  /** RK-Bonus nur ohne Rüstung (Armschienen der Verteidigung): zählt, solange keine Körperrüstung angelegt ist und – ohne
+   * `shieldOk` – auch kein Schild. Eigene Art (kein Feld an 'acBonus'), damit ältere Spieler-Apps sie unverändert in
+   * `rest` aufheben statt den Bonus immer zu zählen. */
+  | { t: 'acBonusUnarmored'; amount: number; shieldOk?: true }
   /** Bewegung in Metern: setzen (höchster gesetzter Wert gilt) oder dazuzählen. */
   | { t: 'speed'; mode: SpeedMode; meters: number; op: 'set' | 'add' }
+  /** Flug-, Schwimm- oder Kletterbewegung gleich der Gehbewegung (`factor` 2: doppelt so schnell). Gerechnet nach der
+   * Gehbewegung; eine höhere gesetzte Bewegung derselben Art gilt weiter. Eigene Art (kein Feld an 'speed'), damit
+   * ältere Spieler-Apps sie unverändert in `rest` aufheben statt ein unbekanntes Feld zu verwerfen. */
+  | { t: 'speedEqual'; mode: SpeedEqualMode; factor: 1 | 2 }
   /** Sinn mit Reichweite in Metern (der größte gilt). */
   | { t: 'sense'; sense: SenseKey; meters: number }
   /** Resistenz; `immune`: Immunität; `vulnerable`: Anfälligkeit (geht vor `immune`). */
@@ -271,6 +318,10 @@ export type EffectBody =
    * derselben Seite: das dort gewählte Attribut ist das Zauberattribut (Talente „… das durch dieses Talent erhöhte
    * Attribut“). */
   | { t: 'spell'; spell: string; mode: 'prepared' | 'known'; ability?: AbilityKey; uses?: string; abilityChoice?: string }
+  /** Feste SG bzw. fester Angriffsbonus eines Zaubers (Seitenkennung) aus einem Gegenstand („Rettungswurf-SG 15“): der Bogen
+   * zeigt sie statt der Werte der Figur. Eigene Art statt eines Feldes an 'spell', damit ältere Spieler-Apps nichts
+   * verlieren (sie zeigen weiter die SG der Figur). */
+  | { t: 'spellDc'; spell: string; dc?: number; attack?: number }
   /** Zusätzliche Trefferpunkte je Charakterstufe (Zähigkeit der Zwerge …). */
   | { t: 'hpPerLevel'; amount: number }
   /** Waffenmeisterschaft für diese Waffen (Seitenkennungen). Meist eine Wahl, siehe ChoiceFrom 'weapons'. */
@@ -308,6 +359,61 @@ export type EffectBody =
   | { t: 'abilitySet'; ability: AbilityKey; score: number }
   /** Magische Waffe: Bonus auf Angriffs- und Schadenswürfe nur mit diesem Gegenstand (Baustein 'item'). */
   | { t: 'itemWeapon'; attack: number; damage: number }
+  /** Zeigt den Wert einer Spalte des Stufen-Blocks der Klasse auf Karte, Zähler und Aktion des Merkmals („Schadensbonus
+   * +2“ aus Kampfrausch-Schaden, „Kampfkunst-Würfel 1W8“). Gezählt nach der Klassenstufe; `die`: die Zahl der Zelle ist
+   * eine Anzahl Würfel mit so vielen Seiten (Raserei: „+2“ → „2W6“). Rechnet nichts, ändert keinen gespeicherten Pfad.
+   * Eigene Art, damit ältere Spieler-Apps sie unverändert in `rest` aufheben. */
+  | { t: 'columnValue'; column: string; label: string; die?: number }
+  /** Rettungswurf-SG des Merkmals: 8 + Modifikator + ÜB. `ability` = festes Attribut oder 'spell' (Zauber-SG der Klasse
+   * bzw. der Quelle); `abilityChoice` = Kennung einer Attributs-Wahl derselben Seite (Talente: „das durch dieses Talent
+   * erhöhte Attribut“, geht vor `ability`); `save` = Rettungswurf des Ziels (nur angezeigt). Eigene Art (wie oben). */
+  | { t: 'saveDc'; ability?: AbilityKey | 'spell'; abilityChoice?: string; save?: AbilityKey }
+  /** Temporäre TP als Knopf am Bogen (Unermüdlichkeit, Segen des Dunklen Meisters, eingefügte Merkmale): Würfel bzw.
+   * Würfel aus einer Spalte plus Summanden; der Knopf setzt die temporären TP auf den höheren Wert (nie addiert, nie
+   * gesenkt). Eigene Art (wie oben), damit ältere Spieler-Apps sie unverändert in `rest` aufheben. */
+  | ({ t: 'tempHp' } & GainSpec)
+  /** Heilung, die 'action'.heal nicht fassen kann: Würfel aus einer Spalte („ein Wurf deines Kampfkunst-Würfels“), nur
+   * Summanden („das Doppelte deiner Stufe“), ein fremder benannter Vorrat (`uses: 'channel-divinity'`) oder `hitDie`:
+   * einen eigenen Trefferwürfel ausgeben (verbraucht `hd/<Klasse>`, Strapazierfähig). Eigene Art statt neuer Felder an
+   * 'action'.heal, weil ältere Spieler-Apps neue Felder dort beim Speichern verwerfen würden. */
+  | ({ t: 'healFrom'; hitDie?: true } & GainSpec)
+  /** Bonus auf Würfe (Alleskönner, Thaumaturg, Magier der Ordnung, Unbeugsamkeit): auf Fertigkeiten (`ids` = Fertigkeiten,
+   * fehlt = alle), Attributswürfe (`ids` = Attribute, gilt auch für ihre Fertigkeiten und – bei Ges – die Initiative),
+   * die Initiative oder Rettungswürfe (`ids` = Attribute). `onlyUnproficient`: nur ohne Übung; `min`: mindestens so viel
+   * („mindestens +1“); `hint`: nur als Hinweis mit der Zahl, nicht dazugerechnet (Unbeugsamkeit: Wiederholung mit
+   * +Kämpferstufe). Eigene Art, damit ältere Spieler-Apps sie unverändert in `rest` aufheben. */
+  | { t: 'checkBonus'; on: CheckTarget; ids?: string[]; amount: CheckAmount; min?: number; onlyUnproficient?: true; hint?: true }
+  /** Vorteil-Zeichen an Fertigkeit, Attributswurf, Initiative, Rettungswurf, Todesrettungswurf oder Angriffswürfen;
+   * `ids` wie bei 'checkBonus' (fehlt = alle); `note` = nur unter dieser Bedingung (dann ein Hinweis statt Zeichen). */
+  | { t: 'advantage'; on: RollTarget; ids?: string[]; note?: string }
+  /** Mindestwurf als Hinweis: geübte Fertigkeiten (W20 unter `min` zählt als `min`, Verlässliches Talent) bzw. Würfe
+   * eines Attributs (`ids`, Attributs- oder Rettungswurf) mit dem Attributswert als Mindestergebnis (`min: 'score'`,
+   * Unbändige Stärke). Rechnet nichts. */
+  | { t: 'rollFloor'; on: 'proficientSkills' | 'ability' | 'save'; ids?: AbilityKey[]; min: number | 'score' }
+  /** Bonus auf Rettungswürfe in Höhe eines Attributsmodifikators (Aura des Schutzes: Cha, mindestens `min`) – nur für die
+   * Figur selbst. Eigene Art statt eines Feldes an 'saveBonus' (ältere Spieler-Apps). */
+  | { t: 'saveBonusAbility'; ability: AbilityKey; saves: AbilityKey[] | 'all'; min?: number }
+  /** Eine verbrauchte Nutzung `target` (Kennung einer 'uses'-Wirkung, eigene oder benannte fremde) zurückholen, indem ein
+   * Zauberplatz ab Grad `slotMin` (`pact`: nur Paktmagie) bzw. `cost` Einheiten eines anderen Vorrats verbraucht werden
+   * („… unless you expend a level 5 spell slot …“, Wilde Wiederkehr). `amount` = so viele kommen zurück (Vorgabe 1;
+   * Zaubereiauffrischung: halbe Zaubererstufe). Knopf „Zurückholen“ am Zähler. Eigene Art (ältere Spieler-Apps). */
+  | { t: 'refill'; target: string; by: RefillBy; amount?: LevelAmount }
+  /** Verbrauchte Zauberplätze zurückholen (Arkane Erholung, Natürliche Erholung, Magische Raffinesse): Grade zusammen bis
+   * `upTo` (halbe Klassenstufe aufgerundet, Zahl, 'halfMax' = Hälfte der Höchstzahl aufgerundet, 'all' = alle), keiner
+   * über `maxLevel`; `pact`: Plätze der Paktmagie; `rest` 'short' = nach einer Kurzen Rast (nur Hinweis); `uses` = Kennung
+   * der Nutzung, die das verbraucht (einmal je Langer Rast). Dieselbe `uses` aus einer späteren Wirkung ersetzt die
+   * frühere (Mystischer Meister). `cost` = dazu so viel aus einem anderen Vorrat (Wilde Wiederkehr: eine Tiergestalt). */
+  | { t: 'slotRecovery'; upTo: LevelAmount | 'halfMax' | 'all'; maxLevel?: number; rest?: 'short'; pact?: true; uses?: string; label?: string; cost?: PoolCost }
+  /** Punkte eines Vorrats (`from`, Kennung der Nutzung) und Zauberplätze ineinander umwandeln (Quelle der Magie): Platz →
+   * so viele Punkte wie sein Grad; Punkte → Platz nach `table` (Grad, Kosten, Mindest-Klassenstufe als Hinweis). */
+  | { t: 'convert'; from: string; to: 'slots'; table: ConvertStep[]; label?: string }
+  /** Bei der Initiative einen Vorrat auffüllen bis `refillTo` (Zahl oder 'all'), wenn weniger übrig sind (Überlegene
+   * Inspiration, Perfekter Fokus). Knopf am Bogen; eine Initiative-Reihenfolge gibt es nicht. */
+  | { t: 'onInitiative'; target: string; refillTo: number | 'all'; label?: string }
+  /** Eine benannte Möglichkeit als eigene Aktion mit Preis (Metamagie, Schlaghagel, Untote vertreiben): `cost` = so viele
+   * aus einem Vorrat (Kennung der Nutzung); `text` = kurzer eigener Hinweis (Kosten ohne Zähler wie „1W6 Hinterhältiger
+   * Angriff“). Auch in ChoiceOption.effects: die gewählte Möglichkeit erscheint als Aktion. Eigene Art (ältere Apps). */
+  | { t: 'optionAction'; name: string; activation: Activation; cost?: PoolCost; text?: string }
   /** Was sich nicht fassen lässt: ein Hinweis zum Selbsteintragen (erscheint auf der Karte und unter „Hinweise“). */
   | { t: 'note'; text: string };
 
@@ -320,6 +426,41 @@ export type EffectBody =
 export const usesKey = (page: string, id: string): string => (/^u\d+[a-z]?$/.test(id) ? `${page}#${id}` : id);
 
 export type EffectType = EffectBody['t'];
+
+/** Worauf ein Wurf-Bonus gilt (Wirkung 'checkBonus'). */
+export type CheckTarget = 'skill' | 'ability' | 'initiative' | 'save';
+/** Worauf ein Vorteil gilt (Wirkung 'advantage'). */
+export type RollTarget = CheckTarget | 'deathSave' | 'attack';
+export const ROLL_TARGETS: readonly { key: RollTarget; label: string }[] = [
+  { key: 'skill', label: 'Fertigkeiten' },
+  { key: 'ability', label: 'Attributswürfe' },
+  { key: 'initiative', label: 'Initiative' },
+  { key: 'save', label: 'Rettungswürfe' },
+  { key: 'deathSave', label: 'Todesrettungswürfe' },
+  { key: 'attack', label: 'Angriffswürfe' },
+];
+export const CHECK_TARGETS: readonly { key: CheckTarget; label: string }[] = ROLL_TARGETS.filter((x): x is { key: CheckTarget; label: string } => x.key !== 'deathSave' && x.key !== 'attack');
+
+/** Höhe eines Wurf-Bonus: Zahl, Attributsmodifikator, halber Übungsbonus (abgerundet, `up`: aufgerundet), Übungsbonus
+ * oder Klassenstufe (in der Klassenkombination nur die der Quelle). */
+export type CheckAmount = number | { ability: AbilityKey } | { halfPb: true; up?: true } | { pb: true } | { classLevel: true };
+
+/** Womit eine Nutzung zurückkommt (Wirkung 'refill'): Zauberplatz ab Grad `slotMin` (`pact`: nur Paktmagie) bzw. `cost`
+ * Einheiten eines anderen Vorrats (Kennung der Nutzung). */
+export type RefillBy = { slotMin: number; pact?: true } | { uses: string; cost: number };
+/** So viel aus einem Vorrat (Kennung der Nutzung). */
+export interface PoolCost {
+  uses: string;
+  n: number;
+}
+/** Menge nach Stufe: Zahl, halbe Klassenstufe aufgerundet ('halfClassLevel') bzw. abgerundet ('halfClassLevelDown'). */
+export type LevelAmount = number | 'halfClassLevel' | 'halfClassLevelDown';
+/** Eine Zeile der Umwandlungstabelle: Platz dieses Grades kostet so viele Punkte; ab dieser Klassenstufe (nur Hinweis). */
+export interface ConvertStep {
+  level: number;
+  cost: number;
+  minLevel?: number;
+}
 
 /** Höhe eines Bonus: feste Zahl, Übungsbonus oder Modifikator eines Attributs. */
 export type BonusAmount = number | { pb: true } | { ability: AbilityKey };
@@ -342,10 +483,13 @@ export const EFFECT_NAMES: Record<EffectType, string> = {
   ability: 'Attributserhöhung',
   acBase: 'RK ohne Rüstung',
   acBonus: 'RK-Bonus',
+  acBonusUnarmored: 'RK-Bonus ohne Rüstung',
   speed: 'Bewegung',
+  speedEqual: 'Bewegung gleich Gehen',
   sense: 'Sinn',
   resist: 'Resistenz',
   spell: 'Zauber',
+  spellDc: 'Zauber mit fester SG',
   hpPerLevel: 'TP je Stufe',
   mastery: 'Waffenmeisterschaft',
   grant: 'Seite gewähren',
@@ -361,6 +505,19 @@ export const EFFECT_NAMES: Record<EffectType, string> = {
   saveBonus: 'Rettungswurf-Bonus',
   abilitySet: 'Attribut auf Wert',
   itemWeapon: 'Magische Waffe',
+  columnValue: 'Wert aus der Klassentabelle',
+  saveDc: 'Rettungswurf-SG',
+  tempHp: 'Temporäre TP',
+  healFrom: 'Heilung (Spalte, Stufe, Trefferwürfel)',
+  checkBonus: 'Bonus auf Würfe',
+  advantage: 'Vorteil',
+  rollFloor: 'Mindestwurf',
+  saveBonusAbility: 'Rettungswürfe + Attribut',
+  refill: 'Nutzung zurückholen',
+  slotRecovery: 'Zauberplätze zurückholen',
+  convert: 'Punkte und Plätze umwandeln',
+  onInitiative: 'Bei Initiative auffüllen',
+  optionAction: 'Aktion mit Preis',
   note: 'Hinweis',
 };
 
@@ -381,7 +538,10 @@ export const EFFECT_NAMES: Record<EffectType, string> = {
  */
 export type ChoiceFrom =
   | { from: 'list'; options: ChoiceOption[] }
-  | { from: 'skills'; only?: SkillKey[]; expertise?: true }
+  /** `profOrExpertise`: Übung, und wenn schon geübt, Expertise (Scharfsinn, Aufmerksam). Ältere Spieler-Apps kennen
+   * das Merkmal nicht und behandeln die Wahl wie eine Übungswahl (bzw. eine Expertisewahl, wenn `expertise` auch steht);
+   * die Kennung der Wahl bleibt gleich, gespeicherte Wahlen gelten weiter. Geht vor `expertise`. */
+  | { from: 'skills'; only?: SkillKey[]; expertise?: true; profOrExpertise?: true }
   /** `saveProf`: das gewählte Attribut gibt zusätzlich Übung im Rettungswurf (Talent wie „Unverwüstlich“). */
   | { from: 'abilities'; only?: AbilityKey[]; amount: number; maxPer?: number; max?: number; saveProf?: true }
   | { from: 'languages'; only?: string[]; rare?: true }
@@ -436,6 +596,9 @@ export interface ChoiceOption {
   minLevel?: number;
   /** Voraussetzung: andere Möglichkeiten derselben Wahl (Kennungen), z. B. „Pakt der Klinge“ – nur ein Hinweis. */
   requires?: string[];
+  /** Wirkungen, die diese Fassung nicht lesen kann (aus einer neueren) – aufgehoben, nie verworfen. Erst seit 0.1.27:
+   * ältere Fassungen verwerfen unbekannte Wirkungen in Möglichkeiten beim Lesen (nur oben im Baustein heben sie sie auf). */
+  rest?: unknown[];
 }
 
 /**
@@ -711,6 +874,35 @@ export function reviveHeal(x: unknown): HealSpec | null {
   }
 }
 
+/** Einen Summanden lesen; null = unbrauchbar. */
+export function reviveHealTerm(x: unknown): HealTerm | null {
+  if (isInt(x) && x !== 0 && Math.abs(x) <= 100) return x;
+  if (!isObj(x)) return null;
+  if (isAbility(x['ability'])) return { ability: x['ability'] };
+  if (isChoiceId(x['abilityChoice'])) return { abilityChoice: x['abilityChoice'] };
+  if (isInt(x['classLevel']) && x['classLevel'] >= 1 && x['classLevel'] <= 10) return { classLevel: x['classLevel'] };
+  if (isInt(x['characterLevel']) && x['characterLevel'] >= 1 && x['characterLevel'] <= 10) return { characterLevel: x['characterLevel'] };
+  if (x['pb'] === true) return { pb: true };
+  return null;
+}
+
+/** Angaben von 'tempHp'/'healFrom' lesen (Unbrauchbares fällt weg, die Wirkung bleibt). */
+function reviveGain(r: Record<string, unknown>): GainSpec {
+  const g: GainSpec = {};
+  const m = typeof r['dice'] === 'string' ? HEAL_DICE.exec(r['dice']) : null;
+  if (m && Number(m[1]) >= 1 && Number(m[2]) >= 2) g.dice = `${Number(m[1])}W${Number(m[2])}`;
+  if (typeof r['column'] === 'string' && r['column'].trim() !== '') g.column = r['column'].trim();
+  if (isInt(r['rolls']) && r['rolls'] >= 2 && r['rolls'] <= 20) g.rolls = r['rolls'];
+  const bonus = Array.isArray(r['bonus']) ? r['bonus'].map(reviveHealTerm).filter((x): x is HealTerm => x !== null) : [];
+  if (bonus.length) g.bonus = bonus;
+  if (isInt(r['min']) && r['min'] >= 1 && r['min'] <= 100) g.min = r['min'];
+  if (isChoiceId(r['uses'])) g.uses = r['uses'];
+  if (isInt(r['cost']) && r['cost'] >= 2 && r['cost'] <= 100) g.cost = r['cost'];
+  if (oneOf(r['activation'], ACTIVATIONS)) g.activation = r['activation'];
+  if (typeof r['label'] === 'string' && r['label'].trim() !== '') g.label = r['label'].trim();
+  return g;
+}
+
 /** Eine Wirkung lesen; null = unbrauchbar oder unbekannte Art (der Aufrufer hebt sie in `rest` auf). */
 export function reviveEffect(raw: unknown): Effect | null {
   if (!isObj(raw)) return null;
@@ -738,9 +930,25 @@ export function reviveEffect(raw: unknown): Effect | null {
       if (r['armored'] === true) e.armored = true;
       return withLevel(e, r);
     }
+    case 'acBonusUnarmored': {
+      if (!isNum(r['amount'])) return null;
+      const e: EffectBody = { t: 'acBonusUnarmored', amount: r['amount'] };
+      if (r['shieldOk'] === true) e.shieldOk = true;
+      return withLevel(e, r);
+    }
+    case 'spellDc': {
+      if (typeof r['spell'] !== 'string') return null;
+      const e: EffectBody = { t: 'spellDc', spell: r['spell'] };
+      if (isInt(r['dc']) && r['dc'] >= 1 && r['dc'] <= 40) e.dc = r['dc'];
+      if (isInt(r['attack']) && Math.abs(r['attack']) <= 30) e.attack = r['attack'];
+      return withLevel(e, r);
+    }
     case 'speed':
       if (!oneOf(r['mode'], SPEED_MODES) || !isNum(r['meters'])) return null;
       return withLevel({ t: 'speed', mode: r['mode'], meters: r['meters'], op: r['op'] === 'add' ? 'add' : 'set' }, r);
+    case 'speedEqual':
+      if (!oneOf(r['mode'], SPEED_EQUAL_MODES)) return null;
+      return withLevel({ t: 'speedEqual', mode: r['mode'], factor: r['factor'] === 2 ? 2 : 1 }, r);
     case 'sense':
       if (!oneOf(r['sense'], SENSES) || !isNum(r['meters'])) return null;
       return withLevel({ t: 'sense', sense: r['sense'], meters: r['meters'] }, r);
@@ -830,11 +1038,156 @@ export function reviveEffect(raw: unknown): Effect | null {
     case 'itemWeapon':
       if (!isInt(r['attack']) || !isInt(r['damage'])) return null;
       return withLevel({ t: 'itemWeapon', attack: r['attack'], damage: r['damage'] }, r);
+    case 'columnValue': {
+      if (typeof r['column'] !== 'string') return null;
+      const e: EffectBody = { t: 'columnValue', column: r['column'], label: str(r['label']) };
+      if (isInt(r['die']) && r['die'] >= 2 && r['die'] <= 100) e.die = r['die'];
+      return withLevel(e, r);
+    }
+    case 'saveDc': {
+      const e: EffectBody = { t: 'saveDc' };
+      if (r['ability'] === 'spell' || isAbility(r['ability'])) e.ability = r['ability'];
+      if (isChoiceId(r['abilityChoice'])) e.abilityChoice = r['abilityChoice'];
+      if (isAbility(r['save'])) e.save = r['save'];
+      return withLevel(e, r);
+    }
+    case 'tempHp':
+      return withLevel({ t: 'tempHp', ...reviveGain(r) }, r);
+    case 'healFrom': {
+      const e: EffectBody = { t: 'healFrom', ...reviveGain(r) };
+      if (r['hitDie'] === true) e.hitDie = true;
+      return withLevel(e, r);
+    }
+    case 'checkBonus': {
+      if (!oneOf(r['on'], CHECK_TARGETS)) return null;
+      const amount = reviveCheckAmount(r['amount']);
+      if (amount === null) return null;
+      const e: EffectBody = { t: 'checkBonus', on: r['on'], amount };
+      const ids = rollIds(r['on'], r['ids']);
+      if (ids) e.ids = ids;
+      if (isInt(r['min']) && r['min'] >= 1 && r['min'] <= 20) e.min = r['min'];
+      if (r['onlyUnproficient'] === true) e.onlyUnproficient = true;
+      if (r['hint'] === true) e.hint = true;
+      return withLevel(e, r);
+    }
+    case 'advantage': {
+      if (!oneOf(r['on'], ROLL_TARGETS)) return null;
+      const e: EffectBody = { t: 'advantage', on: r['on'] };
+      const ids = rollIds(r['on'], r['ids']);
+      if (ids) e.ids = ids;
+      if (typeof r['note'] === 'string' && r['note'].trim() !== '') e.note = r['note'].trim();
+      return withLevel(e, r);
+    }
+    case 'rollFloor': {
+      const on = r['on'];
+      if (on !== 'proficientSkills' && on !== 'ability' && on !== 'save') return null;
+      const min = r['min'] === 'score' ? 'score' : isInt(r['min']) && r['min'] >= 2 && r['min'] <= 30 ? r['min'] : null;
+      if (min === null) return null;
+      const e: EffectBody = { t: 'rollFloor', on, min };
+      const ids = on === 'proficientSkills' ? null : abilities(r['ids']);
+      if (ids && ids.length) e.ids = ids;
+      return withLevel(e, r);
+    }
+    case 'saveBonusAbility': {
+      if (!isAbility(r['ability'])) return null;
+      const e: EffectBody = { t: 'saveBonusAbility', ability: r['ability'], saves: r['saves'] === 'all' || r['saves'] === undefined ? 'all' : abilities(r['saves']) };
+      if (isInt(r['min']) && r['min'] >= 1 && r['min'] <= 10) e.min = r['min'];
+      return withLevel(e, r);
+    }
+    case 'refill': {
+      if (!isChoiceId(r['target'])) return null;
+      const b = r['by'];
+      let by: RefillBy | null = null;
+      if (isObj(b) && isInt(b['slotMin']) && b['slotMin'] >= 1 && b['slotMin'] <= 9) by = b['pact'] === true ? { slotMin: b['slotMin'], pact: true } : { slotMin: b['slotMin'] };
+      else if (isObj(b) && isChoiceId(b['uses'])) by = { uses: b['uses'], cost: isInt(b['cost']) && b['cost'] >= 1 && b['cost'] <= 100 ? b['cost'] : 1 };
+      if (!by) return null;
+      const e: EffectBody = { t: 'refill', target: r['target'], by };
+      const amount = reviveLevelAmount(r['amount']);
+      if (amount !== null && amount !== 1) e.amount = amount;
+      return withLevel(e, r);
+    }
+    case 'slotRecovery': {
+      const up = r['upTo'];
+      const upTo = up === 'halfMax' || up === 'all' ? up : up === undefined ? null : reviveLevelAmount(up);
+      if (upTo === null) return null;
+      const e: EffectBody = { t: 'slotRecovery', upTo };
+      if (isInt(r['maxLevel']) && r['maxLevel'] >= 1 && r['maxLevel'] <= 9) e.maxLevel = r['maxLevel'];
+      if (r['rest'] === 'short') e.rest = 'short';
+      if (r['pact'] === true) e.pact = true;
+      if (isChoiceId(r['uses'])) e.uses = r['uses'];
+      if (typeof r['label'] === 'string' && r['label'].trim() !== '') e.label = r['label'].trim();
+      const cost = revivePoolCost(r['cost']);
+      if (cost) e.cost = cost;
+      return withLevel(e, r);
+    }
+    case 'convert': {
+      if (!isChoiceId(r['from'])) return null;
+      const table = (Array.isArray(r['table']) ? r['table'] : [])
+        .map((x): ConvertStep | null => {
+          if (!isObj(x) || !isInt(x['level']) || x['level'] < 1 || x['level'] > 9 || !isInt(x['cost']) || x['cost'] < 0 || x['cost'] > 100) return null;
+          const s: ConvertStep = { level: x['level'], cost: x['cost'] };
+          if (isInt(x['minLevel']) && x['minLevel'] >= 1 && x['minLevel'] <= 20) s.minLevel = x['minLevel'];
+          return s;
+        })
+        .filter((x): x is ConvertStep => x !== null)
+        .filter((x, i, all) => all.findIndex((y) => y.level === x.level) === i)
+        .sort((a, b) => a.level - b.level);
+      const e: EffectBody = { t: 'convert', from: r['from'], to: 'slots', table };
+      if (typeof r['label'] === 'string' && r['label'].trim() !== '') e.label = r['label'].trim();
+      return withLevel(e, r);
+    }
+    case 'onInitiative': {
+      if (!isChoiceId(r['target'])) return null;
+      const to = r['refillTo'];
+      const refillTo = to === 'all' ? 'all' : isInt(to) && to >= 1 && to <= 100 ? to : null;
+      if (refillTo === null) return null;
+      const e: EffectBody = { t: 'onInitiative', target: r['target'], refillTo };
+      if (typeof r['label'] === 'string' && r['label'].trim() !== '') e.label = r['label'].trim();
+      return withLevel(e, r);
+    }
+    case 'optionAction': {
+      const e: EffectBody = { t: 'optionAction', name: str(r['name']).trim(), activation: oneOf(r['activation'], ACTIVATIONS) ? r['activation'] : 'other' };
+      const cost = revivePoolCost(r['cost']);
+      if (cost) e.cost = cost;
+      if (typeof r['text'] === 'string' && r['text'].trim() !== '') e.text = r['text'].trim();
+      return withLevel(e, r);
+    }
     case 'note':
       return withLevel({ t: 'note', text: str(r['text']) }, r);
     default:
       return null;
   }
+}
+
+/** Menge nach Stufe lesen; null = unbrauchbar. */
+export function reviveLevelAmount(x: unknown): LevelAmount | null {
+  if (x === undefined) return 1;
+  if (x === 'halfClassLevel' || x === 'halfClassLevelDown') return x;
+  return isInt(x) && x >= 1 && x <= 100 ? x : null;
+}
+
+/** Preis aus einem Vorrat lesen; null = keiner oder unbrauchbar. */
+export function revivePoolCost(x: unknown): PoolCost | null {
+  if (!isObj(x) || !isChoiceId(x['uses'])) return null;
+  return { uses: x['uses'], n: isInt(x['n']) && x['n'] >= 0 && x['n'] <= 100 ? x['n'] : 1 };
+}
+
+/** Höhe eines Wurf-Bonus lesen; null = unbrauchbar. */
+export function reviveCheckAmount(x: unknown): CheckAmount | null {
+  if (isInt(x) && Math.abs(x) <= 20) return x;
+  if (!isObj(x)) return null;
+  if (isAbility(x['ability'])) return { ability: x['ability'] };
+  if (x['halfPb'] === true) return x['up'] === true ? { halfPb: true, up: true } : { halfPb: true };
+  if (x['pb'] === true) return { pb: true };
+  if (x['classLevel'] === true) return { classLevel: true };
+  return null;
+}
+
+/** Kennungen eines Wurf-Ziels: Fertigkeiten bzw. Attribute; leer oder fehlt = alle (undefined). */
+function rollIds(on: RollTarget, raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const list = on === 'skill' ? strs(raw).filter((k) => (SKILL_KEYS as readonly string[]).includes(k)) : on === 'ability' || on === 'save' ? abilities(raw) : [];
+  return list.length ? [...new Set(list)] : undefined;
 }
 
 function reviveFrom(raw: unknown, depth: number): ChoiceFrom | null {
@@ -853,6 +1206,7 @@ function reviveFrom(raw: unknown, depth: number): ChoiceFrom | null {
       const f: ChoiceFrom = { from: 'skills' };
       if (only) f.only = only;
       if (r['expertise'] === true) f.expertise = true;
+      if (r['profOrExpertise'] === true) f.profOrExpertise = true;
       return f;
     }
     case 'abilities': {
@@ -916,7 +1270,10 @@ function reviveFrom(raw: unknown, depth: number): ChoiceFrom | null {
 
 function reviveOption(raw: unknown, depth: number): ChoiceOption | null {
   if (!isObj(raw) || !isChoiceId(raw['id'])) return null;
-  const o: ChoiceOption = { id: raw['id'], label: str(raw['label']), effects: reviveList(raw['effects'], reviveEffect).ok };
+  const effects = reviveList(raw['effects'], reviveEffect);
+  const o: ChoiceOption = { id: raw['id'], label: str(raw['label']), effects: effects.ok };
+  const rest = [...(Array.isArray(raw['rest']) ? raw['rest'] : []), ...effects.rest];
+  if (rest.length) o.rest = rest;
   if (typeof raw['text'] === 'string' && raw['text'] !== '') o.text = raw['text'];
   if (typeof raw['page'] === 'string' && raw['page'] !== '') o.page = raw['page'];
   if (isInt(raw['minLevel']) && raw['minLevel'] >= 1 && raw['minLevel'] <= 20) o.minLevel = raw['minLevel'];
@@ -931,12 +1288,29 @@ function reviveOption(raw: unknown, depth: number): ChoiceOption | null {
   return o;
 }
 
+/** Kennungen der Einträge, die der Voraussetzungstext als Anrufung bzw. Merkmal nennt („Anrufung Pakt der Klinge“, „Pact of the Blade Invocation“, „Pact of the Tome feature“). */
+function mentioned(pre: string, list: readonly { id: string; label: string }[], self: string): string[] {
+  const low = pre.toLocaleLowerCase('de');
+  return list
+    .filter((x) => x.id !== self && x.label.trim().length > 2)
+    .filter((x) => {
+      const l = x.label.trim().toLocaleLowerCase('de').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp(`(?:anrufung|invocation|merkmal)\\s+${l}(?![\\wäöüß])|(?<![\\wäöüß])${l}(?:\\s+|-)(?:invocation|anrufung|feature|merkmal)\\b`, 'i').test(low);
+    })
+    .map((x) => x.id);
+}
+
 /**
  * Voraussetzungen einer Möglichkeit: eigene Felder, sonst aus dem Text gelesen („Voraussetzung: Ab 5.
  * Hexenmeisterstufe, Anrufung Pakt der Klinge“ / „Prerequisite: Level 5+ Warlock, Pact of the Blade Invocation“) – die
- * vorausgesetzte Möglichkeit über ihre Beschriftung in derselben Wahl. Nur für Hinweise; nichts wird gesperrt.
+ * vorausgesetzte Möglichkeit über ihre Beschriftung in derselben Wahl (`requires`) bzw. in anderen Wahlen der Figur
+ * (`others` → `requiresOther`, z. B. „Pact of the Tome feature“ aus der Wahl „Pakt“).
  */
-export function optionPrereq(o: Pick<ChoiceOption, 'id' | 'text' | 'minLevel' | 'requires'>, options: readonly Pick<ChoiceOption, 'id' | 'label'>[]): { minLevel: number | null; requires: string[] } {
+export function optionPrereq(
+  o: Pick<ChoiceOption, 'id' | 'text' | 'minLevel' | 'requires'>,
+  options: readonly Pick<ChoiceOption, 'id' | 'label'>[],
+  others: readonly { id: string; label: string }[] = [],
+): { minLevel: number | null; requires: string[]; requiresOther: string[] } {
   const text = (o.text ?? '').trim();
   const pre = /^(?:voraussetzung(?:en)?|prerequisites?)\s*:/i.test(text) ? text : '';
   let minLevel = o.minLevel ?? null;
@@ -945,18 +1319,11 @@ export function optionPrereq(o: Pick<ChoiceOption, 'id' | 'text' | 'minLevel' | 
     const n = m ? Number(m[1]) : NaN;
     if (n >= 1 && n <= 20) minLevel = n;
   }
-  let requires = o.requires ?? [];
-  if (!o.requires && pre) {
-    const low = pre.toLocaleLowerCase('de');
-    requires = options
-      .filter((x) => x.id !== o.id && x.label.trim().length > 2)
-      .filter((x) => {
-        const l = x.label.trim().toLocaleLowerCase('de').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        return new RegExp(`(?:anrufung|invocation)\\s+${l}\\b|\\b${l}\\s+(?:invocation|anrufung)\\b`, 'i').test(low);
-      })
-      .map((x) => x.id);
-  }
-  return { minLevel, requires };
+  const requires = o.requires ?? (pre ? mentioned(pre, options, o.id) : []);
+  const own = new Set(options.map((x) => x.label.trim().toLocaleLowerCase('de')));
+  // Gleichnamiges in der eigenen Wahl geht vor (dann zählt die eigene Möglichkeit).
+  const requiresOther = !o.requires && pre && others.length ? mentioned(pre, others.filter((x) => !own.has(x.label.trim().toLocaleLowerCase('de'))), o.id) : [];
+  return { minLevel, requires, requiresOther };
 }
 
 /** Eine Wahl lesen; null = unbrauchbar. `depth` 1 = innerhalb einer Möglichkeit (dort keine weitere Ebene). */

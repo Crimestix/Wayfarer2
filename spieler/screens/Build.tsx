@@ -10,7 +10,7 @@
  */
 import { Check, ChevronLeft, ChevronRight, Dices, ImagePlus } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ABILITY_METHODS, abilityMethodOf, B, buildView, discardOrphanChanges, POINT_BUY_BUDGET, type AbilityMethod } from '../../src/domain/build';
+import { ABILITY_METHODS, abilityMethodOf, B, buildView, discardOrphanChanges, hpTotalChanges, POINT_BUY_BUDGET, type AbilityMethod } from '../../src/domain/build';
 import {
   backgroundAbilitiesPath,
   missingBasics,
@@ -430,30 +430,16 @@ function ClassStep({ d, e, rules, lookup, onChange, onLink, onPicked, onGo, fiel
         </div>
       </div>
 
-      {range ? (
-        <JumpEditor lookup={lookup} e={e} range={range} mode="build" keepKey={keepKey} onWrite={write} onLink={onLink} />
-      ) : (
-        <>
-          <ul className="bw-classes">
-            {d.classes.map((c) => {
-              const subPages = lookup.children(c.page).filter((p) => headRule(p)?.rule.variant === 'subclass');
-              const sub = c.subclass ? c.subclass.title : c.level < c.subclassLevel && subPages.length ? `Unterklasse ab Stufe ${c.subclassLevel}` : null;
-              return (
-                <li key={c.page}>
-                  <button type="button" className="rt-link bw-class-name" onClick={() => onLink(c.page)}>
-                    {c.title}
-                  </button>
-                  <span className="bw-class-level">Stufe {c.level}</span>
-                  {sub && <span className="bw-class-sub">{sub}</span>}
-                </li>
-              );
-            })}
-          </ul>
-          <p className="quiet bw-levelup-wait">Höhere Stufen und weitere Klassen gibt der Spielleiter frei – dann wählst du hier direkt die Stufe.</p>
-        </>
-      )}
+      {range && <JumpEditor lookup={lookup} e={e} range={range} mode="build" keepKey={keepKey} onWrite={write} onLink={onLink} />}
 
-      {hp.length > 0 && <HpList rows={hp} onRoll={(levels) => write(hpRollAllChanges(lookup, e, levels, Math.random))} onSet={(n, v) => write(hpRollChanges(e, n, v))} />}
+      {hp.length > 0 && (
+        <HpList
+          rows={hp}
+          onRoll={(levels) => write(hpRollAllChanges(lookup, e, levels, Math.random))}
+          onSet={(n, v) => write(hpRollChanges(e, n, v))}
+          total={{ total: d.hp.total, level: d.level, current: d.hp.max, onTotal: (max) => write(hpTotalChanges(e, max)) }}
+        />
+      )}
 
       {groups.map((g) => {
         const open = g.cards.reduce((n, c) => n + c.open, 0);

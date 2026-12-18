@@ -423,6 +423,51 @@
   min-height: 44px;
 }
 
+/* TP-Höchstwert insgesamt: ruhiger Weg statt der Einzelwürfe. */
+.lj-total-open {
+  margin: 0 0 8px;
+}
+
+.lj-total {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 10px 0 12px;
+  border-top: 1px solid var(--line);
+}
+
+.lj-total-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.lj-total-label {
+  font-weight: 600;
+}
+
+.lj-total-input {
+  width: 72px;
+}
+
+.lj-total .quiet {
+  margin: 0;
+}
+
+.lj-total-confirm {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0;
+}
+
+.lj-total-confirm .danger {
+  color: var(--red);
+}
+
 .lj-hp-list {
   list-style: none;
   margin: 0;

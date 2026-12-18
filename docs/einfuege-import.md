@@ -359,6 +359,8 @@ Spezies/Hintergrund/Talent/Klasse: die Kopfzeilen wie gedruckt. Merkmal: `featur
 - **Nichts still verwerfen:** Das Fenster gilt als „dirty“, sobald ins Feld getippt ist oder Einträge erkannt sind
   (Esc/Klick daneben fragen „Eingaben verwerfen?“). „Anderen Text einfügen“ fragt nach, sobald es eigene Wahlen gibt
   oder zusammengelegt bzw. die Art umgestellt wurde.
+- **Sammelkorb:** Im Prüf-Fenster legt „Weiteren Text dazulegen (Strg+V)“ (oder Strg+V auf der Liste) weiteren Text
+  dazu, siehe § 15. Über dem Einfügefeld steht eine kurze Anleitung für ganze Kapitel.
 - **Tastatur:** Nach dem Erkennen hat die Liste der Einträge den Fokus (Pfeil hoch/runter wählt, Leertaste schaltet das
   Häkchen der gewählten Zeile); die Häkchen selbst liegen nicht in der Tab-Reihenfolge.
 
@@ -455,7 +457,8 @@ Beispieltexte (erfunden) in `src/domain/__fixtures__/pasteSamples.ts`; Kürzel i
 - B10 Spezies DE: size ['small'], speed 9, creatureType „Humanoide“; Teil „Dunkelsicht“ sense 18; „Waldruhe“ saveNote;
   „Sporenwolke“ action bonus + uses pb/long.
 - B11 Gegenstand EN: item-category „Wondrous Item“, rarity „Rare“, attunement „Requires Attunement by a Bard or Cleric“,
-  weight „2 lb.“; „until the next dawn“ → keine Regel, nur Text (Gegenstände haben keinen Baustein).
+  weight „2 lb.“; „Magic action“ + „until the next dawn“ → Gegenstand-Baustein mit Nutzung „Einmal bis zum
+  Morgengrauen“ und Aktion daran (seit 17. 12. 2026, siehe „Gegenstände rechnen“).
 - B12 Nichts erfinden: `page`-Eintrag → head null, parts [], values []; Klasse ohne Trefferwürfel-Zeile → hitDie 8 +
   Hinweis `field-missing`.
 - B13 `buildPasteContext` mit erfundener Mini-Kampagne (Feldlisten-Seite mit `srd521-fs-spell` define, Vorlage
@@ -625,7 +628,8 @@ Nicht gebaut und nicht erlaubt: 5etools, dnd-wiki oder ähnliche Kopien, Abruf v
   `pasteParseMarkdown(md)` → PasteDoc mit `source: 'markdown'`. Zeilen, die mit einer Marke beginnen („**Range:** …“),
   sind eigene Absätze; umbrochene Zeilen ohne Satzende werden zusammengefügt.
 - `htmlMainContent(tree)` (pasteHtml.ts): ganze gespeicherte Seite → `<main>`/`role=main`, sonst die tiefste Stelle mit
-  ≥ 80 % des Inhaltstexts; Menüs, Randspalten, Fußzeilen, Formulare und Rahmen-Klassen fallen weg. Nur beim Großimport.
+  ≥ 80 % des Inhaltstexts; Menüs, Randspalten, Fußzeilen, Formulare und Rahmen-Klassen fallen weg. Eingefügter Text
+  wird ähnlich bereinigt (`htmlClipContent`, § 15).
 - `pasteBulk.ts`: `bulkEntries(files)` (Schlüssel `f<Datei>e<Eintrag>`, Herkunft je Eintrag, Titel aus dem Dateinamen,
   wenn vorn keine Überschrift steht, Zweitnamen des Vorspanns an den ersten Eintrag über `PasteEntry.aliases`),
   `bulkDefaultChoices` (Seiten ohne Regelbezug und der zweite gleichnamige Eintrag abgewählt vorbelegt – nur
@@ -654,3 +658,261 @@ Nicht gebaut und nicht erlaubt: 5etools, dnd-wiki oder ähnliche Kopien, Abruf v
 - Neu erkannte Gegenstandsarten (auch beim Einfügen): „Shield“/„Schild“, „Ammunition“/„Munition“.
 - Offen: Klassen, Unterklassen, Spezies, Hintergründe aus Open5e; eigene Quellenseite je Buch; Merken übernommener
   Kennungen (`open5e.imported`), Klammer-Varianten („Adamantine Armor (Breastplate)“) gegen den Grundnamen.
+
+## 14. Zeitweise Vorteile und kleine Satzmuster (17. 12. 2026, 0.1.27)
+
+- **Zeitweise Vorteile:** Eine Einleitung mit „benefits below“, „following benefits“, „benefits … as detailed below“
+  bzw. „folgende Vorteile/Vorzüge“ gilt zusammen mit einer Bedingung (while, when, for 10 minutes …; nicht „when you
+  reach level N“ oder „when you finish a Long Rest“) oder einer Aktionsart als bedingt – auch, wenn sie mit „.“
+  endet. Ihre fetten Unterpunkte werden keine Dauerwirkung mehr (auch kein RK-Bonus, keine Übung; nur RK ohne Rüstung
+  bleibt), sondern ein kurzer eigener Hinweis „Nur zeitweise (Etikett): Fliegen 12 m.“.
+- **Neue Muster:** Zustandsimmunität („Immunity to the Charmed and Frightened conditions“ / „immun gegen die Zustände …“,
+  Erschöpfung nur als Hinweis); Resistenz „alle außer A und B“ (13 Arten ohne die genannten) und „eine der folgenden
+  Arten deiner Wahl“ (Wahl `resistance` aus einer Liste mit je einer Resistenz); Initiative „When you roll Initiative,
+  add your X modifier“; gestaffelte Bewegung („by another 5 feet when you reach levels 6 and 14“ / „ab Stufe 6 und 14
+  um je weitere 1,5 Meter“ → `speed` mit `level`); Attributserhöhung ohne „score“; Werkzeug-Satzreste („this Gaming
+  Set“, „the Poisoner's Kit“, kaputte Apostrophe) → das Werkzeug selbst; „a Swim Speed equal to (twice) your Speed“ /
+  „in Höhe deiner (doppelten) Bewegungsrate“ → neue Wirkung `speedEqual {mode: fly|swim|climb, factor: 1|2}` (nur
+  ohne Bedingung); „speak telepathically … within 60 feet“ → Sinn `telepathy`.
+- **`speedEqual`** ist eine eigene Art (kein Feld an `speed`): ältere Spieler-Apps heben unbekannte Arten in `rest`
+  auf, unbekannte Felder würden sie verwerfen. Die Ableitung rechnet sie nach der fertigen Gehbewegung; eine höhere
+  gesetzte Bewegung derselben Art gilt weiter. SRD: Kletteraffe, Vagabund, Gabe der Tiefen (SUPERSEDED-Einträge, damit
+  „Regelbausteine nachtragen“ unbearbeitete alte Bausteine ergänzt).
+- **Nachbessern:** ergänzt an eingefügten Merkmalen nur diese neuen Muster (auf freiem Platz, idempotent). Eine früher
+  fälschlich dauerhaft gespeicherte Wirkung wird nie entfernt – die Vorschau zeigt „Wirkt vermutlich nur zeitweise“
+  (`planTemporaryNotes`), der Spielleiter entscheidet. Satzreste als Werkzeug-Übung („the …“, „if you don't …“) werden
+  genannt und nur mit Haken durch die saubere Übung ersetzt.
+
+## 15. Ganze Kapitel hereinholen (17. 12. 2026)
+
+Ziel: ein Buchkapitel aus dem eigenen D&D-Beyond-Konto in wenigen Durchgängen, ohne Müllseiten und ohne verschmutzte
+Einträge. Kein Abruf, keine Durchsuchung von D&D Beyond – nur, was der Spielleiter selbst markiert, kopiert oder speichert.
+
+**Anleitung (steht so auch im Fenster):**
+
+1. Ganze Kapitel: jede Kapitelseite im Browser mit Strg+S („Webseite, vollständig“ oder „nur HTML“) in **einen** Ordner
+   speichern, dann im Fenster „Ordner wählen …“. Was es in der Kampagne schon gibt (auch SRD-Seiten), wird übersprungen;
+   Abschnitte ohne Regelbezug sind abgewählt vorbelegt.
+2. Oder einfügen: auf der Seite Strg+A, Strg+C, im Fenster Strg+V. Weitere Stellen oder Seiten im Prüf-Fenster mit
+   „Weiteren Text dazulegen (Strg+V)“ (oder einfach Strg+V auf der Liste) dazulegen, am Ende alles zusammen anlegen.
+
+**Bausteine:**
+
+- **Strg+A sauber** (`htmlClipContent`, `clipContent`, `pasteParseClip` – pasteHtml.ts/pasteParse.ts): eingefügtes HTML
+  wird wie beim Großimport bereinigt. Steht `<main>` bzw. `role="main"` darin (ganze Seite markiert), gilt nur das; bei
+  echter Teilauswahl wird nicht abgestiegen. Es fallen Kopfmenü (`header` ohne Titel, `nav`, Rollen `navigation`,
+  `banner` …), Brotkrumen, die Blätterleiste („Previous/Next“, „Zurück/Weiter“ – nur Verweise) und die Fußzeile weg.
+  Randkästen (`aside`, Klasse „…-sidebar“) bleiben im Inhalt – auch beim Großimport innerhalb von `<main>`. Fiel etwas
+  weg, gilt der Klartext des bereinigten Baums. Der Hinweis beim Einfügen in eine Seite (`looksStructured`) schaut
+  ebenso nur auf den Inhalt.
+- **Abschnitte** (`sectionStarts` in pasteEntries.ts): eine Überschrift, die höher steht als die Überschrift des
+  Eintrags davor (H2 „Artefakte“ nach Gegenständen in H3), beginnt einen eigenen losen Eintrag (Art „Seite“, Hinweis
+  `section`). Danach beginnt auch jede Überschrift derselben Ebene einen. Nicht in Listen von Unterklassen und nicht in
+  den Merkmalen von Klassen/Unterklassen. Großimport: abgewählt (wie alle Seiten ohne Regelbezug); Einfügen: nur leere
+  Abschnitte (bloß die Überschrift, „B“) abgewählt. „Mit vorherigem zusammenlegen“ stellt das frühere Verhalten her.
+- **Gestaffelte Seltenheit** (`itemLine`): „Weapon (any), uncommon (+1), rare (+2), or very rare (+3)“ samt
+  Einstimmung in Klammern, deutsch „… selten (+2) oder sehr selten (+3)“; „rarity varies“ → „Seltenheit variiert“.
+- **Nur eine Liste** (`isNameListOnly`, Hinweis `list-only`): besteht ein Eintrag zu ≥ 70 % aus Tabellen mit Namensspalte
+  und Zauber- bzw. Gegenstandsköpfen (mindestens 5 Zeilen), heißt es „Nur eine Liste – für ganze Einträge das
+  Buchkapitel oder die Einzelseiten einfügen.“ Es werden keine Platzhalterseiten erfunden.
+- **Sammelkorb** (`basketAdd`, `basketNextIndex`, `pasteDefaultChoices` in pasteBulk.ts): weitere Einfügungen kommen
+  hinten dazu, Schlüssel `f<n>e<j>` (n hinter allen Dateien, früheren Einfügungen und vergebenen Herkunftsangaben, auch
+  nach dem Zusammenlegen), Herkunft „Einfügung n“ je Eintrag (sichtbar ab der zweiten). Vorhandene Wahlen und
+  Zusammenlegungen bleiben; ein neuer Eintrag, den es im Korb schon gibt (`pasteTwins`), ist abgewählt vorbelegt.
+  Alles wird gemeinsam angelegt, mit einem „Zurücknehmen“. Die Rückfrage vor dem Verwerfen bleibt.
+- Offen: ein Entwurf des Korbs über das Schließen des Fensters hinaus.
+
+## 16. Rettungswurf-SG und Werte aus der Klassentabelle (17. 12. 2026)
+
+Zwei neue Wirkungen im Regelbaustein, beide nur zur Anzeige (nichts wird gesperrt):
+
+- **Rettungswurf-SG** (`saveDc`): Attribut, Zauber-SG der Klasse oder die Attributs-Wahl eines Talents, dazu der
+  Rettungswurf des Ziels. Erkannt werden die kurzen Regelformeln „DC equals 8 plus your … modifier and Proficiency
+  Bonus“, „against your spell save DC“, „8 plus the modifier of the ability increased by this feat“, deutsch
+  „SG 8 plus dein …modifikator plus dein Übungsbonus“ und „Zauberrettungswurf-SG“ (nicht, wenn der SG nur erhöht wird).
+  Zwei Attribute zur Wahl („Strength or Dexterity modifier (your choice)“): das erste, dazu ein Hinweis.
+- **Wert aus der Klassentabelle** (`columnValue`): Merkmale von Klassen und Unterklassen, die auf eine Spalte zeigen
+  („shown in the … column“, „your Rage Damage bonus“, „your Martial Arts die“, „Spalte „…““, „deinem
+  Kampfkünste-Würfel“). Aufgelöst über die eigene Tabelle, die Stufen-Blöcke der Kampagne und die SRD-Namen
+  (Kampfrausch-Schaden, Kampfkünste, Hinterhältiger Angriff, Bardenwürfel); ein ausdrücklich genannter Name ohne Treffer
+  wird ein Hinweis. „a number of d6s equal to …“ setzt den Würfel (`die: 6` → „3W6“). Anzahl-Spalten (vorbereitete
+  Zauber, Plätze, Übungsbonus) und Spalten, die das Merkmal schon zählt, bleiben weg. Code: `src/domain/pasteValues.ts`,
+  Aufruf in `pasteRules.ts` (`partRule`, `featHead`, `columnValuesOfParts`).
+
+**Nachbessern** ergänzt beide an schon eingefügten Merkmalen (nur auf freiem Platz, idempotent, von Hand Gesetztes
+bleibt). In der Kopie der Kampagne betrifft das 47 Seiten (37 mit SG, 11 mit Spaltenwert).
+
+**Zauber:** „im Vorteil bei …rettungswürfen“, „Bonus auf …rettungswürfe“ und „+N“ davor gelten nicht mehr als
+Rettungswurf gegen den Zauber (Hast, Gasförmige Gestalt; Tiere beschwören findet jetzt den Geschicklichkeitswurf).
+
+## 17. Temporäre TP und Heilung aus Spalte, Stufe oder Trefferwürfel (17. 12. 2026)
+
+Zwei neue Wirkungen, beide ein Knopf am Bogen (Reiter Aktionen und Fenster des Merkmals):
+
+- **Temporäre TP** (`tempHp`): „gain(s) (a number of) Temporary Hit Points equal to …“, „gains 1d10 Temporary Hit
+  Points“, „These Temporary Hit Points equal …“, deutsch „temporäre Trefferpunkte in Höhe von …“ und „1W10 temporäre
+  Trefferpunkte“. Der Knopf setzt die temporären TP auf den höheren Wert – nie addiert, nie gesenkt.
+- **Heilung** (`healFrom`), wo `action.heal` nicht reicht: „regain Hit Points equal to a roll of your X die“ (Würfel aus
+  der Spalte, auch „two rolls of …“ und „the number rolled“ nach „roll your X die“), „… equal to twice / three times your
+  Cleric level“, deutsch „in Höhe des Fünffachen deiner Klerikerstufe“; „expend one of your Hit Point Dice … regain“
+  bzw. „gib einen Trefferwürfel aus … zurück“ gibt einen eigenen Trefferwürfel aus (zählt `hd/<Klasse>`). Was
+  `parseHeal` schon fasst (1W10 + Kämpferstufe, Vorräte), bleibt dort.
+
+Der Betrag wird nur übernommen, wenn jeder Summand bekannt ist (Würfel, Spaltenwürfel, Attributsmodifikator, n ×
+Klassen- bzw. Charakterstufe, Übungsbonus, Zahl, „minimum of n“ / „mindestens n“; beim Talent „the modifier of the
+ability you increased with this feat“ = dessen Attributs-Wahl). Halbe Stufe, Zaubergrad, „half its Hit Point maximum“,
+Regeneration zu Beginn jedes Zuges, Beschworenes und fremde Trefferwürfel („its Hit Point Dice“) bleiben Text. Je Satz
+ein Knopf, benannt nach dem fetten Etikett („Vitality Surge.“); benannte Möglichkeiten, die beim Einsatz gewählt werden
+(„Refreshing Step.“), bekommen je einen eigenen Knopf. Verbraucht ein Satz „one use of your Channel Divinity / Wild
+Shape / Bardic Inspiration“ oder „a Focus Point“, zählt der Knopf diesen fremden Vorrat, sonst den eigenen Zähler. Hat
+das Merkmal nur diese eine Wirkung, übernimmt sie die Aktionsart und ersetzt die schlichte Aktion. Code:
+`src/domain/pasteGain.ts`, Aufruf in `pasteRules.ts` (`partRule`, `featHead`, `resolveGainColumns`).
+
+**Nachbessern** ergänzt beide an schon eingefügten Merkmalen (ein Knopf je Name nur auf freiem Platz, der Zähler zeigt
+auf den vorhandenen; eine von Hand angelegte Heilwirkung bleibt allein; idempotent). In der Kopie der Kampagne
+betrifft das 21 Seiten (16 mit temporären TP, 5 mit Heilung), dazu 7 SRD-Merkmale über „Regelbausteine nachtragen“.
+
+## Würfe: Vorteil, Bonus, Mindestwurf, Übung oder Expertise (17. 12. 2026)
+
+Vier neue Wirkungen, jede eine eigene Art (ältere Spieler-Apps heben sie unverändert in `rest` auf):
+
+- **Vorteil** (`advantage`): „you have/gain Advantage on Initiative rolls / on Wisdom (Perception) checks / on all
+  Charisma checks / on attack rolls … / on Death Saving Throws“, deutsch „bei Initiativewürfen (Stärkewürfen (Athletik))
+  im Vorteil“. Steht eine Einschränkung dahinter („while …“, „that involves …“, „against …“, „for 1 hour“) oder gilt der
+  Satz nur zeitweise, kommt der Satz als Bedingung mit (`note`, am Bogen „V*“ mit Hinweis) statt zu verschwinden.
+  Vorteil für Ziel, Verbündete oder „a willing creature“, „next attack“, „D20 Test“ und „if you have Advantage“ bleiben
+  Text. Todesrettungswürfe werden kein Hinweis für alle Rettungswürfe mehr.
+- **Bonus auf Würfe** (`checkBonus`): „add half your Proficiency Bonus … to any ability check … that uses a skill
+  proficiency you lack“ (nur ohne Übung; ohne „skill“ für alle Attributswürfe), „bonus to your Intelligence (Arcana or
+  Religion) checks … equals your Wisdom modifier (minimum +1)“, „you can reroll it with a bonus equal to your X level“
+  (nur Hinweis, der Wert bleibt).
+- **Mindestwurf** (`rollFloor`): „treat a d20 roll of 9 or lower as a 10“ (geübte Fertigkeiten), deutsch „einen
+  W20-Wurf von 9 oder weniger als 10“; „total … is less than your Strength score“ = Ergebnis mindestens Attributswert.
+- **Rettungswürfe + Attribut** (`saveBonusAbility`): „bonus to saving throws equal to your Charisma modifier (minimum
+  +1)“, deutsch „Bonus in Höhe deines Charismamodifikators … auf Rettungswürfe“.
+
+Wurf-Regeln mit „whenever …“ gelten dauerhaft, nur nicht hinter einer zeitweisen Einleitung oder als Aktion. Talente
+mit „if you already have proficiency … you gain Expertise“ bekommen die Wahl `{ from: 'skills', profOrExpertise: true }`
+unter der alten Kennung `expertise` – gespeicherte Wahlen bleiben gültig. Code: `src/domain/pasteRolls.ts`, Aufruf in
+`pasteRules.ts` (`effectsOfSentence`, `partRule`).
+
+**Nachbessern** ergänzt nur (Plätze `effectSlot` je Art und Ziel; bei Talenten kommt `profOrExpertise` an die
+vorhandene Wahl gleicher Kennung; idempotent). In der Kopie der Kampagne rechnen danach 16 eingefügte Seiten mehr
+(14 mit Vorteil, 2 Talente mit Übung oder Expertise), dazu 8 SRD-Merkmale über „Regelbausteine nachtragen“.
+Tests: `src/domain/rollRules.test.ts`, `src/domain/pasteRules.test.ts` („Würfe aus dem Text“).
+
+## Wahlen aus fetten Etiketten und feste Zauber in Merkmalen (17. 12. 2026)
+
+Keine neue Wirkungsart – nur Erkennung (`pasteRules.ts`), darum ändern sich Freigabepaket und Spieler-App nicht.
+
+- **Listenwahl aus fetten Etiketten:** nach einer Einleitung mit „one of the following (options of your choice)“ /
+  „eine der folgenden“ werden die fett beginnenden Absätze (ab 2) die Möglichkeiten einer Wahl `from: 'list'`; jede
+  Möglichkeit bekommt die dauerhaften Wirkungen ihres eigenen Absatzes (Sätze mit Bedingung oder Aktionsart fallen weg).
+  „Resistenz gegen A, B oder C“ wird eine Wahl in der Möglichkeit. Ebenso eine Tabelle direkt nach „Choose one …“ mit
+  Spalte Resistenz bzw. Zaubertrick/Zauber (erste Spalte = Name; „X is your spellcasting ability for this cantrip“ setzt
+  das Zauberattribut). Fällt die Wahl bei jedem Einsatz („Whenever you activate your Rage …“, „When you mark …“, „use it
+  for …“, Aktionsart in der Einleitung), bleibt sie Text mit Hinweis. Kennung der Wahl = Name des Merkmals (`slugOf`),
+  der Möglichkeiten = ihr Name; Wahlen in einer Möglichkeit tragen deren Kennung davor.
+- **Feste Zauber im Satz** jetzt auch in Merkmalen von Klassen, Unterklassen und Spezies (`featPartSpells` mit
+  `feature`): „You always have the X (and Y) spell(s) prepared“, „You always have X prepared“, „You (also) learn the X
+  cantrip“, deutsch „den Zauber/die Zauber … immer vorbereitet“. Namen über Titel und Zweitnamen der Zauberseiten
+  (`spellNamesOf`: „Protection from Evil and Good“ bleibt ganz, „Detect Magic*“ ohne Sternchen); ohne Seite ein Hinweis.
+  Die Nutzung des Merkmals hängt nur dann am Zauber, wenn ein Satz ihn (oder „it/them“) ohne Zauberplatz wirken lässt
+  und dieser oder die zwei folgenden „once“ bzw. eine Rast nennen; „each of these spells … that spell in this way“ gibt
+  jedem Zauber eine eigene Nutzung. „Your spellcasting ability for it is X“ setzt das Zauberattribut.
+- **Expertise in den gewählten Fertigkeiten:** „… and in two of the following skills of your choice: A, B, C, or D. You
+  have Expertise in those two skills“ (auch „in one of those skills“) → Fertigkeitenwahl und Expertisewahl aus denselben.
+- **Nachbessern:** neue Wahlen (freie Kennung) und Zauber an eingefügten Merkmalen; die Nutzung eines neuen Zaubers
+  zeigt auf den vorhandenen Zähler des Merkmals. Neu `planSpellNoteRepair`: Hinweise „Immer vorbereitet (ab Stufe n): X“
+  bzw. „Bekannt: X“ bekommen zusätzlich die echte Wirkung `spell` (gleiche Stufe), sobald die Zauberseite existiert –
+  der Hinweis bleibt stehen. Idempotent, nur Bausteine `<Seite>-rule`.
+
+In der Kopie der Kampagne bekommen danach 26 eingefügte Seiten mehr (3 Listenwahlen: Aspect of the Wilds, Dread
+Allegiance, Transmuter's Stone; 19 Merkmale mit festen Zaubern; 3 Unterklassen-Köpfe mit 12 von 42 Zauber-Hinweisen,
+deren Seite es schon gibt; 1 Expertisewahl). Die übrigen 30 Hinweise werden zu Zaubern, sobald die Zauber eingefügt sind.
+Tests: `src/domain/pasteSpellsOptions.test.ts`.
+
+## Gegenstände rechnen (17. 12. 2026)
+
+Eingefügte Gegenstände (auch über Open5e und den Großimport, alles läuft durch `inferRules`) bekommen jetzt einen
+**Gegenstand-Baustein** `<Seite>-rule` direkt nach den Werten – vorher hatten sie keinen. Tränke und Schriftrollen nicht.
+
+- **Bedingung** aus der Einstimmung: „Requires Attunement“ / „erfordert Einstimmung“ → angelegt und eingestimmt, sonst
+  angelegt. **Grundgegenstand** aus der Kategorie: „Weapon (any …)“ / „Armor (…)“ → wählbar, „(Schild)“ → Schild,
+  ein Name in Klammern mit vorhandener Seite → genau diese.
+- **Sätze** (`pastedItemSentences` → `itemEffectsFromText`, englisch und deutsch): Flug-, Schwimm-, Kletter- und
+  Grabbewegung in Fuß/Metern oder „equal to your Speed“ (`speedEqual`); Dunkelsicht, Blindsicht, Erschütterungssinn,
+  Wahrer Blick, Telepathie; Resistenz in Listen und anderer Wortstellung, Immunität gegen Schaden und Zustände (nur
+  dauerhaft: nichts mit Aktion, Dauer oder Bedingung); Sprachen (`prof` language); Magic action / Bonus Action /
+  Reaction → je eine Aktion; „once … until the next dawn“ ohne Ladungen → Nutzung `dawn` (`dawn-2` …), Lange Rast,
+  an der Aktion bzw. dem Zauber des Satzes oder des Satzes davor; Ladungen wie bisher (eine gewürfelte Anzahl bleibt
+  Hinweis); RK-Bonus nur ohne Rüstung (neue Art `acBonusUnarmored`, mit `shieldOk`, wenn ein Schild nicht stört), feste
+  RK ohne Rüstung als `acBase` (sonst Hinweis); feste SG bzw. fester Angriff eines Zaubers aus dem Gegenstand („save
+  DC 15“, „+7 to hit“, „Rettungswurf-SG 15“) als neue Art `spellDc` {spell, dc?, attack?} neben dem Zauber.
+- **Zaubernamen**: kursiv gesetzte Namen und bekannte Titel bzw. Zweitnamen der Zauberseiten (`spellRefsIn`, nur
+  eindeutige Namen, längste zuerst) – „Frost Glimmer“ findet so die deutsche Seite mit diesem Zweitnamen.
+- **Ableitung**: `acBonusUnarmored` zählt nur ohne Körperrüstung (und ohne Schild, außer `shieldOk`); `spellDc` gibt
+  dem Zauber dieser Quelle `dc`/`attack`, die der Bogen vor den Werten der Figur zeigt (`castOf`). Ältere Spieler-Apps
+  heben beide Arten unverändert in `rest` auf.
+- **Nachbessern** (`planItemRefresh`, Gruppe „Gegenstände“): früher eingefügte Gegenstandsseiten ohne jeden
+  Regelbaustein bekommen den Baustein, den das Einfügen heute anlegen würde; Kategorie und Einstimmung aus dem
+  Werte-Block bzw. den Feldern der Seitenleiste. Text bleibt Byte für Byte, Vorschau und Zurücknehmen wie bei den
+  anderen Schritten, ein zweiter Lauf findet nichts. Von Hand angelegte Bausteine bleiben unberührt. Vorschau:
+  „Neuer Gegenstand-Baustein (wirkt: angelegt …)“, Grundgegenstand und die Wirkungen.
+- **Nachbessern älterer Gegenstand-Bausteine** (`planItemRepair`, 18. 12.): ein eingefügter Baustein `<Seite>-rule`
+  wird nach den Regeln der Merkmale ergänzt (`mergeFeatureAdditive`: neue Wahlen, Nutzungen nur ohne vorhandene,
+  Aktionen, neue Zauber, sonst nur Satzmuster, die der Erkenner früher nicht kannte – etwa Telepathie mit Reichweite –,
+  alles nur auf freiem Platz). Nur ein **unveränderter** Baustein: jede seiner Wirkungen und Wahlen muss auch in der
+  heutigen Lesung stehen, sonst bleibt die Seite ganz, wie sie ist. Bedingung und Grundgegenstand nie angefasst.
+  Messung an der Lesekopie (18. 12.): dort gibt es keine eingefügten Gegenstandsseiten (alle 456 Seiten im Bereich
+  Gegenstände sind SRD) – also 0 Vorschläge; ein zweiter Lauf des ganzen Nachbesserns ändert nichts.
+- **SRD**: dieselben Muster in `srdItemRule`; 119 der 258 magischen Gegenstände rechnen mehr (56 bekommen erstmals einen
+  Baustein, 63 einen reicheren). Die alten Stände stehen in `srdSuperseded.ts`, „Regelbausteine nachtragen“ ergänzt
+  unbearbeitete Bausteine.
+
+Tests: `src/domain/itemText.test.ts`, `pasteRules.test.ts` (Gegenstand), `pasteRefresh.test.ts` (`planItemRefresh`),
+`pasteRepairItems.test.ts` (`planItemRepair`),
+`magicItems.test.ts` (RK ohne Rüstung, feste SG), `srdItems.test.ts`.
+
+## Vorräte: zurückholen, Plätze zurückholen, Preise (17. 12. 2026)
+
+Neue Wirkungen (eigene Arten, ältere Fassungen behalten sie unverändert im Rest): `refill` (eine Nutzung gegen einen
+Platz ab Grad N, einen Paktmagie-Platz oder N aus einem anderen Vorrat zurückholen), `slotRecovery` (Plätze bis zu einer
+Summe von Graden, der Hälfte der Höchstzahl oder alle), `convert` (Punkte ⇄ Plätze nach Tabelle), `onInitiative`
+(Vorrat bei der Initiative auffüllen bis N) und `optionAction` (Möglichkeit mit Preis als eigene Aktion; auch in den
+Wirkungen einer Wahl-Möglichkeit, z. B. Metamagie).
+
+Erkennung (`src/domain/pasteResources.ts`, nur feste Formeln): „unless you expend a spell slot of level N+“, „restore
+your use … by expending“, „es sei denn, du verbrauchst …“, „sofern du nicht … verbrauchst“, „indem du einen Zauberplatz
+des N. Grades verbrauchst“; Vorräte Kampfrausch, Bardische Inspiration, Göttliche Macht fokussieren, Tiergestalt,
+Durchschnaufen, Überlegenheitswürfel, Zaubereipunkte, Fokuspunkte (mit Zahlwörtern). Psionische Energiewürfel nicht:
+kein Baustein führt sie als benannten Zähler, ein Verweis zeigte ins Leere – der Satz bleibt Text.
+Plätze zurück: „half your … level (round up)“ / „Hälfte deiner …stufe (aufgerundet)“, „keiner darf den 6. Grad“,
+„none of them can be level 6+“ bzw. „… level 6 or higher“,
+Paktmagie „Hälfte deines Maximums“ bzw. „alle“. Preise: „Cost: N Sorcery Points“, „expend N Focus Points to“, fette
+Unterpunkte mit Preis, „(Kosten: 1W6)“ als Hinweis, Unterpunkte „(unten beschrieben)“ eines Merkmals mit eigenem
+Vorrat. Tabelle „Spell Slot Level | … Cost | Min. … Level“ → `convert`.
+
+Nachbessern ergänzt diese Wirkungen nur (eigener Platzschlüssel je Art, wiederholbar). Lesekopie (nur gelesen): 33
+eingefügte Merkmale bekämen etwas dazu (28 × Zurückholen, 5 × Preis, 1 × Umwandeln).
+
+Bei der Initiative auffüllen nur ohne eigene Nutzung: hat das Merkmal selbst „einmal je Langer Rast“, bleibt der Satz
+Text (der Knopf am Bogen verbraucht keine Nutzung und füllte sonst in jedem Kampf auf). Beim Nachbessern zeigen alle
+Zähler-Verweise der neuen Lesung (`refill`, `onInitiative`, `optionAction`, `slotRecovery`, `convert`, `tempHp`,
+`healFrom`, `spell`) auf den Zähler des Bausteins: umbenannt, vorhanden oder – bei genau einem – auf diesen; passt
+keiner, fällt die Wirkung weg (nie verwaist gespeichert).
+
+## Schutz vor falschen Dauerwirkungen (Prüfung 17. 12. 2026)
+
+- **Attributserhöhung** nur, wenn zwischen „Your/Increase your“ und „increases by/by N“ ausschließlich Attributsnamen
+  stehen (mit „and/or“, „score“, „-wert“). „… bonus to your AC equal to your Wisdom modifier, and your Speed increases by
+  10 feet“ erhöht keine Weisheit.
+- **Wurf-Regeln** (`checkBonus`, `rollFloor`, `saveBonusAbility`) gelten nur dauerhaft ohne Bedingung im Satz („While …“,
+  „For 1 minute …“, „until …“ machen sie zeitweise); Zeitpunkte wie „Whenever you make …“ zählen nicht als Bedingung.
+  Bekommt ein anderer den Bonus („Each creature … gains“), entsteht nichts; „You and your allies …“ gilt weiter.
+- **„you gain an additional benefit …“** unter einer Bedingung ist eine bedingte Einleitung wie „the following benefits“.
+- **Vorteil mit Zweck** („… checks to identify …“) bekommt die Bedingung als Hinweis.
+- **Halber Übungsbonus** nur „ungeübt“, wenn der Satz es sagt („that doesn't already use …“, „nicht geübt“).
+- **Geheimnisse** (`??`) liest das Nachlesen nie mit (`docToPasteBlocks`): was dort steht, käme sonst über den
+  Regelbaustein zu den Spielern.
+- **Art-Zeile**: die Klammer wird mit bekannten Wörtern übersetzt („Weapon (any sword)“ → „Waffe (beliebiges Schwert)“).

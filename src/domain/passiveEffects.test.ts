@@ -203,6 +203,15 @@ describe('weaponAttack mit Waffenboni', () => {
     expect(weaponAttack(it0, dagger, dagger.item!.weapon!, c)).toMatchObject({ toHit: '+9', damage: '1W4+5' });
     expect(weaponBonusFor(bonuses, 'ranged')).toEqual({ attack: 2, damage: 0, hints: ['Fernauge +2 Angriff'] });
   });
+
+  it('Vielseitig: zweihändiger Schaden rechnet den Schadensbonus mit (Stä −1, +2 → 1W10+1)', () => {
+    const weak = { ...mods, str: -1, dex: -1 };
+    const bonuses = [{ amount: 2, to: 'damage' as const, weapons: 'melee' as const, source: 'Probeklinge' }];
+    const c = { mods: weak, pb: 2, profs: null, masteries: new Set<string>(), bonuses };
+    const row = weaponAttack(it0, blade, { ...blade.item!.weapon!, properties: 'Vielseitig (1W10)' }, c);
+    expect(row.damage).toBe('1W8+1');
+    expect(row.hints).toContain('zweihändig 1W10+1');
+  });
 });
 
 // ---------------------------------------------------------------- Einfüge-Import

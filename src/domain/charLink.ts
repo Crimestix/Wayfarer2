@@ -253,7 +253,9 @@ export function buildPathLabel(path: string): string | null {
     case 'equip':
       return 'Charakterbau · Startausrüstung';
     case 'release':
-      return 'Aufstieg · Freigabe bis Stufe';
+      return 'Aufstieg · alte Freigabe bis Stufe';
+    case 'hpTotal':
+      return `Trefferpunkte · Höchstwert insgesamt auf Stufe ${b.n}`;
   }
 }
 
@@ -265,6 +267,8 @@ export function valueText(v: Json): string {
   if (typeof v === 'number') return String(v).replace('.', ',');
   if (typeof v === 'string') return v.length > 80 ? `${v.slice(0, 80)} …` : v || '(leer)';
   if (!Array.isArray(v) && typeof v['cur'] === 'number' && typeof v['max'] === 'number') return `${v['cur']} / ${v['max']}`;
+  // Festgehaltener TP-Höchstwert insgesamt (`hp/<n>` als {max, bonus}): nur die Zahl.
+  if (!Array.isArray(v) && typeof v['max'] === 'number' && typeof v['bonus'] === 'number') return String(v['max']);
   return JSON.stringify(v).slice(0, 80);
 }
 

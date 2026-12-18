@@ -172,3 +172,71 @@ export function bulkSummaryText(s: BulkSummary): string {
 
 /** Ab so vielen Einträgen zeigt die Vorschau die Sammelzeile und gruppiert die Liste. */
 export const BULK_VIEW_FROM = 20;
+
+// ---------------------------------------------------------------- Sammelkorb (mehrere Einfügungen nacheinander)
+
+/**
+ * Nächste freie Nummer für Schlüssel `f<n>e<j>`: über allen vorhandenen Einträgen (Dateien, frühere Einfügungen; die
+ * erste Einfügung ohne Vorsatz zählt als 0) und allen schon vergebenen Herkunftsangaben – so bekommt kein neuer Eintrag
+ * den Schlüssel eines zusammengelegten (und damit dessen alte Herkunft).
+ */
+export function basketNextIndex(entries: readonly PasteEntry[], ...known: readonly Readonly<Record<string, string>>[]): number {
+  const keys = [...entries.map((e) => e.key), ...known.flatMap((k) => Object.keys(k))];
+  if (!keys.length) return 0;
+  let next = 0;
+  for (const key of keys) {
+    const m = /^f(\d+)e/.exec(key);
+    next = Math.max(next, m?.[1] ? Number(m[1]) + 1 : 1);
+  }
+  return next;
+}
+
+export interface BasketResult {
+  entries: PasteEntry[];
+  /** Herkunft je Eintrag aus dem Einfügen („Einfügung 2“); Einträge aus Dateien stehen in `fileOf`. */
+  originOf: Record<string, string>;
+  /** Schlüssel der neu dazugelegten Einträge. */
+  added: string[];
+}
+
+/**
+ * Weiteren eingefügten Text in den Korb legen: die neuen Einträge kommen hinten dazu, mit eindeutigen Schlüsseln
+ * `f<n>e<j>` (wie beim Großimport je Datei). Vorhandene Einträge, ihre Wahlen und Zusammenlegungen bleiben, wie sie
+ * sind. Die erste Einfügung (Schlüssel `e<j>`) heißt dabei „Einfügung 1“. Rein.
+ */
+export function basketAdd(entries: readonly PasteEntry[], originOf: Readonly<Record<string, string>>, fresh: readonly PasteEntry[], fileOf: Readonly<Record<string, string>> = {}): BasketResult {
+  const origin: Record<string, string> = { ...originOf };
+  for (const e of entries) if (origin[e.key] === undefined && fileOf[e.key] === undefined && !/^f\d+e/.test(e.key)) origin[e.key] = 'Einfügung 1';
+  const labels = new Set(Object.values(origin).filter((l) => /^Einfügung \d+$/.test(l)));
+  const label = `Einfügung ${labels.size + 1}`;
+  const n = basketNextIndex(entries, originOf, fileOf);
+  const added: string[] = [];
+  const out = [...entries];
+  for (const e of fresh) {
+    const key = n === 0 ? e.key : `f${n}${e.key}`;
+    out.push({ ...e, key });
+    origin[key] = label;
+    added.push(key);
+  }
+  return { entries: out, originOf: origin, added };
+}
+
+/**
+ * Vorbelegung für eingefügte Einträge: ein leerer Abschnitt (nur die Überschrift, z. B. „A“ in einer Liste von A bis Z)
+ * ist abgewählt; im Korb zusätzlich ein neuer Eintrag, den es im Korb schon gibt (gleicher Titel im gleichen Bereich).
+ * Nur vorbelegt – jedes Häkchen bleibt umschaltbar; bestehende Wahlen bleiben.
+ */
+export function pasteDefaultChoices(
+  keys: readonly string[], entries: readonly PasteEntry[], sets: readonly PasteDraftSet[], choices: Readonly<Record<string, PasteChoice>>, pages: readonly Page[], basket: boolean,
+): Record<string, PasteChoice> {
+  const out: Record<string, PasteChoice> = { ...choices };
+  const fresh = new Set(keys);
+  for (const e of entries) {
+    if (!fresh.has(e.key) || out[e.key] !== undefined) continue;
+    if (e.hints.some((h) => h.code === 'section') && e.blocks.length === 0) out[e.key] = { include: false };
+  }
+  if (!basket) return out;
+  const twins = pasteTwins(sets, out, pages);
+  for (const key of Object.keys(twins)) if (fresh.has(key) && choices[key] === undefined) out[key] = { ...out[key], include: false };
+  return out;
+}

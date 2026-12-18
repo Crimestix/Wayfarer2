@@ -10,8 +10,10 @@
 import { SRD_SOURCE } from './srdFormat';
 import { pasteEntries, retypeEntry } from './pasteEntries';
 import { detectLanguage } from './pasteParse';
-import { inferRules } from './pasteRules';
-import { EFFECT_NAMES, reviveRuleBlockData, type Choice, type ChoiceFrom, type Effect, type RuleBlock, type RuleBlockData } from './ruleBlocks';
+import { blockSources } from './blocks';
+import { srdFieldId } from './srdFormat';
+import { inferRules, pastedItemRule } from './pasteRules';
+import { EFFECT_NAMES, ITEM_BASE_KINDS, ITEM_NEEDS, reviveRuleBlockData, type Choice, type ChoiceFrom, type Effect, type RuleBlock, type RuleBlockData } from './ruleBlocks';
 import type { HeadingLevel, PasteBlock, PasteInline } from './pasteTypes';
 import type { DocNode, Page } from './types';
 
@@ -69,6 +71,8 @@ export function docToPasteBlocks(nodes: readonly DocNode[]): PasteBlock[] {
         break;
       }
       case 'wwBlock':
+      // Geheimnisse (`??`) bleiben draußen: was daraus erkannt würde, landete im Regelbaustein und so bei den Spielern.
+      case 'secret':
         break;
       default:
         if (n.content) out.push(...docToPasteBlocks(n.content));
@@ -79,12 +83,15 @@ export function docToPasteBlocks(nodes: readonly DocNode[]): PasteBlock[] {
 
 // ---------------------------------------------------------------- Zusammenführen
 
-const stable = (x: unknown): string =>
+/** JSON mit sortierten Schlüsseln (Vergleich von Wirkungen und Wahlen unabhängig von der Reihenfolge der Angaben). */
+export const stable = (x: unknown): string =>
   JSON.stringify(x, (_k, v: unknown) => (typeof v === 'object' && v !== null && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, (v as Record<string, unknown>)[k]])) : v));
 
 /** Zusatzangaben einer Wahl, die eine neuere Erkennung an einer vorhandenen Wahl ergänzen darf (nie überschreiben). */
 const EXTRA_KEYS: Partial<Record<ChoiceFrom['from'], string[]>> = {
   abilities: ['saveProf'],
+  // „Übung, schon geübt: Expertise“ (seit 0.1.27): an der alten Expertisewahl gleicher Kennung – gespeicherte Wahlen bleiben.
+  skills: ['profOrExpertise'],
   spells: ['anyClass', 'schools', 'ritual', 'uses', 'abilityChoice'],
 };
 const SPELL_EXTRA = ['abilityChoice', 'uses'];
@@ -107,7 +114,7 @@ export interface RuleMerge {
  * aber anderem Wert, hat der Spielleiter sie geändert (Hausregel) oder ein älterer Erkenner schrieb sie anders – die neu
  * erkannte käme sonst obendrauf und zählte doppelt. null = Wirkungen, die nebeneinander stehen dürfen (Zauber, Aktionen …).
  */
-function effectSlot(e: Effect): string | null {
+export function effectSlot(e: Effect): string | null {
   const at = `@${e.level ?? ''}`;
   switch (e.t) {
     case 'ability':
@@ -115,8 +122,14 @@ function effectSlot(e: Effect): string | null {
       return `${e.t}|${e.ability}${at}`;
     case 'acBonus':
       return `acBonus|${e.armored === true}${at}`;
+    case 'acBonusUnarmored':
+      return `acBonusUnarmored${at}`;
+    case 'spellDc':
+      return `spellDc|${e.spell}${at}`;
     case 'speed':
       return `speed|${e.mode}|${e.op}${at}`;
+    case 'speedEqual':
+      return `speedEqual|${e.mode}${at}`;
     case 'sense':
       return `sense|${e.sense}${at}`;
     case 'weaponBonus':
@@ -127,7 +140,29 @@ function effectSlot(e: Effect): string | null {
       return `resist|${e.immune === true}|${e.vulnerable === true}${at}`;
     case 'prof':
       return `prof|${e.what}${at}`;
+    case 'columnValue':
+      return `columnValue|${e.column}${at}`;
+    case 'tempHp':
+    case 'healFrom':
+      return `${e.t}|${e.label ?? ''}${at}`;
+    case 'refill':
+    case 'onInitiative':
+      return `${e.t}|${e.target}${at}`;
+    case 'slotRecovery':
+      return `slotRecovery|${e.uses ?? ''}|${e.cost?.uses ?? ''}${at}`;
+    case 'convert':
+      return `convert|${e.from}${at}`;
+    case 'optionAction':
+      return `optionAction|${e.name}${at}`;
+    case 'checkBonus':
+    case 'advantage':
+      return `${e.t}|${e.on}|${[...(e.ids ?? [])].sort().join(',')}${at}`;
+    case 'rollFloor':
+      return `rollFloor|${e.on}|${[...(e.ids ?? [])].sort().join(',')}${at}`;
+    case 'saveBonusAbility':
+      return `saveBonusAbility|${e.saves === 'all' ? 'all' : [...e.saves].sort().join(',')}${at}`;
     case 'acBase':
+    case 'saveDc':
     case 'initiative':
     case 'itemWeapon':
     case 'extraAttack':
@@ -216,8 +251,52 @@ export interface PasteRefreshItem {
   needs?: string;
 }
 
+/** Regelbausteine einer Seite (Text und Reiter, auch eingebettet), in Reihenfolge. */
+function ruleBlocksOf(page: Pick<Page, 'content' | 'tabs'>): RuleBlock[] {
+  const out: RuleBlock[] = [];
+  const visit = (n: DocNode) => {
+    if (n.type === 'wwBlock') {
+      const d = reviveRuleBlockData(n.attrs?.['data']);
+      if (d) out.push(d.rule);
+    }
+    n.content?.forEach(visit);
+  };
+  [page.content, ...page.tabs.map((t) => t.content)].forEach(visit);
+  return out;
+}
+
+/**
+ * Nachbarn für die Vorschau einer Ergänzung (effectText/choiceText): alle Wirkungen des Bausteins, in dem das
+ * Ergänzte jetzt steht – so heißt ein Zähler, der schon vorher im Baustein stand, mit seinem Namen statt „u3“.
+ * Ohne passenden Baustein: das Ergänzte und alle Wirkungen der Seite.
+ */
+export function refreshSiblings(item: { page: Pick<Page, 'content' | 'tabs'>; added: Pick<RuleMerge['added'], 'choices' | 'effects'> }): Effect[] {
+  const blocks = ruleBlocksOf(item.page);
+  const effects = item.added.effects.map(stable);
+  const choices = item.added.choices.map(stable);
+  const hit = blocks.find((r) => {
+    const haveE = new Set(r.effects.map(stable));
+    const haveC = new Set(r.choices.map(stable));
+    return effects.every((x) => haveE.has(x)) && choices.every((x) => haveC.has(x));
+  });
+  return hit ? [...hit.effects] : [...item.added.effects, ...blocks.flatMap((r) => r.effects)];
+}
+
 /** Übung, die nach einem Satzrest statt nach einem Namen aussieht („three different … of your choice from the … table“). */
-const isSuspicious = (id: string): boolean => /\s/.test(id) && /\bof your choice\b|\bdeiner Wahl\b|\bif you\b|\bfalls du\b|\btable\b|\bTabelle\b/i.test(id);
+export const isSuspicious = (id: string): boolean =>
+  /\s/.test(id) && /\bof your choice\b|\bdeiner Wahl\b|\bif you\b|\bif you don\W?t\b|\bfalls du\b|\btable\b|\bTabelle\b|^(?:the|this|that|these|dieses?|diese[nmr]?)\s/i.test(id);
+
+/** Baustein ohne Übungen, die nur ein Satzrest sind (leere Übungen fallen weg). */
+function withoutSuspicious(rule: RuleBlock): RuleBlock {
+  return {
+    ...rule,
+    effects: rule.effects.flatMap((e) => {
+      if (e.t !== 'prof' || !e.ids.some(isSuspicious)) return [e];
+      const ids = e.ids.filter((id) => !isSuspicious(id));
+      return ids.length ? [{ ...e, ids }] : [];
+    }),
+  };
+}
 
 const isSrdPage = (p: Page): boolean => p.origin?.source === SRD_SOURCE || p.id.startsWith('srd521-');
 
@@ -275,20 +354,79 @@ export function planPasteRefresh(pages: readonly Page[], now: number, opts: { re
     if (!block) continue;
     const fresh = featRuleFromPage(p, pages);
     if (!fresh) continue;
-    const merged = mergeRuleAdditive(block.rule, fresh);
-    if (!merged) continue;
-    const suspicious = merged.rule.effects.flatMap((e) => (e.t === 'prof' ? e.ids.filter(isSuspicious) : []));
-    // Satzreste als Übung nur auf ausdrücklichen Wunsch entfernen (der Spielleiter hakt es an).
-    if (opts.removeSuspicious && suspicious.length) {
-      merged.rule.effects = merged.rule.effects.flatMap((e) => {
-        if (e.t !== 'prof' || !e.ids.some(isSuspicious)) return [e];
-        const ids = e.ids.filter((id) => !isSuspicious(id));
-        return ids.length ? [{ ...e, ids }] : [];
-      });
+    const suspicious = block.rule.effects.flatMap((e) => (e.t === 'prof' ? e.ids.filter(isSuspicious) : []));
+    // Satzreste als Übung nur auf ausdrücklichen Wunsch entfernen (der Spielleiter hakt es an) – vor dem Ergänzen,
+    // damit das saubere Gegenstück („the Poisoner's Kit“ → Giftmischerausrüstung) seinen Platz bekommt.
+    const base = opts.removeSuspicious && suspicious.length ? withoutSuspicious(block.rule) : block.rule;
+    const merged = mergeRuleAdditive(base, fresh) ?? (base !== block.rule ? { rule: base, added: { choices: [], effects: [], extended: [] } } : null);
+    if (!merged) {
+      // Nichts zu ergänzen, aber Satzreste: nur nennen (die Seite bleibt, bis der Haken gesetzt ist).
+      if (suspicious.length) out.push({ pageId: p.id, title: p.title, page: p, added: { choices: [], effects: [], extended: [] }, suspicious });
+      continue;
     }
     const data: RuleBlockData = { kind: 'rule', id: block.id, rule: merged.rule };
     const page: Page = { ...p, content: { ...p.content, content: replaceBlock(nodes, block.id, data) }, updatedAt: now };
     out.push({ pageId: p.id, title: p.title, page, added: merged.added, suspicious });
   }
   return out;
+}
+
+// ---------------------------------------------------------------- Gegenstände
+
+/**
+ * Früher eingefügte Gegenstände (bis 0.1.27 ohne Baustein): bekommen den Gegenstand-Baustein, den das Einfügen heute
+ * anlegen würde – Bedingung aus der Einstimmung, Grundgegenstand aus der Kategorie (beides aus dem Werte-Block bzw. den
+ * Feldern der Seitenleiste), Wirkungen aus dem Seitentext. Nur eingefügte Seiten (Werte-Block `<Seite>-stats` bzw.
+ * Felder `<Seite>-fields`) im Bereich Gegenstände ohne jeden Regelbaustein; SRD-Seiten nie. Der Baustein kommt direkt
+ * nach den Werten, Text und alles andere bleiben Byte für Byte. Ein zweiter Lauf findet nichts mehr. Rein.
+ */
+export function planItemRefresh(pages: readonly Page[], now: number): PasteRefreshItem[] {
+  const out: PasteRefreshItem[] = [];
+  for (const p of pages) {
+    if (p.deletedAt !== null || p.isTemplate || isSrdPage(p) || p.area !== 'items') continue;
+    const sources = blockSources(p);
+    if (sources.some((b) => b.kind === 'rule')) continue;
+    const line = itemLineOfPage(p, sources);
+    if (!line) continue;
+    const nodes = p.content.content ?? [];
+    const found = pastedItemRule(docToPasteBlocks(nodes), new Set(), line, pages);
+    if (!found) continue;
+    const id = `${p.id}-rule`;
+    const node: DocNode = { type: 'wwBlock', attrs: { data: { kind: 'rule', id, rule: found.rule } } };
+    const at = nodes.findIndex((n) => n.type === 'wwBlock' && (n.attrs?.['data'] as { id?: unknown } | undefined)?.id === `${p.id}-stats`) + 1;
+    const page: Page = { ...p, content: { ...p.content, content: [...nodes.slice(0, at), node, ...nodes.slice(at)] }, updatedAt: now };
+    out.push({ pageId: p.id, title: p.title, page, added: { choices: [...found.rule.choices], effects: [...found.rule.effects], extended: newItemBlockText(found.rule, pages) }, suspicious: [] });
+  }
+  return out;
+}
+
+/** Kurz für die Vorschau: „Neuer Gegenstand-Baustein (wirkt: angelegt und eingestimmt)“, Grundgegenstand. */
+export function newItemBlockText(rule: RuleBlock, pages: readonly Page[]): string[] {
+  if (rule.variant !== 'item') return [];
+  const needs = ITEM_NEEDS.find((n) => n.key === rule.needs)?.label ?? rule.needs;
+  const out = [`Neuer Gegenstand-Baustein (wirkt: ${needs})`];
+  const b = rule.base;
+  if (b && 'page' in b) out.push(`Grundgegenstand: ${pages.find((x) => x.id === b.page)?.title ?? '?'}`);
+  else if (b) out.push(`Grundgegenstand: je Exemplar wählbar (${ITEM_BASE_KINDS.find((k) => k.key === b.pick)?.label ?? b.pick})`);
+  return out;
+}
+
+/** Kategorie und Einstimmung einer eingefügten Gegenstandsseite (Werte-Block bzw. Felder der Seitenleiste). */
+export function itemLineOfPage(p: Page, sources: ReturnType<typeof blockSources> = blockSources(p)): { category: string; attunement: string } | null {
+  for (const b of sources) {
+    if (b.kind === 'stats' && b.id === `${p.id}-stats`) {
+      const v = b.stats.values;
+      const category = v[srdFieldId('item-category')];
+      if (typeof category === 'string' && category.trim()) {
+        const att = v[srdFieldId('attunement')];
+        return { category, attunement: typeof att === 'string' ? att : 'Nein' };
+      }
+    }
+    if (b.kind === 'fields' && b.id === `${p.id}-fields`) {
+      const row = (name: string) => b.rows.find((r) => r.name === name)?.value;
+      const category = row('Kategorie');
+      if (category?.trim()) return { category, attunement: row('Einstimmung') ?? 'Nein' };
+    }
+  }
+  return null;
 }

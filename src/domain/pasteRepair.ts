@@ -22,8 +22,8 @@ import type { LevelLink, LevelRow, Levels } from './levels';
 import { slotColumns } from './multiclass';
 import { isLevelTable, isSpellTable, levelsFrom, mergeLevels, SPELLCASTING_PART, spellChoices } from './pastePages';
 import { detectLanguage } from './pasteParse';
-import { docToPasteBlocks, mergeRuleAdditive, planPasteRefresh, type PasteRefreshItem, type RuleMerge } from './pasteRefresh';
-import { blockTexts, inferRules } from './pasteRules';
+import { docToPasteBlocks, effectSlot, itemLineOfPage, mergeRuleAdditive, planItemRefresh, planPasteRefresh, stable, type PasteRefreshItem, type RuleMerge } from './pasteRefresh';
+import { blockTexts, inferRules, pastedItemRule, spellsFromNotes, temporaryEffectsOfPart } from './pasteRules';
 import type { PasteBlock, PasteEntry, PasteHint, PastePart } from './pasteTypes';
 import { isHeadVariant, reviveRuleBlockData, type Effect, type FeatureRule, type RuleBlock, type RuleBlockData } from './ruleBlocks';
 import { buildRulesPackage, RULES_AREAS, textCompletion } from './rulesPackage';
@@ -130,8 +130,8 @@ export function planClassRepair(pages: readonly Page[], now: number): PasteRefre
  * hat; Kennung aus dem Namen statt der Teil-Nummer) und Aktionen (eine vorhandene Aktion gleicher Art bekommt nur
  * fehlende Angaben: Nutzung, Heilwirkung). Alles andere bleibt, wie es ist. null = nichts zu tun.
  */
-export function mergeFeatureAdditive(old: FeatureRule, fresh: FeatureRule, name: string): RuleMerge | null {
-  const rule: FeatureRule = { ...old, choices: [...old.choices], effects: old.effects.map((e) => ({ ...e })) };
+export function mergeFeatureAdditive<R extends RuleBlock>(old: R, fresh: RuleBlock, name: string): (RuleMerge & { rule: R }) | null {
+  const rule: R = { ...old, choices: [...old.choices], effects: old.effects.map((e) => ({ ...e })) };
   const added: RuleMerge['added'] = { choices: [], effects: [], extended: [] };
   for (const c of fresh.choices) {
     if (rule.choices.some((x) => x.id === c.id)) continue;
@@ -172,8 +172,173 @@ export function mergeFeatureAdditive(old: FeatureRule, fresh: FeatureRule, name:
     rule.effects.push(eff);
     added.effects.push(eff);
   }
+  // Muster, die der Erkenner erst seit 0.1.27 liest (Zustandsimmunität, Resistenz „alle außer …“, Initiative mit
+  // Attribut, gestaffelte Bewegung, Bewegung gleich Gehen, Telepathie, Rettungswurf-SG, Wert aus der Klassentabelle,
+  // temporäre TP, Heilung aus Spalte, Stufe oder Trefferwürfel, Vorteil, Wurf-Boni, Mindestwurf, Rettungswürfe + Attribut) –
+  // nur auf freiem Platz, nie über Vorhandenes.
+  const have = new Set(rule.effects.map((e) => JSON.stringify(e)));
+  const taken = new Set(old.effects.map(effectSlot).filter((x): x is string => x !== null));
+  // Temporäre TP und Heilung ('tempHp'/'healFrom', seit 0.1.27): der Zähler zeigt auf den vorhandenen des Merkmals;
+  // eine von Hand angelegte Heilwirkung bleibt allein.
+  const oldUses = old.effects.flatMap((x) => (x.t === 'uses' ? [x.id] : []));
+  const ownHeal = old.effects.some((x) => x.t === 'action' && x.heal);
+  // Zähler-Kennung aus der neuen Lesung auf den Baustein abbilden: erst umbenannt, dann vorhanden; eine Teil-Nummer
+  // (`u4`), die der Baustein nicht hat, zeigt auf seinen einzigen Zähler – sonst null (nie verwaist speichern).
+  const mapId = (raw: string): string | null => {
+    const id = rename.get(raw) ?? raw;
+    if (usesIds.has(id) || !/^u\d+[a-z]?$/.test(id)) return id;
+    if (oldUses.length === 1) return oldUses[0]!;
+    return null;
+  };
+  /** Wirkung mit abgebildeten Zählern; null = ein nötiger Zähler fehlt (Wirkung fällt weg). */
+  const fixUses = (e: Effect): Effect | null => {
+    switch (e.t) {
+      case 'tempHp':
+      case 'healFrom':
+      case 'spell': {
+        if (!e.uses) return e;
+        const id = mapId(e.uses);
+        if (id) return { ...e, uses: id };
+        const { uses: _drop, ...rest } = e;
+        void _drop;
+        return rest;
+      }
+      case 'refill': {
+        const target = mapId(e.target);
+        if (!target) return null;
+        if (!('uses' in e.by)) return { ...e, target };
+        const uses = mapId(e.by.uses);
+        if (!uses || uses === target) return null;
+        return { ...e, target, by: { ...e.by, uses } };
+      }
+      case 'onInitiative': {
+        const target = mapId(e.target);
+        return target ? { ...e, target } : null;
+      }
+      case 'convert': {
+        const from = mapId(e.from);
+        return from ? { ...e, from } : null;
+      }
+      case 'optionAction': {
+        if (!e.cost) return e;
+        const uses = mapId(e.cost.uses);
+        return uses ? { ...e, cost: { ...e.cost, uses } } : null;
+      }
+      case 'slotRecovery': {
+        const out: Effect = { ...e };
+        if (e.cost) {
+          const uses = mapId(e.cost.uses);
+          if (!uses) return null;
+          out.cost = { ...e.cost, uses };
+        }
+        if (e.uses) {
+          const uses = mapId(e.uses);
+          if (uses) out.uses = uses;
+          else delete out.uses;
+        }
+        return out;
+      }
+      default:
+        return e;
+    }
+  };
+  // Feste Zauber aus dem Satz (seit 0.1.27): ein neuer Zauber kommt dazu (Nutzung auf den Zähler des Merkmals), ein
+  // vorhandener bekommt höchstens fehlende Angaben (Nutzung, Zauberattribut).
+  for (const raw of fresh.effects) {
+    if (raw.t !== 'spell') continue;
+    const e = fixUses(raw);
+    if (e?.t !== 'spell') continue;
+    const was = rule.effects.find((x): x is Extract<Effect, { t: 'spell' }> => x.t === 'spell' && x.spell === e.spell);
+    if (!was) {
+      rule.effects.push(e);
+      have.add(JSON.stringify(e));
+      added.effects.push(e);
+      continue;
+    }
+    if (!was.uses && e.uses && usesIds.has(e.uses)) {
+      was.uses = e.uses;
+      added.extended.push('Zauber: Nutzung');
+    }
+    if (!was.ability && !was.abilityChoice && e.ability) {
+      was.ability = e.ability;
+      added.extended.push('Zauber: Zauberattribut');
+    }
+  }
+  for (const raw of fresh.effects) {
+    if (!isNewPattern(raw)) continue;
+    if (raw.t === 'healFrom' && ownHeal) continue;
+    const e = fixUses(raw);
+    if (!e || have.has(JSON.stringify(e))) continue;
+    const slot = effectSlot(e);
+    if (slot !== null && taken.has(slot)) continue;
+    rule.effects.push(e);
+    have.add(JSON.stringify(e));
+    added.effects.push(e);
+  }
   if (!added.choices.length && !added.effects.length && !added.extended.length) return null;
   return { rule, added };
+}
+
+/** Wirkungen aus Satzmustern, die ältere Fassungen des Erkenners noch nicht kannten (nur diese ergänzt das Nachbessern
+ * an Merkmalen – was der Spielleiter früher selbst entfernt hat, kommt so nicht zurück). */
+function isNewPattern(e: Effect): boolean {
+  switch (e.t) {
+    case 'conditionImmune':
+    case 'speedEqual':
+    case 'saveDc':
+    case 'columnValue':
+    case 'tempHp':
+    case 'healFrom':
+    case 'checkBonus':
+    case 'advantage':
+    case 'rollFloor':
+    case 'saveBonusAbility':
+    case 'refill':
+    case 'slotRecovery':
+    case 'convert':
+    case 'onInitiative':
+    case 'optionAction':
+      return true;
+    case 'sense':
+      return e.sense === 'telepathy';
+    case 'initiative':
+      return typeof e.amount === 'object' && 'ability' in e.amount;
+    case 'resist':
+      return !e.immune && !e.vulnerable && e.damage.length >= 11;
+    case 'speed':
+      return e.op === 'add' && e.level !== undefined;
+    default:
+      return false;
+  }
+}
+
+/** Eine Wirkung im Baustein, die laut Text vermutlich nur zeitweise gilt (früherer Erkenner: als Dauerwirkung gelesen). */
+export interface TemporaryNote {
+  pageId: string;
+  title: string;
+  effects: Effect[];
+}
+
+/**
+ * Hinweise fürs Nachbessern: eingefügte Merkmale und Talente (Baustein `<Seite>-rule`), deren gespeicherte Dauerwirkung
+ * laut ihrem Text nur zeitweise gilt („As a Bonus Action, you gain the benefits below …“). Entfernt wird nichts – der
+ * Spielleiter entscheidet selbst. Rein.
+ */
+export function planTemporaryNotes(pages: readonly Page[]): TemporaryNote[] {
+  const out: TemporaryNote[] = [];
+  for (const p of pages) {
+    if (!alive(p) || isSrdPage(p)) continue;
+    const block = ruleOf(p);
+    if (!block || block.id !== `${p.id}-rule` || (block.rule.variant !== 'feature' && block.rule.variant !== 'feat')) continue;
+    const blocks = docToPasteBlocks(p.content.content ?? []);
+    if (!blocks.length) continue;
+    const lang = detectLanguage(blocks.flatMap(blockTexts).join(' ')).lang;
+    const temp = new Set(temporaryEffectsOfPart({ name: p.title, level: null, style: 'heading', blocks }, lang).map((e) => JSON.stringify({ ...e, level: undefined })));
+    if (!temp.size) continue;
+    const hit = block.rule.effects.filter((e) => e.t !== 'note' && e.t !== 'uses' && e.t !== 'action' && temp.has(JSON.stringify({ ...e, level: undefined })));
+    if (hit.length) out.push({ pageId: p.id, title: p.title, effects: hit });
+  }
+  return out;
 }
 
 /**
@@ -296,18 +461,69 @@ export function planSubclassLevelsRepair(pages: readonly Page[], now: number): P
   return out;
 }
 
+/**
+ * Zauber-Hinweise eingefügter Regeln („Immer vorbereitet ab Stufe 3: X“ im Kopf einer Unterklasse, „Bekannt: X“ an
+ * einem Merkmal), deren Zauberseite es inzwischen gibt (z. B. nach dem Einfügen der Zauber): zusätzlich die echte
+ * Wirkung 'spell' mit derselben Stufe. Der Hinweis bleibt stehen (nichts wird entfernt); nur vom Einfüge-Import
+ * angelegte Bausteine (`<Seite>-rule`), nie SRD-Seiten. Ein zweiter Lauf findet nichts mehr. Rein.
+ */
+export function planSpellNoteRepair(pages: readonly Page[], now: number): PasteRefreshItem[] {
+  const out: PasteRefreshItem[] = [];
+  for (const p of pages) {
+    if (!alive(p) || isSrdPage(p)) continue;
+    const block = ruleOf(p);
+    if (!block || block.id !== `${p.id}-rule`) continue;
+    const found = spellsFromNotes(block.rule.effects, pages);
+    if (!found.length) continue;
+    const rule: RuleBlock = { ...block.rule, effects: [...block.rule.effects, ...found] };
+    const page = replaceInlineBlockInPage(p, block.id, { kind: 'rule', id: block.id, rule });
+    if (page) out.push({ pageId: p.id, title: p.title, page: { ...page, updatedAt: now }, added: { choices: [], effects: found, extended: [] }, suspicious: [] });
+  }
+  return out;
+}
+
+/**
+ * Eingefügte Gegenstände mit älterem Gegenstand-Baustein (`<Seite>-rule`, vom Einfügen angelegt): bekommen, was die
+ * Erkennung heute zusätzlich aus ihrem Seitentext liest – nach den Regeln der Merkmale (mergeFeatureAdditive: neue
+ * Wahlen, Nutzungen nur ohne vorhandene, Aktionen, neue Zauber und nur die Satzmuster, die der Erkenner früher nicht
+ * kannte, jeweils nur auf freiem Platz). Nur ein unveränderter Baustein wird ergänzt: jede seiner Wirkungen und Wahlen
+ * muss so auch in der heutigen Lesung stehen – hat der Spielleiter etwas geändert oder hinzugefügt, bleibt die Seite
+ * ganz, wie sie ist. Bedingung und Grundgegenstand werden nie angefasst, der Text bleibt Byte für Byte; Geheimnisse
+ * (`??`) liest docToPasteBlocks nicht. SRD-Seiten nie. Ein zweiter Lauf findet nichts mehr. Rein.
+ */
+export function planItemRepair(pages: readonly Page[], now: number): PasteRefreshItem[] {
+  const out: PasteRefreshItem[] = [];
+  for (const p of pages) {
+    if (!alive(p) || isSrdPage(p) || p.area !== 'items') continue;
+    const block = ruleOf(p);
+    if (!block || block.rule.variant !== 'item' || block.id !== `${p.id}-rule`) continue;
+    const line = itemLineOfPage(p);
+    if (!line) continue;
+    const fresh = pastedItemRule(docToPasteBlocks(p.content.content ?? []), new Set(), line, pages)?.rule;
+    if (!fresh) continue;
+    const today = new Set([...fresh.effects, ...fresh.choices].map(stable));
+    if (![...block.rule.effects, ...block.rule.choices].every((x) => today.has(stable(x)))) continue;
+    const merged = mergeFeatureAdditive(block.rule, fresh, p.title);
+    if (!merged) continue;
+    const page = replaceInlineBlockInPage(p, block.id, { kind: 'rule', id: block.id, rule: merged.rule });
+    if (page) out.push({ pageId: p.id, title: p.title, page: { ...page, updatedAt: now }, added: merged.added, suspicious: [] });
+  }
+  return out;
+}
+
 /** Gruppe einer Seite in der Vorschau – nach ihrem Regelbaustein. */
-export type RepairGroup = 'Hintergründe' | 'Klassen und Unterklassen' | 'Talente' | 'Merkmale' | 'Weitere';
-export const REPAIR_GROUPS: readonly RepairGroup[] = ['Hintergründe', 'Klassen und Unterklassen', 'Talente', 'Merkmale', 'Weitere'];
+export type RepairGroup = 'Hintergründe' | 'Klassen und Unterklassen' | 'Talente' | 'Merkmale' | 'Gegenstände' | 'Weitere';
+export const REPAIR_GROUPS: readonly RepairGroup[] = ['Hintergründe', 'Klassen und Unterklassen', 'Talente', 'Merkmale', 'Gegenstände', 'Weitere'];
 
 export function repairGroupOf(p: Page): RepairGroup {
   const v = ruleOf(p)?.rule.variant;
-  return v === 'background' ? 'Hintergründe' : v === 'class' || v === 'subclass' ? 'Klassen und Unterklassen' : v === 'feat' ? 'Talente' : v === 'feature' ? 'Merkmale' : 'Weitere';
+  return v === 'background' ? 'Hintergründe' : v === 'class' || v === 'subclass' ? 'Klassen und Unterklassen' : v === 'feat' ? 'Talente' : v === 'feature' ? 'Merkmale' : v === 'item' ? 'Gegenstände' : 'Weitere';
 }
 
 /**
  * Alles Nachbessern eingefügter Regeln in einem Lauf: Talente (pasteRefresh), Hintergründe/Klassen aus dem Text,
- * Stufen-Blöcke alter Unterklassen, Zaubertabellen, Merkmale. Jeder Schritt sieht den Stand nach den vorigen; eine
+ * Stufen-Blöcke alter Unterklassen, Zaubertabellen, Merkmale, Zauber-Hinweise mit inzwischen vorhandener Zauberseite,
+ * Gegenstände (neuer Baustein bzw. Ergänzung eines unveränderten). Jeder Schritt sieht den Stand nach den vorigen; eine
  * Seite kommt nur einmal vor (spätere Ergänzungen bauen auf früheren auf). `needs` = Seite, ohne deren Ergänzung
  * dieser Vorschlag nicht stimmt (Zauberwahl verweist auf neue Spalten der Unterklasse).
  */
@@ -318,6 +534,9 @@ export function planRulesRepair(pages: readonly Page[], now: number, opts: { rem
     planSubclassLevelsRepair,
     planClassRepair,
     planFeatureRepair,
+    planSpellNoteRepair,
+    planItemRefresh,
+    planItemRepair,
   ];
   const out: PasteRefreshItem[] = [];
   const done = new Map<string, PasteRefreshItem>();

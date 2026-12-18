@@ -267,7 +267,7 @@
   color: var(--cs-text-2);
 }
 
-/* „Aufstieg auf Stufe N“: ruhig, nur der goldene Rand zeigt, dass etwas freigegeben ist. */
+/* „Aufstieg auf Stufe N“: ruhig, nur ein goldener Rand. */
 .cs-chip.cs-levelup {
   display: inline-flex;
   align-items: center;

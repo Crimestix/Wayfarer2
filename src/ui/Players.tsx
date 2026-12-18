@@ -5,12 +5,10 @@
 import './levelRelease.css';
 import { BookOpen, Cast, Copy, UserRound, X } from 'lucide-react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { buildView, characterLevel, MAX_LEVEL } from '../domain/build';
+import { buildView, characterLevel } from '../domain/build';
 import { displayTitle } from '../domain/pages';
 import { ownCharBlock } from '../domain/charLink';
 import { charPageId } from '../domain/charPage';
-import { releaseAllChanges } from '../domain/levelUp';
-import { ReleasePicker } from '../editor/CharacterBlock';
 import { inviteLink, shareImageLabels, shareImages } from '../domain/playerShare';
 import type { PlayerAccount } from '../domain/playerProtocol';
 import { buildRulesPackage, type RulesBuild } from '../domain/rulesPackage';
@@ -59,7 +57,7 @@ function devicesText(devices: PlayerAccount['devices']): string {
 function AccountRow({ account, working, onAsk, onCopy, onUnblock }: { account: PlayerAccount; working: boolean; onAsk: (a: PlayerAsk) => void; onCopy: (link: string) => void; onUnblock: () => void }) {
   const app = useApp();
   const ws = useWorkspace();
-  // Stufe und Freigabe je Figur kommen aus ihrer Seite: neu zeichnen, sobald ein Abgleich sie ändert (sonst stünde
+  // Die Stufe je Figur kommt aus ihrer Seite: neu zeichnen, sobald ein Abgleich sie ändert (sonst stünde
   // bei offenem Fenster noch „Stufe 1“, obwohl die Figur schon aufgestiegen ist).
   useSyncExternalStore(ws.subscribe, ws.getVersion);
   const { link } = usePlayerLink(ws);
@@ -85,7 +83,7 @@ function AccountRow({ account, working, onAsk, onCopy, onUnblock }: { account: P
                 <button type="button" className="pl-char" title="Seite der Figur öffnen" onClick={() => app.openPage(page.id)}>
                   <UserRound size={13} /> {displayTitle(page) || c.name || 'Figur'}
                 </button>
-                {block && <ReleasePicker compact e={block.char.e} onChange={(changes) => link.editChar(page.id, changes)} />}
+                {block && <span className="lr-text">{levelText(block.char.e)}</span>}
               </span>
             ) : (
               <span key={c.id} className="pl-meta" title="Kommt beim nächsten Abgleich in die Gruppe">
@@ -222,7 +220,7 @@ export function PlayersDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog title="Spieler am Tisch" onClose={onClose} width={620}>
-      {/* Mit Freigabe je Figur wird der Inhalt höher als das Fenster – er rollt, Titel bleibt stehen. */}
+      {/* Mit vielen Spielern wird der Inhalt höher als das Fenster – er rollt, Titel bleibt stehen. */}
       <div className="lr-scroll">
         <div className="pl-status">
           <span className={`pl-dot is-${state.status}`} />
@@ -241,7 +239,6 @@ export function PlayersDialog({ onClose }: { onClose: () => void }) {
         {accounts.length > 0 && (
           <>
             <div className="pl-section">Spieler</div>
-            <ReleaseAll accounts={accounts} />
             <ul className="pl-accounts">
               {accounts.map((a) =>
                 playerAsk?.id === a.id ? (
@@ -378,46 +375,10 @@ export function PlayersDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-/**
- * „Alle bis Stufe [N] freigeben“: schreibt die Freigabe in jede Figur des Tisches (Figuren, die schon so freigegeben
- * sind, bleiben unberührt). Ein Knopf, der Stand steht je Figur darunter.
- */
-function ReleaseAll({ accounts }: { accounts: readonly PlayerAccount[] }) {
-  const app = useApp();
-  const ws = useWorkspace();
-  const { link } = usePlayerLink(ws);
-  const figures = accounts.flatMap((a) =>
-    a.chars.flatMap((c) => {
-      const page = ws.get(charPageId(c.id));
-      const block = page ? ownCharBlock(page) : undefined;
-      return page && block ? [{ pageId: page.id, e: block.char.e }] : [];
-    }),
-  );
-  // Vorschlag: eine Stufe über der höchsten Figur.
-  const [level, setLevel] = useState(() => Math.min(MAX_LEVEL, Math.max(2, ...figures.map((f) => characterLevel(buildView(f.e)) + 1))));
-  if (figures.length === 0) return null;
-  const release = () => {
-    const todo = releaseAllChanges(figures, level);
-    for (const t of todo) link.editChar(t.pageId, t.changes);
-    app.notify({
-      text: todo.length ? `Aufstieg bis Stufe ${level} freigegeben (${todo.length === 1 ? '1 Figur' : `${todo.length} Figuren`}).` : `Alle Figuren sind schon bis Stufe ${level} freigegeben.`,
-    });
-  };
-  return (
-    <div className="lr-all">
-      <span>Aufstieg für alle freigeben bis</span>
-      <select className="lr-select" value={level} aria-label="Stufe für alle" onChange={(e) => setLevel(Number(e.target.value))}>
-        {Array.from({ length: MAX_LEVEL - 1 }, (_, i) => i + 2).map((k) => (
-          <option key={k} value={k}>
-            Stufe {k}
-          </option>
-        ))}
-      </select>
-      <button type="button" className="btn small" onClick={release}>
-        Freigeben
-      </button>
-    </div>
-  );
+/** „Stufe 7“ je Figur (die Stufe stellt der Spieler selbst ein, frei bis 20 – keine Freigabe mehr). */
+function levelText(e: Parameters<typeof buildView>[0]): string {
+  const n = characterLevel(buildView(e));
+  return n > 0 ? `Stufe ${n}` : 'Noch keine Klasse';
 }
 
 const RELEASE_TEXT: Record<ReleaseState, string> = {

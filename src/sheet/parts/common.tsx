@@ -5,7 +5,7 @@
  */
 import { Dices, ImagePlus } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { profChanges, profLabel, type CharChanges, type ProfCell, type SheetCell } from '../../domain/sheet';
+import { advantageText, profChanges, profLabel, type CharChanges, type ProfCell, type RollMark, type SheetCell } from '../../domain/sheet';
 import { restText, trackerChanges, trackerLeftChanges, type Tracker } from '../../domain/sheetPlay';
 import type { StatField } from '../../domain/stats';
 import { SheetInput } from '../SheetInput';
@@ -37,7 +37,7 @@ export function RuleNote({ cell, toRule }: { cell: SheetCell | null | undefined;
  * Kennzahl (ÜB, Initiative, RK …): großer Wert, Beschriftung darunter. Mit `onRoll` würfelt der Wert beim Antippen;
  * ist der Wert selbst beschreibbar, steht der Würfelknopf klein daneben.
  */
-export function StatTile({ label, cell, readOnly, onCommit, toRule, onRoll, className }: { label: string; cell: SheetCell | null; readOnly?: boolean; onCommit: (f: StatField, raw: string) => void; toRule?: (f: StatField) => void; onRoll?: () => void; className?: string }) {
+export function StatTile({ label, cell, readOnly, onCommit, toRule, onRoll, className, mark }: { label: string; cell: SheetCell | null; readOnly?: boolean; onCommit: (f: StatField, raw: string) => void; toRule?: (f: StatField) => void; onRoll?: () => void; className?: string; mark?: ReactNode }) {
   if (!cell) return null;
   return (
     <div className={`cs-stat${className ? ` ${className}` : ''}`} title={cell.hint}>
@@ -53,9 +53,24 @@ export function StatTile({ label, cell, readOnly, onCommit, toRule, onRoll, clas
       ) : (
         <span className="cs-stat-value">{cell.text || '–'}</span>
       )}
-      <span className="cs-stat-label">{label}</span>
+      <span className="cs-stat-label">
+        {label}
+        {mark}
+      </span>
       <RuleNote cell={cell} toRule={toRule} />
     </div>
+  );
+}
+
+/** Vorteil-Zeichen „V“ (mit Bedingung „V*“); der Hinweis nennt Herkunft und Bedingung. Nichts = kein Vorteil. */
+export function AdvMark({ marks }: { marks: readonly RollMark[] | undefined }) {
+  if (!marks?.length) return null;
+  const text = advantageText(marks);
+  const plain = marks.some((m) => !m.note);
+  return (
+    <span className={`cs-adv${plain ? '' : ' cs-adv-cond'}`} title={text} aria-label={text}>
+      {plain ? 'V' : 'V*'}
+    </span>
   );
 }
 

@@ -9,7 +9,7 @@
  * Bogen nicht kennt, steht unter „Weitere Werte“. Gerechnet wird nur über `formulaResults` – Ergebnisse werden nie
  * gespeichert. Laufendes (temporäre TP, Todesrettungswürfe, Inspiration, Münzen) liegt unter `st/…`.
  */
-import type { SheetDerived } from './character';
+import type { AdvantageMod, CheckBy, SheetDerived, UseCountBy } from './character';
 import { P, viewOf, type CharEntries, type CharView, type InventoryItem, type Json, type Stamp } from './charDoc';
 import { dropDerived, formatNumber, formulaResults, shownValue, type FormulaResult } from './formula';
 import type { CharacterFieldSet } from './playerProtocol';
@@ -168,6 +168,13 @@ export interface AbilityRow {
   mod: SheetCell | null;
   save: SheetCell | null;
   saveProf: ProfCell | null;
+  /** Vorteil auf den Rettungswurf (Wirkung 'advantage'); fehlt = keiner. */
+  saveAdv?: RollMark[];
+  /** Vorteil auf Attributswürfe dieses Attributs. */
+  checkAdv?: RollMark[];
+  /** Hinweise zum Rettungswurf bzw. zum Attributswurf (Mindestwurf, Wiederholung mit Bonus …). */
+  saveNotes?: string[];
+  checkNotes?: string[];
 }
 
 export interface SkillRow {
@@ -177,7 +184,52 @@ export interface SkillRow {
   ability: string;
   value: SheetCell | null;
   prof: ProfCell | null;
+  /** Vorteil (Wirkung 'advantage' auf die Fertigkeit oder ihr Attribut); fehlt = keiner. */
+  adv?: RollMark[];
+  /** Hinweise: Mindestwurf („W20 mindestens 10 · Verlässliches Talent“) und Boni nur als Hinweis. */
+  notes?: string[];
 }
+
+/** Ein Vorteil mit Herkunft; `note` = nur unter dieser Bedingung (der Bogen zeigt dann „V*“ mit Hinweis). */
+export interface RollMark {
+  source: string;
+  note?: string;
+}
+
+/** Hat die Liste einen Vorteil ohne Bedingung? (Dann würfelt der Bogen zweimal und nimmt den höheren.) */
+export const plainAdvantage = (marks: readonly RollMark[] | undefined): boolean => (marks ?? []).some((m) => !m.note);
+
+/** Wurfart, für die Zustände Nachteil geben können. */
+export type RollKind = 'check' | 'save' | 'initiative';
+
+/**
+ * Zustände (2024), die diesem Wurf Nachteil geben: Vergiftet und Verängstigt – Attributswürfe (auch Initiative, ein
+ * Geschicklichkeitswurf); Festgesetzt – Geschicklichkeitsrettungswürfe; Kampfunfähig – Initiative. Rein.
+ */
+export function conditionDisadvantage(active: readonly string[], kind: RollKind, ability?: AbilityKey): string[] {
+  const out: string[] = [];
+  for (const c of active) {
+    if ((c === 'poisoned' || c === 'frightened') && (kind === 'check' || kind === 'initiative')) out.push(c);
+    else if (c === 'restrained' && kind === 'save' && ability === 'dex') out.push(c);
+    else if (c === 'incapacitated' && kind === 'initiative') out.push(c);
+  }
+  return out;
+}
+
+/**
+ * Wie der Bogen würfelt: Vorteil ohne Bedingung → zwei W20, der höhere; kommt Nachteil durch einen Zustand dazu, heben
+ * sich beide auf (ein W20) – mit ruhigem Zusatz für die Aufschrift. Nachteil allein ändert den Wurf nicht (nur Hinweis
+ * am Zustand). Rein.
+ */
+export function rollAdvantage(marks: readonly RollMark[] | undefined, active: readonly string[], kind: RollKind, ability?: AbilityKey): { adv: boolean; suffix: string } {
+  const adv = plainAdvantage(marks);
+  if (!adv) return { adv: false, suffix: '' };
+  if (conditionDisadvantage(active, kind, ability).length) return { adv: false, suffix: ' (Vorteil und Nachteil heben sich auf)' };
+  return { adv: true, suffix: ' (Vorteil)' };
+}
+
+/** Kurzer Text eines Vorteils für den Hinweis („Vorteil · Wilder Instinkt“, „Vorteil (im Schnee) · Arktischer Jäger“). */
+export const advantageText = (marks: readonly RollMark[]): string => marks.map((m) => `Vorteil${m.note ? ` (${m.note})` : ''} · ${m.source}`).join('; ');
 
 /** Trefferpunkte: ohne eingetragenen Wert `set: false` (dann fragt der Bogen nach den höchsten TP). */
 export interface HpState {
@@ -217,6 +269,12 @@ export interface SheetModel {
   rest: SheetCell[];
   /** Freie Texte (Kopfzeile, Merkmale, Hintergrund). */
   texts: Partial<Record<TextKey, string>>;
+  /** Vorteil auf Initiative, Todesrettungswürfe und Angriffswürfe (Wirkung 'advantage'). */
+  initiativeAdv?: RollMark[];
+  deathAdv?: RollMark[];
+  attackAdv?: RollMark[];
+  /** Weitere Würfe-Hinweise ohne eigenen Platz im Bogen (Attributswürfe, Rettungswürfe mit Bedingung …). */
+  rollNotes: { label: string; text: string; source: string }[];
   /** Passive Werte wie im Buch: 10 + Fertigkeit (Wahrnehmung aus der Feldliste, sonst gerechnet). */
   senses: { key: string; label: string; text: string }[];
   /** Hinweise der Rechnungen, ohne Doppel. */
@@ -334,50 +392,117 @@ export function sheetModel(fieldSet: CharacterFieldSet | null, e: CharEntries, d
     saveProf: prof(findField(fields, `${a.key}-save-prof`, [`${a.short}-RW geübt`, `${a.label}-RW geübt`])),
   }));
 
-  // Initiative-Boni aus dem Charakterbau (Wachsam …) kommen auf die Rechnung; ein eigener Wert geht weiter vor.
-  if (singles.initiative && derived?.play?.initiative?.length) {
-    const num = (t: string | undefined): number | null => {
-      const n = Number((t ?? '').trim().replace('−', '-').replace('+', ''));
-      return t !== undefined && t.trim() !== '' && Number.isFinite(n) ? n : null;
-    };
-    const pbNow = num(singles.pb?.text);
-    const modNow = (k: AbilityKey): number | null => num(abilities.find((a) => a.key === k)?.mod?.text);
-    const bonuses = derived.play.initiative.map((b) => ({
-      source: b.source,
-      amount: b.by ? ('pb' in b.by ? pbNow ?? b.amount : modNow(b.by.ability) ?? b.amount) : b.amount,
-    }));
+  const play = derived?.play;
+  const num = (t: string | undefined): number | null => {
+    const n = Number((t ?? '').trim().replace('−', '-').replace('+', ''));
+    return t !== undefined && t.trim() !== '' && Number.isFinite(n) ? n : null;
+  };
+  const pbNow = num(singles.pb?.text);
+  const modNow = (k: AbilityKey): number | null => num(abilities.find((a) => a.key === k)?.mod?.text);
+  /** Betrag mit den Werten des Bogens nachgerechnet (Attributsmod., ÜB, halber ÜB), mindestens `min`. */
+  const amountNow = (b: { amount: number; by?: CheckBy | UseCountBy; min?: number }): number => {
+    const by = b.by;
+    const raw = !by ? b.amount : 'ability' in by ? modNow(by.ability) ?? b.amount : 'halfPb' in by ? (pbNow === null ? b.amount : by.up ? Math.ceil(pbNow / 2) : Math.floor(pbNow / 2)) : pbNow ?? b.amount;
+    return b.min !== undefined ? Math.max(b.min, raw) : raw;
+  };
+  /** Rechnung ohne eigenen Wert (für „Regel: …“), wenn einer gesetzt ist. */
+  const ruleResultOf = (fid: string): FormulaResult | undefined =>
+    layers.own[fid] === undefined ? results[fid] : formulaResults({ ...stats, values: Object.fromEntries(Object.entries(stats.values).filter(([k]) => k !== fid)) }, fields)[fid];
+  const checks = (play?.checks ?? []).map((c) => ({ ...c, now: amountNow(c) }));
+  const advantages = play?.advantages ?? [];
+  const floors = play?.floors ?? [];
+  const forAbility = (ids: readonly string[] | undefined, k: string): boolean => !ids?.length || ids.includes(k);
+  const marks = (list: readonly AdvantageMod[]): RollMark[] => list.map((a) => (a.note ? { source: a.source, note: a.note } : { source: a.source }));
+  const signed = (n: number): string => `${n < 0 ? '−' : '+'}${Math.abs(n)}`;
+
+  // Initiative-Boni aus dem Charakterbau (Wachsam, Alleskönner …) kommen auf die Rechnung; ein eigener Wert geht weiter vor.
+  const initChecks = checks.filter((c) => !c.hint && (c.on === 'initiative' || (c.on === 'ability' && forAbility(c.ids, 'dex'))));
+  if (singles.initiative && (play?.initiative?.length || initChecks.length)) {
+    const bonuses = [
+      ...(play?.initiative ?? []).map((b) => ({ source: b.source, amount: amountNow(b) })),
+      ...initChecks.map((c) => ({ source: c.source, amount: c.now })),
+    ];
     const fid = singles.initiative.field.id;
-    const own = layers.own[fid];
-    // Mit eigenem Wert rechnet die Vorgabe-Rechnung nicht – für „Regel: …“ ohne ihn nachrechnen.
-    const ruleResult = own === undefined ? results[fid] : formulaResults({ ...stats, values: Object.fromEntries(Object.entries(stats.values).filter(([k]) => k !== fid)) }, fields)[fid];
-    singles.initiative = withInitiativeBonus(singles.initiative, bonuses, ruleResult, own);
+    singles.initiative = withInitiativeBonus(singles.initiative, bonuses, ruleResultOf(fid), layers.own[fid]);
+  }
+  const initAdv = advantages.filter((a) => a.on === 'initiative' || (a.on === 'ability' && forAbility(a.ids, 'dex')));
+  if (singles.initiative && initAdv.length) {
+    const why = advantageText(marks(initAdv));
+    singles.initiative = { ...singles.initiative, hint: singles.initiative.hint ? `${singles.initiative.hint} · ${why}` : why };
   }
 
-  // Boni auf Rettungswürfe (Ring des Schutzes …) kommen auf die Rechnung des Rettungswurfs; eigene Werte gehen vor.
-  const saveBonuses = derived?.play?.saveBonuses ?? [];
-  if (saveBonuses.length) {
-    for (const row of abilities) {
-      if (!row.save) continue;
-      const list = saveBonuses.filter((b) => b.abilities === 'all' || b.abilities.includes(row.key)).map((b) => ({ source: b.source, amount: b.amount }));
-      if (!list.length) continue;
-      const fid = row.save.field.id;
-      const own = layers.own[fid];
-      const ruleResult = own === undefined ? results[fid] : formulaResults({ ...stats, values: Object.fromEntries(Object.entries(stats.values).filter(([k]) => k !== fid)) }, fields)[fid];
-      row.save = withInitiativeBonus(row.save, list, ruleResult, own);
-    }
+  // Boni auf Rettungswürfe (Ring des Schutzes, Aura des Schutzes …) kommen auf die Rechnung des Rettungswurfs; eigene Werte gehen vor.
+  const saveBonuses = play?.saveBonuses ?? [];
+  for (const row of abilities) {
+    const list = [
+      ...saveBonuses.filter((b) => b.abilities === 'all' || b.abilities.includes(row.key)).map((b) => ({ source: b.source, amount: amountNow(b) })),
+      ...checks.filter((c) => !c.hint && c.on === 'save' && forAbility(c.ids, row.key)).map((c) => ({ source: c.source, amount: c.now })),
+    ].filter((b) => b.amount !== 0);
+    if (row.save && list.length) row.save = withInitiativeBonus(row.save, list, ruleResultOf(row.save.field.id), layers.own[row.save.field.id]);
+    const saveAdv = advantages.filter((a) => a.on === 'save' && forAbility(a.ids, row.key));
+    if (saveAdv.length) row.saveAdv = marks(saveAdv);
+    const checkAdv = advantages.filter((a) => a.on === 'ability' && forAbility(a.ids, row.key));
+    if (checkAdv.length) row.checkAdv = marks(checkAdv);
+    const saveNotes = [
+      ...floors.filter((f) => f.on === 'save' && forAbility(f.ids, row.key)).map((f) => `Ergebnis mindestens ${f.min}${f.score ? ' (Attributswert)' : ''} · ${f.source}`),
+      ...checks.filter((c) => c.hint && c.on === 'save' && forAbility(c.ids, row.key)).map((c) => `Wiederholung mit ${signed(c.now)} · ${c.source}`),
+    ];
+    if (saveNotes.length) row.saveNotes = saveNotes;
+    const checkNotes = [
+      ...floors.filter((f) => f.on === 'ability' && forAbility(f.ids, row.key)).map((f) => `Ergebnis mindestens ${f.min}${f.score ? ' (Attributswert)' : ''} · ${f.source}`),
+      ...checks.filter((c) => !c.hint && c.on === 'ability' && forAbility(c.ids, row.key)).map((c) => `${signed(c.now)}${c.onlyUnproficient ? ' ohne Übung' : ''} · ${c.source}`),
+      ...checks.filter((c) => c.hint && c.on === 'ability' && forAbility(c.ids, row.key)).map((c) => `${signed(c.now)} (Hinweis) · ${c.source}`),
+    ];
+    if (checkNotes.length) row.checkNotes = checkNotes;
   }
 
   const short = (k: AbilityKey) => ABILITIES.find((a) => a.key === k)?.short ?? '';
   const skills: SkillRow[] = SKILLS.map((s) => {
-    const value = cell(findField(fields, `skill-${s.key}`, [s.name]));
-    return {
+    let value = cell(findField(fields, `skill-${s.key}`, [s.name]));
+    const p = prof(findField(fields, `skill-${s.key}-prof`, [`${s.name} geübt`]));
+    const applies = (c: (typeof checks)[number]): boolean => (c.on === 'skill' ? forAbility(c.ids, s.key) : c.on === 'ability' && forAbility(c.ids, s.ability));
+    // „Nur ohne Übung“ (Alleskönner): zählt die Übung des Bogens (eigene vor dem Regelwerk).
+    const proficient = (p?.level ?? 0) > 0;
+    const list = checks.filter((c) => !c.hint && applies(c) && !(c.onlyUnproficient && proficient)).map((c) => ({ source: c.source, amount: c.now }));
+    if (value && list.length) value = withInitiativeBonus(value, list, ruleResultOf(value.field.id), layers.own[value.field.id]);
+    const row: SkillRow = {
       key: s.key,
       name: value?.field.name.trim() || s.name,
       ability: short(s.ability),
       value,
-      prof: prof(findField(fields, `skill-${s.key}-prof`, [`${s.name} geübt`])),
+      prof: p,
     };
+    const adv = advantages.filter((a) => (a.on === 'skill' && forAbility(a.ids, s.key)) || (a.on === 'ability' && forAbility(a.ids, s.ability)));
+    if (adv.length) row.adv = marks(adv);
+    const notes = [
+      ...floors.filter((f) => (f.on === 'proficientSkills' && proficient) || (f.on === 'ability' && forAbility(f.ids, s.ability))).map((f) => (f.on === 'proficientSkills' ? `W20 mindestens ${f.min} · ${f.source}` : `Ergebnis mindestens ${f.min}${f.score ? ' (Attributswert)' : ''} · ${f.source}`)),
+      ...checks.filter((c) => c.hint && applies(c)).map((c) => `${signed(c.now)} (Hinweis) · ${c.source}`),
+    ];
+    if (notes.length) row.notes = notes;
+    if (value && (row.adv || row.notes)) {
+      const why = [row.adv ? advantageText(row.adv) : '', ...(row.notes ?? [])].filter((x) => x !== '').join(' · ');
+      row.value = { ...value, hint: value.hint ? `${value.hint} · ${why}` : why };
+    }
+    return row;
   }).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+
+  const initiativeAdv = initAdv.length ? marks(initAdv) : undefined;
+  const deathAdv = advantages.filter((a) => a.on === 'deathSave');
+  const attackAdv = advantages.filter((a) => a.on === 'attack');
+  const rollNotes: SheetModel['rollNotes'] = [];
+  for (const a of abilities) {
+    for (const m of a.checkAdv ?? []) rollNotes.push({ label: `${a.short}-Würfe`, text: `Vorteil${m.note ? ` (${m.note})` : ''}`, source: m.source });
+    for (const t of a.checkNotes ?? []) {
+      const [text, source] = t.split(' · ');
+      rollNotes.push({ label: `${a.short}-Würfe`, text: text ?? t, source: source ?? '' });
+    }
+    for (const t of a.saveNotes ?? []) {
+      const [text, source] = t.split(' · ');
+      rollNotes.push({ label: `${a.short}-RW`, text: text ?? t, source: source ?? '' });
+    }
+  }
+  for (const m of attackAdv) rollNotes.push({ label: 'Angriffe', text: `Vorteil${m.note ? ` (${m.note})` : ''}`, source: m.source });
+  for (const m of deathAdv) rollNotes.push({ label: 'Todesrettungswürfe', text: `Vorteil${m.note ? ` (${m.note})` : ''}`, source: m.source });
 
   const hpField = findField(fields, 'hp', ['TP', 'Trefferpunkte']) ?? lifeField(fields) ?? null;
   let hp: HpState | null = null;
@@ -427,6 +552,10 @@ export function sheetModel(fieldSet: CharacterFieldSet | null, e: CharEntries, d
     abilities,
     saves: abilities.filter((a) => a.save || a.saveProf),
     skills: skills.filter((s) => s.value || s.prof),
+    ...(initiativeAdv ? { initiativeAdv } : {}),
+    ...(deathAdv.length ? { deathAdv: marks(deathAdv) } : {}),
+    ...(attackAdv.length ? { attackAdv: marks(attackAdv) } : {}),
+    rollNotes,
     hp,
     deathOk: Math.min(3, intOf(view.state[STATE.deathOk])),
     deathFail: Math.min(3, intOf(view.state[STATE.deathFail])),
@@ -558,6 +687,15 @@ export function deathSaveRollChanges(roll: number, death: DeathState, hp: HpStat
   }
   const fail = Math.min(3, death.fail + (r <= 1 ? 2 : 1));
   return { changes: { [P.state(STATE.deathFail)]: fail }, outcome: fail >= 3 ? 'dead' : 'failure' };
+}
+
+/**
+ * Temporäre TP aus einer Wirkung erhalten (Knopf am Bogen): sie addieren sich nicht – der höhere Wert gilt. Weniger oder
+ * gleich viele als vorhanden ändern nichts (leeres Ergebnis), es wird nie gesenkt.
+ */
+export function tempHpGainChanges(current: number, amount: number): CharChanges {
+  const n = Math.max(0, Math.floor(Number.isFinite(amount) ? amount : 0));
+  return n > Math.max(0, current) ? { [P.state(STATE.tempHp)]: n } : {};
 }
 
 /** Temporäre TP setzen (wie eingegeben; 0 löscht sie). */

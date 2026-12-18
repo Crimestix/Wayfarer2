@@ -4,7 +4,7 @@
  * `pasteParse(html, text)`: mit HTML-Baum (D&D Beyond …) gilt das HTML, sonst der Klartext (PDF). Ergebnis ist immer
  * ein `PasteDoc` – leer, wenn nichts Lesbares darin ist. Rein und deterministisch.
  */
-import { htmlIsPreOnly, htmlPlainText, htmlRawText, htmlToBlocks } from './pasteHtml';
+import { htmlClipContent, htmlIsPreOnly, htmlPlainText, htmlRawText, htmlToBlocks } from './pasteHtml';
 import { markdownPlainText, markdownToBlocks, type MarkdownMeta } from './pasteMarkdown';
 import { featureHeading, healPdfLines, HEADER_LABELS, isSpellLevelLine, plainToBlocks } from './pastePlain';
 import type { Confidence, PasteBlock, PasteDoc, PasteHtmlNode, PasteLang } from './pasteTypes';
@@ -76,6 +76,25 @@ export function pasteParse(html: PasteHtmlNode | null, text: string): PasteDoc {
 }
 
 /**
+ * Eingefügter Inhalt der Zwischenablage, bereinigt wie beim Großimport (htmlClipContent): Strg+A auf einer Regel-Seite
+ * bringt kein Kopfmenü, keine Brotkrumen, kein „Previous/Next“ und keine Fußzeile mit. Fiel etwas weg, gilt als
+ * Klartext der des bereinigten Baums (sonst stünde das Menü dort noch). Ohne HTML: unverändert.
+ */
+export function clipContent(html: PasteHtmlNode | null, text: string): { html: PasteHtmlNode | null; text: string } {
+  if (html === null || !treeHasText(html)) return { html, text };
+  const clean = htmlClipContent(html);
+  const raw = htmlRawText(clean);
+  if (raw.replace(/\s+/g, '') === htmlRawText(html).replace(/\s+/g, '')) return { html: clean, text };
+  return { html: clean, text: raw.replace(/\n{3,}/g, '\n\n').trim() };
+}
+
+/** Eingefügter Inhalt (Fenster „Aus Text übernehmen“) → Gliederung, mit der Bereinigung von clipContent. */
+export function pasteParseClip(html: PasteHtmlNode | null, text: string): PasteDoc {
+  const c = clipContent(html, text);
+  return pasteParse(c.html, c.text);
+}
+
+/**
  * Markdown-Datei (Großimport, Obsidian-Ordner) → PasteDoc mit `source: 'markdown'`, dazu der Vorspann (Zweitnamen,
  * Schlagwörter). Gleiche Gliederung wie der HTML-Weg; pasteEntries & Co. laufen unverändert.
  */
@@ -111,10 +130,11 @@ const LOOK_LIMIT = 20000;
  * trotzdem ganz normal.
  */
 export function looksStructured(html: PasteHtmlNode | null, text: string): boolean {
-  const plain = html !== null && treeHasText(html) ? htmlPlainText(html) : text;
+  const c = clipContent(html, text);
+  const plain = c.html !== null && treeHasText(c.html) ? htmlPlainText(c.html) : c.text;
   if (plain.replace(/\s+/g, ' ').trim().length < 600) return false;
   // Für einen Hinweis reicht der Anfang: so friert das Einfügen eines ganzen Kapitels nicht ein.
-  const doc = pasteParse(html, text.length > LOOK_LIMIT ? text.slice(0, LOOK_LIMIT) : text);
+  const doc = pasteParse(c.html, c.text.length > LOOK_LIMIT ? c.text.slice(0, LOOK_LIMIT) : c.text);
   const texts = doc.blocks.map(firstText);
   const levelHeads = texts.filter((t) => featureHeading(t) !== null).length;
   if (levelHeads >= 2) return true;

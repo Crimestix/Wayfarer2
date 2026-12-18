@@ -525,6 +525,11 @@
           "t": "action",
           "activation": "bonus",
           "uses": "rage"
+         },
+         {
+          "t": "columnValue",
+          "column": "rage-damage",
+          "label": "Schadensbonus"
          }
         ],
         "levels": [
@@ -747,7 +752,24 @@
       {
        "rule": {
         "variant": "feature",
-        "choices": [],
+        "choices": [
+         {
+          "id": "primal-skill",
+          "label": "Fertigkeit",
+          "count": 1,
+          "from": {
+           "from": "skills",
+           "only": [
+            "animal-handling",
+            "athletics",
+            "intimidation",
+            "nature",
+            "perception",
+            "survival"
+           ]
+          }
+         }
+        ],
         "effects": [],
         "levels": [
          3
@@ -974,7 +996,12 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "advantage",
+          "on": "initiative"
+         }
+        ],
         "levels": [
          7
         ]
@@ -1204,7 +1231,24 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "rollFloor",
+          "on": "ability",
+          "ids": [
+           "str"
+          ],
+          "min": "score"
+         },
+         {
+          "t": "rollFloor",
+          "on": "save",
+          "ids": [
+           "str"
+          ],
+          "min": "score"
+         }
+        ],
         "levels": [
          18
         ]
@@ -1377,7 +1421,14 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "columnValue",
+            "column": "rage-damage",
+            "label": "Zusatzschaden",
+            "die": 6
+           }
+          ],
           "levels": [
            3
           ]
@@ -1435,7 +1486,12 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "action",
+            "activation": "reaction"
+           }
+          ],
           "levels": [
            10
           ]
@@ -1470,7 +1526,33 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "uses",
+            "id": "intimidating-presence",
+            "label": "Einschüchternde Präsenz",
+            "count": 1,
+            "rest": "long"
+           },
+           {
+            "t": "action",
+            "activation": "bonus",
+            "uses": "intimidating-presence"
+           },
+           {
+            "t": "refill",
+            "target": "intimidating-presence",
+            "by": {
+             "uses": "rage",
+             "cost": 1
+            }
+           },
+           {
+            "t": "saveDc",
+            "ability": "str",
+            "save": "wis"
+           }
+          ],
           "levels": [
            14
           ]
@@ -2195,6 +2277,11 @@
           "t": "action",
           "activation": "bonus",
           "uses": "bardic-inspiration"
+         },
+         {
+          "t": "columnValue",
+          "column": "bardic-die",
+          "label": "Inspirationswürfel"
          }
         ],
         "levels": [
@@ -2383,7 +2470,16 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "checkBonus",
+          "on": "skill",
+          "amount": {
+           "halfPb": true
+          },
+          "onlyUnproficient": true
+         }
+        ],
         "levels": [
          2
         ]
@@ -2622,7 +2718,12 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "action",
+          "activation": "reaction"
+         }
+        ],
         "levels": [
          7
         ]
@@ -2680,7 +2781,18 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "columnValue",
+          "column": "bardic-die",
+          "label": "Inspirationswürfel"
+         },
+         {
+          "t": "onInitiative",
+          "target": "bardic-inspiration",
+          "refillTo": 2
+         }
+        ],
         "levels": [
          18
         ]
@@ -2755,7 +2867,18 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:power-word-heal",
+          "mode": "prepared"
+         },
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:power-word-kill",
+          "mode": "prepared"
+         }
+        ],
         "levels": [
          20
         ]
@@ -2839,7 +2962,18 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "action",
+            "activation": "reaction",
+            "uses": "bardic-inspiration"
+           },
+           {
+            "t": "columnValue",
+            "column": "bardic-die",
+            "label": "Inspirationswürfel"
+           }
+          ],
           "levels": [
            3
           ]
@@ -2947,7 +3081,22 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "action",
+            "activation": "other",
+            "uses": "bardic-inspiration"
+           },
+           {
+            "t": "columnValue",
+            "column": "bardic-die",
+            "label": "Inspirationswürfel"
+           },
+           {
+            "t": "note",
+            "text": "Nur verbraucht, wenn der Wurf damit gelingt."
+           }
+          ],
           "levels": [
            14
           ]
@@ -4062,8 +4211,16 @@
              "label": "Magier",
              "effects": [
               {
-               "t": "note",
-               "text": "Bonus auf Intelligenzwürfe (Arkane Kunde, Naturkunde) in Höhe des Weisheitsmodifikators (mindestens +1)."
+               "t": "checkBonus",
+               "on": "skill",
+               "amount": {
+                "ability": "wis"
+               },
+               "ids": [
+                "arcana",
+                "nature"
+               ],
+               "min": 1
               }
              ],
              "choices": [
@@ -4360,7 +4517,17 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "action",
+          "activation": "action",
+          "uses": "wild-shape"
+         },
+         {
+          "t": "note",
+          "text": "Statt Tiergestalt geht auch ein Zauberplatz."
+         }
+        ],
         "levels": [
          2
         ]
@@ -4476,7 +4643,33 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "uses",
+          "id": "wild-resurgence",
+          "label": "Tiergestalt gegen Platz 1. Grades",
+          "count": 1,
+          "rest": "long"
+         },
+         {
+          "t": "refill",
+          "target": "wild-shape",
+          "by": {
+           "slotMin": 1
+          }
+         },
+         {
+          "t": "slotRecovery",
+          "upTo": 1,
+          "maxLevel": 1,
+          "uses": "wild-resurgence",
+          "cost": {
+           "uses": "wild-shape",
+           "n": 1
+          },
+          "label": "Platz 1. Grades gegen Tiergestalt"
+         }
+        ],
         "levels": [
          5
         ]
@@ -4568,7 +4761,38 @@
       {
        "rule": {
         "variant": "feature",
-        "choices": [],
+        "choices": [
+         {
+          "id": "elemental-fury",
+          "label": "Elementare Wut",
+          "count": 1,
+          "from": {
+           "from": "list",
+           "options": [
+            {
+             "id": "potent-spellcasting",
+             "label": "Verstärkte Zaubertricks",
+             "effects": [
+              {
+               "t": "note",
+               "text": "Weisheitsmodifikator auf den Schaden von Druidenzaubertricks."
+              }
+             ]
+            },
+            {
+             "id": "primal-strike",
+             "label": "Urschlag",
+             "effects": [
+              {
+               "t": "note",
+               "text": "Einmal je Zug +1W8 Blitz, Feuer, Kälte oder Schall bei einem Treffer (ab Stufe 15: 2W8)."
+              }
+             ]
+            }
+           ]
+          }
+         }
+        ],
         "effects": [],
         "levels": [
          7
@@ -5358,7 +5582,33 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "healFrom",
+            "dice": "2W6",
+            "uses": "wild-shape",
+            "activation": "action"
+           },
+           {
+            "t": "healFrom",
+            "dice": "3W6",
+            "uses": "wild-shape",
+            "activation": "action",
+            "level": 10
+           },
+           {
+            "t": "healFrom",
+            "dice": "4W6",
+            "uses": "wild-shape",
+            "activation": "action",
+            "level": 14
+           },
+           {
+            "t": "saveDc",
+            "ability": "spell",
+            "save": "con"
+           }
+          ],
           "levels": [
            3
           ]
@@ -5393,7 +5643,29 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "uses",
+            "id": "natural-recovery-spell",
+            "label": "Zirkelzauber ohne Platz",
+            "count": 1,
+            "rest": "long"
+           },
+           {
+            "t": "uses",
+            "id": "natural-recovery",
+            "label": "Plätze bei Kurzer Rast",
+            "count": 1,
+            "rest": "long"
+           },
+           {
+            "t": "slotRecovery",
+            "upTo": "halfClassLevel",
+            "maxLevel": 5,
+            "rest": "short",
+            "uses": "natural-recovery"
+           }
+          ],
           "levels": [
            6
           ]
@@ -5467,8 +5739,74 @@
         {
          "rule": {
           "variant": "feature",
-          "choices": [],
-          "effects": [],
+          "choices": [
+           {
+            "id": "ward",
+            "label": "Resistenz nach Art des Landes",
+            "count": 1,
+            "from": {
+             "from": "list",
+             "options": [
+              {
+               "id": "gemaessigtes-land",
+               "label": "Gemäßigtes Land",
+               "effects": [
+                {
+                 "t": "resist",
+                 "damage": [
+                  "lightning"
+                 ]
+                }
+               ]
+              },
+              {
+               "id": "polares-land",
+               "label": "Polares Land",
+               "effects": [
+                {
+                 "t": "resist",
+                 "damage": [
+                  "cold"
+                 ]
+                }
+               ]
+              },
+              {
+               "id": "trockenes-land",
+               "label": "Trockenes Land",
+               "effects": [
+                {
+                 "t": "resist",
+                 "damage": [
+                  "fire"
+                 ]
+                }
+               ]
+              },
+              {
+               "id": "tropisches-land",
+               "label": "Tropisches Land",
+               "effects": [
+                {
+                 "t": "resist",
+                 "damage": [
+                  "poison"
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           }
+          ],
+          "effects": [
+           {
+            "t": "conditionImmune",
+            "conditions": [
+             "poisoned"
+            ]
+           }
+          ],
           "levels": [
            10
           ]
@@ -5503,7 +5841,13 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "action",
+            "activation": "action",
+            "uses": "wild-shape"
+           }
+          ],
           "levels": [
            14
           ]
@@ -7309,13 +7653,37 @@
             {
              "id": "gabe-des-kettenmeisters",
              "label": "Gabe des Kettenmeisters",
-             "effects": [],
+             "effects": [
+              {
+               "t": "saveDc",
+               "ability": "spell"
+              }
+             ],
              "text": "Voraussetzung: Ab 5. Hexenmeisterstufe, Anrufung Pakt der Kette"
             },
             {
              "id": "gabe-der-tiefen",
              "label": "Gabe der Tiefen",
-             "effects": [],
+             "effects": [
+              {
+               "t": "speedEqual",
+               "mode": "swim",
+               "factor": 1
+              },
+              {
+               "t": "spell",
+               "spell": "srd-5.2.1:spells:water-breathing",
+               "mode": "prepared",
+               "uses": "water-breathing"
+              },
+              {
+               "t": "uses",
+               "id": "water-breathing",
+               "label": "Wasser atmen ohne Platz",
+               "count": 1,
+               "rest": "long"
+              }
+             ],
              "text": "Voraussetzung: Ab 5. Hexenmeisterstufe"
             },
             {
@@ -7333,7 +7701,13 @@
             {
              "id": "hexensicht",
              "label": "Hexensicht",
-             "effects": [],
+             "effects": [
+              {
+               "t": "sense",
+               "sense": "truesight",
+               "meters": 9
+              }
+             ],
              "text": "Voraussetzung: Ab 15. Hexenmeisterstufe"
             },
             {
@@ -7346,7 +7720,19 @@
              "id": "lektionen-der-aeltesten",
              "label": "Lektionen der Ältesten",
              "effects": [],
-             "text": "Voraussetzung: Ab 2. Hexenmeisterstufe"
+             "text": "Voraussetzung: Ab 2. Hexenmeisterstufe",
+             "choices": [
+              {
+               "id": "lessons-feat",
+               "label": "Herkunftstalent",
+               "count": 1,
+               "from": {
+                "from": "pages",
+                "variant": "feat",
+                "featCategory": "origin"
+               }
+              }
+             ]
             },
             {
              "id": "maske-der-vielen-gesichter",
@@ -7380,7 +7766,17 @@
             {
              "id": "pakt-der-kette",
              "label": "Pakt der Kette",
-             "effects": []
+             "effects": [
+              {
+               "t": "spell",
+               "spell": "srd-5.2.1:spells:find-familiar",
+               "mode": "known"
+              },
+              {
+               "t": "note",
+               "text": "Vertrauten finden ohne Zauberplatz als Magie-Aktion."
+              }
+             ]
             },
             {
              "id": "pakt-der-klinge",
@@ -7407,12 +7803,30 @@
             {
              "id": "schauerlicher-verstand",
              "label": "Schauerlicher Verstand",
-             "effects": []
+             "effects": [
+              {
+               "t": "saveNote",
+               "abilities": [
+                "con"
+               ],
+               "text": "Vorteil beim Aufrechterhalten der Konzentration"
+              }
+             ]
             },
             {
              "id": "teufelssicht",
              "label": "Teufelssicht",
-             "effects": [],
+             "effects": [
+              {
+               "t": "sense",
+               "sense": "darkvision",
+               "meters": 36
+              },
+              {
+               "t": "note",
+               "text": "Normale Sicht auch in magischer Dunkelheit."
+              }
+             ],
              "text": "Voraussetzung: Ab 2. Hexenmeisterstufe"
             },
             {
@@ -7485,6 +7899,12 @@
           "label": "Magische Raffinesse",
           "count": 1,
           "rest": "long"
+         },
+         {
+          "t": "slotRecovery",
+          "upTo": "halfMax",
+          "pact": true,
+          "uses": "magical-cunning"
          }
         ],
         "levels": [
@@ -7656,7 +8076,21 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:contact-other-plane",
+          "mode": "prepared",
+          "uses": "contact-patron"
+         },
+         {
+          "t": "uses",
+          "id": "contact-patron",
+          "label": "Ohne Zauberplatz",
+          "count": 1,
+          "rest": "long"
+         }
+        ],
         "levels": [
          9
         ]
@@ -7872,7 +8306,15 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "slotRecovery",
+          "upTo": "all",
+          "pact": true,
+          "uses": "magical-cunning",
+          "label": "Magische Raffinesse"
+         }
+        ],
         "levels": [
          20
         ]
@@ -8002,7 +8444,20 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "tempHp",
+            "bonus": [
+             {
+              "ability": "cha"
+             },
+             {
+              "classLevel": 1
+             }
+            ],
+            "min": 1
+           }
+          ],
           "levels": [
            3
           ]
@@ -8164,7 +8619,22 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "uses",
+            "id": "dark-ones-own-luck",
+            "label": "Schicksal des Dunklen Meisters",
+            "count": {
+             "ability": "cha"
+            },
+            "rest": "long"
+           },
+           {
+            "t": "action",
+            "activation": "other",
+            "uses": "dark-ones-own-luck"
+           }
+          ],
           "levels": [
            6
           ]
@@ -8192,8 +8662,168 @@
         {
          "rule": {
           "variant": "feature",
-          "choices": [],
-          "effects": [],
+          "choices": [
+           {
+            "id": "resilience",
+            "label": "Schadensart",
+            "count": 1,
+            "from": {
+             "from": "list",
+             "options": [
+              {
+               "id": "acid",
+               "label": "Säure",
+               "effects": [
+                {
+                 "t": "resist",
+                 "damage": [
+                  "acid"
+                 ]
+                }
+               ]
+              },
+              {
+               "id": "bludgeoning",
+               "label": "Wucht",
+               "effects": [
+                {
+                 "t": "resist",
+                 "damage": [
+                  "bludgeoning"
+                 ]
+                }
+               ]
+              },
+              {
+               "id": "cold",
+               "label": "Kälte",
+               "effects": [
+                {
+                 "t": "resist",
+                 "damage": [
+                  "cold"
+                 ]
+                }
+               ]
+              },
+              {
+               "id": "fire",
+               "label": "Feuer",
+               "effects": [
+                {
+                 "t": "resist",
+                 "damage": [
+                  "fire"
+                 ]
+                }
+               ]
+              },
+              {
+               "id": "lightning",
+               "label": "Blitz",
+               "effects": [
+                {
+                 "t": "resist",
+                 "damage": [
+                  "lightning"
+                 ]
+                }
+               ]
+              },
+              {
+               "id": "necrotic",
+               "label": "Nekrotisch",
+               "effects": [
+                {
+                 "t": "resist",
+                 "damage": [
+                  "necrotic"
+                 ]
+                }
+               ]
+              },
+              {
+               "id": "piercing",
+               "label": "Stich",
+               "effects": [
+                {
+                 "t": "resist",
+                 "damage": [
+                  "piercing"
+                 ]
+                }
+               ]
+              },
+              {
+               "id": "poison",
+               "label": "Gift",
+               "effects": [
+                {
+                 "t": "resist",
+                 "damage": [
+                  "poison"
+                 ]
+                }
+               ]
+              },
+              {
+               "id": "psychic",
+               "label": "Psychisch",
+               "effects": [
+                {
+                 "t": "resist",
+                 "damage": [
+                  "psychic"
+                 ]
+                }
+               ]
+              },
+              {
+               "id": "radiant",
+               "label": "Gleißend",
+               "effects": [
+                {
+                 "t": "resist",
+                 "damage": [
+                  "radiant"
+                 ]
+                }
+               ]
+              },
+              {
+               "id": "slashing",
+               "label": "Hieb",
+               "effects": [
+                {
+                 "t": "resist",
+                 "damage": [
+                  "slashing"
+                 ]
+                }
+               ]
+              },
+              {
+               "id": "thunder",
+               "label": "Schall",
+               "effects": [
+                {
+                 "t": "resist",
+                 "damage": [
+                  "thunder"
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           }
+          ],
+          "effects": [
+           {
+            "t": "note",
+            "text": "Nach jeder Kurzen oder Langen Rast neu wählbar."
+           }
+          ],
           "levels": [
            10
           ]
@@ -8234,7 +8864,33 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "uses",
+            "id": "hurl-through-hell",
+            "label": "Schlund des Wahnsinns",
+            "count": 1,
+            "rest": "long"
+           },
+           {
+            "t": "action",
+            "activation": "other",
+            "uses": "hurl-through-hell"
+           },
+           {
+            "t": "refill",
+            "target": "hurl-through-hell",
+            "by": {
+             "slotMin": 1,
+             "pact": true
+            }
+           },
+           {
+            "t": "saveDc",
+            "ability": "spell",
+            "save": "cha"
+           }
+          ],
           "levels": [
            14
           ]
@@ -9224,7 +9880,12 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "note",
+          "text": "Beim Durchschnaufen: bis zur halben Bewegungsrate ohne Gelegenheitsangriffe."
+         }
+        ],
         "levels": [
          5
         ]
@@ -9394,6 +10055,19 @@
           "count": 3,
           "rest": "long",
           "level": 17
+         },
+         {
+          "t": "action",
+          "activation": "other",
+          "uses": "indomitable"
+         },
+         {
+          "t": "checkBonus",
+          "on": "save",
+          "amount": {
+           "classLevel": true
+          },
+          "hint": true
          }
         ],
         "levels": [
@@ -9640,7 +10314,23 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "advantage",
+            "on": "initiative"
+           },
+           {
+            "t": "advantage",
+            "on": "skill",
+            "ids": [
+             "athletics"
+            ]
+           },
+           {
+            "t": "note",
+            "text": "Nach einem kritischen Treffer: bis zur halben Bewegungsrate ohne Gelegenheitsangriffe."
+           }
+          ],
           "levels": [
            3
           ]
@@ -9818,7 +10508,16 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "advantage",
+            "on": "deathSave"
+           },
+           {
+            "t": "note",
+            "text": "Todesrettungswurf 18–20 zählt wie eine 20; zu Beginn des Zuges 5 + Kon-Mod TP, wenn blutig (mindestens 1 TP)."
+           }
+          ],
           "levels": [
            18
           ]
@@ -10755,8 +11454,16 @@
              "label": "Thaumaturg",
              "effects": [
               {
-               "t": "note",
-               "text": "Bonus auf Intelligenzwürfe (Arkane Kunde, Religion) in Höhe des Weisheitsmodifikators (mindestens +1)."
+               "t": "checkBonus",
+               "on": "skill",
+               "amount": {
+                "ability": "wis"
+               },
+               "ids": [
+                "arcana",
+                "religion"
+               ],
+               "min": 1
               }
              ],
              "choices": [
@@ -10857,6 +11564,29 @@
           },
           "rest": "long",
           "shortRegain": 1
+         },
+         {
+          "t": "saveDc",
+          "ability": "spell"
+         },
+         {
+          "t": "optionAction",
+          "name": "Göttlicher Funke",
+          "activation": "action",
+          "cost": {
+           "uses": "channel-divinity",
+           "n": 1
+          },
+          "text": "1W8 + Wei heilen oder als Schaden (ab Stufe 7, 13, 18 ein W8 mehr)"
+         },
+         {
+          "t": "optionAction",
+          "name": "Untote vertreiben",
+          "activation": "action",
+          "cost": {
+           "uses": "channel-divinity",
+           "n": 1
+          }
          }
         ],
         "levels": [
@@ -10968,7 +11698,13 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "saveDc",
+          "ability": "spell",
+          "save": "wis"
+         }
+        ],
         "levels": [
          5
         ]
@@ -11055,7 +11791,38 @@
       {
        "rule": {
         "variant": "feature",
-        "choices": [],
+        "choices": [
+         {
+          "id": "blessed-strikes",
+          "label": "Gesegnete Schläge",
+          "count": 1,
+          "from": {
+           "from": "list",
+           "options": [
+            {
+             "id": "divine-strike",
+             "label": "Göttlicher Schlag",
+             "effects": [
+              {
+               "t": "note",
+               "text": "Einmal je Zug +1W8 gleißend oder nekrotisch bei einem Waffentreffer (ab Stufe 14: 2W8)."
+              }
+             ]
+            },
+            {
+             "id": "potent-spellcasting",
+             "label": "Verstärkte Zaubertricks",
+             "effects": [
+              {
+               "t": "note",
+               "text": "Weisheitsmodifikator auf den Schaden von Klerikerzaubertricks."
+              }
+             ]
+            }
+           ]
+          }
+         }
+        ],
         "effects": [],
         "levels": [
          7
@@ -11085,7 +11852,20 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "uses",
+          "id": "divine-intervention",
+          "label": "Göttliche Intervention",
+          "count": 1,
+          "rest": "long"
+         },
+         {
+          "t": "action",
+          "activation": "action",
+          "uses": "divine-intervention"
+         }
+        ],
         "levels": [
          10
         ]
@@ -11496,7 +12276,22 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "healFrom",
+            "bonus": [
+             {
+              "classLevel": 5
+             }
+            ],
+            "uses": "channel-divinity",
+            "activation": "action"
+           },
+           {
+            "t": "note",
+            "text": "Auf blutige Ziele aufteilen; höchstens bis zur Hälfte ihrer Höchst-TP."
+           }
+          ],
           "levels": [
            3
           ]
@@ -12655,6 +13450,13 @@
           "label": "Arkane Erholung",
           "count": 1,
           "rest": "long"
+         },
+         {
+          "t": "slotRecovery",
+          "upTo": "halfClassLevel",
+          "maxLevel": 5,
+          "rest": "short",
+          "uses": "arcane-recovery"
          }
         ],
         "levels": [
@@ -12987,8 +13789,48 @@
       {
        "rule": {
         "variant": "feature",
-        "choices": [],
-        "effects": [],
+        "choices": [
+         {
+          "id": "signature-1",
+          "label": "Lieblingszauber 1",
+          "count": 1,
+          "from": {
+           "from": "spells",
+           "minLevel": 3,
+           "maxLevel": 3,
+           "mode": "prepared",
+           "uses": "signature-1"
+          }
+         },
+         {
+          "id": "signature-2",
+          "label": "Lieblingszauber 2",
+          "count": 1,
+          "from": {
+           "from": "spells",
+           "minLevel": 3,
+           "maxLevel": 3,
+           "mode": "prepared",
+           "uses": "signature-2"
+          }
+         }
+        ],
+        "effects": [
+         {
+          "t": "uses",
+          "id": "signature-1",
+          "label": "Lieblingszauber 1",
+          "count": 1,
+          "rest": "short"
+         },
+         {
+          "t": "uses",
+          "id": "signature-2",
+          "label": "Lieblingszauber 2",
+          "count": 1,
+          "rest": "short"
+         }
+        ],
         "levels": [
          20
         ]
@@ -13214,7 +14056,24 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "uses",
+            "id": "overchannel",
+            "label": "Ohne Rückschlag",
+            "count": 1,
+            "rest": "long"
+           },
+           {
+            "t": "action",
+            "activation": "other",
+            "uses": "overchannel"
+           },
+           {
+            "t": "note",
+            "text": "Weitere Einsätze vor der Langen Rast kosten nekrotischen Schaden."
+           }
+          ],
           "levels": [
            14
           ]
@@ -14068,7 +14927,13 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "columnValue",
+          "column": "martial-arts",
+          "label": "Kampfkunst-Würfel"
+         }
+        ],
         "levels": [
          1
         ]
@@ -14196,6 +15061,40 @@
            "column": "focus-points"
           },
           "rest": "short"
+         },
+         {
+          "t": "saveDc",
+          "ability": "wis"
+         },
+         {
+          "t": "optionAction",
+          "name": "Schlaghagel",
+          "activation": "bonus",
+          "cost": {
+           "uses": "focus",
+           "n": 1
+          },
+          "text": "zwei waffenlose Angriffe"
+         },
+         {
+          "t": "optionAction",
+          "name": "Geduldige Verteidigung",
+          "activation": "bonus",
+          "cost": {
+           "uses": "focus",
+           "n": 1
+          },
+          "text": "Rückzug und Ausweichen; ohne Punkt nur Rückzug"
+         },
+         {
+          "t": "optionAction",
+          "name": "Windschritt",
+          "activation": "bonus",
+          "cost": {
+           "uses": "focus",
+           "n": 1
+          },
+          "text": "Rückzug und Spurt, Sprung doppelt; ohne Punkt nur Spurt"
          }
         ],
         "levels": [
@@ -14300,7 +15199,34 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "uses",
+          "id": "uncanny-metabolism",
+          "label": "Unglaublicher Stoffwechsel",
+          "count": 1,
+          "rest": "long"
+         },
+         {
+          "t": "healFrom",
+          "column": "martial-arts",
+          "bonus": [
+           {
+            "classLevel": 1
+           }
+          ],
+          "uses": "uncanny-metabolism"
+         },
+         {
+          "t": "columnValue",
+          "column": "martial-arts",
+          "label": "Kampfkunst-Würfel"
+         },
+         {
+          "t": "note",
+          "text": "Bei der Initiative: dazu alle Fokuspunkte zurück."
+         }
+        ],
         "levels": [
          2
         ]
@@ -14456,7 +15382,12 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "action",
+          "activation": "reaction"
+         }
+        ],
         "levels": [
          4
         ]
@@ -14491,7 +15422,18 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "action",
+          "activation": "other",
+          "uses": "focus"
+         },
+         {
+          "t": "saveDc",
+          "ability": "wis",
+          "save": "con"
+         }
+        ],
         "levels": [
          5
         ]
@@ -14730,7 +15672,20 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "tempHp",
+          "column": "martial-arts",
+          "rolls": 2,
+          "uses": "focus",
+          "activation": "bonus",
+          "label": "Geduldige Verteidigung"
+         },
+         {
+          "t": "note",
+          "text": "Schlaghagel: drei Angriffe; Windschritt: eine Kreatur mitnehmen."
+         }
+        ],
         "levels": [
          10
         ]
@@ -14829,7 +15784,25 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "prof",
+          "what": "save",
+          "ids": [
+           "str",
+           "dex",
+           "con",
+           "int",
+           "wis",
+           "cha"
+          ]
+         },
+         {
+          "t": "action",
+          "activation": "other",
+          "uses": "focus"
+         }
+        ],
         "levels": [
          14
         ]
@@ -14858,7 +15831,17 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "onInitiative",
+          "target": "focus",
+          "refillTo": 4
+         },
+         {
+          "t": "note",
+          "text": "Nicht, wenn du Unglaublichen Stoffwechsel nutzt."
+         }
+        ],
         "levels": [
          15
         ]
@@ -14887,7 +15870,16 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "action",
+          "activation": "other"
+         },
+         {
+          "t": "note",
+          "text": "Kostet 3 Fokuspunkte – selbst abziehen."
+         }
+        ],
         "levels": [
          18
         ]
@@ -15134,7 +16126,27 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "uses",
+            "id": "wholeness-of-body",
+            "label": "Unversehrtheit des Körpers",
+            "count": {
+             "ability": "wis"
+            },
+            "rest": "long"
+           },
+           {
+            "t": "action",
+            "activation": "bonus",
+            "uses": "wholeness-of-body"
+           },
+           {
+            "t": "columnValue",
+            "column": "martial-arts",
+            "label": "Kampfkunst-Würfel"
+           }
+          ],
           "levels": [
            6
           ]
@@ -15163,7 +16175,12 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "action",
+            "activation": "other"
+           }
+          ],
           "levels": [
            11
           ]
@@ -15204,7 +16221,16 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "action",
+            "activation": "other"
+           },
+           {
+            "t": "note",
+            "text": "Kostet 4 Fokuspunkte – selbst abziehen."
+           }
+          ],
           "levels": [
            17
           ]
@@ -16123,7 +17149,21 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:divine-smite",
+          "mode": "prepared",
+          "uses": "paladins-smite"
+         },
+         {
+          "t": "uses",
+          "id": "paladins-smite",
+          "label": "Ohne Zauberplatz",
+          "count": 1,
+          "rest": "long"
+         }
+        ],
         "levels": [
          2
         ]
@@ -16191,6 +17231,19 @@
           },
           "rest": "long",
           "shortRegain": 1
+         },
+         {
+          "t": "saveDc",
+          "ability": "spell"
+         },
+         {
+          "t": "optionAction",
+          "name": "Göttliches Gespür",
+          "activation": "bonus",
+          "cost": {
+           "uses": "channel-divinity",
+           "n": 1
+          }
          }
         ],
         "levels": [
@@ -16380,7 +17433,21 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:find-steed",
+          "mode": "prepared",
+          "uses": "faithful-steed"
+         },
+         {
+          "t": "uses",
+          "id": "faithful-steed",
+          "label": "Ohne Zauberplatz",
+          "count": 1,
+          "rest": "long"
+         }
+        ],
         "levels": [
          5
         ]
@@ -16423,9 +17490,14 @@
         "choices": [],
         "effects": [
          {
-          "t": "saveNote",
-          "abilities": "all",
-          "text": "Bonus in Höhe deines Charisma-Modifikators (mindestens +1), auch für Verbündete in der Aura"
+          "t": "saveBonusAbility",
+          "ability": "cha",
+          "saves": "all",
+          "min": 1
+         },
+         {
+          "t": "note",
+          "text": "Gilt auch für Verbündete in der Aura; nicht, solange du kampfunfähig bist."
          }
         ],
         "levels": [
@@ -16498,7 +17570,13 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "action",
+          "activation": "action",
+          "uses": "channel-divinity"
+         }
+        ],
         "levels": [
          9
         ]
@@ -16527,7 +17605,18 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "conditionImmune",
+          "conditions": [
+           "frightened"
+          ]
+         },
+         {
+          "t": "note",
+          "text": "Gilt auch für Verbündete in der Aura."
+         }
+        ],
         "levels": [
          10
         ]
@@ -16585,7 +17674,28 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "action",
+          "activation": "bonus",
+          "uses": "lay-on-hands",
+          "heal": {
+           "mode": "points",
+           "cure": {
+            "conditions": [
+             "poisoned",
+             "blinded",
+             "charmed",
+             "deafened",
+             "frightened",
+             "paralyzed",
+             "stunned"
+            ],
+            "cost": 5
+           }
+          }
+         }
+        ],
         "levels": [
          14
         ]
@@ -16844,7 +17954,13 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "action",
+            "activation": "other",
+            "uses": "channel-divinity"
+           }
+          ],
           "levels": [
            3
           ]
@@ -17006,7 +18122,18 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "conditionImmune",
+            "conditions": [
+             "charmed"
+            ]
+           },
+           {
+            "t": "note",
+            "text": "Gilt auch für Verbündete in der Aura."
+           }
+          ],
           "levels": [
            7
           ]
@@ -17097,7 +18224,27 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "uses",
+            "id": "holy-nimbus",
+            "label": "Heiliger Nimbus",
+            "count": 1,
+            "rest": "long"
+           },
+           {
+            "t": "action",
+            "activation": "bonus",
+            "uses": "holy-nimbus"
+           },
+           {
+            "t": "refill",
+            "target": "holy-nimbus",
+            "by": {
+             "slotMin": 5
+            }
+           }
+          ],
           "levels": [
            20
           ]
@@ -17776,7 +18923,13 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "columnValue",
+          "column": "sneak-attack",
+          "label": "Schaden"
+         }
+        ],
         "levels": [
          1
         ]
@@ -17917,7 +19070,12 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "action",
+          "activation": "bonus"
+         }
+        ],
         "levels": [
          3
         ]
@@ -18045,7 +19203,35 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "columnValue",
+          "column": "sneak-attack",
+          "label": "Hinterhältiger Angriff"
+         },
+         {
+          "t": "saveDc",
+          "ability": "dex"
+         },
+         {
+          "t": "optionAction",
+          "name": "Fällen",
+          "activation": "other",
+          "text": "kostet 1W6 Hinterhältiger Angriff"
+         },
+         {
+          "t": "optionAction",
+          "name": "Gift",
+          "activation": "other",
+          "text": "kostet 1W6 Hinterhältiger Angriff"
+         },
+         {
+          "t": "optionAction",
+          "name": "Zurückziehen",
+          "activation": "other",
+          "text": "kostet 1W6 Hinterhältiger Angriff"
+         }
+        ],
         "levels": [
          5
         ]
@@ -18145,7 +19331,17 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "rollFloor",
+          "on": "proficientSkills",
+          "min": 10
+         },
+         {
+          "t": "note",
+          "text": "Auch bei Würfen mit Werkzeugübung."
+         }
+        ],
         "levels": [
          7
         ]
@@ -18278,7 +19474,26 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "optionAction",
+          "name": "Irritieren",
+          "activation": "other",
+          "text": "kostet 2W6 Hinterhältiger Angriff"
+         },
+         {
+          "t": "optionAction",
+          "name": "Lahmlegen",
+          "activation": "other",
+          "text": "kostet 6W6 Hinterhältiger Angriff"
+         },
+         {
+          "t": "optionAction",
+          "name": "Verdunkeln",
+          "activation": "other",
+          "text": "kostet 3W6 Hinterhältiger Angriff"
+         }
+        ],
         "levels": [
          14
         ]
@@ -18307,7 +19522,16 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "prof",
+          "what": "save",
+          "ids": [
+           "wis",
+           "cha"
+          ]
+         }
+        ],
         "levels": [
          15
         ]
@@ -18411,7 +19635,20 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "uses",
+          "id": "stroke-of-luck",
+          "label": "Glückstreffer",
+          "count": 1,
+          "rest": "short"
+         },
+         {
+          "t": "action",
+          "activation": "other",
+          "uses": "stroke-of-luck"
+         }
+        ],
         "levels": [
          20
         ]
@@ -18525,7 +19762,12 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "action",
+            "activation": "bonus"
+           }
+          ],
           "levels": [
            3
           ]
@@ -18576,7 +19818,13 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "speedEqual",
+            "mode": "climb",
+            "factor": 1
+           }
+          ],
           "levels": [
            3
           ]
@@ -18667,7 +19915,12 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "note",
+            "text": "Einstimmung auf bis zu vier Gegenstände."
+           }
+          ],
           "levels": [
            13
           ]
@@ -19845,8 +21098,18 @@
           "op": "add"
          },
          {
+          "t": "speedEqual",
+          "mode": "climb",
+          "factor": 1
+         },
+         {
+          "t": "speedEqual",
+          "mode": "swim",
+          "factor": 1
+         },
+         {
           "t": "note",
-          "text": "Klettern und Schwimmen so schnell wie die Bewegungsrate; nicht in schwerer Rüstung."
+          "text": "Gilt nicht in schwerer Rüstung."
          }
         ],
         "levels": [
@@ -19986,7 +21249,29 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "uses",
+          "id": "tireless",
+          "label": "Temporäre TP",
+          "count": {
+           "ability": "wis"
+          },
+          "rest": "long"
+         },
+         {
+          "t": "tempHp",
+          "dice": "1W8",
+          "bonus": [
+           {
+            "ability": "wis"
+           }
+          ],
+          "min": 1,
+          "uses": "tireless",
+          "activation": "action"
+         }
+        ],
         "levels": [
          10
         ]
@@ -20056,7 +21341,22 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "uses",
+          "id": "natures-veil",
+          "label": "Naturschleier",
+          "count": {
+           "ability": "wis"
+          },
+          "rest": "long"
+         },
+         {
+          "t": "action",
+          "activation": "bonus",
+          "uses": "natures-veil"
+         }
+        ],
         "levels": [
          14
         ]
@@ -20120,7 +21420,13 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "sense",
+          "sense": "blindsight",
+          "meters": 9
+         }
+        ],
         "levels": [
          18
         ]
@@ -20409,8 +21715,44 @@
         {
          "rule": {
           "variant": "feature",
-          "choices": [],
-          "effects": [],
+          "choices": [
+           {
+            "id": "tactics",
+            "label": "Defensive Taktik",
+            "count": 1,
+            "from": {
+             "from": "list",
+             "options": [
+              {
+               "id": "escape-the-horde",
+               "label": "Der Horde entkommen",
+               "effects": [
+                {
+                 "t": "note",
+                 "text": "Gelegenheitsangriffe gegen dich haben Nachteil."
+                }
+               ]
+              },
+              {
+               "id": "multiattack-defense",
+               "label": "Verteidigung gegen Mehrfachangriffe",
+               "effects": [
+                {
+                 "t": "note",
+                 "text": "Nach einem Treffer gegen dich hat der Angreifer in diesem Zug Nachteil."
+                }
+               ]
+              }
+             ]
+            }
+           }
+          ],
+          "effects": [
+           {
+            "t": "note",
+            "text": "Nach jeder Kurzen oder Langen Rast neu wählbar."
+           }
+          ],
           "levels": [
            7
           ]
@@ -20468,7 +21810,12 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "action",
+            "activation": "reaction"
+           }
+          ],
           "levels": [
            15
           ]
@@ -21440,7 +22787,20 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "uses",
+          "id": "innate-sorcery",
+          "label": "Intuitive Zauberei",
+          "count": 2,
+          "rest": "long"
+         },
+         {
+          "t": "action",
+          "activation": "bonus",
+          "uses": "innate-sorcery"
+         }
+        ],
         "levels": [
          1
         ]
@@ -21764,52 +23124,152 @@
             {
              "id": "bedachter-zauber",
              "label": "Bedachter Zauber",
-             "effects": []
+             "effects": [
+              {
+               "t": "optionAction",
+               "name": "Bedachter Zauber",
+               "activation": "other",
+               "cost": {
+                "uses": "sorcery-points",
+                "n": 1
+               }
+              }
+             ]
             },
             {
              "id": "beschleunigter-zauber",
              "label": "Beschleunigter Zauber",
-             "effects": []
+             "effects": [
+              {
+               "t": "optionAction",
+               "name": "Beschleunigter Zauber",
+               "activation": "other",
+               "cost": {
+                "uses": "sorcery-points",
+                "n": 2
+               }
+              }
+             ]
             },
             {
              "id": "gespiegelter-zauber",
              "label": "Gespiegelter Zauber",
-             "effects": []
+             "effects": [
+              {
+               "t": "optionAction",
+               "name": "Gespiegelter Zauber",
+               "activation": "other",
+               "cost": {
+                "uses": "sorcery-points",
+                "n": 1
+               }
+              }
+             ]
             },
             {
              "id": "konzentrierter-zauber",
              "label": "Konzentrierter Zauber",
-             "effects": []
+             "effects": [
+              {
+               "t": "optionAction",
+               "name": "Konzentrierter Zauber",
+               "activation": "other",
+               "cost": {
+                "uses": "sorcery-points",
+                "n": 2
+               }
+              }
+             ]
             },
             {
              "id": "maechtiger-zauber",
              "label": "Mächtiger Zauber",
-             "effects": []
+             "effects": [
+              {
+               "t": "optionAction",
+               "name": "Mächtiger Zauber",
+               "activation": "other",
+               "cost": {
+                "uses": "sorcery-points",
+                "n": 1
+               }
+              }
+             ]
             },
             {
              "id": "subtiler-zauber",
              "label": "Subtiler Zauber",
-             "effects": []
+             "effects": [
+              {
+               "t": "optionAction",
+               "name": "Subtiler Zauber",
+               "activation": "other",
+               "cost": {
+                "uses": "sorcery-points",
+                "n": 1
+               }
+              }
+             ]
             },
             {
              "id": "verlaengerter-zauber",
              "label": "Verlängerter Zauber",
-             "effects": []
+             "effects": [
+              {
+               "t": "optionAction",
+               "name": "Verlängerter Zauber",
+               "activation": "other",
+               "cost": {
+                "uses": "sorcery-points",
+                "n": 1
+               }
+              }
+             ]
             },
             {
              "id": "verwandelter-zauber",
              "label": "Verwandelter Zauber",
-             "effects": []
+             "effects": [
+              {
+               "t": "optionAction",
+               "name": "Verwandelter Zauber",
+               "activation": "other",
+               "cost": {
+                "uses": "sorcery-points",
+                "n": 1
+               }
+              }
+             ]
             },
             {
              "id": "weitreichender-zauber",
              "label": "Weitreichender Zauber",
-             "effects": []
+             "effects": [
+              {
+               "t": "optionAction",
+               "name": "Weitreichender Zauber",
+               "activation": "other",
+               "cost": {
+                "uses": "sorcery-points",
+                "n": 1
+               }
+              }
+             ]
             },
             {
              "id": "zielsuchzauber",
              "label": "Zielsuchzauber",
-             "effects": []
+             "effects": [
+              {
+               "t": "optionAction",
+               "name": "Zielsuchzauber",
+               "activation": "other",
+               "cost": {
+                "uses": "sorcery-points",
+                "n": 1
+               }
+              }
+             ]
             }
            ]
           }
@@ -21967,6 +23427,38 @@
            "column": "sorcery-points"
           },
           "rest": "long"
+         },
+         {
+          "t": "convert",
+          "from": "sorcery-points",
+          "to": "slots",
+          "table": [
+           {
+            "level": 1,
+            "cost": 2,
+            "minLevel": 2
+           },
+           {
+            "level": 2,
+            "cost": 3,
+            "minLevel": 3
+           },
+           {
+            "level": 3,
+            "cost": 5,
+            "minLevel": 5
+           },
+           {
+            "level": 4,
+            "cost": 6,
+            "minLevel": 7
+           },
+           {
+            "level": 5,
+            "cost": 7,
+            "minLevel": 9
+           }
+          ]
          }
         ],
         "levels": [
@@ -22078,7 +23570,28 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "uses",
+          "id": "sorcerous-restoration",
+          "label": "Zaubereiauffrischung",
+          "count": 1,
+          "rest": "long"
+         },
+         {
+          "t": "refill",
+          "target": "sorcery-points",
+          "by": {
+           "uses": "sorcerous-restoration",
+           "cost": 1
+          },
+          "amount": "halfClassLevelDown"
+         },
+         {
+          "t": "note",
+          "text": "Nach einer Kurzen Rast."
+         }
+        ],
         "levels": [
          5
         ]
@@ -22535,8 +24048,84 @@
         {
          "rule": {
           "variant": "feature",
-          "choices": [],
-          "effects": [],
+          "choices": [
+           {
+            "id": "affinity",
+            "label": "Schadensart",
+            "count": 1,
+            "from": {
+             "from": "list",
+             "options": [
+              {
+               "id": "acid",
+               "label": "Säure",
+               "effects": [
+                {
+                 "t": "resist",
+                 "damage": [
+                  "acid"
+                 ]
+                }
+               ]
+              },
+              {
+               "id": "cold",
+               "label": "Kälte",
+               "effects": [
+                {
+                 "t": "resist",
+                 "damage": [
+                  "cold"
+                 ]
+                }
+               ]
+              },
+              {
+               "id": "fire",
+               "label": "Feuer",
+               "effects": [
+                {
+                 "t": "resist",
+                 "damage": [
+                  "fire"
+                 ]
+                }
+               ]
+              },
+              {
+               "id": "lightning",
+               "label": "Blitz",
+               "effects": [
+                {
+                 "t": "resist",
+                 "damage": [
+                  "lightning"
+                 ]
+                }
+               ]
+              },
+              {
+               "id": "poison",
+               "label": "Gift",
+               "effects": [
+                {
+                 "t": "resist",
+                 "damage": [
+                  "poison"
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           }
+          ],
+          "effects": [
+           {
+            "t": "note",
+            "text": "Charismamodifikator auf einen Schadenswurf von Zaubern dieser Art."
+           }
+          ],
           "levels": [
            6
           ]
@@ -22571,7 +24160,28 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "uses",
+            "id": "dragon-wings",
+            "label": "Drachenflügel",
+            "count": 1,
+            "rest": "long"
+           },
+           {
+            "t": "action",
+            "activation": "bonus",
+            "uses": "dragon-wings"
+           },
+           {
+            "t": "refill",
+            "target": "dragon-wings",
+            "by": {
+             "uses": "sorcery-points",
+             "cost": 3
+            }
+           }
+          ],
           "levels": [
            14
           ]
@@ -22606,7 +24216,21 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "spell",
+            "spell": "srd-5.2.1:spells:summon-dragon",
+            "mode": "known",
+            "uses": "dragon-companion"
+           },
+           {
+            "t": "uses",
+            "id": "dragon-companion",
+            "label": "Ohne Zauberplatz",
+            "count": 1,
+            "rest": "long"
+           }
+          ],
           "levels": [
            18
           ]

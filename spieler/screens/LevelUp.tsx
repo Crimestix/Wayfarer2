@@ -1,6 +1,6 @@
 /**
  * Aufstiegsassistent der Spieler-App (Vorbild D&D Beyond) über **mehrere Stufen auf einmal** (Wunsch 16. 12. 2026):
- * Schritte Klasse (Zielstufe bis zur Freigabe, Verteilung auf Klassen, „Klasse hinzufügen“) · Trefferpunkte (alle
+ * Schritte Klasse (Zielstufe frei bis 20, Verteilung auf Klassen, „Klasse hinzufügen“) · Trefferpunkte (alle
  * Stufen in einer Liste, „Alle würfeln“, echter Wurf) · Merkmale (je Stufe eine aufklappbare Gruppe mit den Karten,
  * Unterklasse, Attributswerterhöhung/Talent) · Zauber (src/sheet/SpellPicker je Klasse) · Zusammenfassung. „Abbrechen“
  * nimmt nach einer Rückfrage den ganzen Sprung zurück. Rechnet nicht (domain/levelJump, domain/levelUp), schreibt jede
@@ -14,11 +14,11 @@
 import '../levelup.css';
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildView } from '../../src/domain/build';
+import { buildView, hpTotalChanges } from '../../src/domain/build';
 import { choiceChanges, deriveCharacter, type ChoiceState, type Derived } from '../../src/domain/character';
 import type { CharEntries } from '../../src/domain/charDoc';
 import { finishLevelUpChanges, hpRollChanges, LEVEL_UP_STEPS, withHpFollow, type LevelUpStep } from '../../src/domain/levelUp';
-import { hpRollAllChanges, hpRows, jumpAlloc, levelJumpChanges, levelJumpPlan, setJumpTotal, undoJumpChanges, type JumpLevel, type LevelJumpPlan, type LevelRange } from '../../src/domain/levelJump';
+import { hpRollAllChanges, hpRows, levelJumpPlan, openingJumpChanges, undoJumpChanges, type JumpLevel, type LevelJumpPlan, type LevelRange } from '../../src/domain/levelJump';
 import type { CharacterFieldSet } from '../../src/domain/playerProtocol';
 import { playerRuleLine } from '../../src/domain/rulesClient';
 import type { RulesLookup } from '../../src/domain/rulesPackage';
@@ -50,7 +50,7 @@ export function LevelUp(props: LevelUpProps) {
   if (!lookup) {
     return (
       <section className="center create lu-none">
-        <h1>Aufstieg auf Stufe {props.range.max}</h1>
+        <h1>Aufstieg auf Stufe {props.range.base + 1}</h1>
         <p className="lead">Das Regelwerk wird geladen … Ohne Regelwerk geht der Aufstieg nicht – der Bogen bleibt von Hand beschreibbar.</p>
         <button type="button" className="text-btn" onClick={props.onClose}>
           Zum Bogen
@@ -78,14 +78,13 @@ function Wizard({ char, rules, range, onChange, onClose, fieldSet, lookup }: Lev
     if (Object.keys(c).length) onChange(withHpFollow(lookup, fields, e, c));
   };
 
-  // Vorgabe beim Öffnen: alle neuen Stufen bis zur Freigabe an die Klasse von `lvl/<base>` (kleiner wählbar).
+  // Vorgabe beim Öffnen: eine neue Stufe in der Klasse von `lvl/<base>` (nicht, wenn eine vorhandene Stufe nur ihren
+  // TP-Wurf nachträgt); die Zielstufe stellt der Spieler im Schritt Klasse frei bis 20 ein (wie D&D Beyond).
   const opened = useRef(false);
   useEffect(() => {
     if (opened.current) return;
     opened.current = true;
-    if (!canClass || started) return;
-    const main = buildView(e).levels[base - 1]?.cls;
-    if (main) write(levelJumpChanges(e, base, setJumpTotal(jumpAlloc(e, base), main, max - base, max - base), max));
+    write(openingJumpChanges(e, range));
     // Nur einmal beim Öffnen.
   }, []);
 
@@ -263,11 +262,18 @@ function ClassStep({ lookup, e, range, keepKey, onWrite, onLink }: { lookup: Rul
 
 function HpStep({ lookup, e, from, to, jump, onWrite }: { lookup: RulesLookup; e: CharEntries; from: number; to: number; jump: LevelJumpPlan | null; onWrite: (c: CharChanges) => void }) {
   const rows = useMemo(() => hpRows(lookup, e, from, to), [lookup, e, from, to]);
+  const d = useMemo(() => deriveCharacter(lookup, e), [lookup, e]);
   const hpLine = jump?.summary.find((s) => s.startsWith('TP '));
   return (
     <div className="bw-step lu-step">
       <h2>Trefferpunkte</h2>
-      <HpList rows={rows} title={rows.length === 1 ? 'Wurf' : `${rows.length} Würfe`} onRoll={(levels) => onWrite(hpRollAllChanges(lookup, e, levels, Math.random))} onSet={(n, v) => onWrite(hpRollChanges(e, n, v))} />
+      <HpList
+        rows={rows}
+        title={rows.length === 1 ? 'Wurf' : `${rows.length} Würfe`}
+        onRoll={(levels) => onWrite(hpRollAllChanges(lookup, e, levels, Math.random))}
+        onSet={(n, v) => onWrite(hpRollChanges(e, n, v))}
+        total={{ total: d.hp.total, level: d.level, current: d.hp.max, onTotal: (max) => onWrite(hpTotalChanges(e, max)) }}
+      />
       {hpLine && <p className="bw-line">{hpLine}</p>}
     </div>
   );

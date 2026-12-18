@@ -107,6 +107,43 @@ export function featureHeading(text: string): { level: number; name: string } | 
   return null;
 }
 
+/**
+ * Zeile unter einer Merkmal-Überschrift in Büchern der Regeln 2014 (Tasha-Aufbau): „6th-level Ember Domain feature“
+ * → 6, sonst null.
+ */
+export function featureLevelLine(text: string): number | null {
+  const m = /^(\d{1,2})(?:st|nd|rd|th)[- ]level\s+.{1,60}?\s+features?$/iu.exec(text.trim().replace(/[.:]$/u, ''));
+  const n = m?.[1] ? Number(m[1]) : null;
+  return n !== null && n >= 1 && n <= 20 ? n : null;
+}
+
+/** Erster Satz (ein Punkt nach einer Zahl – „6. Stufe“ – beendet ihn nicht). */
+function firstSentence(text: string): string {
+  const m = /^(.*?(?<!\d)[.!?])(?:\s|$)/su.exec(text);
+  return (m?.[1] ?? text).slice(0, 300);
+}
+
+const SENTENCE_LEVEL = [
+  /\b(?:at|by|from|reach|reaching)\s+(\d{1,2})(?:st|nd|rd|th)\s+level\b/iu,
+  /(?<![\p{L}])(?:ab|auf|bei|mit|von)\s+(?:der\s+)?(\d{1,2})\.\s*stufe(?![\p{L}])/iu,
+  /(?<![\p{L}])(?:ab|auf)\s+stufe\s+(\d{1,2})(?!\d)/iu,
+];
+
+/**
+ * Stufe eines Merkmals aus dem ersten Satz wie in den Büchern der Regeln 2014: „At 6th level, …“, „Starting at 2nd
+ * level …“, „When you choose this domain at 1st level …“, „Ab der 6. Stufe …“. Nur der erste Satz zählt („… at 14th
+ * level, this improves“ weiter hinten ist keine neue Stufe). null = keine Stufe genannt.
+ */
+export function sentenceLevel(text: string): number | null {
+  const s = firstSentence(text.trim());
+  for (const re of SENTENCE_LEVEL) {
+    const m = re.exec(s);
+    const n = m?.[1] ? Number(m[1]) : null;
+    if (n !== null && n >= 1 && n <= 20) return n;
+  }
+  return null;
+}
+
 /** Bekannte Kopfzeilen-Etiketten (klein geschrieben), nach Art. */
 export const HEADER_LABELS = {
   spell: ['casting time', 'range', 'components', 'duration', 'zeitaufwand', 'reichweite', 'komponenten', 'wirkungsdauer'],

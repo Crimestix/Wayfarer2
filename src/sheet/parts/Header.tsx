@@ -1,6 +1,6 @@
 /**
  * Kopf des Bogens (Vorbild): Bild, Name, Zeile „Geschlecht · Spezies · Klasse“ (Geschlecht aus den Eigenschaften im
- * Reiter Hintergrund), Stufe und EP, Charakterbau (offene Wahlen), „Aufstieg auf Stufe N“ (nach Freigabe), Kurze Rast und
+ * Reiter Hintergrund), Stufe und EP, Charakterbau (offene Wahlen), „Aufstieg auf Stufe N“ (nächste Stufe), Kurze Rast und
  * Lange Rast (je ein Seitenfenster).
  *
  * Stufe: Hat die Figur Regeln (Klassen aus dem Charakterbau), steht sie als Anzeige mit allen Klassen („Magier 3 ·

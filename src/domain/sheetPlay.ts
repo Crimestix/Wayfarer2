@@ -12,7 +12,7 @@
  * ohne Werte-Block, ein Zauber ohne erkennbaren Angriff), bleibt leer bzw. wird ein Hinweis – geraten wird nicht.
  */
 import { BASE_SOURCE } from './build';
-import type { ChoiceState, Derived, DerivedItem, SheetDerived, UseCountBy } from './character';
+import type { AdvantageMod, CheckMod, ChoiceState, Derived, DerivedItem, FeatureValueSpec, FloorMod, GainResolved, ResourceSpec, SheetDerived, UseCountBy } from './character';
 import { P, type CharEntries, type InventoryItem } from './charDoc';
 import { classCasting, multiclassSlots, pactSlots } from './multiclass';
 import {
@@ -20,7 +20,7 @@ import {
   type AbilityKey, type Activation, type ConditionKey, type DamageType, type HealSpec, type ItemBaseKind, type RestGainKind, type RestKind, type SizeKey, type SpeedMode, type WeaponGroup,
 } from './ruleBlocks';
 import type { RulesLookup, RulesPage, SpellEffect } from './rulesPackage';
-import { ABILITIES, addItemChanges, healChanges, hpSetChanges, STATE, type CharChanges, type DeathState, type HpState, type SheetModel } from './sheet';
+import { ABILITIES, addItemChanges, healChanges, hpSetChanges, STATE, tempHpGainChanges, type CharChanges, type DeathState, type HpState, type SheetModel } from './sheet';
 
 export type { Activation, ConditionKey, RestKind };
 
@@ -41,6 +41,9 @@ export const PLAY = {
   usesMax: (source: string, id: string): string => `umax/${source}/${id}`,
   /** Verbrauchte Zauberplätze eines Grades (1–9) bzw. der Paktmagie ('pact'). */
   slot: (grade: SlotKey): string => `slot/${grade}`,
+  /** Zusätzliche Plätze eines Grades, erschaffen aus Punkten (Quelle der Magie); verschwinden mit der Langen Rast (die
+   * setzt alle `slot/*` zurück). Ältere Spieler-Apps lesen den Pfad nicht und zeigen die Plätze ohne sie. */
+  slotExtra: (grade: SlotKey): string => `slot/${grade}/extra`,
   /** Eigene Höchstzahl an Plätzen (Bogen von Hand oder abweichend vom Regelwerk – eigene gehen vor). */
   slotMax: (grade: SlotKey): string => `st/slotmax-${grade}`,
   /** Verbrauchte Trefferwürfel je Klasse (Seite der Klasse); ohne Klasse (Bogen von Hand) `hd/_`. */
@@ -165,7 +168,11 @@ export interface DerivedPlay {
   /** Begrenzte Nutzungen (Wirkung 'uses', bzw. für das SRD aus den Bausteinen). `max` schon gerechnet; `by` = nach Attribut/ÜB (der Bogen rechnet mit seinen Werten nach). */
   uses: { source: string; block?: string | null; id: string; label: string; max: number; rest: RestKind; shortRegain?: number; by?: UseCountBy; key?: string }[];
   /** Fähigkeiten mit Aktivierung (Wirkung 'action') – erscheinen im Reiter Aktionen unter ihrer Art. */
-  actions: { source: string; page: string; title: string; activation: Activation; usesId?: string; heal?: HealSpec; classLevel?: number }[];
+  actions: { source: string; page: string; title: string; activation: Activation; usesId?: string; heal?: HealSpec; classLevel?: number; block?: string | null; gain?: GainResolved; cost?: number; text?: string; option?: true }[];
+  /** Zurückholen, Umwandeln, bei Initiative auffüllen. Fehlt bei älteren Ableitungen. */
+  resources?: ResourceSpec[];
+  /** Werte der Merkmale (Spalte der Klassentabelle, Rettungswurf-SG). Fehlt bei älteren Ableitungen. */
+  values?: FeatureValueSpec[];
   /** Rettungswurf-Hinweise (Wirkung 'saveNote'): „Vorteil auf Ges-RW gegen Wirkungen, die du siehst“. */
   saveNotes: SaveNote[];
   defenses: DefenseRow[];
@@ -173,9 +180,9 @@ export interface DerivedPlay {
    * (`level` = Grad der Paktplätze). */
   slots: { grade: SlotKey; max: number; level?: number }[];
   /** Zauber aus dem Charakterbau mit Herkunft und eigener Nutzung („1 Mal / Lange Rast“). */
-  spells: { page: string; mode: 'prepared' | 'known' | 'always'; ability: AbilityKey | null; source: string; usesId?: string }[];
-  /** Karten im Reiter Merkmale (ohne Kästchen – die setzt sheetPlay dazu). */
-  features: Omit<FeatureCard, 'uses'>[];
+  spells: { page: string; mode: 'prepared' | 'known' | 'always'; ability: AbilityKey | null; source: string; usesId?: string; /** Feste SG bzw. fester Angriffsbonus der Quelle (Zauberstab). */ dc?: number; attack?: number }[];
+  /** Karten im Reiter Merkmale (ohne Kästchen und Werte – die setzt sheetPlay dazu). */
+  features: Omit<FeatureCard, 'uses' | 'values'>[];
   /** Bewegungsarten außer Gehen (Meter, ohne Abzug). */
   speeds: { mode: SpeedMode; meters: number }[];
   /** Initiative-Boni (Wachsam …), schon gerechnet; `by` = nach ÜB/Attribut. Fehlt bei älteren Ableitungen. */
@@ -186,6 +193,12 @@ export interface DerivedPlay {
   restGains?: RestGain[];
   /** Boni auf Rettungswürfe (Ring des Schutzes …). Fehlt bei älteren Ableitungen. */
   saveBonuses?: SaveBonus[];
+  /** Boni auf Fertigkeiten, Attributswürfe, Initiative, Rettungswürfe (Alleskönner …). Fehlt bei älteren Ableitungen. */
+  checks?: CheckMod[];
+  /** Vorteil-Zeichen (Wilder Instinkt …). Fehlt bei älteren Ableitungen. */
+  advantages?: AdvantageMod[];
+  /** Mindestwürfe als Hinweis (Verlässliches Talent …). Fehlt bei älteren Ableitungen. */
+  floors?: FloorMod[];
   /** Gegenstände mit Baustein 'item' (wirkt/wirkt nicht, Grundgegenstand, Bonus, Kurzzeile, Wahlen). Fehlt bei älteren Ableitungen. */
   items?: PlayItem[];
   hints: string[];
@@ -196,6 +209,9 @@ export interface SaveBonus {
   abilities: AbilityKey[] | 'all';
   amount: number;
   source: string;
+  /** Nach einem Attributsmodifikator (Aura des Schutzes): der Bogen rechnet mit seinen Werten nach, mindestens `min`. */
+  by?: UseCountBy;
+  min?: number;
 }
 
 /** Ein Gegenstand mit Baustein 'item' fürs Spielen (siehe DerivedItem in domain/character). */
@@ -281,12 +297,16 @@ export function derivePlay(d: Derived, rules: RulesLookup): DerivedPlay {
     naturalAttacks: d.play.attacks.map((a) => ({ ...a })),
     uses: d.play.uses.map((u) => ({ ...u })),
     actions: d.play.actions.map((a) => ({ ...a })),
+    resources: d.play.resources.map((x) => ({ ...x, ...(x.kind === 'convert' ? { table: x.table.map((t) => ({ ...t })) } : {}) })),
+    values: d.play.values.map((v) => ({ ...v })),
     saveNotes: d.play.saveNotes.map((n) => ({ ...n })),
     defenses,
     slots: spellSlots(d.classes, rules, hints),
     spells: d.spells.map((x) => {
       const out: DerivedPlay['spells'][number] = { page: x.page, mode: x.always ? 'always' : x.mode, ability: x.ability, source: title(x.source) };
       if (x.usesId) out.usesId = x.usesId;
+      if (x.dc !== undefined) out.dc = x.dc;
+      if (x.attack !== undefined) out.attack = x.attack;
       return out;
     }),
     features,
@@ -295,6 +315,9 @@ export function derivePlay(d: Derived, rules: RulesLookup): DerivedPlay {
     weaponBonuses: d.play.weaponBonuses.map((x) => ({ ...x })),
     restGains: d.play.restGains.map((x) => ({ ...x })),
     saveBonuses: d.play.saveBonuses.map((x) => ({ ...x })),
+    checks: d.play.checks.map((x) => ({ ...x, ...(x.ids ? { ids: [...x.ids] } : {}) })),
+    advantages: d.play.advantages.map((x) => ({ ...x, ...(x.ids ? { ids: [...x.ids] } : {}) })),
+    floors: d.play.floors.map((x) => ({ ...x, ...(x.ids ? { ids: [...x.ids] } : {}) })),
     items: d.items.map((x) => ({ ...x })),
     hints,
   };
@@ -374,6 +397,30 @@ export interface ActionRow {
   uses: Tracker | null;
   /** Heilwirkung (Durchschnaufen, Handauflegen …); fehlt = die Aktion zählt nur Nutzungen. */
   heal?: HealModel;
+  /** Werte des Merkmals („Schadensbonus +2“, „SG 14 Wei“); fehlt = keine. */
+  values?: FeatureValue[];
+  /** Möglichkeit mit Preis (Metamagie, Schlaghagel): Knopf „Einsetzen“ verbraucht `cost` aus `uses`. */
+  option?: true;
+  cost?: number;
+  /** Kurzer Hinweis (Kosten ohne Zähler). */
+  text?: string;
+}
+
+/**
+ * Zurückholen, Umwandeln, Auffüllen mit den Zählern des Bogens (siehe ResourceSpec in domain/character). Gerechnet wird
+ * in domain/sheetResources; `key` ist stabil je Darstellung.
+ */
+export type ResourceRow =
+  | { kind: 'refill'; key: string; page: string; title: string; target: Tracker; amount: number; slotMin?: number; pact?: true; pool: Tracker | null; cost: number }
+  | { kind: 'recover'; key: string; page: string; title: string; budget: number; maxLevel: number; pact?: true; uses: Tracker | null; pool: Tracker | null; cost: number; rest?: 'short' }
+  | { kind: 'convert'; key: string; page: string; title: string; pool: Tracker | null; table: { level: number; cost: number; minLevel?: number }[]; classLevel: number }
+  | { kind: 'initiative'; key: string; page: string; title: string; target: Tracker; refillTo: number };
+
+/** Ein Wert eines Merkmals am Bogen: `label` und `text` für die Karte, `short` für die Zeile der Aktion. */
+export interface FeatureValue {
+  label: string;
+  text: string;
+  short: string;
 }
 
 /**
@@ -381,9 +428,14 @@ export interface ActionRow {
  * - 'roll': `formula` würfeln („1W10+3“), verbraucht `cost` Nutzungen.
  * - 'points': der Vorrat zählt TP, Menge frei; `cure` = Zustand entfernen für `cost` Punkte (heilt keine TP).
  * - 'dice': der Vorrat zählt W`sides`; je Einsatz höchstens `perUse` Würfel (null = ohne Grenze).
+ * - 'temp': temporäre TP wie 'roll' gewürfelt; der höhere Wert gilt (nie addiert, nie gesenkt).
+ * - 'hitDie': einen eigenen Trefferwürfel ausgeben (Zähler `hd/<Klasse>`), würfeln + `bonus`.
+ * `dice` '' = ohne Würfel (nur Summanden, „das Doppelte deiner Stufe“); `min` = mindestens so viel (0 = ohne).
  */
 export type HealModel =
-  | { mode: 'roll'; dice: string; bonus: number; formula: string; cost: number }
+  | { mode: 'roll'; dice: string; bonus: number; formula: string; cost: number; min?: number }
+  | { mode: 'temp'; dice: string; bonus: number; formula: string; cost: number; min: number }
+  | { mode: 'hitDie'; bonus: number; min: number }
   | { mode: 'points'; cure: { conditions: ConditionKey[]; cost: number } | null }
   | { mode: 'dice'; sides: number; perUse: number | null };
 
@@ -497,6 +549,8 @@ export interface FeatureCard {
   picks: { label: string; picked: string[] }[];
   notes: string[];
   uses: Tracker[];
+  /** Werte des Merkmals (Spalte der Klassentabelle, Rettungswurf-SG); fehlt = keine. */
+  values?: FeatureValue[];
 }
 
 export interface ConditionsModel {
@@ -524,6 +578,10 @@ export interface SheetPlay {
   stable: boolean;
   /** Was eine Rast zusätzlich gewährt (Heldische Inspiration durch Einfallsreich …). */
   restGains: RestGain[];
+  /** Zurückholen, Umwandeln, bei Initiative auffüllen (Arkane Erholung, Quelle der Magie …). Fehlt bei älteren Modellen. */
+  resources?: ResourceRow[];
+  /** Zusätzliche Plätze je Grad aus Punkten (Pfad PLAY.slotExtra), schon in den Höchstzahlen enthalten. */
+  slotExtra?: Partial<Record<SlotKey, number>>;
   /** Ruhige Hinweise (Erschöpfung 6, Traglast, Einstimmung …). */
   hints: string[];
 }
@@ -618,18 +676,27 @@ export function sheetPlay(input: PlayInput): SheetPlay {
     if (fromClass) continue;
     casting.push(castRow(null, sp.source, sp.ability));
   }
-  const castOf = (ability: AbilityKey | null): SpellcastingRow | null => (ability ? casting.find((r) => r.ability === ability) ?? castRow(null, '', ability) : casting[0] ?? null);
+  // Feste Werte der Quelle (Zauberstab „Rettungswurf-SG 15“) gehen vor SG und Angriff der Figur.
+  const castOf = (ability: AbilityKey | null, fixed?: { dc?: number; attack?: number }): SpellcastingRow | null => {
+    const row = ability ? casting.find((r) => r.ability === ability) ?? castRow(null, '', ability) : casting[0] ?? null;
+    if (!fixed || (fixed.dc === undefined && fixed.attack === undefined)) return row;
+    const base = row ?? { classPage: null, title: '', ability: 'int' as AbilityKey, mod: '+0', attack: '', dc: '' };
+    return { ...base, ...(fixed.dc !== undefined ? { dc: String(fixed.dc) } : {}), ...(fixed.attack !== undefined ? { attack: signed(fixed.attack) } : {}) };
+  };
 
   // Zauber (aus dem Charakterbau, dann von Hand).
   const spellRows: SpellRow[] = [];
   const seen = new Set<string>();
-  const addSpell = (id: string, mode: SpellRow['mode'], ability: AbilityKey | null, source: string, usesId: string | undefined) => {
+  const addSpell = (id: string, mode: SpellRow['mode'], ability: AbilityKey | null, source: string, usesId: string | undefined, fixed?: { dc?: number; attack?: number }) => {
     if (seen.has(id)) return;
     seen.add(id);
     const p = page(id);
     const info = p?.spell;
     if (!p) hints.push(`Zauber „${id}“ fehlt im freigegebenen Regelwerk.`);
-    const cast = castOf(ability);
+    const cast = castOf(ability, fixed);
+    // Zusatz zum Schaden („+ Zaubermodifikator“) bleibt der der Figur – feste SG ändern nur SG und Angriff.
+    const own = fixed ? castOf(ability) : cast;
+    const effMod = own ? mods[own.ability] : 0;
     const time = info?.castingTime ?? '';
     const row: SpellRow = {
       page: id,
@@ -647,18 +714,18 @@ export function sheetPlay(input: PlayInput): SheetPlay {
       source,
       toHit: info?.attack && cast ? cast.attack : null,
       save: info?.save && cast ? `SG ${cast.dc} ${abilityShort(info.save)}` : null,
-      effect: info?.effect ? spellEffectText(info.effect, info.level, level, cast ? mods[cast.ability] : 0) : '',
+      effect: info?.effect ? spellEffectText(info.effect, info.level, level, effMod) : '',
       uses: useOf(usesId),
     };
     if (info?.effect?.slotStep && info.level > 0) {
       const upcast: Record<number, string> = {};
-      for (let g = info.level + 1; g <= 9; g++) upcast[g] = spellEffectText(info.effect, info.level, level, cast ? mods[cast.ability] : 0, g);
+      for (let g = info.level + 1; g <= 9; g++) upcast[g] = spellEffectText(info.effect, info.level, level, effMod, g);
       row.upcast = upcast;
     }
     if (info?.upcastNote) row.upcastNote = true;
     spellRows.push(row);
   };
-  for (const sp of dp?.spells ?? []) addSpell(sp.page, sp.mode, sp.ability, sp.source, sp.usesId);
+  for (const sp of dp?.spells ?? []) addSpell(sp.page, sp.mode, sp.ability, sp.source, sp.usesId, sp.dc !== undefined || sp.attack !== undefined ? { ...(sp.dc !== undefined ? { dc: sp.dc } : {}), ...(sp.attack !== undefined ? { attack: sp.attack } : {}) } : undefined);
   for (const [path, entry] of Object.entries(e)) {
     const mt = /^spell\/(.+)$/.exec(path);
     if (!mt || (entry.v !== 'prepared' && entry.v !== 'known')) continue;
@@ -672,12 +739,18 @@ export function sheetPlay(input: PlayInput): SheetPlay {
     return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null;
   };
   const slots = new Map<number, Tracker>();
+  const slotExtra: Partial<Record<SlotKey, number>> = {};
+  const extraOf = (g: SlotKey): number => {
+    const n = used(PLAY.slotExtra(g));
+    if (n > 0) slotExtra[g] = n;
+    return n;
+  };
   for (let g = 1 as SlotKey; typeof g === 'number' && g <= 9; g = (g + 1) as SlotKey) {
-    const max = slotMax(g) ?? dp?.slots.find((x) => x.grade === g)?.max ?? 0;
+    const max = (slotMax(g) ?? dp?.slots.find((x) => x.grade === g)?.max ?? 0) + extraOf(g);
     if (max > 0 || used(PLAY.slot(g)) > 0) slots.set(g, tracker(PLAY.slot(g), `${g}. Grad`, max, used(PLAY.slot(g)), 'long'));
   }
   const pactD = dp?.slots.find((x) => x.grade === 'pact');
-  const pactMax = slotMax('pact') ?? pactD?.max ?? 0;
+  const pactMax = (slotMax('pact') ?? pactD?.max ?? 0) + extraOf('pact');
   const pactLevel = pactD?.level ?? 0;
   const pact = pactMax > 0 ? tracker(PLAY.slot('pact'), pactLevel ? `Paktmagie (${pactLevel}. Grad)` : 'Paktmagie', pactMax, used(PLAY.slot('pact')), 'short') : null;
   const levelsSet = new Set<number>([...spellRows.map((r) => r.level), ...slots.keys()]);
@@ -732,6 +805,10 @@ export function sheetPlay(input: PlayInput): SheetPlay {
     attacks.push({ itemId: null, page: r.page, name: r.title, kindLabel: 'Zaubertrick', activation: r.activation, range: r.range, toHit: r.toHit, save: r.save, damage: dice, damageType: type, properties: [], mastery: null, masteryPage: null, proficient: true, hints: [] });
   }
 
+  // Werte der Merkmale: SG mit den Werten des Bogens nachgerechnet (eigene gehen vor).
+  const valuesOf = (pageId: string, block: string | null | undefined): FeatureValue[] =>
+    (dp?.values ?? []).filter((v) => v.page === pageId && (block === undefined || v.block === null || block === null || v.block === block)).map((v) => featureValue(v, mods, pb));
+
   // Aktionen: aus Merkmalen, Zauber mit Bonusaktion/Reaktion, Nutzungen ohne Aktion, dann die Grundaktionen.
   const actions: ActionRow[] = [];
   const usedIds = new Set<string>();
@@ -739,6 +816,14 @@ export function sheetPlay(input: PlayInput): SheetPlay {
     if (a.usesId) usedIds.add(a.usesId);
     const row: ActionRow = { page: a.page, title: a.title, activation: a.activation, source: page(a.source)?.title ?? a.source, uses: useOf(a.usesId) };
     if (a.heal) row.heal = healModel(a.heal, mods, a.classLevel ?? level);
+    if (a.gain) row.heal = gainModel(a.gain, mods, pb);
+    if (a.option) {
+      row.option = true;
+      if (a.usesId) row.cost = a.cost ?? 1;
+    }
+    if (a.text) row.text = a.text;
+    const vals = valuesOf(a.page, a.block);
+    if (vals.length) row.values = vals;
     actions.push(row);
   }
   for (const r of spellRows) {
@@ -746,17 +831,56 @@ export function sheetPlay(input: PlayInput): SheetPlay {
     if (r.uses) usedIds.add([...uses.entries()].find(([, t]) => t.path === r.uses!.path)?.[0] ?? '');
     actions.push({ page: r.page, title: r.title, activation: r.activation, source: r.source, uses: r.uses });
   }
-  for (const [id, t] of uses) if (!usedIds.has(id) && !spellRows.some((r) => r.uses?.path === t.path)) actions.push({ page: t.source, title: t.label, activation: 'other', source: page(t.source)?.title ?? '', uses: plainTracker(t) });
+  // Zurückholen, Umwandeln, Auffüllen: Zähler über ihre Schlüssel.
+  const resources: ResourceRow[] = [];
+  (dp?.resources ?? []).forEach((r, i) => {
+    const key = `r${i}:${r.page}:${r.kind}`;
+    const missing = (what: string) => hints.push(`${r.title}: ${what} fehlt – Zähler selbst anlegen.`);
+    if (r.kind === 'refill' || r.kind === 'initiative') {
+      const target = useOf(r.target);
+      if (!target) return missing('Zähler der Nutzung');
+      if (r.kind === 'initiative') {
+        resources.push({ kind: 'initiative', key, page: r.page, title: r.title, target, refillTo: r.refillTo === 'all' ? target.max : r.refillTo });
+        return;
+      }
+      const row: ResourceRow = { kind: 'refill', key, page: r.page, title: r.title, target, amount: r.amount, pool: r.pool ? useOf(r.pool) : null, cost: r.cost ?? 0 };
+      if (r.slotMin) row.slotMin = r.slotMin;
+      if (r.pact) row.pact = true;
+      if (r.pool && !row.pool) missing('Vorrat');
+      resources.push(row);
+    } else if (r.kind === 'recover') {
+      const budget = r.budget === 'all' ? (r.pact ? pactMax : 9 * 9) : r.budget === 'halfMax' ? Math.ceil((r.pact ? pactMax : 0) / 2) : r.budget;
+      const row: ResourceRow = { kind: 'recover', key, page: r.page, title: r.title, budget, maxLevel: r.maxLevel, uses: useOf(r.usesId), pool: r.pool ? useOf(r.pool) : null, cost: r.cost ?? 0 };
+      // Der Zähler steht an der Zeile „Plätze zurückholen“, nicht noch einmal als eigene Zeile.
+      if (r.usesId && row.uses) usedIds.add(r.usesId);
+      if (r.pact) row.pact = true;
+      if (r.rest) row.rest = r.rest;
+      resources.push(row);
+    } else {
+      const pool = useOf(r.pool);
+      if (!pool) missing('Vorrat');
+      resources.push({ kind: 'convert', key, page: r.page, title: r.title, pool, table: r.table.map((x) => ({ ...x })), classLevel: r.classLevel });
+    }
+  });
+  for (const [id, t] of uses) {
+    if (usedIds.has(id) || spellRows.some((r) => r.uses?.path === t.path)) continue;
+    const row: ActionRow = { page: t.source, title: t.label, activation: 'other', source: page(t.source)?.title ?? '', uses: plainTracker(t) };
+    const vals = valuesOf(t.source, t.block);
+    if (vals.length) row.values = vals;
+    actions.push(row);
+  }
   for (const b of BASIC_ACTIONS) actions.push({ page: page(b.page) ? b.page : null, title: b.label, activation: b.activation, source: '', uses: null });
 
   // Inventar.
   const inventory = inventoryModel(inv, page, m, hints, itemOf);
 
   // Merkmale mit ihren Kästchen.
-  const features: FeatureCard[] = (dp?.features ?? []).map((f) => ({
-    ...f,
-    uses: [...uses.values()].filter((t) => t.source === f.page && (t.block === null || t.block === f.block)).map(plainTracker),
-  }));
+  const features: FeatureCard[] = (dp?.features ?? []).map((f) => {
+    const card: FeatureCard = { ...f, uses: [...uses.values()].filter((t) => t.source === f.page && (t.block === null || t.block === f.block)).map(plainTracker) };
+    const vals = valuesOf(f.page, f.block);
+    if (vals.length) card.values = vals;
+    return card;
+  });
 
   // Trefferwürfel.
   const hitDice: SheetPlay['hitDice'] = [];
@@ -794,6 +918,8 @@ export function sheetPlay(input: PlayInput): SheetPlay {
     trackers,
     stable: e[`st/${STATE.stable}`]?.v === true,
     restGains: (dp?.restGains ?? []).map((g) => ({ ...g })),
+    resources,
+    slotExtra,
     hints: [...new Set(hints)],
   };
 }
@@ -859,6 +985,17 @@ function abilityMods(m: SheetModel): Record<AbilityKey, number> {
 }
 
 /** Zeitaufwand → wann („Bonusaktion“, „Reaktion, die du …“, „Aktion oder Ritual“, „1 Minute“). */
+/**
+ * Wert eines Merkmals für den Bogen. Spalte: wie in der Tabelle („Schadensbonus“ „+2“). SG: 8 + Mod + ÜB mit den Werten
+ * des Bogens („Rettungswurf-SG“ „14 (Wei-RW)“, kurz „SG 14 Wei“). Rein.
+ */
+export function featureValue(v: FeatureValueSpec, mods: Record<AbilityKey, number>, pb: number): FeatureValue {
+  if (v.kind === 'column') return { label: v.label, text: v.text, short: `${v.label} ${v.text}` };
+  const dc = 8 + mods[v.ability] + pb;
+  const save = v.save ? abilityShort(v.save) : '';
+  return { label: v.label, text: `${dc}${save ? ` (${save}-RW)` : ''}`, short: `SG ${dc}${save ? ` ${save}` : ''}` };
+}
+
 export function activationOf(castingTime: string): Activation {
   const t = castingTime.trim().toLowerCase();
   if (t.startsWith('bonusaktion')) return 'bonus';
@@ -965,12 +1102,13 @@ export function weaponAttack(
   const hints: string[] = [];
   if (!proficient) hints.push('nicht geübt');
   if (!it.equipped) hints.push('nicht angelegt');
-  if (tr.versatile) hints.push(`zweihändig ${withMod(tr.versatile, mod)}`);
+  const bonus = weaponBonusFor(c.bonuses ?? [], ranged ? 'ranged' : 'melee');
+  // Zweihändig gilt derselbe Schadensbonus wie einhändig (magische Waffe, Kampfstil …).
+  if (tr.versatile) hints.push(`zweihändig ${withMod(tr.versatile, mod + bonus.damage)}`);
   const fmt = (r: { normal: number; long: number }) => `${String(r.normal).replace('.', ',')}/${String(r.long).replace('.', ',')} m`;
   const melee = tr.reach ? '3 m' : '1,5 m';
   const range = ranged ? (tr.range ? fmt(tr.range) : '') : tr.thrown && tr.range ? `${melee} · Wurf ${fmt(tr.range)}` : melee;
   const mastery = c.masteries.has(p.id) && w.mastery ? w.mastery : null;
-  const bonus = weaponBonusFor(c.bonuses ?? [], ranged ? 'ranged' : 'melee');
   hints.push(...bonus.hints);
   return {
     itemId: it.id,
@@ -1349,6 +1487,25 @@ export function rollDice(expr: DiceExpr, rand: () => number): RollResult {
   return { rolls, total, text: `${name}${bonus}: ${calc}` };
 }
 
+/**
+ * Würfeln mit Vorteil: der erste W20 wird zweimal geworfen, der höhere zählt („W20+5 (Vorteil): 7 | 14 → 14 + 5 = 19“).
+ * Ohne W20 wie rollDice. Rein.
+ */
+export function rollAdvantage(expr: DiceExpr, rand: () => number): RollResult {
+  const i = expr.dice.findIndex((d) => d.sides === 20 && d.count >= 1);
+  if (i < 0) return rollDice(expr, rand);
+  const a = 1 + Math.floor(rand() * 20);
+  const b = 1 + Math.floor(rand() * 20);
+  const keep = Math.max(a, b);
+  const rest = rollDice({ dice: expr.dice.map((d, k) => (k === i ? { ...d, count: d.count - 1 } : d)).filter((d) => d.count > 0), bonus: expr.bonus }, rand);
+  const total = keep + rest.total;
+  const name = expr.dice.map((d) => `${d.count === 1 ? '' : d.count}W${d.sides}`).join('+');
+  const bonus = expr.bonus === 0 ? '' : expr.bonus > 0 ? `+${expr.bonus}` : `−${-expr.bonus}`;
+  const others = rest.rolls.length ? ` + ${rest.rolls.join(' + ')}` : '';
+  const calc = expr.bonus === 0 && !others ? `${total}` : `${keep}${others}${expr.bonus === 0 ? '' : ` ${expr.bonus > 0 ? '+' : '−'} ${Math.abs(expr.bonus)}`} = ${total}`;
+  return { rolls: [keep, ...rest.rolls], total, text: `${name}${bonus} (Vorteil): ${a} | ${b} → ${calc}` };
+}
+
 // ---------------------------------------------------------------- Heilen über eine Aktion
 
 /** Heilwirkung mit den Werten des Bogens: Bonus „+ Klassenstufe“ bzw. Attributsmod. wird zur Zahl. */
@@ -1366,6 +1523,35 @@ export function healModel(h: HealSpec, mods: Record<AbilityKey, number>, classLe
       return { mode: 'dice', sides: h.sides, perUse: p === undefined ? null : typeof p === 'number' ? p : Math.max(1, mods[p.ability]) };
     }
   }
+}
+
+/**
+ * Temporäre TP bzw. Heilung aus 'tempHp'/'healFrom' mit den Werten des Bogens: Attributsmodifikatoren und Übungsbonus
+ * kommen zu den festen Summanden. Ohne Würfel ist die Formel die Zahl selbst (mindestens `min`).
+ */
+export function gainModel(g: GainResolved, mods: Record<AbilityKey, number>, pb: number): HealModel {
+  const bonus = g.flat + g.abilities.reduce((n, a) => n + mods[a], 0) + g.pb * pb;
+  if (g.hitDie) return { mode: 'hitDie', bonus, min: g.min };
+  const formula = g.dice ? withMod(g.dice, bonus) : String(Math.max(g.min, bonus));
+  if (g.temp) return { mode: 'temp', dice: g.dice, bonus, formula, cost: g.cost, min: g.min };
+  return { mode: 'roll', dice: g.dice, bonus, formula, cost: g.cost, ...(g.min ? { min: g.min } : {}) };
+}
+
+/** Beschriftung des Knopfes am Bogen. */
+export function healButtonLabel(heal: HealModel): string {
+  return heal.mode === 'temp' ? 'Temporäre TP …' : heal.mode === 'hitDie' ? 'Trefferwürfel …' : 'Heilen …';
+}
+
+/** Feste Menge ohne Würfel (nur Summanden); null = es wird gewürfelt bzw. die Menge frei gewählt. */
+export function healFixed(heal: HealModel): number | null {
+  if ((heal.mode === 'roll' || heal.mode === 'temp') && heal.dice === '') return Math.max(heal.min ?? 0, heal.bonus);
+  return null;
+}
+
+/** Gewürfeltes Ergebnis mit der Untergrenze der Wirkung („mindestens 1“). */
+export function healResult(heal: HealModel, total: number): number {
+  const min = heal.mode === 'roll' || heal.mode === 'temp' || heal.mode === 'hitDie' ? heal.min ?? 0 : 0;
+  return Math.max(min, total);
 }
 
 /** Übrig im Vorrat (ohne Zähler: unbegrenzt). */
@@ -1393,14 +1579,19 @@ export function healDefaultCount(heal: HealModel, uses: Pick<Tracker, 'max' | 'u
  * Was ein Einsatz verbraucht und was gewürfelt wird. `count` = gewählte Menge (TP bzw. Würfel); `cure` = Zustand
  * entfernen (nur TP-Vorrat, kostet dessen Punkte zusätzlich). Nie gesperrt: zu viel gibt nur Hinweise.
  */
-export function healPlan(heal: HealModel, uses: Pick<Tracker, 'max' | 'used'> | null, count: number, cure = false): { spend: number; expr: string | null; hints: string[] } {
+export function healPlan(heal: HealModel, uses: Pick<Tracker, 'max' | 'used'> | null, count: number, cure = false, die?: number): { spend: number; expr: string | null; hints: string[] } {
   const n = Math.max(0, Math.floor(Number.isFinite(count) ? count : 0));
   const hints: string[] = [];
   let spend: number;
   let expr: string | null = null;
-  if (heal.mode === 'roll') {
+  if (heal.mode === 'roll' || heal.mode === 'temp') {
     spend = heal.cost;
-    expr = heal.formula;
+    expr = heal.dice ? heal.formula : null;
+  } else if (heal.mode === 'hitDie') {
+    // Ein Trefferwürfel der gewählten Klasse (`uses` = ihr Zähler, `die` = seine Seiten).
+    spend = 1;
+    expr = die ? withMod(`1W${die}`, heal.bonus) : null;
+    if (!uses) hints.push('Keine Trefferwürfel bekannt – Ergebnis selbst eintragen.');
   } else if (heal.mode === 'points') {
     spend = n + (cure && heal.cure ? heal.cure.cost : 0);
   } else {
@@ -1426,6 +1617,8 @@ export interface HealActionInput {
   target: 'self' | 'other';
   /** Zustand, der entfernt wird (nur bei 'self' gespeichert). */
   cure?: ConditionKey | null;
+  /** Temporäre TP statt Heilung: der höhere Wert gilt (nie addiert, nie gesenkt), die TP bleiben. */
+  temp?: boolean;
 }
 
 /**
@@ -1437,6 +1630,7 @@ export function healActionChanges(input: HealActionInput): CharChanges {
   if (input.uses && input.spend > 0) Object.assign(out, trackerChanges(input.uses, input.uses.used + input.spend));
   if (input.target !== 'self') return out;
   const amount = Math.max(0, Math.floor(Number.isFinite(input.amount) ? input.amount : 0));
+  if (input.temp) return Object.assign(out, tempHpGainChanges(input.hp?.temp ?? 0, amount));
   if (input.hp && amount > 0) Object.assign(out, healChanges(input.hp, amount, input.death));
   if (input.cure) Object.assign(out, conditionChanges(input.cure, false));
   return out;

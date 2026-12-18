@@ -8,7 +8,8 @@ import { useState } from 'react';
 import { CONDITIONS } from '../../domain/sheetPlay';
 import { d20Expr, defenseGroups, ownDefensesChanges, ownDefensesText, rollLabel } from '../../domain/sheetTop';
 import { SheetInput } from '../SheetInput';
-import { RuleNote, StatTile } from './common';
+import { AdvMark, RuleNote, StatTile } from './common';
+import { rollAdvantage } from '../../domain/sheet';
 import type { PartProps } from './types';
 
 export function CombatBox({ s }: PartProps) {
@@ -16,6 +17,7 @@ export function CombatBox({ s }: PartProps) {
   const { singles } = m;
   const d = m.derived;
   const pen = play.conditions.d20Penalty;
+  const initRoll = rollAdvantage(m.initiativeAdv, play.conditions.active, 'initiative');
   const [editOwn, setEditOwn] = useState(false);
   const active = play.conditions.active.map((k) => CONDITIONS.find((c) => c.key === k)?.label ?? k);
   if (play.conditions.exhaustion > 0) active.push(`Erschöpfung ${play.conditions.exhaustion}`);
@@ -26,7 +28,15 @@ export function CombatBox({ s }: PartProps) {
   return (
     <section className="cs-combat" aria-label="Kampfwerte">
       <div className="cs-combat-stats">
-        <StatTile label="Initiative" cell={singles.initiative} readOnly={readOnly} onCommit={s.setValue} toRule={s.toRule} onRoll={init ? () => s.roll(rollLabel('Initiative', pen), init) : undefined} />
+        <StatTile
+          label="Initiative"
+          cell={singles.initiative}
+          readOnly={readOnly}
+          onCommit={s.setValue}
+          toRule={s.toRule}
+          mark={<AdvMark marks={m.initiativeAdv} />}
+          onRoll={init ? () => s.roll(rollLabel(`Initiative${initRoll.suffix}`, pen), init, initRoll.adv) : undefined}
+        />
         {ac && (
           <div className="cs-stat cs-ac" title={ac.hint}>
             <span className="cs-ac-shield">

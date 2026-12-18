@@ -10,7 +10,7 @@
  *
  * Vertrag: docs/charakterbau.md („Mehrere Stufen auf einmal (Vertrag 16. 12. 2026)“).
  */
-import { B, BASE_SOURCE, buildView, characterLevel, classLevels, MAX_LEVEL } from './build';
+import { B, BASE_SOURCE, buildView, characterLevel, classLevels, hpCoveredUpTo, MAX_LEVEL, staleHpTotalChanges } from './build';
 import type { CharEntries, Json } from './charDoc';
 import { deriveCharacter, headRule, type ChoiceState, type GrantedFeature } from './character';
 import {
@@ -32,25 +32,17 @@ import type { StatField } from './stats';
 
 // ---------------------------------------------------------------- Rahmen: von wo bis wo
 
-/** Rahmen des Sprungs für die Stufen-Auswahl. */
+/**
+ * Rahmen des Sprungs für die Stufen-Auswahl. Die Stufe stellt der Spieler selbst ein, frei bis 20 wie bei D&D Beyond
+ * (Entscheidung 17. 12. 2026) – ohne Freigabe; ein gespeichertes `gm/lvl` bleibt stehen, begrenzt aber nichts mehr.
+ */
 export interface LevelRange {
   /** Stufen, die beim Öffnen schon standen (Neubau mit gewählter Klasse: 1). */
   base: number;
   /** Erste Stufe ohne TP-Wurf (≤ base, wenn eine vorhandene Stufe noch keinen Wurf hat), sonst base + 1. */
   from: number;
-  /** Höchste wählbare Charakterstufe: max(base, Freigabe), höchstens 20. */
+  /** Höchste wählbare Charakterstufe: immer 20 (MAX_LEVEL). */
   max: number;
-  /** Freigabe `gm/lvl` (null = keine). */
-  released: number | null;
-  /** Ruhiger Satz, warum nicht höher: „Der Spielleiter hat bis Stufe 5 freigegeben.“; null bei 20. */
-  limitText: string | null;
-}
-
-/** „Der Spielleiter hat bis Stufe 5 freigegeben.“ – null, wenn schon Stufe 20 wählbar ist. */
-function limitTextOf(max: number, released: number | null): string | null {
-  if (max >= MAX_LEVEL) return null;
-  if (released === null || released <= 1) return 'Weitere Stufen gibt der Spielleiter frei.';
-  return `Der Spielleiter hat bis Stufe ${released} freigegeben.`;
 }
 
 /** Erste vorhandene Stufe ab 2 ohne TP-Wurf; null = keine. */
@@ -59,17 +51,15 @@ function firstMissing(e: CharEntries): number | null {
 }
 
 /**
- * Rahmen für die Figur. null = nichts zu tun (keine Klasse, keine Freigabe über base und kein fehlender Wurf).
+ * Rahmen für die Figur. null = nichts zu tun (keine Klasse, oder Stufe 20 ohne fehlenden Wurf).
  * Ersetzt in der Oberfläche levelUpTarget/levelUpTo für die Auswahl (beide bleiben für Kopf und Weltwerk).
  */
 export function levelUpRange(e: CharEntries): LevelRange | null {
-  const v = buildView(e);
-  const base = characterLevel(v);
+  const base = characterLevel(buildView(e));
   if (base < 1) return null;
-  const max = Math.min(MAX_LEVEL, Math.max(base, v.released ?? 0));
   const missing = firstMissing(e);
-  if (max <= base && missing === null) return null;
-  return { base, from: missing ?? base + 1, max, released: v.released, limitText: limitTextOf(max, v.released) };
+  if (base >= MAX_LEVEL && missing === null) return null;
+  return { base, from: missing ?? base + 1, max: MAX_LEVEL };
 }
 
 /**
@@ -78,38 +68,62 @@ export function levelUpRange(e: CharEntries): LevelRange | null {
  * Ungültiges (null, < 1, nicht mehr unter der jetzigen Stufe) → levelUpRange.
  */
 export function resumeLevelUpRange(e: CharEntries, startBase: number | null): LevelRange | null {
-  const v = buildView(e);
-  const n = characterLevel(v);
+  const n = characterLevel(buildView(e));
   const b = startBase === null || !Number.isFinite(startBase) ? 0 : Math.floor(startBase);
   if (b < 1 || b >= n) return levelUpRange(e);
-  const max = Math.min(MAX_LEVEL, Math.max(n, v.released ?? 0));
   const missing = firstMissing(e);
-  return { base: b, from: Math.min(missing ?? b + 1, b + 1), max, released: v.released, limitText: limitTextOf(max, v.released) };
+  return { base: b, from: Math.min(missing ?? b + 1, b + 1), max: MAX_LEVEL };
 }
 
 /**
- * Zahl auf dem Knopf „Aufstieg auf Stufe N“ im Kopf des Bogens (Spieler-App): der Assistent springt gleich bis zur
- * Freigabe, also nennt der Knopf dieselbe Stufe wie sein Kopf (`range.max`). `next` = levelUp.levelUpTarget (nächste
- * bzw. angefangene Stufe); null = kein Knopf.
+ * Was der Assistent beim Öffnen schreibt: eine neue Stufe in der Klasse von `lvl/<base>` – aber nur, wenn nichts an
+ * schon vorhandenen Stufen offen ist (`from` > base) und der Sprung noch nicht angefangen ist. Ist eine vorhandene
+ * Stufe offen (TP-Wurf fehlt, etwa nach „Stufe hinzufügen“ in Weltwerk), kommt keine Stufe ungefragt dazu; weitere
+ * stellt der Spieler im Schritt Klasse selbst ein.
+ */
+export function openingJumpChanges(e: CharEntries, range: LevelRange): CharChanges {
+  const { base, max } = range;
+  const v = buildView(e);
+  if (max <= base || v.levels.length > base || range.from <= base) return {};
+  const main = v.levels[base - 1]?.cls;
+  return main ? levelJumpChanges(e, base, setJumpTotal(jumpAlloc(e, base), main, 1, max - base), max) : {};
+}
+
+/**
+ * Zahl auf dem Knopf „Aufstieg auf Stufe N“ im Kopf des Bogens (Spieler-App): die nächste bzw. angefangene Stufe –
+ * der Assistent öffnet mit einer neuen Stufe, die Zielstufe stellt der Spieler dort frei bis 20 ein. `next` =
+ * levelUp.levelUpTarget; null = kein Knopf.
  */
 export function levelUpButtonTo(e: CharEntries, next: number | null): number | null {
   if (next === null) return null;
-  const range = levelUpRange(e);
-  return range ? Math.max(next, range.max) : next;
+  return levelUpRange(e) ? next : null;
 }
 
 /**
- * Rahmen im Neubau (Bauassistent, Schritt Klasse): base = 1 (nur Stufe 1 gehört fest dem Bau), höchstens
- * max(Freigabe, vorhandene Stufen) – vom Spielleiter angelegte Stufen bleiben wählbar. null = keine Klasse oder nur
- * Stufe 1 möglich (dann bleibt der Satz „Aufstieg … gibt der Spielleiter frei“).
+ * Rahmen im Neubau (Bauassistent, Schritt Klasse): base = 1 (nur Stufe 1 gehört fest dem Bau), Stufe frei bis 20.
+ * null = noch keine Klasse.
  */
 export function buildLevelRange(e: CharEntries): LevelRange | null {
-  const v = buildView(e);
-  const n = characterLevel(v);
-  if (n < 1) return null;
-  const max = Math.min(MAX_LEVEL, Math.max(n, v.released ?? 1));
-  if (max <= 1) return null;
-  return { base: 1, from: 2, max, released: v.released, limitText: limitTextOf(max, v.released) };
+  if (characterLevel(buildView(e)) < 1) return null;
+  return { base: 1, from: 2, max: MAX_LEVEL };
+}
+
+/**
+ * „Stufen hinzufügen“ des Spielleiters (Weltwerk): `count` neue Stufen der Klasse `cls` hinten an, höchstens bis 20 –
+ * dieselben Pfade wie ein Sprung (levelJumpChanges). `rand` gegeben: jede neue Stufe gleich mit dem Trefferwürfel
+ * ihrer Klasse würfeln (hpRollAllChanges); null = Würfe offen lassen (der Spieler trägt sie in der App nach). Den
+ * TP-Vorrat legt der Aufrufer mit withHpFollow darüber.
+ */
+export function addLevelsChanges(rules: RulesLookup, e: CharEntries, cls: string, count: number, rand: (() => number) | null): CharChanges {
+  const n = characterLevel(buildView(e));
+  const c = Math.max(0, Math.min(Math.floor(count), MAX_LEVEL - n));
+  if (n < 1 || c === 0 || cls === '') return {};
+  const out = levelJumpChanges(e, n, [{ cls, count: c }], MAX_LEVEL);
+  if (!rand) return out;
+  const next: CharEntries = { ...e };
+  for (const [path, v] of Object.entries(out)) if (v !== null) next[path] = { v, s: { at: 0, n: 0, by: '' } };
+  const levels = Array.from({ length: c }, (_, i) => n + 1 + i);
+  return { ...out, ...hpRollAllChanges(rules, next, levels, rand) };
 }
 
 // ---------------------------------------------------------------- Verteilung auf Klassen
@@ -149,7 +163,7 @@ export function setAllocCount(alloc: readonly ClassAlloc[], cls: string, count: 
 }
 
 /**
- * „+ Klasse hinzufügen“: die Klasse bekommt eine Stufe (hinten angehängt). Ist kein Platz mehr bis zur Freigabe, gibt
+ * „+ Klasse hinzufügen“: die Klasse bekommt eine Stufe (hinten angehängt). Ist kein Platz mehr bis Stufe 20, gibt
  * die zuletzt dazugekommene Klasse mit Stufen eine ab – so geht Hinzufügen immer, nie über `room`. room 0: unverändert.
  */
 export function addClassAlloc(alloc: readonly ClassAlloc[], cls: string, room: number): ClassAlloc[] {
@@ -251,6 +265,8 @@ export function levelJumpChanges(e: CharEntries, base: number, alloc: readonly C
     })
     .sort((x, y) => x - y);
   for (const n of graves) out[B.level(n)] = null;
+  // Ein eingetragener TP-Höchstwert einer weggefallenen Stufe bleibt stehen und gilt erst wieder, wenn die Stufe
+  // wiederkommt (Zielstufe nur nachgestellt); „Fertig“ (settleHpTotalChanges) und Zurücknehmen räumen ihn weg.
   return out;
 }
 
@@ -312,6 +328,8 @@ export interface HpRow {
   base: number | null;
   /** „Wurf 12 passt nicht zu W10 (1–10).“ */
   hint: string | null;
+  /** Steckt im eingetragenen TP-Höchstwert insgesamt (activeHpTotal): kein Wurf nötig, ein gespeicherter zählt nicht. */
+  covered: boolean;
 }
 
 /**
@@ -320,7 +338,9 @@ export interface HpRow {
  * rückwirkend für alle Stufen), damit Stufe 1 + Σ Zeilen genau hp.max ergibt.
  */
 export function hpRows(rules: RulesLookup, e: CharEntries, from: number, to: number): HpRow[] {
-  const levels = buildView(e).levels;
+  const view = buildView(e);
+  const levels = view.levels;
+  const covered = hpCoveredUpTo(view);
   const out: HpRow[] = [];
   const d = deriveCharacter(rules, e);
   const con = d.abilities.con.mod ?? 0;
@@ -339,17 +359,21 @@ export function hpRows(rules: RulesLookup, e: CharEntries, from: number, to: num
       con,
       base: roll === null ? null : Math.max(1, roll + con),
       hint: roll !== null && die > 0 && (roll < 1 || roll > die) ? `Wurf ${roll} passt nicht zu W${die} (1–${die}).` : null,
+      covered: n <= covered,
     });
   }
   return out;
 }
 
-/** Stufen ab 2 mit `hp: null` (aufsteigend) – für „Alle würfeln“ und den Zähler „3 Würfe offen“. */
+/** Stufen ab 2 mit `hp: null` (aufsteigend; ohne die im TP-Höchstwert insgesamt) – für „Alle würfeln“ und den Zähler „3 Würfe offen“. */
 export function missingHpLevels(e: CharEntries, from = 2): number[] {
   const out: number[] = [];
-  buildView(e).levels.forEach((l, i) => {
+  const view = buildView(e);
+  // Stufen im eingetragenen TP-Höchstwert insgesamt brauchen keinen Wurf.
+  const covered = hpCoveredUpTo(view);
+  view.levels.forEach((l, i) => {
     const n = i + 1;
-    if (n >= Math.max(2, from) && l.hp === null) out.push(n);
+    if (n >= Math.max(2, from, covered + 1) && l.hp === null) out.push(n);
   });
   return out;
 }
@@ -466,5 +490,5 @@ export function undoJumpChanges(rules: RulesLookup, fields: readonly StatField[]
     .sort((x, y) => x - y);
   const out: CharChanges = {};
   for (const n of graves) out[B.level(n)] = null;
-  return withHpFollow(rules, fields, e, out);
+  return withHpFollow(rules, fields, e, { ...out, ...staleHpTotalChanges(e, b) });
 }

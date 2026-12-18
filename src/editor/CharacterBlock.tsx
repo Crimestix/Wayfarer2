@@ -3,19 +3,20 @@
  * gestempelt, gespeichert und gesendet in ui/playerLink – hier wird nur gezeigt und weitergegeben. Dazu der Verlauf:
  * was beim Abgleich verdrängt wurde, mit „zurückholen“.
  *
- * Aufstieg (Entscheidung 3, Vertrag „Aufstieg, Klassenkombination, Zauber“ § 1): in der Kopfzeile „Aufstieg freigeben
- * bis Stufe [N]“ mit der Zeile „Stufe 3 · Aufstieg freigegeben bis 4“. Der Spielleiter steigt auch selbst auf („Stufe
- * hinzufügen“: Klasse wählen, würfeln oder Wurf eintragen) und nimmt die letzte Stufe zurück. Offene Wahlen der neuen
- * Stufe beantwortet der Spieler in der App.
+ * Aufstieg: die Stufe stellt der Spieler in der App selbst ein, frei bis 20 wie bei D&D Beyond – ohne Freigabe
+ * (Entscheidung 17. 12. 2026; ein gespeichertes `gm/lvl` bleibt stehen, wirkt aber nicht mehr). Der Spielleiter steigt
+ * auch selbst auf („Stufe hinzufügen“: eine oder mehrere Stufen auf einmal, Klasse wählen, würfeln, Wurf eintragen oder
+ * offen lassen) und nimmt die letzte Stufe zurück. Offene Wahlen der neuen Stufen beantwortet der Spieler in der App.
  */
 import '../ui/levelRelease.css';
 import { ArrowUpCircle, Dices, History, RotateCcw, Undo2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { buildView, characterLevel, MAX_LEVEL } from '../domain/build';
+import { buildView, characterLevel, hpTotalChanges, MAX_LEVEL } from '../domain/build';
 import { characterDerived } from '../domain/campaignRules';
 import { deriveCharacter } from '../domain/character';
 import { sameJson, type CharEntries, type Stamp } from '../domain/charDoc';
-import { addLevelChanges, hpRollChanges, levelUpClassOptions, releaseChanges, releasedLevel, releaseText, rollHitDie, undoFinishedLevelChanges, withHpFollow } from '../domain/levelUp';
+import { addLevelChanges, hpRollChanges, levelUpClassOptions, rollHitDie, undoFinishedLevelChanges, withHpFollow } from '../domain/levelUp';
+import { addLevelsChanges } from '../domain/levelJump';
 import type { RulesLookup } from '../domain/rulesPackage';
 import type { StatField } from '../domain/stats';
 import type { CharChanges } from '../domain/sheet';
@@ -78,9 +79,8 @@ export function CharacterBlockView({ block, pageId, readOnly = false }: { block:
           </span>
         )}
         <span className="grow" />
-        {editable && <ReleasePicker e={e} onChange={commit} />}
         {editable && level >= 1 && level < MAX_LEVEL && !adding && (
-          <button type="button" className="ww-ghost" onClick={() => setAdding(true)} title="Eine Stufe selbst hinzufügen oder die letzte zurücknehmen">
+          <button type="button" className="ww-ghost" onClick={() => setAdding(true)} title="Eine oder mehrere Stufen selbst hinzufügen oder die letzte zurücknehmen">
             <ArrowUpCircle size={13} /> Stufe hinzufügen
           </button>
         )}
@@ -149,38 +149,7 @@ export function CharacterBlockView({ block, pageId, readOnly = false }: { block:
   );
 }
 
-// ---------------------------------------------------------------- Aufstieg: Freigabe und Stufe für den Spielleiter
-
-/**
- * „Aufstieg freigeben bis Stufe [N]“ – ein Auswahlfeld, daneben der Stand („Stufe 3 · Aufstieg freigegeben bis 4“).
- * Auch in „Spieler am Tisch“ (ui/Players) je Figur.
- */
-export function ReleasePicker({ e, onChange, compact = false }: { e: CharEntries; onChange: (changes: CharChanges) => void; compact?: boolean }) {
-  const n = characterLevel(buildView(e));
-  const released = releasedLevel(e);
-  const value = released !== null && released > n ? String(released) : '';
-  const options = Array.from({ length: Math.max(0, MAX_LEVEL - Math.max(n, 1)) }, (_, i) => Math.max(n, 1) + 1 + i);
-  return (
-    <span className={`lr-release${value ? ' lr-on' : ''}${compact ? ' lr-compact' : ''}`}>
-      <span className="lr-text">{releaseText(e)}</span>
-      <select
-        className="lr-select"
-        value={value}
-        aria-label="Aufstieg freigeben bis Stufe"
-        title="Bis zu dieser Stufe darf der Spieler in der App selbst aufsteigen"
-        disabled={n >= MAX_LEVEL}
-        onChange={(ev) => onChange(releaseChanges(ev.target.value === '' ? null : Number(ev.target.value)))}
-      >
-        <option value="">{value ? 'Freigabe zurückziehen' : 'Aufstieg freigeben …'}</option>
-        {options.map((k) => (
-          <option key={k} value={k}>
-            bis Stufe {k}
-          </option>
-        ))}
-      </select>
-    </span>
-  );
-}
+// ---------------------------------------------------------------- Stufen hinzufügen (Spielleiter)
 
 /** Einträge mit der neuen Stufe (für hpRollChanges, das die Stufe in den Einträgen erwartet). */
 function withEntry(e: CharEntries, changes: CharChanges, stamp: Stamp): CharEntries {
@@ -190,8 +159,9 @@ function withEntry(e: CharEntries, changes: CharChanges, stamp: Stamp): CharEntr
 }
 
 /**
- * „Stufe hinzufügen“ (Spielleiter, ohne Grenze): Klasse wählen (eigene oder weitere), würfeln oder Wurf eintragen,
- * hinzufügen; daneben „Letzte Stufe zurücknehmen“. Offene Wahlen der Stufe beantwortet der Spieler in der App.
+ * „Stufe hinzufügen“ (Spielleiter): Zielstufe wählen (mehrere Stufen auf einmal, bis 20), Klasse wählen (eigene oder
+ * weitere); bei einer Stufe würfeln oder Wurf eintragen, bei mehreren „alle würfeln“ oder offen lassen; hinzufügen.
+ * Daneben „Letzte Stufe zurücknehmen“. Offene Wahlen und Würfe der Stufen trägt der Spieler in der App nach.
  */
 function AddLevel({ e, rules, fields, stamp, onChange, onClose }: { e: CharEntries; rules: RulesLookup; fields: readonly StatField[]; stamp: () => Stamp; onChange: (changes: CharChanges) => void; onClose: () => void }) {
   const d = useMemo(() => deriveCharacter(rules, e), [rules, e]);
@@ -199,19 +169,39 @@ function AddLevel({ e, rules, fields, stamp, onChange, onClose }: { e: CharEntri
   const n = characterLevel(buildView(e));
   const [cls, setCls] = useState(() => options.find((o) => o.group === 'mine')?.page ?? options[0]?.page ?? '');
   const [roll, setRoll] = useState('');
+  const [rollAll, setRollAll] = useState(true);
+  // TP-Höchstwert insgesamt für die Zielstufe (statt der Würfe; der Spieler weiß seine Würfe nicht mehr).
+  const [total, setTotal] = useState('');
+  const [wantTo, setWantTo] = useState(0);
   const [undoAsk, setUndoAsk] = useState(false);
+  // Zielstufe: Vorgabe die nächste; nach dem Hinzufügen wieder die nächste.
+  const to = Math.max(n + 1, Math.min(MAX_LEVEL, wantTo));
+  const count = to - n;
   const opt = options.find((o) => o.page === cls) ?? null;
   const die = opt?.hitDie ?? 0;
   const mine = options.filter((o) => o.group === 'mine');
   const others = options.filter((o) => o.group !== 'mine');
   const rollNum = roll.trim() === '' ? null : Number(roll);
+  const totalNum = total.trim() === '' ? null : Number(total);
+  const hasTotal = totalNum !== null && Number.isFinite(totalNum) && totalNum >= 1;
+  const targets = Array.from({ length: Math.max(0, MAX_LEVEL - n) }, (_, i) => n + 1 + i);
   const add = () => {
-    const level = addLevelChanges(e, cls, n + 1);
-    if (!Object.keys(level).length) return;
-    const hp = rollNum !== null && Number.isFinite(rollNum) ? hpRollChanges(withEntry(e, level, stamp()), n + 1, rollNum) : {};
-    // Ein voller TP-Vorrat folgt dem neuen Höchstwert gleich mit (wie „Fertig“ im Aufstieg der App).
-    onChange(withHpFollow(rules, fields, e, { ...level, ...hp }));
+    if (count > 1) {
+      const levels = addLevelsChanges(rules, e, cls, count, rollAll && !hasTotal ? Math.random : null);
+      if (!Object.keys(levels).length) return;
+      const sum = hasTotal ? hpTotalChanges(withEntry(e, levels, stamp()), totalNum) : {};
+      onChange(withHpFollow(rules, fields, e, { ...levels, ...sum }));
+    } else {
+      const level = addLevelChanges(e, cls, n + 1);
+      if (!Object.keys(level).length) return;
+      const next = withEntry(e, level, stamp());
+      const hp = hasTotal ? hpTotalChanges(next, totalNum) : rollNum !== null && Number.isFinite(rollNum) ? hpRollChanges(next, n + 1, rollNum) : {};
+      // Ein voller TP-Vorrat folgt dem neuen Höchstwert gleich mit (wie „Fertig“ im Aufstieg der App).
+      onChange(withHpFollow(rules, fields, e, { ...level, ...hp }));
+    }
     setRoll('');
+    setTotal('');
+    setWantTo(0);
   };
   const last = buildView(e).levels[n - 1];
   const lastTitle = last ? (rules.page(last.cls)?.title ?? last.cls) : '';
@@ -219,13 +209,20 @@ function AddLevel({ e, rules, fields, stamp, onChange, onClose }: { e: CharEntri
     <div className="lr-add" role="group" aria-label="Stufe hinzufügen">
       <div className="lr-add-row">
         <ArrowUpCircle size={14} className="lr-gold" aria-hidden />
-        <span className="lr-add-title">Stufe {n + 1} hinzufügen</span>
+        <span className="lr-add-title">Stufe {n} →</span>
+        <select className="lr-select" value={to} aria-label="Zielstufe" title="Mehrere Stufen auf einmal hinzufügen" onChange={(ev) => setWantTo(Number(ev.target.value))}>
+          {targets.map((k) => (
+            <option key={k} value={k}>
+              Stufe {k}
+            </option>
+          ))}
+        </select>
         <select className="lr-select" value={cls} aria-label="Klasse" onChange={(ev) => setCls(ev.target.value)}>
           {mine.length > 0 && (
             <optgroup label="Eigene Klassen">
               {mine.map((o) => (
                 <option key={o.page} value={o.page}>
-                  {o.title} {o.current} → {o.current + 1}
+                  {o.title} {o.current} → {Math.min(MAX_LEVEL, o.current + count)}
                 </option>
               ))}
             </optgroup>
@@ -234,17 +231,37 @@ function AddLevel({ e, rules, fields, stamp, onChange, onClose }: { e: CharEntri
             {others.map((o) => (
               <option key={o.page} value={o.page}>
                 {o.title}
+                {count > 1 ? ` ${count}` : ''}
               </option>
             ))}
           </optgroup>
         </select>
-        <span className="lr-muted">TP-Wurf{die ? ` (W${die})` : ''}</span>
-        <input className="lr-roll" inputMode="numeric" placeholder={die ? `1–${die}` : '–'} value={roll} aria-label="TP-Wurf" onChange={(ev) => setRoll(ev.target.value.replace(/[^0-9]/g, '').slice(0, 3))} />
-        <button type="button" className="btn small" disabled={die <= 0} onClick={() => setRoll(String(rollHitDie(die, Math.random)))} title="Trefferwürfel würfeln">
-          <Dices size={13} /> Würfeln
-        </button>
+        {count > 1 ? (
+          <label className="lr-muted lr-check">
+            <input type="checkbox" checked={rollAll} disabled={die <= 0} onChange={(ev) => setRollAll(ev.target.checked)} />
+            {`Alle ${count} TP-Würfe würfeln${die ? ` (W${die})` : ''}`}
+          </label>
+        ) : (
+          <>
+            <span className="lr-muted">TP-Wurf{die ? ` (W${die})` : ''}</span>
+            <input className="lr-roll" inputMode="numeric" placeholder={die ? `1–${die}` : '–'} value={roll} aria-label="TP-Wurf" onChange={(ev) => setRoll(ev.target.value.replace(/[^0-9]/g, '').slice(0, 3))} />
+            <button type="button" className="btn small" disabled={die <= 0} onClick={() => setRoll(String(rollHitDie(die, Math.random)))} title="Trefferwürfel würfeln">
+              <Dices size={13} /> Würfeln
+            </button>
+          </>
+        )}
+        <span className="lr-muted">oder TP insgesamt</span>
+        <input
+          className="lr-roll"
+          inputMode="numeric"
+          placeholder="–"
+          value={total}
+          aria-label={`TP-Höchstwert insgesamt auf Stufe ${to}`}
+          title={`Höchste TP auf Stufe ${to}, wie auf dem bisherigen Bogen – ersetzt die Würfe bis dahin`}
+          onChange={(ev) => setTotal(ev.target.value.replace(/[^0-9]/g, '').slice(0, 4))}
+        />
         <button type="button" className="btn small primary" disabled={!cls || n >= MAX_LEVEL} onClick={add}>
-          Hinzufügen
+          {count > 1 ? `${count} Stufen hinzufügen` : 'Hinzufügen'}
         </button>
         <span className="grow" />
         <button type="button" className="btn small" onClick={onClose}>
@@ -261,7 +278,9 @@ function AddLevel({ e, rules, fields, stamp, onChange, onClose }: { e: CharEntri
           ))}
         </div>
       )}
-      {rollNum === null && <span className="lr-muted">Ohne Wurf fehlen die TP dieser Stufe – der Spieler kann ihn in der App nachtragen.</span>}
+      {!hasTotal && (count > 1 ? !rollAll || die <= 0 : rollNum === null) && (
+        <span className="lr-muted">{count > 1 ? 'Ohne Würfe fehlen die TP dieser Stufen – der Spieler kann sie in der App nachtragen.' : 'Ohne Wurf fehlen die TP dieser Stufe – der Spieler kann ihn in der App nachtragen.'}</span>
+      )}
       {n >= 2 && (
         <div className="lr-add-row">
           {undoAsk ? (

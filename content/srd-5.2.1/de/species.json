@@ -350,7 +350,20 @@
      "rule": {
       "variant": "feature",
       "choices": [],
-      "effects": [],
+      "effects": [
+       {
+        "t": "uses",
+        "id": "draconic-flight",
+        "label": "Drakonischer Flug",
+        "count": 1,
+        "rest": "long"
+       },
+       {
+        "t": "action",
+        "activation": "bonus",
+        "uses": "draconic-flight"
+       }
+      ],
       "levels": [
        5
       ]
@@ -389,7 +402,31 @@
      "rule": {
       "variant": "feature",
       "choices": [],
-      "effects": [],
+      "effects": [
+       {
+        "t": "uses",
+        "id": "breath-weapon",
+        "label": "Odemwaffe",
+        "count": {
+         "pb": true
+        },
+        "rest": "long"
+       },
+       {
+        "t": "action",
+        "activation": "action",
+        "uses": "breath-weapon"
+       },
+       {
+        "t": "note",
+        "text": "Ersetzt einen Angriff der Angriffsaktion."
+       },
+       {
+        "t": "saveDc",
+        "ability": "con",
+        "save": "dex"
+       }
+      ],
       "levels": [
        1
       ]
@@ -661,12 +698,30 @@
              "t": "spell",
              "spell": "srd-5.2.1:spells:faerie-fire",
              "mode": "prepared",
+             "level": 3,
+             "uses": "lineage-3"
+            },
+            {
+             "t": "uses",
+             "id": "lineage-3",
+             "label": "Ohne Zauberplatz (3. Stufe)",
+             "count": 1,
+             "rest": "long",
              "level": 3
             },
             {
              "t": "spell",
              "spell": "srd-5.2.1:spells:darkness",
              "mode": "prepared",
+             "level": 5,
+             "uses": "lineage-5"
+            },
+            {
+             "t": "uses",
+             "id": "lineage-5",
+             "label": "Ohne Zauberplatz (5. Stufe)",
+             "count": 1,
+             "rest": "long",
              "level": 5
             }
            ],
@@ -715,12 +770,30 @@
              "t": "spell",
              "spell": "srd-5.2.1:spells:detect-magic",
              "mode": "prepared",
+             "level": 3,
+             "uses": "lineage-3"
+            },
+            {
+             "t": "uses",
+             "id": "lineage-3",
+             "label": "Ohne Zauberplatz (3. Stufe)",
+             "count": 1,
+             "rest": "long",
              "level": 3
             },
             {
              "t": "spell",
              "spell": "srd-5.2.1:spells:misty-step",
              "mode": "prepared",
+             "level": 5,
+             "uses": "lineage-5"
+            },
+            {
+             "t": "uses",
+             "id": "lineage-5",
+             "label": "Ohne Zauberplatz (5. Stufe)",
+             "count": 1,
+             "rest": "long",
              "level": 5
             }
            ],
@@ -771,12 +844,30 @@
              "t": "spell",
              "spell": "srd-5.2.1:spells:longstrider",
              "mode": "prepared",
+             "level": 3,
+             "uses": "lineage-3"
+            },
+            {
+             "t": "uses",
+             "id": "lineage-3",
+             "label": "Ohne Zauberplatz (3. Stufe)",
+             "count": 1,
+             "rest": "long",
              "level": 3
             },
             {
              "t": "spell",
              "spell": "srd-5.2.1:spells:pass-without-trace",
              "mode": "prepared",
+             "level": 5,
+             "uses": "lineage-5"
+            },
+            {
+             "t": "uses",
+             "id": "lineage-5",
+             "label": "Ohne Zauberplatz (5. Stufe)",
+             "count": 1,
+             "rest": "long",
              "level": 5
             }
            ],
@@ -823,7 +914,13 @@
      "rule": {
       "variant": "feature",
       "choices": [],
-      "effects": [],
+      "effects": [
+       {
+        "t": "saveNote",
+        "abilities": "all",
+        "text": "Vorteil gegen den Zustand Bezaubert"
+       }
+      ],
       "levels": [
        1
       ]
@@ -1019,7 +1116,17 @@
             {
              "t": "spell",
              "spell": "srd-5.2.1:spells:speak-with-animals",
-             "mode": "prepared"
+             "mode": "prepared",
+             "uses": "forest-gnome"
+            },
+            {
+             "t": "uses",
+             "id": "forest-gnome",
+             "label": "Mit Tieren sprechen ohne Platz",
+             "count": {
+              "pb": true
+             },
+             "rest": "long"
             }
            ],
            "choices": [
@@ -1108,7 +1215,17 @@
      "rule": {
       "variant": "feature",
       "choices": [],
-      "effects": [],
+      "effects": [
+       {
+        "t": "saveNote",
+        "abilities": [
+         "int",
+         "wis",
+         "cha"
+        ],
+        "text": "Vorteil"
+       }
+      ],
       "levels": [
        1
       ]
@@ -1254,7 +1371,20 @@
      "rule": {
       "variant": "feature",
       "choices": [],
-      "effects": [],
+      "effects": [
+       {
+        "t": "uses",
+        "id": "large-form",
+        "label": "Große Gestalt",
+        "count": 1,
+        "rest": "long"
+       },
+       {
+        "t": "action",
+        "activation": "bonus",
+        "uses": "large-form"
+       }
+      ],
       "levels": [
        5
       ]
@@ -1286,32 +1416,122 @@
           {
            "id": "eiseskaelte-frostriese",
            "label": "Eiseskälte (Frostriese)",
-           "effects": []
+           "effects": [
+            {
+             "t": "uses",
+             "id": "giant-frost",
+             "label": "Riesische Abstammung",
+             "count": {
+              "pb": true
+             },
+             "rest": "long"
+            },
+            {
+             "t": "action",
+             "activation": "other",
+             "uses": "giant-frost"
+            }
+           ]
           },
           {
            "id": "felsenfestigkeit-steinriese",
            "label": "Felsenfestigkeit (Steinriese)",
-           "effects": []
+           "effects": [
+            {
+             "t": "uses",
+             "id": "giant-stone",
+             "label": "Riesische Abstammung",
+             "count": {
+              "pb": true
+             },
+             "rest": "long"
+            },
+            {
+             "t": "action",
+             "activation": "reaction",
+             "uses": "giant-stone"
+            }
+           ]
           },
           {
            "id": "feuersbrunst-feuerriese",
            "label": "Feuersbrunst (Feuerriese)",
-           "effects": []
+           "effects": [
+            {
+             "t": "uses",
+             "id": "giant-fire",
+             "label": "Riesische Abstammung",
+             "count": {
+              "pb": true
+             },
+             "rest": "long"
+            },
+            {
+             "t": "action",
+             "activation": "other",
+             "uses": "giant-fire"
+            }
+           ]
           },
           {
            "id": "huegelsturz-huegelriese",
            "label": "Hügelsturz (Hügelriese)",
-           "effects": []
+           "effects": [
+            {
+             "t": "uses",
+             "id": "giant-hill",
+             "label": "Riesische Abstammung",
+             "count": {
+              "pb": true
+             },
+             "rest": "long"
+            },
+            {
+             "t": "action",
+             "activation": "other",
+             "uses": "giant-hill"
+            }
+           ]
           },
           {
            "id": "sturmdonner-sturmriese",
            "label": "Sturmdonner (Sturmriese)",
-           "effects": []
+           "effects": [
+            {
+             "t": "uses",
+             "id": "giant-storm",
+             "label": "Riesische Abstammung",
+             "count": {
+              "pb": true
+             },
+             "rest": "long"
+            },
+            {
+             "t": "action",
+             "activation": "reaction",
+             "uses": "giant-storm"
+            }
+           ]
           },
           {
            "id": "wolkensprung-wolkenriese",
            "label": "Wolkensprung (Wolkenriese)",
-           "effects": []
+           "effects": [
+            {
+             "t": "uses",
+             "id": "giant-cloud",
+             "label": "Riesische Abstammung",
+             "count": {
+              "pb": true
+             },
+             "rest": "long"
+            },
+            {
+             "t": "action",
+             "activation": "bonus",
+             "uses": "giant-cloud"
+            }
+           ]
           }
          ]
         }
@@ -1447,7 +1667,13 @@
      "rule": {
       "variant": "feature",
       "choices": [],
-      "effects": [],
+      "effects": [
+       {
+        "t": "saveNote",
+        "abilities": "all",
+        "text": "Vorteil gegen den Zustand Verängstigt"
+       }
+      ],
       "levels": [
        1
       ]
@@ -1668,7 +1894,27 @@
      "rule": {
       "variant": "feature",
       "choices": [],
-      "effects": [],
+      "effects": [
+       {
+        "t": "uses",
+        "id": "adrenaline-rush",
+        "label": "Adrenalinrausch",
+        "count": {
+         "pb": true
+        },
+        "rest": "short"
+       },
+       {
+        "t": "tempHp",
+        "bonus": [
+         {
+          "pb": true
+         }
+        ],
+        "uses": "adrenaline-rush",
+        "activation": "bonus"
+       }
+      ],
       "levels": [
        1
       ]
@@ -1696,7 +1942,20 @@
      "rule": {
       "variant": "feature",
       "choices": [],
-      "effects": [],
+      "effects": [
+       {
+        "t": "uses",
+        "id": "relentless-endurance",
+        "label": "Durchhaltevermögen",
+        "count": 1,
+        "rest": "long"
+       },
+       {
+        "t": "action",
+        "activation": "other",
+        "uses": "relentless-endurance"
+       }
+      ],
       "levels": [
        1
       ]
@@ -1959,12 +2218,30 @@
              "t": "spell",
              "spell": "srd-5.2.1:spells:ray-of-sickness",
              "mode": "prepared",
+             "level": 3,
+             "uses": "legacy-3"
+            },
+            {
+             "t": "uses",
+             "id": "legacy-3",
+             "label": "Ohne Zauberplatz (3. Stufe)",
+             "count": 1,
+             "rest": "long",
              "level": 3
             },
             {
              "t": "spell",
              "spell": "srd-5.2.1:spells:hold-person",
              "mode": "prepared",
+             "level": 5,
+             "uses": "legacy-5"
+            },
+            {
+             "t": "uses",
+             "id": "legacy-5",
+             "label": "Ohne Zauberplatz (5. Stufe)",
+             "count": 1,
+             "rest": "long",
              "level": 5
             }
            ],
@@ -2015,12 +2292,30 @@
              "t": "spell",
              "spell": "srd-5.2.1:spells:false-life",
              "mode": "prepared",
+             "level": 3,
+             "uses": "legacy-3"
+            },
+            {
+             "t": "uses",
+             "id": "legacy-3",
+             "label": "Ohne Zauberplatz (3. Stufe)",
+             "count": 1,
+             "rest": "long",
              "level": 3
             },
             {
              "t": "spell",
              "spell": "srd-5.2.1:spells:ray-of-enfeeblement",
              "mode": "prepared",
+             "level": 5,
+             "uses": "legacy-5"
+            },
+            {
+             "t": "uses",
+             "id": "legacy-5",
+             "label": "Ohne Zauberplatz (5. Stufe)",
+             "count": 1,
+             "rest": "long",
              "level": 5
             }
            ],
@@ -2071,12 +2366,30 @@
              "t": "spell",
              "spell": "srd-5.2.1:spells:hellish-rebuke",
              "mode": "prepared",
+             "level": 3,
+             "uses": "legacy-3"
+            },
+            {
+             "t": "uses",
+             "id": "legacy-3",
+             "label": "Ohne Zauberplatz (3. Stufe)",
+             "count": 1,
+             "rest": "long",
              "level": 3
             },
             {
              "t": "spell",
              "spell": "srd-5.2.1:spells:darkness",
              "mode": "prepared",
+             "level": 5,
+             "uses": "legacy-5"
+            },
+            {
+             "t": "uses",
+             "id": "legacy-5",
+             "label": "Ohne Zauberplatz (5. Stufe)",
+             "count": 1,
+             "rest": "long",
              "level": 5
             }
            ],
@@ -2232,7 +2545,22 @@
      "rule": {
       "variant": "feature",
       "choices": [],
-      "effects": [],
+      "effects": [
+       {
+        "t": "uses",
+        "id": "stonecunning",
+        "label": "Steingespür",
+        "count": {
+         "pb": true
+        },
+        "rest": "long"
+       },
+       {
+        "t": "action",
+        "activation": "bonus",
+        "uses": "stonecunning"
+       }
+      ],
       "levels": [
        1
       ]
@@ -2249,6 +2577,11 @@
         "damage": [
          "poison"
         ]
+       },
+       {
+        "t": "saveNote",
+        "abilities": "all",
+        "text": "Vorteil gegen den Zustand Vergiftet"
        }
       ],
       "levels": [

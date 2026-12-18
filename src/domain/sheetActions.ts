@@ -12,6 +12,7 @@
  * - `use/_own/<id>` – verbrauchte Nutzungen (die Lange Rast setzt alle `use/*` zurück, also auch diese).
  */
 import type { CharEntries, Json } from './charDoc';
+import { optionCostText, resourcesAt } from './sheetResources';
 import type { AbilityKey, Activation, RestKind } from './ruleBlocks';
 import { ACTIVATIONS } from './ruleBlocks';
 import type { RulesLookup, RulesPage } from './rulesPackage';
@@ -27,6 +28,7 @@ import {
   type ActionFilter,
   type AttackRow,
   type HealModel,
+  type ResourceRow,
   type SheetPlay,
   type SpellRow,
   type SpellsModel,
@@ -354,6 +356,10 @@ export interface ActionItem {
   uses: Tracker | null;
   /** Heilwirkung (Knopf „Heilen …“). */
   heal?: HealModel;
+  /** Möglichkeit mit Preis: Knopf „Einsetzen“ verbraucht `cost` aus `uses` (domain/sheetResources). */
+  cost?: number;
+  /** Zurückholen, Umwandeln, Auffüllen an diesem Zähler bzw. als eigene Zeile (Plätze zurückholen). */
+  res?: ResourceRow[];
   ownId: string | null;
   /** Kurzer Text eines eigenen Eintrags (erste Zeile). */
   summary: string;
@@ -392,11 +398,27 @@ export function actionsView(play: SheetPlay, own: readonly OwnEntry[], c: PlayCt
   for (const o of own) if (o.kind === 'attack') attacks.push({ key: `own:${o.id}`, row: ownAttackRow(o, c), index: null, ownId: o.id });
   const rows: ActionItem[] = [];
   const basic: ActionItem[] = [];
+  const placed = new Set<string>();
   play.combat.actions.forEach((a, i) => {
-    const item: ActionItem = { key: `x${i}:${a.page ?? a.title}`, title: a.title, source: a.source, page: a.page, activation: a.activation, uses: a.uses, ownId: null, summary: '', meta: metaOf(a.title, a.source, '') };
+    // Werte des Merkmals („Schadensbonus +2 · SG 14 Wei“) stehen in der zweiten Zeile, dazu der Preis einer Möglichkeit.
+    const values = [optionCostText(a), a.text ?? '', ...(a.values ?? []).map((v) => v.short)].filter((x) => x !== '').join(' · ');
+    const item: ActionItem = { key: `x${i}:${a.page ?? a.title}`, title: a.title, source: a.source, page: a.page, activation: a.activation, uses: a.uses, ownId: null, summary: '', meta: metaOf(a.title, a.source, values) };
     if (a.heal) item.heal = a.heal;
+    if (a.option && a.cost) item.cost = a.cost;
+    // Zurückholen und Auffüllen hängen am Zähler der Aktion (nicht an Möglichkeiten, die ihn nur verbrauchen).
+    const res = a.option ? [] : resourcesAt(play.resources, a.uses).filter((r) => !placed.has(r.key));
+    if (res.length) {
+      item.res = res;
+      for (const r of res) placed.add(r.key);
+    }
     (a.source === '' ? basic : rows).push(item);
   });
+  // Plätze zurückholen und alles, was keinen Zähler in einer Zeile fand, als eigene Zeile unter „Andere“.
+  for (const r of play.resources ?? []) {
+    if (placed.has(r.key)) continue;
+    const uses = r.kind === 'recover' ? r.uses : r.kind === 'convert' ? r.pool : r.target;
+    rows.push({ key: `res:${r.key}`, title: r.title, source: r.title, page: r.page, activation: 'other', uses, ownId: null, summary: '', meta: '', res: [r] });
+  }
   // Eigene Angriffe mit Nutzungen stehen zusätzlich unter „Begrenzt“.
   const ownLimitedAttacks: ActionItem[] = [];
   for (const o of own) {

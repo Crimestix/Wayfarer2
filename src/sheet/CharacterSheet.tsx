@@ -21,7 +21,7 @@ import type { CharacterFieldSet } from '../domain/playerProtocol';
 import { withRuleHpFollow } from '../domain/levelUp';
 import type { RulesLookup } from '../domain/rulesPackage';
 import { sheetModel, valueChanges, type CharChanges } from '../domain/sheet';
-import { parseDice, rollDice, sheetPlay, type RollResult } from '../domain/sheetPlay';
+import { parseDice, rollAdvantage, rollDice, sheetPlay, type RollResult } from '../domain/sheetPlay';
 import { ownEntries, withOwnTrackers } from '../domain/sheetActions';
 import type { StatField } from '../domain/stats';
 import { CombatBox } from './parts/CombatBox';
@@ -43,6 +43,7 @@ import { InventoryTab } from './tabs/Inventory';
 import { ItemPanel } from './tabs/ItemPanel';
 import { Notes } from './tabs/Notes';
 import { HealPanel } from './tabs/HealPanel';
+import { ResourcePanel } from './tabs/ResourcePanel';
 import { SpellbookPanel } from './tabs/SpellbookPanel';
 import { SpellPanel } from './tabs/SpellPanel';
 import { Spells } from './tabs/Spells';
@@ -70,7 +71,7 @@ export interface CharacterSheetProps {
   derived?: SheetDerived | null;
   /** „Charakterbau“ öffnen (Assistent); ohne: kein Knopf, offene Wahlen nur als Hinweis. */
   onBuild?: () => void;
-  /** „Aufstieg auf Stufe N“ (Spieler-App nach Freigabe, Weltwerk immer); ohne: kein Knopf. */
+  /** „Aufstieg auf Stufe N“ (Spieler-App und Weltwerk, unter Stufe 20); ohne: kein Knopf. */
   onLevelUp?: () => void;
   /** N für den Knopf (levelUp.levelUpTo bzw. Stufe + 1). */
   levelUpTo?: number | null;
@@ -149,10 +150,10 @@ export function CharacterSheet({ fieldSet, entries, onChange, imageUrl, onPickIm
     newId,
     open: setPanel,
     close,
-    roll: (label, expr) => {
+    roll: (label, expr, adv) => {
       const e = parseDice(expr);
       if (!e) return null;
-      const result = rollDice(e, rand);
+      const result = adv ? rollAdvantage(e, rand) : rollDice(e, rand);
       setRoll((r) => ({ label, result, n: (r?.n ?? 0) + 1 }));
       return result;
     },
@@ -268,5 +269,7 @@ function PanelView({ s, req }: { s: SheetCtx; req: PanelRequest }) {
       return <SpellbookPanel s={s} req={req} />;
     case 'heal':
       return <HealPanel s={s} req={req} />;
+    case 'resource':
+      return <ResourcePanel s={s} req={req} />;
   }
 }

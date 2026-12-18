@@ -257,6 +257,7 @@ export function ChoiceField({ c, d, rules, onChange, onLink }: { c: ChoiceState;
           </div>
         );
       })}
+      {c.hiddenNote && <p className="bw-slot-note">{c.hiddenNote}</p>}
     </div>
   );
 }

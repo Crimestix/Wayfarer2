@@ -222,7 +222,7 @@ describe('plainToBlocks', () => {
       'table:6',
       'table:3',
       'h3:Level 1: Wick Sense',
-      'You can sense candles, lamps, and fires within 30 feet of you. You can use this feature a number of times equal to your Wisdom modifier (minimum of once), and you regain all expended uses when you finish a Long Rest.',
+      'You can sense candles, lamps, and fires within 30 feet of you. This works a number of times equal to your Wisdom modifier (minimum of once), regaining every spent use after a Long Rest.',
       'h3:Level 2: Shade Step',
       'As a Bonus Action, you teleport up to 15 feet to an unoccupied space you can see that is in Dim Light or Darkness.',
     ]);

@@ -18,10 +18,12 @@ import { keyLabel } from '../domain/keys';
 import type { LevelCell, Levels } from '../domain/levels';
 import { makeId } from '../domain/pages';
 import { ancestors } from '../domain/tree';
-import { BULK_VIEW_FROM, type BulkFile, bulkDefaultChoices, bulkEntries, bulkSummary, bulkSummaryText, type BulkSummary } from '../domain/pasteBulk';
+import {
+  BULK_VIEW_FROM, basketAdd, type BulkFile, bulkDefaultChoices, bulkEntries, bulkSummary, bulkSummaryText, type BulkSummary, pasteDefaultChoices,
+} from '../domain/pasteBulk';
 import { pasteEntries } from '../domain/pasteEntries';
 import { buildPasteContext, entriesToPages } from '../domain/pastePages';
-import { pasteParse } from '../domain/pasteParse';
+import { pasteParseClip } from '../domain/pasteParse';
 import { planPasteImport, undoPasteImport } from '../domain/pastePlan';
 import { PASTE_KIND_NAMES, PASTE_KINDS, type InferredField, type PasteChoice, type PasteDraftSet, type PasteEntry, type PasteKind, type PageDraft } from '../domain/pasteTypes';
 import {
@@ -86,7 +88,7 @@ const PASTE_KIND_GROUP: Record<PasteKind, string> = {
 };
 
 function parseClip(clip: { html: string | null; text: string }): PasteEntry[] {
-  return pasteEntries(pasteParse(clipboardTree(clip.html), clip.text));
+  return pasteEntries(pasteParseClip(clipboardTree(clip.html), clip.text));
 }
 
 export function PasteImportDialog({ onClose, near, initial, onOpenPlayers }: PasteImportProps) {
@@ -116,6 +118,13 @@ export function PasteImportDialog({ onClose, near, initial, onOpenPlayers }: Pas
   const [open5e, setOpen5e] = useState(false);
   /** Eingeklappte Gruppen der Liste (Großimport). */
   const [ownCollapsed, setCollapsed] = useState<ReadonlySet<string> | null>(null);
+  /** Sammelkorb: Herkunft je Eintrag („Einfügung 2“), sobald mehr als einmal eingefügt wurde. */
+  const [originOf, setOriginOf] = useState<Record<string, string>>({});
+  /** Feld „Weiteren Text dazulegen“ offen. */
+  const [adding, setAdding] = useState(false);
+  /** Die letzte Einfügung in den Korb brachte nichts. */
+  const [addEmpty, setAddEmpty] = useState(false);
+  const addField = useRef<HTMLTextAreaElement>(null);
 
   const reviewing = entries.length > 0;
 
@@ -146,9 +155,12 @@ export function PasteImportDialog({ onClose, near, initial, onOpenPlayers }: Pas
     const list = parseClip(clip);
     setBulk(null);
     setCollapsed(null);
+    setOriginOf({});
+    setAdding(false);
+    setAddEmpty(false);
     setEmpty(list.length === 0);
     setEntries(list);
-    setChoices({});
+    setChoices(pasteDefaultChoices(list.map((e) => e.key), list, [], {}, ws.all(), false));
     setSelKey(list[0]?.key ?? null);
     setDraftId(null);
     setPicking(false);
@@ -199,7 +211,28 @@ export function PasteImportDialog({ onClose, near, initial, onOpenPlayers }: Pas
     }
   };
 
+  /** Sammelkorb: weiteren eingefügten Text hinten anhängen; Wahlen und Zusammenlegungen bleiben. */
+  const addClip = (clip: { html: string | null; text: string }) => {
+    const fresh = parseClip(clip);
+    setAdding(false);
+    setAddEmpty(fresh.length === 0);
+    if (!fresh.length) return;
+    const r = basketAdd(entries, originOf, fresh, bulk?.fileOf);
+    const pages = ws.all();
+    const nextSets = entriesToPages(r.entries, buildPasteContext(pages, makeId, Date.now(), near));
+    setEntries(r.entries);
+    setOriginOf(r.originOf);
+    setChoices((c) => pasteDefaultChoices(r.added, r.entries, nextSets, c, pages, true));
+    setSelKey(r.added[0] ?? selKey);
+    setDraftId(null);
+    setPicking(false);
+    setEdited(true);
+  };
+
   const again = () => {
+    setOriginOf({});
+    setAdding(false);
+    setAddEmpty(false);
     setBulk(null);
     setCollapsed(null);
     setEntries([]);
@@ -244,11 +277,27 @@ export function PasteImportDialog({ onClose, near, initial, onOpenPlayers }: Pas
     onClose();
   };
 
+  useEffect(() => {
+    if (adding) addField.current?.focus();
+  }, [adding]);
+
   const width = Math.min(1120, Math.max(560, window.innerWidth - 48));
 
   return (
     <Dialog title="Aus Text übernehmen" onClose={onClose} width={reviewing ? width : 620} dirty={reviewing || typed.trim() !== ''}>
-      <div className={`paste-import${reviewing ? ' is-review' : ''}`}>
+      <div
+        className={`paste-import${reviewing ? ' is-review' : ''}`}
+        onPaste={(e) => {
+          // Im Prüf-Fenster legt Strg+V weiteren Text in den Korb – nicht, wenn gerade in ein Feld geschrieben wird.
+          if (!reviewing || askAgain) return;
+          const t = e.target;
+          if (t !== addField.current && (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement)) return;
+          const clip = readClipboard(e.clipboardData);
+          if (clip.html === null && clip.text.trim() === '') return;
+          e.preventDefault();
+          addClip(clip);
+        }}
+      >
         {reviewing && initial && (
           <p className="dialog-text muted paste-import-note">Der eingefügte Text bleibt auf der Seite stehen, wie er ist – hier entstehen nur neue Seiten dazu.</p>
         )}
@@ -285,6 +334,11 @@ export function PasteImportDialog({ onClose, near, initial, onOpenPlayers }: Pas
                 take(clip);
               }}
             />
+            <p className="dialog-text muted paste-import-guide">
+              Ganze Kapitel: die Kapitelseiten im Browser mit {keyLabel('Strg+S')} in einen Ordner speichern, dann „Ordner wählen …“. Oder mehrere Stellen
+              nacheinander einfügen – im nächsten Schritt legt {keyLabel('Strg+V')} weiteren Text dazu. Was es in der Kampagne schon gibt (auch aus dem SRD),
+              wird übersprungen.
+            </p>
             <div className={`paste-import-files${dragOver ? ' is-over' : ''}`}>
               <span className="muted">Oder viele auf einmal: gespeicherte Webseiten ({keyLabel('Strg+S')}), Markdown (z. B. ein Obsidian-Ordner) oder Textdateien – auch hierher ziehen.</span>
               <span className="paste-import-files-buttons">
@@ -344,6 +398,26 @@ export function PasteImportDialog({ onClose, near, initial, onOpenPlayers }: Pas
                 )}
               </div>
             )}
+            {(adding || addEmpty) && (
+              <div className="paste-import-add">
+                {adding && (
+                  <textarea
+                    ref={addField}
+                    className="input paste-import-add-field"
+                    placeholder={`Weiteren Text hier einfügen (${keyLabel('Strg+V')}) – er kommt zu den Einträgen dazu`}
+                    value=""
+                    onChange={() => undefined}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        e.stopPropagation();
+                        setAdding(false);
+                      }
+                    }}
+                  />
+                )}
+                {addEmpty && !adding && <span className="muted">Darin war kein Text zu finden – nichts dazugelegt.</span>}
+              </div>
+            )}
             <div className="paste-import-body">
               <EntryList
                 listRef={list}
@@ -363,6 +437,7 @@ export function PasteImportDialog({ onClose, near, initial, onOpenPlayers }: Pas
                   })
                 }
                 fileOf={bulk?.fileOf}
+                originOf={new Set(Object.values(originOf)).size > 1 ? originOf : undefined}
               />
               <div className="paste-import-detail">
                 <EntryEdit
@@ -425,6 +500,9 @@ export function PasteImportDialog({ onClose, near, initial, onOpenPlayers }: Pas
           </>
         ) : reviewing ? (
           <>
+            <button type="button" className={`btn${adding ? ' active' : ''}`} onClick={() => setAdding((v) => !v)}>
+              Weiteren Text dazulegen ({keyLabel('Strg+V')})
+            </button>
             <button
               type="button"
               className="btn paste-import-again"
@@ -470,6 +548,8 @@ function EntryList(props: {
   onToggleGroup?: (id: string) => void;
   /** Herkunft je Eintrag (Dateiname) beim Großimport. */
   fileOf?: Record<string, string> | undefined;
+  /** Herkunft je Eintrag im Sammelkorb („Einfügung 2“); nur, wenn mehr als einmal eingefügt wurde. */
+  originOf?: Record<string, string> | undefined;
 }) {
   const ws = useWorkspace();
   const pages = ws.all();
@@ -553,6 +633,7 @@ function EntryList(props: {
                 {subs > 0 ? ` mit ${subs} ${subs === 1 ? 'Merkmal' : 'Merkmalen'}` : ''} · {chosenTarget(set, choice, pages).label}
               </span>
               {props.fileOf?.[set.entryKey] && <span className="paste-row-meta">aus {props.fileOf[set.entryKey]}</span>}
+              {props.originOf?.[set.entryKey] && <span className="paste-row-meta">{props.originOf[set.entryKey]}</span>}
               {dup && (
                 <span className="paste-row-hint is-dup">
                   {choice?.onDuplicate === 'new' ? 'Gibt es schon – wird als neue Seite angelegt' : 'Gibt es schon – wird übersprungen'}
@@ -665,7 +746,7 @@ function EntryEdit(props: {
           {props.twin !== undefined && (
             <li>
               <Info size={13} />
-              <span>„{props.twin}“ steht in diesem Text schon einmal – beide werden angelegt, falls nicht abgewählt.</span>
+              <span>„{props.twin}“ steht weiter oben schon einmal – beide werden angelegt, falls nicht abgewählt.</span>
             </li>
           )}
           {hints.map((h, i) => (

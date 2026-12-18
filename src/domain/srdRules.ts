@@ -16,6 +16,7 @@ import {
 } from './srdFormat';
 import { srdPageHash, untouchedSinceImport, type SrdSnapshot } from './srdImport';
 import { srdItemRule } from './srdItems';
+import { SRD_SUPERSEDED } from './srdSuperseded';
 import type { DocNode, Page } from './types';
 
 /** Ein Regelbaustein für eine Seite der Übernahme. */
@@ -230,7 +231,14 @@ function patchMulticlass(nodes: readonly DocNode[], wanted: readonly SrdRuleBloc
  * ein Baustein Feld für Feld genau so in der Kampagne, hat ihn niemand bearbeitet – dann bekommt er die neuen Wahlen und
  * Wirkungen aus dem Schnappschuss. Alles andere (auch selbst geänderte Bausteine, Text, Titel) bleibt unverändert.
  */
-const SUPERSEDED: Record<string, { effects: unknown[]; choices: unknown[] }> = {
+type RuleParts = { effects: unknown[]; choices: unknown[] };
+/**
+ * Frühere Fassung von Hand: fest oder abgeleitet – aus der heutigen (`fresh`) bzw. aus den gemerkten früheren Ständen
+ * (`earlier`, srdSuperseded.ts, ältester zuerst; lange Optionslisten, in denen sich nur einzelne Optionen änderten).
+ * Die gemerkten Stände aus srdSuperseded.ts gelten zusätzlich (supersededOf).
+ */
+type HandSuperseded = RuleParts | ((fresh: RuleParts, earlier: readonly RuleParts[]) => RuleParts | null);
+const SUPERSEDED: Record<string, HandSuperseded> = {
   // Wachsam: Übungsbonus auf die Initiative (bis 0.1.24 nur ein Hinweis).
   [srdRuleBlockId(srdPageId('srd-5.2.1:feats:alert'))]: { effects: [{ t: 'note', text: 'Übungsbonus auf die Initiative.' }], choices: [] },
   // Bogenschießen: +2 auf Fernkampfangriffe (bis 0.1.24 nur ein Hinweis).
@@ -255,7 +263,51 @@ const SUPERSEDED: Record<string, { effects: unknown[]; choices: unknown[] }> = {
     ],
     choices: [],
   },
+  // Kletteraffe: Kletterbewegung gleich der Bewegungsrate (bis 0.1.26 leer).
+  [srdRuleBlockId(srdPageId('srd-5.2.1:classes:rogue/thief/second-story-work'))]: { effects: [], choices: [] },
+  // Vagabund: Klettern und Schwimmen gleich der Bewegungsrate (bis 0.1.26 nur ein Hinweis).
+  [srdRuleBlockId(srdPageId('srd-5.2.1:classes:ranger/roving'))]: {
+    effects: [{ t: 'speed', mode: 'walk', meters: 3, op: 'add' }, { t: 'note', text: 'Klettern und Schwimmen so schnell wie die Bewegungsrate; nicht in schwerer Rüstung.' }],
+    choices: [],
+  },
+  // Schauerliche Anrufungen: bis 0.1.26 hatte keine Möglichkeit Wirkungen; danach Gabe der Tiefen mit Schwimmbewegung
+  // (der gemerkte Stand in srdSuperseded.ts), heute auch Hexensicht, Teufelssicht, Pakt der Kette … (P2).
+  [srdRuleBlockId(srdPageId('srd-5.2.1:classes:warlock/eldritch-invocations'))]: (_fresh, earlier) =>
+    earlier[0] ? { effects: earlier[0].effects, choices: optionWithout(earlier[0].choices, 'gabe-der-tiefen') } : null,
+  // Zauberwirken des Magiers: Wahl „Zauberbuch“ nach der Spalte Zauberbuch (bis 0.1.21 nur Zaubertricks und vorbereitete
+  // Zauber). Die Spalte selbst ergänzt patchLevelColumns im Stufen-Block der Klasse.
+  [srdRuleBlockId(srdPageId('srd-5.2.1:classes:wizard/spellcasting'))]: (fresh) => ({
+    effects: fresh.effects,
+    choices: fresh.choices.filter((c) => !(isObj(c) && c['id'] === 'spellbook')),
+  }),
 };
+
+/** Alle früheren Fassungen eines Bausteins: von Hand (SUPERSEDED) und gemerkt (srdSuperseded.ts). */
+function supersededOf(b: SrdRuleBlockOut, srdKey: string | undefined): RuleParts[] {
+  const fresh: RuleParts = { effects: b.rule.effects as unknown[], choices: b.rule.choices as unknown[] };
+  const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
+  const earlier = (srdKey ? SRD_SUPERSEDED[srdKey] ?? [] : []).map((x) => {
+    // Gemerkte Stände sind in SRD-Kennungen: wie bei der Übernahme auf Seiten abbilden (Verweise, Spalten) und
+    // wiederbeleben, damit sie Feld für Feld so aussehen wie der damals eingefügte Baustein.
+    const mapped = mapRefs(copy(x)) as RuleParts;
+    const revived = reviveRuleBlock({ ...copy(b.rule), effects: mapped.effects, choices: mapped.choices });
+    return revived ? { effects: revived.effects as unknown[], choices: revived.choices as unknown[] } : mapped;
+  });
+  const hand = SUPERSEDED[b.blockId];
+  const out = [...earlier];
+  const own = hand === undefined ? null : typeof hand === 'function' ? hand(copy(fresh), copy(earlier)) : hand;
+  if (own) out.unshift(own);
+  return out;
+}
+
+/** Wahlen mit der Möglichkeit `optionId` ohne Wirkungen (frühere Fassung). */
+function optionWithout(choices: unknown[], optionId: string): unknown[] {
+  return choices.map((c) => {
+    if (!isObj(c) || !isObj(c['from']) || !Array.isArray(c['from']['options'])) return c;
+    const options = c['from']['options'].map((o: unknown) => (isObj(o) && o['id'] === optionId ? { ...o, effects: [] } : o));
+    return { ...c, from: { ...c['from'], options } };
+  });
+}
 
 /** Gleich als JSON-Wert (Reihenfolge der Schlüssel egal). */
 function sameJson(a: unknown, b: unknown): boolean {
@@ -270,29 +322,78 @@ function sameJson(a: unknown, b: unknown): boolean {
 }
 
 /**
- * Unbearbeitete Bausteine in früher ausgelieferter Fassung (SUPERSEDED) bekommen Wahlen und Wirkungen aus dem
- * Schnappschuss. Rein; liefert die neuen Knoten und die Kennungen der ergänzten Blöcke.
+ * Ein leerer früherer Stand, nach dem noch ein gefüllter kam: ein leerer Baustein kann dann auch einer sein, den der
+ * Spielleiter selbst geleert hat (Hausregel) – nur auf einer unveränderten Seite gilt er als unbearbeitet.
  */
-function patchSuperseded(nodes: readonly DocNode[], wanted: readonly SrdRuleBlockOut[]): { nodes: DocNode[]; patched: string[] } {
+function emptyBeforeFilled(old: readonly RuleParts[], i: number): boolean {
+  const empty = (x: RuleParts) => !x.effects.length && !x.choices.length;
+  return empty(old[i]!) && old.slice(i + 1).some((x) => !empty(x));
+}
+
+/**
+ * Unbearbeitete Bausteine in früher ausgelieferter Fassung (SUPERSEDED, srdSuperseded.ts) bekommen Wahlen und Wirkungen
+ * aus dem Schnappschuss. Rein; liefert die neuen Knoten und die Kennungen der ergänzten Blöcke.
+ */
+function patchSuperseded(nodes: readonly DocNode[], wanted: readonly SrdRuleBlockOut[], srdKeyOf: (b: SrdRuleBlockOut) => string | undefined, untouched: boolean): { nodes: DocNode[]; patched: string[] } {
   const patched: string[] = [];
-  const byId = new Map(wanted.filter((b) => SUPERSEDED[b.blockId] !== undefined).map((b) => [b.blockId, b.rule]));
+  const byId = new Map<string, { src: SrdRuleBlockOut; old: RuleParts[] }>();
+  for (const b of wanted) {
+    const old = supersededOf(b, srdKeyOf(b));
+    if (old.length) byId.set(b.blockId, { src: b, old });
+  }
   if (!byId.size) return { nodes: [...nodes], patched };
   const visit = (n: DocNode): DocNode => {
     const data = n.type === 'wwBlock' ? n.attrs?.['data'] : undefined;
     if (isObj(data) && data['kind'] === 'rule' && typeof data['id'] === 'string' && isObj(data['rule'])) {
       const rule = data['rule'];
-      const old = SUPERSEDED[data['id']];
-      const src = byId.get(data['id']);
-      const fresh = src ? { effects: src.effects, choices: src.choices } : null;
+      const hit = byId.get(data['id']);
+      const fresh = hit ? { effects: hit.src.rule.effects as unknown[], choices: hit.src.rule.choices as unknown[] } : null;
       if (
-        old && src && fresh && rule['variant'] === src.variant &&
-        sameJson(rule['effects'] ?? [], old.effects) && sameJson(rule['choices'] ?? [], old.choices) &&
-        !sameJson(fresh, old)
+        hit && fresh && rule['variant'] === hit.src.rule.variant && !sameJson({ effects: rule['effects'] ?? [], choices: rule['choices'] ?? [] }, fresh) &&
+        hit.old.some((old, i) => sameJson(rule['effects'] ?? [], old.effects) && sameJson(rule['choices'] ?? [], old.choices) && (untouched || !emptyBeforeFilled(hit.old, i)))
       ) {
         patched.push(data['id']);
         const copy = JSON.parse(JSON.stringify(fresh)) as { effects: unknown; choices: unknown };
         return { ...n, attrs: { ...n.attrs, data: { ...data, rule: { ...rule, effects: copy.effects, choices: copy.choices } } } };
       }
+    }
+    return n.content ? { ...n, content: n.content.map(visit) } : n;
+  };
+  const out = nodes.map(visit);
+  return { nodes: patched.length ? out : [...nodes], patched };
+}
+
+/**
+ * Spalten, die der Datenstand nachträglich bekam (Zauberbuch des Magiers): fehlen sie im Stufen-Block der Klasse, werden
+ * Spalte und ihre Zahlen angehängt – alle anderen Spalten, Zeilen und Werte bleiben, wie sie sind (auch eigene).
+ */
+const ADDED_COLUMNS = ['spellbook'];
+function patchLevelColumns(nodes: readonly DocNode[], entry: SrdEntry | undefined, pageId: string): { nodes: DocNode[]; patched: string[] } {
+  const patched: string[] = [];
+  if (entry?.category !== 'classes') return { nodes: [...nodes], patched };
+  const cols = entry.table.columns.filter((c) => ADDED_COLUMNS.includes(c.key) && c.type === 'number');
+  if (!cols.length) return { nodes: [...nodes], patched };
+  const blockId = `${pageId}-levels`;
+  const visit = (n: DocNode): DocNode => {
+    const data = n.type === 'wwBlock' ? n.attrs?.['data'] : undefined;
+    if (isObj(data) && data['kind'] === 'levels' && data['id'] === blockId && isObj(data['levels']) && Array.isArray(data['levels']['columns']) && Array.isArray(data['levels']['rows'])) {
+      const levels = data['levels'];
+      const columns = levels['columns'] as unknown[];
+      const have = new Set(columns.map((c) => (isObj(c) ? c['id'] : null)));
+      const add = cols.filter((c) => !have.has(srdColumnId(c.key)));
+      if (!add.length) return n;
+      const rows = (levels['rows'] as unknown[]).map((r) => {
+        if (!isObj(r) || typeof r['level'] !== 'number' || !isObj(r['cells'])) return r;
+        const src = entry.table.rows.find((x) => x.level === r['level']);
+        const cells: Record<string, unknown> = { ...r['cells'] };
+        for (const c of add) {
+          const v = src?.cells[c.key];
+          if (typeof v === 'number' && cells[srdColumnId(c.key)] === undefined) cells[srdColumnId(c.key)] = v;
+        }
+        return { ...r, cells };
+      });
+      patched.push(blockId);
+      return { ...n, attrs: { ...n.attrs, data: { ...data, levels: { ...levels, columns: [...columns, ...add.map((c) => ({ id: srdColumnId(c.key), name: c.name, type: c.type }))], rows } } } };
     }
     return n.content ? { ...n, content: n.content.map(visit) } : n;
   };
@@ -342,8 +443,20 @@ const isTraitPara = (n: DocNode, name: string): boolean => {
  */
 export function planRuleBackfill(pages: readonly Page[], snapshot: SrdSnapshot, structure: SrdStructure | null, now: number): RuleBackfillItem[] {
   const wanted = new Map<string, SrdRuleBlockOut[]>();
+  /** Blockkennung → Schlüssel in srdSuperseded.ts (SRD-Kennung, bei Merkmalen einer Spezies mit „#<slug>“). */
+  const srdKeys = new Map<string, string>();
+  const entries = new Map<string, SrdEntry>();
   const push = (b: SrdRuleBlockOut) => wanted.set(b.pageId, [...(wanted.get(b.pageId) ?? []), b]);
-  for (const cat of SRD_CATEGORIES) for (const e of (snapshot[cat]?.entries ?? []) as SrdEntry[]) srdRuleBlocks(e).forEach(push);
+  for (const cat of SRD_CATEGORIES)
+    for (const e of (snapshot[cat]?.entries ?? []) as SrdEntry[]) {
+      entries.set(srdPageId(e.id), e);
+      const ids = [e.id, ...(e.category === 'classes' ? [...e.features.map((f) => f.id), ...e.subclasses.flatMap((s) => [s.id, ...s.features.map((f) => f.id)])] : [])];
+      for (const id of ids) srdKeys.set(srdRuleBlockId(srdPageId(id)), id);
+      for (const b of srdRuleBlocks(e)) {
+        if (b.slug !== undefined) srdKeys.set(b.blockId, `${e.id}#${b.slug}`);
+        push(b);
+      }
+    }
   for (const t of structure?.templates ?? []) {
     const b = srdTemplateRuleBlock(t);
     if (b) push(b);
@@ -357,9 +470,10 @@ export function planRuleBackfill(pages: readonly Page[], snapshot: SrdSnapshot, 
     const embedded = (b: SrdRuleBlockOut) => b.slug !== undefined;
     const missing = list.filter((b) => !have.ids.has(b.blockId) && (embedded(b) || !have.variants.has(b.rule.variant)));
     const mc = patchMulticlass(p.content.content ?? [], list);
-    const sup = patchSuperseded(mc.nodes, list);
-    if (!missing.length && !mc.patched.length && !sup.patched.length) continue;
-    const nodes = sup.nodes;
+    const sup = patchSuperseded(mc.nodes, list, (b) => srdKeys.get(b.blockId), untouchedSinceImport(p));
+    const cols = patchLevelColumns(sup.nodes, entries.get(srdPageId(p.origin.id)), srdPageId(p.origin.id));
+    if (!missing.length && !mc.patched.length && !sup.patched.length && !cols.patched.length) continue;
+    const nodes = cols.nodes;
     const statsId = `${srdPageId(p.origin.id)}-stats`;
     let at = nodes.findIndex((n) => containsBlock(n, statsId)) + 1;
     for (const b of missing.filter((x) => !embedded(x))) nodes.splice(at++, 0, ruleBlockNode(b));
@@ -376,7 +490,7 @@ export function planRuleBackfill(pages: readonly Page[], snapshot: SrdSnapshot, 
     const untouched = untouchedSinceImport(p);
     const page: Page = { ...p, content: { ...p.content, content: nodes }, updatedAt: now };
     if (untouched && p.origin) page.origin = { ...p.origin, hash: srdPageHash(page) };
-    out.push({ pageId: p.id, title: p.title, page, added: missing.map((b) => b.blockId), patched: [...mc.patched, ...sup.patched] });
+    out.push({ pageId: p.id, title: p.title, page, added: missing.map((b) => b.blockId), patched: [...mc.patched, ...sup.patched, ...cols.patched] });
   }
   return out;
 }

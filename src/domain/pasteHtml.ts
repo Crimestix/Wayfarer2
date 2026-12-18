@@ -563,26 +563,63 @@ const PAGE_NOISE_ROLES = new Set(['navigation', 'banner', 'contentinfo', 'comple
 const PAGE_NOISE_WORDS = new Set([
   'nav', 'navbar', 'navigation', 'menu', 'menus', 'footer', 'breadcrumb', 'breadcrumbs', 'sidebar', 'cookie', 'cookies',
   'share', 'social', 'ad', 'ads', 'advert', 'advertisement', 'comment', 'comments', 'newsletter', 'popup', 'modal',
+  'pager', 'pagination', 'prev', 'previous',
 ]);
+/**
+ * Im Inhalt selbst (in `<main>` bzw. in eingefügtem Text) sind Randkästen Regeltext (D&D Beyond: `<aside
+ * class="…-sidebar">`): dort fallen nur Menüs, Brotkrumen, Blättern und Fußzeilen weg.
+ */
+const CONTENT_KEEP_TAGS = new Set(['aside']);
+const CONTENT_KEEP_ROLES = new Set(['complementary']);
+const CONTENT_KEEP_WORDS = new Set(['sidebar', 'comment', 'comments']);
 /** Tags, deren Text als Inhalt zählt (für die dichteste Stelle). */
 const CONTENT_TAGS = new Set(['p', 'li', 'td', 'th', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'dd', 'pre']);
 
-function isPageNoise(node: Extract<PasteHtmlNode, { t: 'el' }>): boolean {
-  if (PAGE_NOISE_TAGS.has(node.tag)) return true;
-  if (PAGE_NOISE_ROLES.has((node.attrs.role ?? '').toLowerCase())) return true;
+/** „Inhalt“: in `<main>` bzw. Zwischenablage (Randkästen bleiben); „Seite“: der Rahmen einer ganzen Webseite. */
+type NoiseScope = 'page' | 'content';
+
+function isPageNoise(node: Extract<PasteHtmlNode, { t: 'el' }>, scope: NoiseScope): boolean {
+  if (PAGE_NOISE_TAGS.has(node.tag) && !(scope === 'content' && CONTENT_KEEP_TAGS.has(node.tag))) return true;
+  const role = (node.attrs.role ?? '').toLowerCase();
+  if (PAGE_NOISE_ROLES.has(role) && !(scope === 'content' && CONTENT_KEEP_ROLES.has(role))) return true;
   // Überschriften und ihre Gruppen nie nach Klassen (D&D Beyond: „subitems-list-details-header“).
   if (node.tag in HEADINGS || node.tag === 'hgroup' || node.tag === 'table' || CONTENT_TAGS.has(node.tag)) return false;
-  return (node.attrs.class ?? '').split(/\s+/).some((cls) => cls !== '' && cls.toLowerCase().split(/[-_]+/).some((w) => PAGE_NOISE_WORDS.has(w)));
+  if (isPrevNext(node)) return true;
+  return (node.attrs.class ?? '').split(/\s+/).some((cls) => cls !== '' && cls.toLowerCase().split(/[-_]+/).some((w) => PAGE_NOISE_WORDS.has(w) && !(scope === 'content' && CONTENT_KEEP_WORDS.has(w))));
+}
+
+const PREV_NEXT = /^(?:[«‹←<]\s*)?(?:previous|prev|next|zurück|weiter|vorherige[rs]?|nächste[rs]?)\b/iu;
+
+/** Nur Verweise, deren Text mit „Previous“/„Next“ („Zurück“/„Weiter“) beginnt – die Blätterleiste unter einem Kapitel. */
+function isPrevNext(node: Extract<PasteHtmlNode, { t: 'el' }>): boolean {
+  const links: string[] = [];
+  let loose = false;
+  const visit = (n: PasteHtmlNode, inLink: boolean): void => {
+    if (loose) return;
+    if (n.t === 'text') {
+      if (!inLink && n.text.replace(/[\s|·•»«›‹→←]+/gu, '') !== '') loose = true;
+      return;
+    }
+    if (n.tag === 'a' && !inLink) {
+      links.push(htmlPlainText(n).trim());
+      n.children.forEach((c) => visit(c, true));
+      return;
+    }
+    n.children.forEach((c) => visit(c, inLink));
+  };
+  visit(node, false);
+  if (loose || !links.length || links.length > 4) return false;
+  return links.every((t) => t.length <= 120) && links.some((t) => PREV_NEXT.test(t));
 }
 
 const hasHeading = (n: PasteHtmlNode): boolean => n.t === 'el' && (n.tag === 'h1' || n.tag === 'h2' || n.tag === 'h3' || n.children.some(hasHeading));
 
-function stripNoise(node: PasteHtmlNode): PasteHtmlNode | null {
+function stripNoise(node: PasteHtmlNode, scope: NoiseScope): PasteHtmlNode | null {
   if (node.t === 'text') return node;
-  if (isPageNoise(node)) return null;
+  if (isPageNoise(node, scope)) return null;
   // Kopf der Seite ohne eigene Überschrift (Logo, Anmelden …) fällt weg; ein Kopf mit dem Titel bleibt.
   if (node.tag === 'header' && !hasHeading(node)) return null;
-  const children = node.children.map(stripNoise).filter((c): c is PasteHtmlNode => c !== null);
+  const children = node.children.map((c) => stripNoise(c, scope)).filter((c): c is PasteHtmlNode => c !== null);
   return { ...node, children };
 }
 
@@ -605,16 +642,18 @@ function findMain(node: PasteHtmlNode): PasteHtmlNode | null {
   return null;
 }
 
+const EMPTY_BODY: PasteHtmlNode = { t: 'el', tag: 'body', attrs: {}, children: [] };
+
 /**
  * Ganze gespeicherte Webseite (Strg+S) → nur der Inhalt: `<main>` bzw. `role="main"`, sonst die tiefste Stelle, die
  * noch fast allen Inhaltstext hält (≥ 80 %), z. B. das eine `<article>`. Menüs, Randspalten, Fußzeilen, Formulare,
- * Rollen wie `navigation` und Rahmen-Klassen („site-nav“, „cookie-banner“) fallen weg. Für eingefügten Text aus der
- * Zwischenablage gilt das nicht (dort ist schon nur das Markierte drin). Rein.
+ * Rollen wie `navigation`, die Blätterleiste („Previous“/„Next“) und Rahmen-Klassen („site-nav“, „cookie-banner“)
+ * fallen weg; Randkästen in `<main>` bleiben (Regeltext). Rein.
  */
 export function htmlMainContent(root: PasteHtmlNode): PasteHtmlNode {
-  const cleaned = stripNoise(root) ?? { t: 'el', tag: 'body', attrs: {}, children: [] };
-  const main = findMain(cleaned);
-  if (main) return main;
+  const main = findMain(root);
+  if (main) return stripNoise(main, 'content') ?? EMPTY_BODY;
+  const cleaned = stripNoise(root, 'page') ?? EMPTY_BODY;
   let cur = cleaned;
   for (;;) {
     if (cur.t === 'text') return cur;
@@ -624,4 +663,14 @@ export function htmlMainContent(root: PasteHtmlNode): PasteHtmlNode {
     if (!next || next.t === 'text' || CONTENT_TAGS.has(next.tag)) return cur;
     cur = next;
   }
+}
+
+/**
+ * Eingefügtes HTML (Zwischenablage). Mit Strg+A markiert, steht die ganze Seite darin – dann gilt wie beim Großimport
+ * nur `<main>` bzw. `role="main"`. Sonst (echte Teilauswahl) wird nicht abgestiegen: es fallen nur Kopfmenü,
+ * Brotkrumen, Blätterleiste und Fußzeile weg, Randkästen bleiben. Rein.
+ */
+export function htmlClipContent(root: PasteHtmlNode): PasteHtmlNode {
+  const main = findMain(root);
+  return stripNoise(main ?? root, 'content') ?? EMPTY_BODY;
 }

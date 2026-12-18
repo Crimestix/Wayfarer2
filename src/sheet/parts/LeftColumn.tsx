@@ -7,7 +7,8 @@ import './LeftColumn.css';
 import { useState } from 'react';
 import { d20Expr, proficiencyGroups, rollLabel, saveNotesFor } from '../../domain/sheetTop';
 import { StatGrid } from '../StatGrid';
-import { ProfDot } from './common';
+import { AdvMark, ProfDot } from './common';
+import { rollAdvantage } from '../../domain/sheet';
 import type { PartProps } from './types';
 
 export function LeftColumn({ s }: PartProps) {
@@ -27,12 +28,17 @@ export function LeftColumn({ s }: PartProps) {
           <ul className="cs-saves">
             {m.saves.map((a) => {
               const expr = d20Expr(a.save?.text, pen);
+              const { adv, suffix } = rollAdvantage(a.saveAdv, play.conditions.active, 'save', a.key);
+              const title = [a.save?.hint, ...(a.saveNotes ?? [])].filter(Boolean).join(' · ') || undefined;
               return (
-                <li key={a.key} className="cs-save" title={a.save?.hint}>
+                <li key={a.key} className="cs-save" title={title}>
                   <ProfDot prof={a.saveProf} readOnly={readOnly} onToggle={s.commit} name={`Rettungswurf ${a.label}`} />
-                  <span className="cs-save-name">{a.short}</span>
+                  <span className="cs-save-name">
+                    {a.short}
+                    <AdvMark marks={a.saveAdv} />
+                  </span>
                   {expr ? (
-                    <button type="button" className="cs-row-value cs-rollable" title={`Rettungswurf ${a.label} würfeln`} onClick={() => s.roll(rollLabel(`Rettungswurf ${a.label}`, pen), expr)}>
+                    <button type="button" className="cs-row-value cs-rollable" title={`Rettungswurf ${a.label} würfeln`} onClick={() => s.roll(rollLabel(`Rettungswurf ${a.label}${suffix}`, pen), expr, adv)}>
                       {a.save?.text}
                     </button>
                   ) : (
@@ -62,6 +68,20 @@ export function LeftColumn({ s }: PartProps) {
               ))}
             </ul>
           )}
+        </>
+      )}
+
+      {m.rollNotes.length > 0 && (
+        <>
+          <h3 className="cs-h">Würfe</h3>
+          <ul className="cs-save-notes">
+            {m.rollNotes.map((n) => (
+              <li key={`${n.label}|${n.text}|${n.source}`}>
+                <span className="cs-save-tag">{n.label}</span> {n.text}
+                {n.source && <span className="cs-muted"> · {n.source}</span>}
+              </li>
+            ))}
+          </ul>
         </>
       )}
 

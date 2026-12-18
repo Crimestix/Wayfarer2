@@ -5,7 +5,8 @@
  * überschreiben. Gerechnet wird in domain/sheet und domain/sheetTop; hier wird nur gezeigt und weitergereicht.
  */
 import { useEffect, useState } from 'react';
-import { damageChanges, deathChanges, deathSaveRollChanges, healChanges, hpSetChanges, parseAmount, stableChanges, tempHpChanges, type CharChanges, type DeathState, type HpState } from '../domain/sheet';
+import { hpTotalChanges } from '../domain/build';
+import { advantageText, damageChanges, deathChanges, plainAdvantage, deathSaveRollChanges, healChanges, hpSetChanges, parseAmount, stableChanges, tempHpChanges, type CharChanges, type DeathState, type HpState } from '../domain/sheet';
 import { rollDice } from '../domain/sheetPlay';
 import { derivedHpMax, hpAdjustChanges, hpMaxInfo, hpMaxOverrideChanges, hpPreview, parseSigned, signedText } from '../domain/sheetTop';
 import type { SheetCtx } from './parts/types';
@@ -113,12 +114,16 @@ export function DeathSaves({ s, hp, compact }: { s: SheetCtx; hp: HpState; compa
     return () => clearTimeout(t);
   }, [last]);
   const roll = () => {
-    const r = rollDice({ dice: [{ count: 1, sides: 20 }], bonus: 0 }, s.rand).total;
+    // Vorteil (Der Überlebende …): zwei W20, der höhere zählt.
+    const adv = plainAdvantage(m.deathAdv);
+    const a = rollDice({ dice: [{ count: 1, sides: 20 }], bonus: 0 }, s.rand).total;
+    const b = adv ? rollDice({ dice: [{ count: 1, sides: 20 }], bonus: 0 }, s.rand).total : a;
+    const r = Math.max(a, b);
     const pen = s.play.conditions.d20Penalty;
     const { changes, outcome } = deathSaveRollChanges(r, deathOf(s), hp, pen);
     s.commit(changes);
     const word = { success: 'Erfolg', failure: 'Fehlschlag', stable: 'stabil', dead: 'tot', revived: 'wieder bei 1 TP' }[outcome];
-    setLast(`W20: ${r}${pen > 0 && r > 1 && r < 20 ? ` − ${pen} = ${r - pen}` : ''} – ${word}`);
+    setLast(`${adv ? `W20 (Vorteil): ${a} | ${b} → ` : 'W20: '}${r}${pen > 0 && r > 1 && r < 20 ? ` − ${pen} = ${r - pen}` : ''} – ${word}`);
   };
   const dead = m.deathFail >= 3;
   return (
@@ -127,8 +132,8 @@ export function DeathSaves({ s, hp, compact }: { s: SheetCtx; hp: HpState; compa
       <DeathRow label="Fehlschläge" count={m.deathFail} danger readOnly={readOnly} onSet={(v) => s.commit(deathChanges('fail', v))} />
       <div className="cs-death-foot">
         {!readOnly && !dead && (
-          <button type="button" className="cs-btn" onClick={roll}>
-            Würfeln
+          <button type="button" className="cs-btn" onClick={roll} title={m.deathAdv ? advantageText(m.deathAdv) : undefined}>
+            {plainAdvantage(m.deathAdv) ? 'Würfeln (Vorteil)' : 'Würfeln'}
           </button>
         )}
         {!readOnly && (
@@ -172,11 +177,17 @@ export function HpEditor({ s }: { s: SheetCtx }) {
   const hp = m.hp;
   const [amount, setAmount] = useState('');
   const [crit, setCrit] = useState(false);
+  const [dropAsk, setDropAsk] = useState(false);
   if (!hp) return <p className="cs-muted">Die Feldliste hat keine Trefferpunkte.</p>;
   const n = parseAmount(amount) ?? 0;
   const pre = hpPreview(hp, n);
   const { base, rule, adjust } = hpMaxInfo(hp, derivedHpMax(s.derived?.values, hp.field.id));
   const ruleWith = rule === null ? null : Math.max(1, rule + adjust);
+  // TP-Höchstwert insgesamt (Charakterbau): eine eigene Höchstzahl lässt sich als Regelwert merken.
+  const ht = s.derived?.hpTotal ?? null;
+  // Nur eine eigene Höchstzahl über der Regel wird angeboten: eine darunter ist meist der alte Wert eines verletzten
+  // Vorrats nach dem Aufstieg (er behält seine Höchstzahl, withHpFollow) – sie festzuschreiben verlöre die neuen Stufen.
+  const offerOwn = !readOnly && ht !== null && base !== null && rule !== null && base > rule;
   const setNum = (key: 'cur' | 'max') => (raw: string) => {
     const v = parseAmount(raw);
     if (v !== null) s.commit(key === 'max' ? hpMaxOverrideChanges(hp, v) : hpSetChanges(hp, { cur: v }));
@@ -277,6 +288,39 @@ export function HpEditor({ s }: { s: SheetCtx }) {
               </button>
             )}
           </div>
+          {ht && (ht.total || offerOwn) && (
+            <div className="cs-hpe-total">
+              {ht.total && <span className="cs-muted">Insgesamt eingetragen für Stufe {ht.total.upTo}: {ht.total.max}</span>}
+              {offerOwn && base !== null && (
+                <button type="button" className="cs-link" onClick={() => s.commit(hpTotalChanges(s.entries, base, ht.bonus))} title="Die eigene Höchstzahl als TP-Höchstwert insgesamt merken: spätere Stufen kommen mit Wurf dazu">
+                  Eigene {base} als Höchstwert für Stufe {ht.level} übernehmen
+                </button>
+              )}
+              {!readOnly && ht.total && !dropAsk && (
+                <button type="button" className="cs-link" onClick={() => setDropAsk(true)} title="Die gespeicherten Einzelwürfe gelten wieder">
+                  Zurück zu den Einzelwürfen
+                </button>
+              )}
+              {!readOnly && ht.total && dropAsk && (
+                <span className="cs-hpe-confirm">
+                  <span className="cs-muted">{ht.total.max} entfernen? Es gelten wieder die Einzelwürfe.</span>
+                  <button
+                    type="button"
+                    className="cs-link cs-danger-text"
+                    onClick={() => {
+                      s.commit(hpTotalChanges(s.entries, null));
+                      setDropAsk(false);
+                    }}
+                  >
+                    Entfernen
+                  </button>
+                  <button type="button" className="cs-link" onClick={() => setDropAsk(false)}>
+                    Behalten
+                  </button>
+                </span>
+              )}
+            </div>
+          )}
           <p className="cs-muted cs-hpe-note">„Höchst“ oben überschreibt die Höchstzahl; die Anpassung (z. B. durch einen Zauber) kommt auf die geltende Höchstzahl und bleibt stehen, bis sie wieder 0 ist.</p>
         </>
       )}

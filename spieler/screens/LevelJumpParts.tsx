@@ -18,6 +18,7 @@ import { entriesUpTo, levelUpClassOptions, rollHitDie } from '../../src/domain/l
 import { addClassAlloc, allocRows, jumpAlloc, jumpRolls, keepRolls, levelJumpChanges, setAllocCount, setJumpTotal, type HpRow, type JumpRolls, type LevelRange } from '../../src/domain/levelJump';
 import type { RulesLookup } from '../../src/domain/rulesPackage';
 import type { CharChanges } from '../../src/domain/sheet';
+import { SheetInput } from '../../src/sheet/SheetInput';
 import { reducedMotion } from './BuildParts';
 
 /** Würfeln: so lange wechseln die Zahlen, in diesen Schritten (Vertrag F0: etwa 400 ms, 60–80 ms). */
@@ -34,7 +35,7 @@ const keptRolls = new Map<string, JumpRolls>();
 
 /**
  * „Stufe 3 → [7 ▾]“ (Aufstieg) bzw. „Stufe [7 ▾]“ (Neubau), darunter je Klasse „Kämpfer 3 → 5 [– +]“ und
- * „+ Klasse hinzufügen“. Bietet nur Stufen bis `range.max` an, darunter ruhig der Grund (`limitText`).
+ * „+ Klasse hinzufügen“. Bietet die Stufen bis `range.max` (20) an – der Spieler stellt sie selbst ein, wie bei D&D Beyond.
  */
 export function JumpEditor({
   lookup,
@@ -84,7 +85,6 @@ export function JumpEditor({
           ))}
         </select>
       </label>
-      {range.limitText && <p className="quiet lj-limit">{range.limitText}</p>}
 
       {showRows && (
         <ul className="lj-rows">
@@ -229,11 +229,26 @@ const signedPart = (n: number): string => (n >= 0 ? `+ ${n}` : `− ${-n}`);
  * „Alle würfeln (n)“ für die fehlenden. `onRoll` bekommt die Stufen (der Aufrufer würfelt mit hpRollAllChanges bzw.
  * schreibt mit hpRollChanges), `onSet` einen eingetippten Wurf (null = leeren).
  */
-export function HpList({ rows, onRoll, onSet, title = 'Trefferpunkte' }: { rows: readonly HpRow[]; onRoll: (levels: number[]) => void; onSet: (level: number, roll: number | null) => void; title?: string }) {
+/**
+ * TP-Höchstwert insgesamt (Wunsch 17. 12. 2026, wie „Trefferpunkte überschreiben“ bei D&D Beyond): statt der
+ * Einzelwürfe eine Zahl für die jetzige Stufe. `total` = der geltende (Ableitung `hp.total`), `level` = jetzige
+ * Charakterstufe, `current` = jetzige TP-Höchstzahl (Vorschlag beim Öffnen), `onTotal(null)` = zurück zu den Würfen.
+ */
+export interface HpTotalProps {
+  total: { max: number; upTo: number } | null;
+  level: number;
+  current: number;
+  onTotal: (max: number | null) => void;
+}
+
+export function HpList({ rows, onRoll, onSet, title = 'Trefferpunkte', total }: { rows: readonly HpRow[]; onRoll: (levels: number[]) => void; onSet: (level: number, roll: number | null) => void; title?: string; total?: HpTotalProps }) {
   const { faces, roll } = useRolling();
   // Bildschirmleser: nur eine Ansage mit den Ergebnissen, nie die rollenden Zahlen.
   const [said, setSaid] = useState<number[]>([]);
-  const missing = rows.filter((r) => r.roll === null && r.die > 0);
+  const [asking, setAsking] = useState(false);
+  // Stufen im eingetragenen Höchstwert brauchen keinen Wurf und stehen nicht in der Liste.
+  const shown = rows.filter((r) => !r.covered);
+  const missing = shown.filter((r) => r.roll === null && r.die > 0);
   const rollRows = (list: readonly HpRow[]) => {
     onRoll(list.map((r) => r.level));
     setSaid(list.map((r) => r.level));
@@ -242,11 +257,14 @@ export function HpList({ rows, onRoll, onSet, title = 'Trefferpunkte' }: { rows:
   const rolling = Object.keys(faces).length > 0;
   const announce = rolling
     ? ''
-    : rows
+    : shown
         .filter((r) => said.includes(r.level) && r.roll !== null && r.base !== null)
         .map((r) => `Stufe ${r.level}: ${r.roll} ${signedPart(r.con)} = ${r.base}`)
         .join('; ');
   if (!rows.length) return null;
+  // Der Kasten „insgesamt“ steht da, wenn ein Wert Stufen dieser Liste abdeckt oder der Spieler ihn öffnet.
+  const covers = total?.total !== null && total !== undefined && rows.some((r) => r.covered);
+  const box = total && (covers || asking);
   return (
     <section className="lj-hp">
       <div className="lj-hp-head">
@@ -259,15 +277,86 @@ export function HpList({ rows, onRoll, onSet, title = 'Trefferpunkte' }: { rows:
         )}
       </div>
       <p className="bw-summary">Je Stufe der Trefferwürfel der Klasse plus Konstitutionsmodifikator, mindestens 1. Würfle hier oder trage deinen echten Wurf ein.</p>
+      {total && !box && (
+        <button type="button" className="text-btn lj-total-open" onClick={() => setAsking(true)}>
+          Würfe nicht mehr bekannt? TP-Höchstwert insgesamt eintragen
+        </button>
+      )}
+      {total && box && <HpTotalBox {...total} covers={covers} onClose={() => setAsking(false)} />}
       <p className="lj-sr" role="status">
         {announce}
       </p>
-      <ul className="lj-hp-list">
-        {rows.map((r) => (
-          <HpLine key={r.level} r={r} face={faces[r.level] ?? null} onRoll={() => rollRows([r])} onSet={(v) => onSet(r.level, v)} />
-        ))}
-      </ul>
+      {shown.length > 0 && (
+        <ul className="lj-hp-list">
+          {shown.map((r) => (
+            <HpLine key={r.level} r={r} face={faces[r.level] ?? null} onRoll={() => rollRows([r])} onSet={(v) => onSet(r.level, v)} />
+          ))}
+        </ul>
+      )}
     </section>
+  );
+}
+
+/**
+ * „TP-Höchstwert insgesamt auf Stufe 9: [74]“ – das Feld gilt immer für die jetzige Stufe (eine Zahl ersetzt die Würfe
+ * bis dorthin); ein früher eingetragener Wert einer niedrigeren Stufe steht nur als Hinweis darunter. Gespeichert beim
+ * Verlassen oder mit Enter. „Zurück zu den Einzelwürfen“ nur, wenn der Wert Stufen dieser Liste abdeckt, und erst nach
+ * Rückfrage (die Zahl ist danach weg, die Würfe bleiben); sonst schließt der Knopf nur.
+ */
+function HpTotalBox({ total, level, current, onTotal, onClose, covers }: HpTotalProps & { covers: boolean; onClose: () => void }) {
+  const [confirm, setConfirm] = useState(false);
+  const here = total !== null && total.upTo === level;
+  const value = here ? String(total.max) : '';
+  return (
+    <div className="lj-total anim-fold">
+      <label className="lj-total-row">
+        <span className="lj-total-label">TP-Höchstwert insgesamt auf Stufe {level}</span>
+        <SheetInput
+          className="lj-real lj-total-input"
+          value={value}
+          label={`TP-Höchstwert insgesamt auf Stufe ${level}`}
+          placeholder={current > 0 ? String(current) : 'Zahl'}
+          inputMode="numeric"
+          autoFocus={!here}
+          accept={(raw) => /^\s*\d{1,4}\s*$/.test(raw) && Number(raw) >= 1}
+          onCommit={(raw) => onTotal(Number(raw.trim()))}
+        />
+      </label>
+      <p className="quiet">
+        {total && !here
+          ? `Eingetragen ist ${total.max} für Stufe ${total.upTo}; die Stufen danach kommen mit ihrem Wurf dazu (jetzt ${current}). Eine Zahl hier gilt für Stufe ${level} und ersetzt auch die Würfe danach.`
+          : 'Deine höchsten TP, wie sie auf deinem bisherigen Bogen stehen – ersetzt die Würfe bis hierher. Spätere Stufen kommen mit Wurf dazu, eine höhere Konstitution zählt nach „Fertig“ wie gewohnt.'}
+      </p>
+      {total && covers ? (
+        confirm ? (
+          <p className="lj-total-confirm">
+            <span>Die eingetragenen {total.max} TP (Stufe {total.upTo}) entfernen? Es gelten wieder die Einzelwürfe.</span>
+            <button
+              type="button"
+              className="text-btn danger"
+              onClick={() => {
+                onTotal(null);
+                setConfirm(false);
+                onClose();
+              }}
+            >
+              Entfernen
+            </button>
+            <button type="button" className="text-btn" onClick={() => setConfirm(false)}>
+              Behalten
+            </button>
+          </p>
+        ) : (
+          <button type="button" className="text-btn" onClick={() => setConfirm(true)}>
+            Zurück zu den Einzelwürfen
+          </button>
+        )
+      ) : (
+        <button type="button" className="text-btn" onClick={onClose}>
+          Doch einzeln würfeln
+        </button>
+      )}
+    </div>
   );
 }
 

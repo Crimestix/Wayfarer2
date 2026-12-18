@@ -60,7 +60,7 @@ function world(castRule: RuleBlock = featureRule()): Page[] {
     pg(SUB, 'Funkenwächter', 'cls-k', 'rules', doc(ruleNode(`${SUB}-rule`, emptyRule('subclass')), levelsNode(`${SUB}-levels`, OLD_LEVELS), para('Erfundene Unterklasse.'))),
     pg(CAST, 'Spellcasting', SUB, 'rules', doc(
       ruleNode(`${CAST}-rule`, castRule),
-      para('You know two cantrips of your choice from the Wizard spell list. When you reach Fighter level 10, you learn one more Wizard cantrip of your choice.'),
+      para('You know two cantrips, picked from the Wizard spell list. At Fighter level 10, you learn one more Wizard cantrip of your choice.'),
       para('Intelligence is your spellcasting ability for these spells.'),
       SPELL_TABLE,
     )),

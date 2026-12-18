@@ -18,13 +18,13 @@ function featPage(id: string, title: string, body: PasteBlock[], rule: RuleBlock
 }
 
 const ruleOf = (p: Page): RuleBlock => {
-  const n = (p.content.content ?? []).find((x) => x.type === 'wwBlock');
+  const n = (p.content.content ?? []).find((x) => x.type === 'wwBlock' && (x.attrs?.['data'] as { kind?: unknown } | undefined)?.kind === 'rule');
   const d = reviveRuleBlockData(n?.attrs?.['data']);
   if (!d) throw new Error('Baustein fehlt');
   return d.rule;
 };
 
-const STURDY = [P({ text: 'Origin Feat', i: true }), P('Sturdy bones: your Hit Point maximum increases by an amount equal to twice your character level. Whenever you gain a level thereafter, your Hit Point maximum increases by an additional 2.')];
+const STURDY = [P({ text: 'Origin Feat', i: true }), P('Sturdy bones: your Hit Point maximum increases by an amount equal to twice your level. Whenever you gain a level thereafter, your Hit Point maximum increases by an additional 2.')];
 
 describe('docToPasteBlocks', () => {
   it('Rückweg von pasteBlocksToDoc: fett-kursives Etikett, Liste, Tabelle', () => {
@@ -50,7 +50,7 @@ describe('planPasteRefresh', () => {
   it('Vorhandenes und selbst Ergänztes bleibt; nur Fehlendes kommt dazu (Kennung „ability“ bleibt)', () => {
     const body = [
       P({ text: 'General Feat (Prerequisite: Level 4+)', i: true }),
-      P({ text: 'Ability Score Increase.', b: true, i: true }, ' Increase your Intelligence, Wisdom, or Charisma score by 1, to a maximum of 20.'),
+      P({ text: 'Ability Score Increase.', b: true, i: true }, ' Increase your Intelligence, Wisdom, or Charisma score by 1, up to a maximum of 20.'),
       P({ text: 'Focused Energy.', b: true, i: true }, ' Choose one of the following damage types: Acid, Cold, or Fire. Your focus bends that energy past every ward.'),
     ];
     const own = feat({
@@ -113,5 +113,37 @@ describe('planPasteRefresh', () => {
     const trash = featPage('f-trash', 'Sturdy Frame', STURDY, feat(), { deletedAt: 3 });
     const noRule = { ...featPage('f-none', 'Sturdy Frame', STURDY, feat()), content: { type: 'doc', content: pasteBlocksToDoc(STURDY) } };
     expect(planPasteRefresh([srd, trash, noRule], 5)).toEqual([]);
+  });
+});
+
+describe('planItemRefresh (früher eingefügte Gegenstände ohne Baustein)', () => {
+  const body = [P({ text: 'Wondrous Item, Uncommon', i: true }), P('While wearing these boots, you have Resistance to Cold damage.')];
+  const statsNode: DocNode = { type: 'wwBlock', attrs: { data: { id: 'g1-stats', kind: 'stats', stats: { title: '', def: null, fields: [], values: { 'srd521-f-item-category': 'Wundersamer Gegenstand', 'srd521-f-attunement': 'Nein' } } } } };
+  const itemPage = (id: string, head: DocNode[], extra: Partial<Page> = {}): Page => {
+    const p = newPage({ id, parentId: null, order: 0, now: 1, title: 'Frostwalker Boots', area: 'items' });
+    return { ...p, content: { type: 'doc', content: [...head, ...pasteBlocksToDoc(body)] }, ...extra };
+  };
+
+  it('Baustein kommt nach den Werten, Text bleibt; zweiter Lauf findet nichts', () => {
+    const page = itemPage('g1', [statsNode]);
+    const plan = planRulesRepair([page], 7).filter((x) => x.pageId === 'g1');
+    expect(plan).toHaveLength(1);
+    const after = plan[0]!.page.content.content!;
+    expect(after[0]).toEqual(statsNode);
+    expect(after[1]!.attrs?.['data']).toMatchObject({ kind: 'rule', id: 'g1-rule' });
+    expect(ruleOf(plan[0]!.page)).toEqual({ variant: 'item', needs: 'equipped', base: null, choices: [], effects: [{ t: 'resist', damage: ['cold'] }] });
+    expect(after.slice(2)).toEqual(page.content.content!.slice(1));
+    expect(planRulesRepair([plan[0]!.page], 8).filter((x) => x.pageId === 'g1')).toEqual([]);
+  });
+
+  it('Felder in der Seitenleiste reichen; mit vorhandenem Baustein, als Vorlage oder ohne Kategorie: nichts', () => {
+    const side = itemPage('g2', [], { blocks: [{ id: 'g2-fields', kind: 'fields', rows: [{ id: 'g2-f0', name: 'Kategorie', value: 'Wondrous Item' }, { id: 'g2-f1', name: 'Einstimmung', value: 'Ja (Requires Attunement)' }] }] });
+    const plan = planRulesRepair([side], 7).filter((x) => x.pageId === 'g2');
+    expect(plan).toHaveLength(1);
+    expect(ruleOf(plan[0]!.page)).toMatchObject({ variant: 'item', needs: 'attuned' });
+    const own = itemPage('g3', [statsNode, ruleNode('mein-baustein', { variant: 'item', needs: 'carried', base: null, choices: [], effects: [] })]);
+    expect(planRulesRepair([own], 7).filter((x) => x.pageId === 'g3')).toEqual([]);
+    expect(planRulesRepair([itemPage('g4', [statsNode], { isTemplate: true })], 7)).toEqual([]);
+    expect(planRulesRepair([itemPage('g5', [])], 7)).toEqual([]);
   });
 });

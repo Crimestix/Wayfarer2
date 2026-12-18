@@ -93,8 +93,14 @@ export type PasteHintCode =
   | 'fieldset-missing'
   /** Text, der zu keinem Eintrag gehört (vor dem ersten Titel), ist als eigene Seite erkannt. */
   | 'loose-text'
+  /** Abschnitt eines Kapitels (Überschrift höher als die Einträge davor) ist als eigene Seite erkannt. */
+  | 'section'
+  /** Der Eintrag ist fast nur eine Liste von Namen (Zauber- oder Gegenstandsliste) – kein ganzer Regeltext. */
+  | 'list-only'
   /** Markdown: Kommentare (Obsidian `%%…%%`, HTML `<!-- … -->`) – dort verborgen, oft private Notizen – nicht übernommen. */
-  | 'comment-dropped';
+  | 'comment-dropped'
+  /** Unterklasse im Aufbau der Regeln 2014 (Stufe 1/2 gilt ab 3, Merkmal doppelt zu 2024) – nur zur Kenntnis. */
+  | 'older-rules';
 
 export interface PasteHint {
   code: PasteHintCode;
@@ -248,7 +254,8 @@ export interface PasteSpellExtra {
 
 /** Ergebnis von inferRules: Kopf-Baustein, Teil-Bausteine, Werte und Hinweise. Nichts wird erfunden. */
 export interface PasteInference {
-  /** Kopf-Baustein (Klasse, Unterklasse, Spezies, Hintergrund, Talent); null bei Zauber, Gegenstand, Seite. */
+  /** Kopf-Baustein (Klasse, Unterklasse, Spezies, Hintergrund, Talent, Gegenstand); null bei Zauber, Seite, Trank,
+   * Schriftrolle und Gegenständen ohne Rechenbares. */
   head: InferredRule | null;
   /** Je Teil ein Fähigkeits-Baustein (nur, wenn mindestens Stufe oder eine Wirkung erkannt ist). */
   parts: InferredPart[];

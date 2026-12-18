@@ -11,6 +11,7 @@ import { choiceChanges, deriveCharacter } from './character';
 import { addLevelChanges, hpRollChanges, levelUpPlan, levelUpTarget, releaseChanges, undoLastLevelChanges, withHpFollow } from './levelUp';
 import {
   addClassAlloc,
+  addLevelsChanges,
   allocRows,
   buildLevelRange,
   hpRollAllChanges,
@@ -118,81 +119,89 @@ function klingeJump(e: CharEntries, base = 1): CharEntries {
   return apply(e, choiceChanges(choicePath(rules, e, ASI_FEAT, 'werte'), ['con', 'con']));
 }
 
-describe('Rahmen (levelUpRange)', () => {
-  it('ohne Freigabe: null; Freigabe 5 bei Stufe 3: base 3, from 4, max 5, limitText „bis Stufe 5 freigegeben“', () => {
+describe('Rahmen (levelUpRange): Stufe frei bis 20, ohne Freigabe', () => {
+  it('ohne Freigabe: base 3, from 4, max 20; eine alte Freigabe bleibt gespeichert, begrenzt aber nicht', () => {
     let e = up(up(hero(K), K, 6), K, 6);
-    expect(levelUpRange(e)).toBeNull();
+    expect(levelUpRange(e)).toEqual({ base: 3, from: 4, max: 20 });
     e = apply(e, releaseChanges(5));
-    expect(levelUpRange(e)).toEqual({ base: 3, from: 4, max: 5, released: 5, limitText: 'Der Spielleiter hat bis Stufe 5 freigegeben.' });
-    expect(levelUpRange(apply(e, releaseChanges(20)))?.limitText).toBeNull();
+    expect(e[B.release]?.v).toBe(5);
+    expect(levelUpRange(e)).toEqual({ base: 3, from: 4, max: 20 });
     expect(levelUpRange({})).toBeNull();
   });
 
-  it('Knopf im Kopf des Bogens nennt die Stufe, bis zu der der Assistent springt (Freigabe), nicht nur die nächste', () => {
+  it('Stufe 20 ohne fehlenden Wurf: nichts zu tun', () => {
+    let e = hero(K);
+    e = apply(e, levelJumpChanges(e, 1, [{ cls: K, count: 19 }], 20));
+    e = apply(e, hpRollAllChanges(rules, e, missingHpLevels(e), () => 0.5));
+    expect(levelUpRange(e)).toBeNull();
+    expect(levelUpTarget(e)).toBeNull();
+  });
+
+  it('Knopf im Kopf des Bogens nennt die nächste Stufe (nie „Stufe 20“), auch ohne Freigabe', () => {
     let e = up(up(hero(K), K, 6), K, 6);
-    expect(levelUpButtonTo(e, levelUpTarget(e))).toBeNull();
-    e = apply(e, releaseChanges(5));
     expect(levelUpTarget(e)).toBe(4);
-    expect(levelUpButtonTo(e, levelUpTarget(e))).toBe(5);
-    e = apply(e, releaseChanges(4));
     expect(levelUpButtonTo(e, levelUpTarget(e))).toBe(4);
+    e = apply(e, releaseChanges(2));
+    expect(levelUpButtonTo(e, levelUpTarget(e))).toBe(4);
+    expect(levelUpButtonTo(e, null)).toBeNull();
   });
 
-  it('vorhandene Stufe ohne Wurf (vom Spielleiter angelegt): from = diese Stufe, auch ohne Freigabe', () => {
+  it('vorhandene Stufe ohne Wurf (vom Spielleiter angelegt): from = diese Stufe', () => {
     const e = apply(up(hero(K), K, 6), { [B.level(3)]: { cls: K, hp: null } });
-    expect(levelUpRange(e)).toEqual({ base: 3, from: 3, max: 3, released: null, limitText: 'Weitere Stufen gibt der Spielleiter frei.' });
+    expect(levelUpRange(e)).toEqual({ base: 3, from: 3, max: 20 });
+    expect(levelUpButtonTo(e, levelUpTarget(e))).toBe(3);
   });
 
-  it('Freigabe 5 begrenzt Auswahl: setAllocCount kürzt auf room = 2, Summe nie über max', () => {
-    const e = up(up(hero(K, 5), K, 6), K, 6);
+  it('Verteilung: setAllocCount kürzt auf room, Summe nie über max', () => {
+    const e = up(up(hero(K), K, 6), K, 6);
     const r = levelUpRange(e)!;
     const room = r.max - r.base;
-    expect(room).toBe(2);
-    expect(setAllocCount([], K, 4, room)).toEqual([{ cls: K, count: 2 }]);
+    expect(room).toBe(17);
+    expect(setAllocCount([], K, 40, room)).toEqual([{ cls: K, count: 17 }]);
     // Nur diese Klasse wird gekürzt, nie eine andere.
-    expect(setAllocCount([{ cls: K, count: 1 }], R, 5, room)).toEqual([{ cls: K, count: 1 }, { cls: R, count: 1 }]);
-    expect(setAllocCount([{ cls: K, count: 2 }], R, 1, room)).toEqual([{ cls: K, count: 2 }]);
-    expect(setAllocCount([{ cls: K, count: 1 }, { cls: R, count: 1 }], K, 0, room)).toEqual([{ cls: R, count: 1 }]);
+    expect(setAllocCount([{ cls: K, count: 1 }], R, 5, 2)).toEqual([{ cls: K, count: 1 }, { cls: R, count: 1 }]);
+    expect(setAllocCount([{ cls: K, count: 2 }], R, 1, 2)).toEqual([{ cls: K, count: 2 }]);
+    expect(setAllocCount([{ cls: K, count: 1 }, { cls: R, count: 1 }], K, 0, 2)).toEqual([{ cls: R, count: 1 }]);
     // Auch levelJumpChanges schreibt nie über max.
-    const ch = levelJumpChanges(e, 3, [{ cls: K, count: 9 }], r.max);
-    expect(Object.keys(ch)).toEqual([B.level(4), B.level(5)]);
+    const ch = levelJumpChanges(e, 3, [{ cls: K, count: 30 }], r.max);
+    expect(Object.keys(ch)).toHaveLength(17);
+    expect(ch[B.level(20)]).toEqual({ cls: K, hp: null });
     // Auswahl „Stufe 3 → [n]“: mehr an die Hauptklasse, weniger von hinten.
     expect(setJumpTotal([{ cls: R, count: 1 }], K, 2, room)).toEqual([{ cls: K, count: 1 }, { cls: R, count: 1 }]);
     expect(setJumpTotal([{ cls: K, count: 1 }, { cls: R, count: 1 }], K, 1, room)).toEqual([{ cls: K, count: 1 }]);
-    expect(setJumpTotal([{ cls: K, count: 1 }], K, 7, room)).toEqual([{ cls: K, count: 2 }]);
+    expect(setJumpTotal([{ cls: K, count: 1 }], K, 9, room)).toEqual([{ cls: K, count: 9 }]);
     // „+ Klasse hinzufügen“ geht immer: ist kein Platz mehr, gibt die zuletzt dazugekommene Klasse eine Stufe ab.
-    expect(addClassAlloc([{ cls: K, count: 1 }], R, room)).toEqual([{ cls: K, count: 1 }, { cls: R, count: 1 }]);
-    expect(addClassAlloc([{ cls: K, count: 2 }], R, room)).toEqual([{ cls: K, count: 1 }, { cls: R, count: 1 }]);
+    expect(addClassAlloc([{ cls: K, count: 1 }], R, 2)).toEqual([{ cls: K, count: 1 }, { cls: R, count: 1 }]);
+    expect(addClassAlloc([{ cls: K, count: 2 }], R, 2)).toEqual([{ cls: K, count: 1 }, { cls: R, count: 1 }]);
     expect(addClassAlloc([{ cls: K, count: 1 }], R, 0)).toEqual([{ cls: K, count: 1 }]);
   });
 
-  it('Neubau: base 1, höchstens max(Freigabe, vorhandene Stufen); ohne Freigabe über 1 keine Auswahl', () => {
-    expect(buildLevelRange(hero(K, null, false))).toBeNull();
-    expect(buildLevelRange(hero(K, 7, false))).toMatchObject({ base: 1, from: 2, max: 7 });
-    const gm = apply(hero(K, 2, false), { [B.level(2)]: { cls: K, hp: 4 } }, { [B.level(3)]: { cls: K, hp: 4 } });
-    expect(buildLevelRange(gm)).toMatchObject({ max: 3, limitText: 'Der Spielleiter hat bis Stufe 2 freigegeben.' });
+  it('Neubau: base 1, Stufe frei bis 20 (wie D&D Beyond), auch ohne Freigabe', () => {
+    expect(buildLevelRange(hero(K, null, false))).toEqual({ base: 1, from: 2, max: 20 });
+    expect(buildLevelRange(hero(K, 2, false))).toEqual({ base: 1, from: 2, max: 20 });
+    expect(buildLevelRange({})).toBeNull();
   });
 });
 
 describe('Angefangener Sprung nach Neuladen (resumeLevelUpRange)', () => {
-  it('gemerkte Ausgangsstufe 1 bei geschriebenem Sprung 2–7: Schritt Klasse bleibt, base 1, max 7', () => {
-    let e = hero(K, 7);
-    e = apply(e, levelJumpChanges(e, 1, [{ cls: K, count: 6 }], 7));
+  it('gemerkte Ausgangsstufe 1 bei geschriebenem Sprung 2–7: Schritt Klasse bleibt, base 1, max 20', () => {
+    let e = hero(K);
+    e = apply(e, levelJumpChanges(e, 1, [{ cls: K, count: 6 }], 20));
     // ohne Merken: alles gilt als schon da
-    expect(levelUpRange(e)).toMatchObject({ base: 7, max: 7, from: 2 });
-    expect(resumeLevelUpRange(e, 1)).toEqual({ base: 1, from: 2, max: 7, released: 7, limitText: 'Der Spielleiter hat bis Stufe 7 freigegeben.' });
+    expect(levelUpRange(e)).toMatchObject({ base: 7, max: 20, from: 2 });
+    expect(resumeLevelUpRange(e, 1)).toEqual({ base: 1, from: 2, max: 20 });
     // „Abbrechen“ nimmt dann den ganzen Sprung zurück
     expect(buildView(apply(e, undoJumpChanges(rules, [], e, 1))).levels).toHaveLength(1);
   });
 
   it('Ungültiges (nichts gemerkt, 0, nicht unter der Stufe) → levelUpRange', () => {
-    let e = hero(K, 5);
-    e = apply(e, levelJumpChanges(e, 1, [{ cls: K, count: 2 }], 5));
+    let e = hero(K);
+    e = apply(e, levelJumpChanges(e, 1, [{ cls: K, count: 2 }], 20));
     expect(resumeLevelUpRange(e, null)).toEqual(levelUpRange(e));
     expect(resumeLevelUpRange(e, 0)).toEqual(levelUpRange(e));
     expect(resumeLevelUpRange(e, 3)).toEqual(levelUpRange(e));
     expect(resumeLevelUpRange(e, 9)).toEqual(levelUpRange(e));
-    expect(resumeLevelUpRange(e, 2)).toMatchObject({ base: 2, from: 2, max: 5 });
+    expect(resumeLevelUpRange(e, 2)).toMatchObject({ base: 2, from: 2, max: 20 });
   });
 });
 
@@ -315,7 +324,7 @@ describe('Trefferpunkte (hpRows, hpRollAllChanges, missingHpLevels)', () => {
     const rows = hpRows(rules, e, 2, 7);
     expect(rows.map((r) => r.level)).toEqual([2, 3, 4, 5, 6, 7]);
     expect(rows.map((r) => r.con)).toEqual([3, 3, 3, 3, 3, 3]);
-    expect(rows[0]).toEqual({ level: 2, cls: K, title: 'Klingenwächter', classLevel: 2, die: 10, roll: 6, con: 3, base: 9, hint: null });
+    expect(rows[0]).toEqual({ level: 2, cls: K, title: 'Klingenwächter', classLevel: 2, die: 10, roll: 6, con: 3, base: 9, hint: null, covered: false });
     expect(rows[2]).toMatchObject({ level: 4, classLevel: 4, roll: 8, base: 11 });
     const d = deriveCharacter(rules, e);
     const first = d.hp.perLevel.find((x) => x.level === 1)?.amount ?? 0;
@@ -503,20 +512,32 @@ describe('Rücknahme (undoJumpChanges)', () => {
 });
 
 describe('Dienst (levelGuard) mit einem Push', () => {
-  it('lvl/4…7 in einem Push bei Freigabe 7: alles angenommen; bei Freigabe 5: lvl/6, lvl/7 refused', () => {
-    const three = (release: number): CharEntries => up(up(hero(K, release), K, 6), K, 6);
-    const push = (e: CharEntries): CharEntries => stampChanges(levelJumpChanges(e, 3, [{ cls: K, count: 4 }], 7), { at: ++t, n: 0, by: 'g1' });
-    const seven = three(7);
-    const ok = levelGuard(seven, push(seven));
+  it('lvl/4…12 in einem Push ohne Freigabe: alles angenommen', () => {
+    const three = up(up(hero(K), K, 6), K, 6);
+    const ok = levelGuard(stampChanges(levelJumpChanges(three, 3, [{ cls: K, count: 9 }], 20), { at: ++t, n: 0, by: 'g1' }));
     expect(ok.refused).toEqual([]);
-    expect(Object.keys(ok.keep)).toEqual([B.level(4), B.level(5), B.level(6), B.level(7)]);
-    const five = three(5);
-    const g = levelGuard(five, push(five));
-    expect(Object.keys(g.keep)).toEqual([B.level(4), B.level(5)]);
-    expect(g.refused).toEqual([B.level(6), B.level(7)]);
-    // Die Auswahl bietet bei Freigabe 5 ohnehin nur bis 5 an: dann wird nichts abgelehnt.
-    const r = levelUpRange(five)!;
-    expect(levelGuard(five, stampChanges(levelJumpChanges(five, r.base, [{ cls: K, count: 4 }], r.max), { at: ++t, n: 0, by: 'g1' })).refused).toEqual([]);
+    expect(Object.keys(ok.keep)).toHaveLength(9);
+    expect(ok.keep[B.level(12)]?.v).toEqual({ cls: K, hp: null });
+  });
+});
+
+describe('Stufen hinzufügen des Spielleiters (addLevelsChanges)', () => {
+  it('3 Stufen auf einmal ohne Würfe: lvl/4…6 mit hp null; mit „alle würfeln“ jeder Wurf mit dem Würfel der Klasse', () => {
+    const three = up(up(hero(K), K, 6), K, 6);
+    const open = addLevelsChanges(rules, three, K, 3, null);
+    expect(open).toEqual({ [B.level(4)]: { cls: K, hp: null }, [B.level(5)]: { cls: K, hp: null }, [B.level(6)]: { cls: K, hp: null } });
+    const rolled = addLevelsChanges(rules, three, R, 2, fixedRand([{ roll: 4, die: 6 }, { roll: 6, die: 6 }]));
+    expect(values(apply(three, rolled))).toMatchObject({ [B.level(4)]: { cls: R, hp: 4 }, [B.level(5)]: { cls: R, hp: 6 } });
+    // Gleiches Ergebnis wie zwei einzelne Aufstiege
+    expect(values(apply(three, rolled))).toEqual(values(up(up(three, R, 4), R, 6)));
+  });
+
+  it('nie über Stufe 20, Anzahl 0 oder ohne Klasse: nichts', () => {
+    const three = up(up(hero(K), K, 6), K, 6);
+    expect(Object.keys(addLevelsChanges(rules, three, K, 40, null))).toHaveLength(17);
+    expect(addLevelsChanges(rules, three, K, 0, null)).toEqual({});
+    expect(addLevelsChanges(rules, three, '', 2, null)).toEqual({});
+    expect(addLevelsChanges(rules, {}, K, 2, null)).toEqual({});
   });
 });
 

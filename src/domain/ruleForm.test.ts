@@ -39,7 +39,7 @@ describe('Lesemodus', () => {
       [{ t: 'uses', id: 'x', count: { ability: 'cha' }, rest: 'short' }, 'Nutzungen: Cha-Mod / Kurze Rast'],
       [{ t: 'uses', id: 'x', count: { pb: true }, rest: 'long' }, 'Nutzungen: ÜB / Lange Rast'],
       [{ t: 'uses', id: 'x', count: { perLevel: 5 }, rest: 'long' }, 'Nutzungen: 5 × Klassenstufe / Lange Rast'],
-      [{ t: 'action', activation: 'bonus', uses: 'rage' }, 'Bonusaktion (Nutzung rage)'],
+      [{ t: 'action', activation: 'bonus', uses: 'rage' }, 'Bonusaktion (Nutzung Kampfrausch)'],
       [{ t: 'uses', id: 'x', count: { perLevel: 1, plus: 1 }, rest: 'long' }, 'Nutzungen: 1 × Klassenstufe + 1 / Lange Rast'],
       [{ t: 'action', activation: 'bonus', uses: 'atem', heal: { mode: 'roll', dice: '1W10', bonus: { classLevel: true } } }, 'Bonusaktion (Nutzung atem), heilt 1W10 + Klassenstufe'],
       [{ t: 'action', activation: 'action', uses: 'v', heal: { mode: 'points', cure: { conditions: ['poisoned'], cost: 5 } } }, 'Aktion (Nutzung v), heilt aus dem TP-Vorrat, Vergiftet entfernen für 5'],

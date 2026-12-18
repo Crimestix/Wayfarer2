@@ -16,10 +16,8 @@ import {
   multiclassGains,
   multiclassHints,
   proficiencyBonus,
-  releaseAllChanges,
   releaseChanges,
   releasedLevel,
-  releaseText,
   rollHitDie,
   undoFinishedLevelChanges,
   undoLastLevelChanges,
@@ -55,29 +53,25 @@ function up(e: CharEntries, cls: string, roll: number): CharEntries {
   return apply(e, hpRollChanges(e, n, roll));
 }
 
-describe('Freigabe (gm/lvl)', () => {
-  it('ohne Freigabe kein Aufstieg; Freigabe bis 4 bei Stufe 3 → 4; bei Stufe 4 → keiner', () => {
+describe('Aufstieg frei (gm/lvl wirkt nicht mehr als Grenze)', () => {
+  it('ohne Freigabe: Aufstieg auf die nächste Stufe; eine alte Freigabe bleibt gespeichert und ändert nichts', () => {
     let e = up(up(hero(KLINGENWAECHTER), KLINGENWAECHTER, 6), KLINGENWAECHTER, 6);
     expect(releasedLevel(e)).toBeNull();
-    expect(levelUpTo(e)).toBeNull();
-    expect(canLevelUp(e)).toBe(false);
-    expect(releaseText(e)).toBe('Stufe 3 · kein Aufstieg freigegeben');
-    e = apply(e, releaseChanges(4));
-    expect(releasedLevel(e)).toBe(4);
+    expect(canLevelUp(e)).toBe(true);
     expect(levelUpTo(e)).toBe(4);
-    expect(releaseText(e)).toBe('Stufe 3 · Aufstieg freigegeben bis 4');
-    e = up(e, KLINGENWAECHTER, 6);
-    expect(levelUpTo(e)).toBeNull();
-    expect(releaseText(e)).toBe('Stufe 4 · kein Aufstieg freigegeben');
+    e = apply(e, releaseChanges(3));
+    expect(releasedLevel(e)).toBe(3);
+    expect(levelUpTo(e)).toBe(4);
+    expect(canLevelUp({})).toBe(false);
   });
 
-  it('angefangene Stufe (Klasse gewählt, kein TP-Wurf) wird wieder geöffnet', () => {
-    let e = apply(up(hero(KLINGENWAECHTER), KLINGENWAECHTER, 6), releaseChanges(3));
+  it('angefangene Stufe (Klasse gewählt, kein TP-Wurf) wird wieder geöffnet, danach die nächste', () => {
+    let e = up(hero(KLINGENWAECHTER), KLINGENWAECHTER, 6);
     expect(levelUpTarget(e)).toBe(3);
     e = apply(e, addLevelChanges(e, KLINGENWAECHTER));
     expect(levelUpTarget(e)).toBe(3);
     e = apply(e, hpRollChanges(e, 3, 4));
-    expect(levelUpTarget(e)).toBeNull();
+    expect(levelUpTarget(e)).toBe(4);
   });
 
   it('Zurückziehen ist ein Grabstein; Werte werden auf 1–20 begrenzt', () => {
@@ -88,16 +82,9 @@ describe('Freigabe (gm/lvl)', () => {
     expect(releasedLevel(e)).toBeNull();
   });
 
-  it('„Alle bis Stufe N“ überspringt Figuren, die schon so freigegeben sind', () => {
-    const a = hero(KLINGENWAECHTER);
-    const b = apply(hero(RUNENLESER), releaseChanges(5));
-    expect(releaseAllChanges([{ pageId: 'a', e: a }, { pageId: 'b', e: b }], 5)).toEqual([{ pageId: 'a', changes: { 'gm/lvl': 5 } }]);
-  });
-
-  it('Pfad gm/lvl passt in den Dienst und in den Leser', () => {
+  it('Pfad gm/lvl passt weiter in den Dienst und in den Leser (gespeicherte Figuren bleiben gültig)', () => {
     expect(isCharPath(B.release)).toBe(true);
     expect(parseBuildPath('gm/lvl')).toEqual({ kind: 'release' });
-    expect(releaseText({})).toBe('Noch keine Klasse · kein Aufstieg freigegeben');
   });
 });
 
@@ -452,7 +439,7 @@ describe('Prüfer-Funde: Kopf-Hinweise, TP je Klassenstufe, TP-Vorrat folgt dem 
     expect(rolled[P.value('tp')]).toEqual({ cur: 22, max: 22 });
   });
 
-  it('angefangene Stufe ohne Freigabe (vom Spielleiter ohne Wurf angelegt) wird zum Nachtragen angeboten', () => {
+  it('angefangene Stufe (vom Spielleiter ohne Wurf angelegt) wird zum Nachtragen angeboten', () => {
     const e = apply(up(up(hero(KLINGENWAECHTER), KLINGENWAECHTER, 6), KLINGENWAECHTER, 6), { [B.level(4)]: { cls: KLINGENWAECHTER, hp: null } });
     expect(releasedLevel(e)).toBeNull();
     expect(levelUpTarget(e)).toBe(4);

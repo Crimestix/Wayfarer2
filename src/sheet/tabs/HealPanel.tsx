@@ -1,12 +1,13 @@
 /**
- * Seitenfenster „Heilen“ einer Aktion mit Heilwirkung (Durchschnaufen, Handauflegen, Vorrat aus Würfeln): Menge bzw.
+ * Seitenfenster „Heilen“ einer Aktion mit Heilwirkung (Durchschnaufen, Handauflegen, Vorrat aus Würfeln, Trefferwürfel
+ * ausgeben) bzw. temporären TP (der höhere Wert gilt): Menge bzw.
  * Würfel wählen, in der App würfeln oder das echte Ergebnis eintragen, dann „Auf mich anwenden“ (verbraucht und heilt
  * die eigenen TP) oder „Anderes Ziel“ (verbraucht nur). Die Kästchen bleiben daneben von Hand änderbar. Gerechnet wird
  * in domain/sheetPlay (healPlan, healActionChanges) und domain/sheetTop (hpPreview).
  */
 import { useState } from 'react';
 import { parseAmount } from '../../domain/sheet';
-import { CONDITIONS, healActionChanges, healDefaultCount, healPlan, parseDice, rollDice, type ConditionKey } from '../../domain/sheetPlay';
+import { CONDITIONS, healActionChanges, healDefaultCount, healFixed, healPlan, healResult, parseDice, rollDice, type ConditionKey } from '../../domain/sheetPlay';
 import { hpPreview } from '../../domain/sheetTop';
 import { Boxes, restLabel } from '../parts/common';
 import { Panel } from '../parts/Panel';
@@ -19,9 +20,14 @@ export function HealPanel({ s, req }: PanelProps<'heal'>) {
   const a = all.find((x) => x.title === req.title) ?? all[0];
   const hp = s.m.hp;
   const heal = a?.heal;
-  const uses = a?.uses ?? null;
+  const hitDice = s.play.hitDice;
+  // Trefferwürfel ausgeben: zuerst die Klasse mit den meisten übrigen Würfeln.
+  const [hdClass, setHdClass] = useState(() => [...hitDice].sort((x, y) => y.max - y.used - (x.max - x.used))[0]?.classPage ?? '');
+  const hd = heal?.mode === 'hitDie' ? hitDice.find((x) => x.classPage === hdClass) ?? hitDice[0] ?? null : null;
+  const uses = heal?.mode === 'hitDie' ? hd : a?.uses ?? null;
   const [count, setCount] = useState(() => (heal ? String(healDefaultCount(heal, uses, hp)) : '1'));
-  const [result, setResult] = useState('');
+  const fixed = heal ? healFixed(heal) : null;
+  const [result, setResult] = useState(fixed !== null ? String(fixed) : '');
   const [rolled, setRolled] = useState('');
   const [cure, setCure] = useState<ConditionKey | null>(null);
   if (!a || !heal) {
@@ -33,22 +39,24 @@ export function HealPanel({ s, req }: PanelProps<'heal'>) {
   }
 
   const n = parseAmount(count) ?? 0;
-  const plan = healPlan(heal, uses, n, cure !== null);
+  const plan = healPlan(heal, uses, n, cure !== null, hd?.die);
   const amount = heal.mode === 'points' ? n : parseAmount(result) ?? 0;
   const left = uses ? Math.max(0, uses.max - uses.used) : null;
-  const unit = heal.mode === 'dice' ? `W${heal.sides}` : heal.mode === 'points' ? 'TP' : '';
+  const unit = heal.mode === 'dice' ? `W${heal.sides}` : heal.mode === 'points' ? 'TP' : heal.mode === 'hitDie' && hd ? `W${hd.die}` : '';
   const needsResult = heal.mode !== 'points' && parseAmount(result) === null;
-  const preview = hp && hp.set && amount > 0 ? hpPreview(hp, amount).heal : null;
+  const temp = heal.mode === 'temp';
+  const tempNow = hp?.temp ?? 0;
+  const preview = temp ? null : hp && hp.set && amount > 0 ? hpPreview(hp, amount).heal : null;
 
   const roll = () => {
     const expr = plan.expr ? parseDice(plan.expr) : null;
     if (!expr) return;
     const r = rollDice(expr, s.rand);
-    setResult(String(r.total));
+    setResult(String(healResult(heal, r.total)));
     setRolled(r.text);
   };
   const applyTo = (target: 'self' | 'other') => {
-    s.commit(healActionChanges({ hp, death: { ok: s.m.deathOk, fail: s.m.deathFail, stable: s.m.stable }, uses, spend: plan.spend, amount, target, cure }));
+    s.commit(healActionChanges({ hp, death: { ok: s.m.deathOk, fail: s.m.deathFail, stable: s.m.stable }, uses, spend: plan.spend, amount, target, cure, temp }));
     s.close();
   };
 
@@ -57,11 +65,28 @@ export function HealPanel({ s, req }: PanelProps<'heal'>) {
       <div className="cs-rest">
         <p className="cs-muted">
           {heal.mode === 'roll'
-            ? `Heilt ${heal.formula} TP${heal.cost > 1 ? ` und verbraucht ${heal.cost} Nutzungen` : ''}.`
+            ? `Heilt ${heal.formula} TP${heal.min ? ` (mindestens ${heal.min})` : ''}${heal.cost > 1 ? ` und verbraucht ${heal.cost} Nutzungen` : ''}.`
+            : heal.mode === 'temp'
+              ? `Temporäre TP: ${heal.formula}${heal.min ? ` (mindestens ${heal.min})` : ''}${heal.cost > 1 ? `, verbraucht ${heal.cost} Nutzungen` : ''}. Sie addieren sich nicht – der höhere Wert gilt.`
+            : heal.mode === 'hitDie'
+              ? `Einen Trefferwürfel ausgeben und würfeln${heal.bonus ? ` (${heal.bonus > 0 ? '+' : '−'}${Math.abs(heal.bonus)})` : ''}; das Ergebnis wird geheilt.`
             : heal.mode === 'points'
               ? 'Heilt so viele TP, wie du aus dem Vorrat nimmst.'
               : `Würfel aus dem Vorrat (W${heal.sides}) ausgeben${heal.perUse !== null ? `, je Einsatz höchstens ${heal.perUse}` : ''}; das Ergebnis wird geheilt.`}
         </p>
+
+        {heal.mode === 'hitDie' && hitDice.length > 1 && (
+          <label className="cs-rest-spend">
+            <span>Trefferwürfel</span>
+            <select className="cs-field" aria-label="Trefferwürfel der Klasse" value={hd?.classPage ?? ''} onChange={(e) => setHdClass(e.target.value)}>
+              {hitDice.map((x) => (
+                <option key={x.classPage} value={x.classPage}>
+                  W{x.die} ({Math.max(0, x.max - x.used)} übrig{s.rules?.page(x.classPage)?.title ? ` · ${s.rules.page(x.classPage)!.title}` : ''})
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
 
         {uses && uses.max > 0 && (
           <div className="cs-rest-head">
@@ -74,7 +99,7 @@ export function HealPanel({ s, req }: PanelProps<'heal'>) {
         )}
         {uses && uses.max > 0 && <Boxes t={uses} readOnly={s.readOnly} onChange={s.commit} label={`${a.title} verbraucht`} />}
 
-        {!s.readOnly && heal.mode !== 'roll' && (
+        {!s.readOnly && (heal.mode === 'points' || heal.mode === 'dice') && (
           <label className="cs-rest-spend">
             <span>{heal.mode === 'points' ? 'Menge (TP)' : 'Würfel'}</span>
             <button type="button" className="cs-icon" aria-label="einen weniger" disabled={n <= 0} onClick={() => setCount(String(Math.max(0, n - 1)))}>
@@ -105,7 +130,7 @@ export function HealPanel({ s, req }: PanelProps<'heal'>) {
         {!s.readOnly && heal.mode !== 'points' && (
           <div className="cs-rest-spend">
             <span>Ergebnis</span>
-            <input className="cs-field cs-num cs-rest-roll" type="text" inputMode="numeric" enterKeyHint="done" autoComplete="off" aria-label="Geheilte TP" placeholder={plan.expr ?? '–'} value={result} onChange={(e) => setResult(e.target.value)} />
+            <input className="cs-field cs-num cs-rest-roll" type="text" inputMode="numeric" enterKeyHint="done" autoComplete="off" aria-label={temp ? 'Temporäre TP' : 'Geheilte TP'} placeholder={plan.expr ?? '–'} value={result} onChange={(e) => setResult(e.target.value)} />
             {plan.expr && (
               <button type="button" className="cs-btn" onClick={roll}>
                 {plan.expr} würfeln
@@ -124,10 +149,17 @@ export function HealPanel({ s, req }: PanelProps<'heal'>) {
         {!s.readOnly && (
           <p className="cs-rest-sum" aria-live="polite">
             Verbraucht <strong>{plan.spend}</strong>
-            {amount > 0 && (
+            {amount > 0 && !temp && (
               <>
                 {' '}
                 · heilt <strong>{amount}</strong>
+              </>
+            )}
+            {amount > 0 && temp && (
+              <>
+                {' '}
+                · temporäre TP {tempNow} → <strong>{Math.max(tempNow, amount)}</strong>
+                {amount <= tempNow ? ' (bleiben, der höhere Wert gilt)' : ''}
               </>
             )}
             {preview !== null && hp && (

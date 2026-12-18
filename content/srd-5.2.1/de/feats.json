@@ -265,7 +265,24 @@
         }
        }
       ],
-      "effects": [],
+      "effects": [
+       {
+        "t": "uses",
+        "id": "improve-fate",
+        "label": "Schicksal verbessern",
+        "count": 1,
+        "rest": "short"
+       },
+       {
+        "t": "action",
+        "activation": "other",
+        "uses": "improve-fate"
+       },
+       {
+        "t": "note",
+        "text": "Auch nach einem Initiativewurf wieder verfügbar."
+       }
+      ],
       "category": "epic-boon",
       "prerequisite": "min. 19. Stufe",
       "repeatable": false,
@@ -485,7 +502,12 @@
         }
        }
       ],
-      "effects": [],
+      "effects": [
+       {
+        "t": "note",
+        "text": "Platz des 1.–4. Grades: 1W4 würfeln – zeigt er den Grad, bleibt der Platz."
+       }
+      ],
       "category": "epic-boon",
       "prerequisite": "min. 19. Stufe, Merkmal Zauberwirken",
       "repeatable": false,
@@ -925,7 +947,8 @@
          "from": "spells",
          "minLevel": 1,
          "maxLevel": 1,
-         "mode": "prepared"
+         "mode": "prepared",
+         "uses": "magic-initiate"
         }
        },
        {
@@ -955,6 +978,13 @@
        }
       ],
       "effects": [
+       {
+        "t": "uses",
+        "id": "magic-initiate",
+        "label": "Ohne Zauberplatz",
+        "count": 1,
+        "rest": "long"
+       },
        {
         "t": "note",
         "text": "Zauberliste: Druide, Kleriker oder Magier – die Zauber kommen alle aus derselben Liste."

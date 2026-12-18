@@ -2,6 +2,7 @@
  * Seitenfenster eines Merkmals: Herkunft und Stufe, getroffene Wahlen, Hinweise, Nutzungen mit Kästchen und Rast,
  * darunter der Regeltext der Seite.
  */
+import { healButtonLabel } from '../../domain/sheetPlay';
 import { Panel } from '../parts/Panel';
 import type { PanelProps } from '../parts/types';
 import { FeatureDetails, featureOrigin, featureText } from './Features';
@@ -25,7 +26,7 @@ export function FeaturePanel({ s, req }: PanelProps<'feature'>) {
       {heal && (
         <p>
           <button type="button" className="cs-btn" onClick={() => s.open({ kind: 'heal', page: req.page, title: heal.title })}>
-            Heilen …
+            {healButtonLabel(heal.heal!)}
           </button>
         </p>
       )}

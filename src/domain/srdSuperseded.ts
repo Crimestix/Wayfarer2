@@ -1,0 +1,3419 @@
+// Erzeugt von scripts/srd/fruehere-staende.mjs – nicht von Hand ändern.
+//
+// Frühere ausgelieferte Stände von SRD-Regelbausteinen (nur Wahlen und Wirkungen, in SRD-Kennungen wie im Datenstand).
+// Schlüssel: Kennung des Eintrags, bei Merkmalen einer Spezies mit „#<slug>“. Steht ein Baustein genau so in einer
+// Kampagne, hat ihn niemand bearbeitet: „Regelbausteine nachtragen“ ergänzt ihn (srdRules.ts, planRuleBackfill).
+
+export interface SupersededRule {
+  effects: unknown[];
+  choices: unknown[];
+}
+
+export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>> = {
+ "srd-5.2.1:classes:barbarian/feral-instinct": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:barbarian/indomitable-might": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:barbarian/path-of-the-berserker/frenzy": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:barbarian/path-of-the-berserker/intimidating-presence": [
+  {
+   "effects": [],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "intimidating-presence",
+     "label": "Einschüchternde Präsenz",
+     "count": 1,
+     "rest": "long"
+    },
+    {
+     "t": "action",
+     "activation": "bonus",
+     "uses": "intimidating-presence"
+    },
+    {
+     "t": "note",
+     "text": "Auch neu nutzbar gegen eine Nutzung Kampfrausch."
+    }
+   ],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "intimidating-presence",
+     "label": "Einschüchternde Präsenz",
+     "count": 1,
+     "rest": "long"
+    },
+    {
+     "t": "action",
+     "activation": "bonus",
+     "uses": "intimidating-presence"
+    },
+    {
+     "t": "note",
+     "text": "Auch neu nutzbar gegen eine Nutzung Kampfrausch."
+    },
+    {
+     "t": "saveDc",
+     "ability": "str",
+     "save": "wis"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:barbarian/path-of-the-berserker/retaliation": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:barbarian/primal-knowledge": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:barbarian/rage": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "rage",
+     "label": "Kampfrausch",
+     "count": {
+      "column": "rages"
+     },
+     "rest": "long",
+     "shortRegain": 1
+    },
+    {
+     "t": "action",
+     "activation": "bonus",
+     "uses": "rage"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:bard/bardic-inspiration": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "bardic-inspiration",
+     "label": "Bardische Inspiration",
+     "count": {
+      "ability": "cha"
+     },
+     "rest": "long"
+    },
+    {
+     "t": "action",
+     "activation": "bonus",
+     "uses": "bardic-inspiration"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:bard/college-of-lore/cutting-words": [
+  {
+   "effects": [],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "action",
+     "activation": "reaction",
+     "uses": "bardic-inspiration"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:bard/college-of-lore/peerless-skill": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:bard/countercharm": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:bard/jack-of-all-trades": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:bard/superior-inspiration": [
+  {
+   "effects": [],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "columnValue",
+     "column": "bardic-die",
+     "label": "Inspirationswürfel"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:bard/words-of-creation": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:cleric/blessed-strikes": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:cleric/channel-divinity": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "channel-divinity",
+     "label": "Göttliche Macht fokussieren",
+     "count": {
+      "column": "channel-divinity"
+     },
+     "rest": "long",
+     "shortRegain": 1
+    }
+   ],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "channel-divinity",
+     "label": "Göttliche Macht fokussieren",
+     "count": {
+      "column": "channel-divinity"
+     },
+     "rest": "long",
+     "shortRegain": 1
+    },
+    {
+     "t": "saveDc",
+     "ability": "spell"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:cleric/divine-intervention": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:cleric/divine-order": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "order",
+     "label": "Göttliche Ordnung",
+     "count": 1,
+     "from": {
+      "from": "list",
+      "options": [
+       {
+        "id": "protector",
+        "label": "Beschützer",
+        "effects": [
+         {
+          "t": "prof",
+          "what": "weapon",
+          "ids": [
+           "martial"
+          ]
+         },
+         {
+          "t": "prof",
+          "what": "armor",
+          "ids": [
+           "heavy"
+          ]
+         }
+        ]
+       },
+       {
+        "id": "thaumaturge",
+        "label": "Thaumaturg",
+        "effects": [
+         {
+          "t": "note",
+          "text": "Bonus auf Intelligenzwürfe (Arkane Kunde, Religion) in Höhe des Weisheitsmodifikators (mindestens +1)."
+         }
+        ],
+        "choices": [
+         {
+          "id": "order-cantrip",
+          "label": "Zusätzlicher Zaubertrick",
+          "count": 1,
+          "from": {
+           "from": "spells",
+           "classPage": "srd-5.2.1:classes:cleric",
+           "minLevel": 0,
+           "maxLevel": 0,
+           "mode": "known"
+          }
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "srd-5.2.1:classes:cleric/life-domain/preserve-life": [
+  {
+   "effects": [],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "action",
+     "activation": "action",
+     "uses": "channel-divinity"
+    },
+    {
+     "t": "note",
+     "text": "Heilt bis zu 5 × Klerikerstufe, aufgeteilt; höchstens bis zur Hälfte der Höchst-TP."
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:cleric/sear-undead": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:druid/circle-of-the-land/lands-aid": [
+  {
+   "effects": [],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "action",
+     "activation": "action",
+     "uses": "wild-shape"
+    },
+    {
+     "t": "saveDc",
+     "ability": "spell",
+     "save": "con"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:druid/circle-of-the-land/natural-recovery": [
+  {
+   "effects": [],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "natural-recovery-spell",
+     "label": "Zirkelzauber ohne Platz",
+     "count": 1,
+     "rest": "long"
+    },
+    {
+     "t": "uses",
+     "id": "natural-recovery",
+     "label": "Plätze bei Kurzer Rast",
+     "count": 1,
+     "rest": "long"
+    },
+    {
+     "t": "note",
+     "text": "Plätze zusammen bis zur halben Druidenstufe (aufgerundet), keiner ab dem 6. Grad."
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:druid/circle-of-the-land/natures-sanctuary": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:druid/circle-of-the-land/natures-ward": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:druid/elemental-fury": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:druid/primal-order": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "order",
+     "label": "Urtümliche Ordnung",
+     "count": 1,
+     "from": {
+      "from": "list",
+      "options": [
+       {
+        "id": "magician",
+        "label": "Magier",
+        "effects": [
+         {
+          "t": "note",
+          "text": "Bonus auf Intelligenzwürfe (Arkane Kunde, Naturkunde) in Höhe des Weisheitsmodifikators (mindestens +1)."
+         }
+        ],
+        "choices": [
+         {
+          "id": "order-cantrip",
+          "label": "Zusätzlicher Zaubertrick",
+          "count": 1,
+          "from": {
+           "from": "spells",
+           "classPage": "srd-5.2.1:classes:druid",
+           "minLevel": 0,
+           "maxLevel": 0,
+           "mode": "known"
+          }
+         }
+        ]
+       },
+       {
+        "id": "warden",
+        "label": "Wächter",
+        "effects": [
+         {
+          "t": "prof",
+          "what": "weapon",
+          "ids": [
+           "martial"
+          ]
+         },
+         {
+          "t": "prof",
+          "what": "armor",
+          "ids": [
+           "medium"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "srd-5.2.1:classes:druid/wild-companion": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:druid/wild-resurgence": [
+  {
+   "effects": [],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "wild-resurgence",
+     "label": "Tiergestalt gegen Platz 1. Grades",
+     "count": 1,
+     "rest": "long"
+    },
+    {
+     "t": "action",
+     "activation": "other",
+     "uses": "wild-resurgence"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:fighter/champion/remarkable-athlete": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:fighter/champion/survivor": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:fighter/indomitable": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "indomitable",
+     "label": "Unbeugsamkeit",
+     "count": 1,
+     "rest": "long"
+    },
+    {
+     "t": "uses",
+     "id": "indomitable",
+     "label": "Unbeugsamkeit",
+     "count": 2,
+     "rest": "long",
+     "level": 13
+    },
+    {
+     "t": "uses",
+     "id": "indomitable",
+     "label": "Unbeugsamkeit",
+     "count": 3,
+     "rest": "long",
+     "level": 17
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:fighter/tactical-shift": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:monk/disciplined-survivor": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:monk/heightened-focus": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:monk/martial-arts": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:monk/monks-focus": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "focus",
+     "label": "Fokuspunkte",
+     "count": {
+      "column": "focus-points"
+     },
+     "rest": "short"
+    }
+   ],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "focus",
+     "label": "Fokuspunkte",
+     "count": {
+      "column": "focus-points"
+     },
+     "rest": "short"
+    },
+    {
+     "t": "saveDc",
+     "ability": "wis"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:monk/perfect-focus": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:monk/slow-fall": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:monk/stunning-strike": [
+  {
+   "effects": [],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "action",
+     "activation": "other",
+     "uses": "focus"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:monk/superior-defense": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:monk/uncanny-metabolism": [
+  {
+   "effects": [],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "uncanny-metabolism",
+     "label": "Unglaublicher Stoffwechsel",
+     "count": 1,
+     "rest": "long"
+    },
+    {
+     "t": "action",
+     "activation": "other",
+     "uses": "uncanny-metabolism"
+    }
+   ],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "uncanny-metabolism",
+     "label": "Unglaublicher Stoffwechsel",
+     "count": 1,
+     "rest": "long"
+    },
+    {
+     "t": "action",
+     "activation": "other",
+     "uses": "uncanny-metabolism"
+    },
+    {
+     "t": "columnValue",
+     "column": "martial-arts",
+     "label": "Kampfkunst-Würfel"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:monk/warrior-of-the-open-hand/fleet-step": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:monk/warrior-of-the-open-hand/quivering-palm": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:monk/warrior-of-the-open-hand/wholeness-of-body": [
+  {
+   "effects": [],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "wholeness-of-body",
+     "label": "Unversehrtheit des Körpers",
+     "count": {
+      "ability": "wis"
+     },
+     "rest": "long"
+    },
+    {
+     "t": "action",
+     "activation": "bonus",
+     "uses": "wholeness-of-body"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:paladin/abjure-foes": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:paladin/aura-of-courage": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:paladin/aura-of-protection": [
+  {
+   "effects": [
+    {
+     "t": "saveNote",
+     "abilities": "all",
+     "text": "Bonus in Höhe deines Charisma-Modifikators (mindestens +1), auch für Verbündete in der Aura"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:paladin/channel-divinity": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "channel-divinity",
+     "label": "Göttliche Macht fokussieren",
+     "count": {
+      "column": "channel-divinity"
+     },
+     "rest": "long",
+     "shortRegain": 1
+    }
+   ],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "channel-divinity",
+     "label": "Göttliche Macht fokussieren",
+     "count": {
+      "column": "channel-divinity"
+     },
+     "rest": "long",
+     "shortRegain": 1
+    },
+    {
+     "t": "saveDc",
+     "ability": "spell"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:paladin/faithful-steed": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:paladin/oath-of-devotion/aura-of-devotion": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:paladin/oath-of-devotion/holy-nimbus": [
+  {
+   "effects": [],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "holy-nimbus",
+     "label": "Heiliger Nimbus",
+     "count": 1,
+     "rest": "long"
+    },
+    {
+     "t": "action",
+     "activation": "bonus",
+     "uses": "holy-nimbus"
+    },
+    {
+     "t": "note",
+     "text": "Auch neu nutzbar gegen einen Zauberplatz des 5. Grades."
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:paladin/oath-of-devotion/sacred-weapon": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:paladin/paladins-smite": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:paladin/restoring-touch": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:ranger/feral-senses": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:ranger/hunter/defensive-tactics": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:ranger/hunter/superior-hunters-defense": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:ranger/natures-veil": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:ranger/tireless": [
+  {
+   "effects": [],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "tireless",
+     "label": "Temporäre TP",
+     "count": {
+      "ability": "wis"
+     },
+     "rest": "long"
+    },
+    {
+     "t": "action",
+     "activation": "action",
+     "uses": "tireless"
+    },
+    {
+     "t": "note",
+     "text": "Temporäre TP: 1W8 + Weisheitsmodifikator."
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:rogue/cunning-strike": [
+  {
+   "effects": [],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "columnValue",
+     "column": "sneak-attack",
+     "label": "Hinterhältiger Angriff"
+    },
+    {
+     "t": "saveDc",
+     "ability": "dex"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:rogue/devious-strikes": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:rogue/reliable-talent": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:rogue/slippery-mind": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:rogue/sneak-attack": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:rogue/steady-aim": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:rogue/stroke-of-luck": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:rogue/thief/fast-hands": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:rogue/thief/use-magic-device": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:sorcerer/draconic-sorcery/dragon-companion": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:sorcerer/draconic-sorcery/dragon-wings": [
+  {
+   "effects": [],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "dragon-wings",
+     "label": "Drachenflügel",
+     "count": 1,
+     "rest": "long"
+    },
+    {
+     "t": "action",
+     "activation": "bonus",
+     "uses": "dragon-wings"
+    },
+    {
+     "t": "note",
+     "text": "Auch neu nutzbar gegen 3 Zaubereipunkte."
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:sorcerer/draconic-sorcery/elemental-affinity": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:sorcerer/font-of-magic": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "sorcery-points",
+     "label": "Zaubereipunkte",
+     "count": {
+      "column": "sorcery-points"
+     },
+     "rest": "long"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:sorcerer/innate-sorcery": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:sorcerer/metamagic": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "metamagic",
+     "label": "Metamagie",
+     "count": 2,
+     "from": {
+      "from": "list",
+      "options": [
+       {
+        "id": "bedachter-zauber",
+        "label": "Bedachter Zauber",
+        "effects": []
+       },
+       {
+        "id": "beschleunigter-zauber",
+        "label": "Beschleunigter Zauber",
+        "effects": []
+       },
+       {
+        "id": "gespiegelter-zauber",
+        "label": "Gespiegelter Zauber",
+        "effects": []
+       },
+       {
+        "id": "konzentrierter-zauber",
+        "label": "Konzentrierter Zauber",
+        "effects": []
+       },
+       {
+        "id": "maechtiger-zauber",
+        "label": "Mächtiger Zauber",
+        "effects": []
+       },
+       {
+        "id": "subtiler-zauber",
+        "label": "Subtiler Zauber",
+        "effects": []
+       },
+       {
+        "id": "verlaengerter-zauber",
+        "label": "Verlängerter Zauber",
+        "effects": []
+       },
+       {
+        "id": "verwandelter-zauber",
+        "label": "Verwandelter Zauber",
+        "effects": []
+       },
+       {
+        "id": "weitreichender-zauber",
+        "label": "Weitreichender Zauber",
+        "effects": []
+       },
+       {
+        "id": "zielsuchzauber",
+        "label": "Zielsuchzauber",
+        "effects": []
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "srd-5.2.1:classes:sorcerer/sorcerous-restoration": [
+  {
+   "effects": [],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "sorcerous-restoration",
+     "label": "Zaubereiauffrischung",
+     "count": 1,
+     "rest": "long"
+    },
+    {
+     "t": "note",
+     "text": "Bei Kurzer Rast Zaubereipunkte bis zur halben Zaubererstufe zurück."
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:warlock/contact-patron": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:warlock/eldritch-invocations": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "invocations",
+     "label": "Schauerliche Anrufungen",
+     "count": {
+      "column": "invocations"
+     },
+     "from": {
+      "from": "list",
+      "options": [
+       {
+        "id": "aufsteigender-schritt",
+        "label": "Aufsteigender Schritt",
+        "effects": [],
+        "text": "Voraussetzung: Ab 5. Hexenmeisterstufe"
+       },
+       {
+        "id": "ausserweltlicher-sprung",
+        "label": "Außerweltlicher Sprung",
+        "effects": [],
+        "text": "Voraussetzung: Ab 2. Hexenmeisterstufe"
+       },
+       {
+        "id": "duerstende-klinge",
+        "label": "Dürstende Klinge",
+        "effects": [],
+        "text": "Voraussetzung: Ab 5. Hexenmeisterstufe, Anrufung Pakt der Klinge"
+       },
+       {
+        "id": "gabe-der-beschuetzer",
+        "label": "Gabe der Beschützer",
+        "effects": [],
+        "text": "Voraussetzung: Ab 9. Hexenmeisterstufe, Anrufung Pakt des Buches"
+       },
+       {
+        "id": "gabe-des-kettenmeisters",
+        "label": "Gabe des Kettenmeisters",
+        "effects": [],
+        "text": "Voraussetzung: Ab 5. Hexenmeisterstufe, Anrufung Pakt der Kette"
+       },
+       {
+        "id": "gabe-der-tiefen",
+        "label": "Gabe der Tiefen",
+        "effects": [
+         {
+          "t": "speedEqual",
+          "mode": "swim",
+          "factor": 1
+         }
+        ],
+        "text": "Voraussetzung: Ab 5. Hexenmeisterstufe"
+       },
+       {
+        "id": "gedankenblick",
+        "label": "Gedankenblick",
+        "effects": [],
+        "text": "Voraussetzung: Ab 5. Hexenmeisterstufe"
+       },
+       {
+        "id": "grabesfluestern",
+        "label": "Grabesflüstern",
+        "effects": [],
+        "text": "Voraussetzung: Ab 7. Hexenmeisterstufe"
+       },
+       {
+        "id": "hexensicht",
+        "label": "Hexensicht",
+        "effects": [],
+        "text": "Voraussetzung: Ab 15. Hexenmeisterstufe"
+       },
+       {
+        "id": "lebenstrinker",
+        "label": "Lebenstrinker",
+        "effects": [],
+        "text": "Voraussetzung: Ab 9. Hexenmeisterstufe, Anrufung Pakt der Klinge"
+       },
+       {
+        "id": "lektionen-der-aeltesten",
+        "label": "Lektionen der Ältesten",
+        "effects": [],
+        "text": "Voraussetzung: Ab 2. Hexenmeisterstufe"
+       },
+       {
+        "id": "maske-der-vielen-gesichter",
+        "label": "Maske der vielen Gesichter",
+        "effects": [],
+        "text": "Voraussetzung: Ab 2. Hexenmeisterstufe"
+       },
+       {
+        "id": "meister-der-myriaden-formen",
+        "label": "Meister der myriaden Formen",
+        "effects": [],
+        "text": "Voraussetzung: Ab 5. Hexenmeisterstufe"
+       },
+       {
+        "id": "mit-den-schatten-verschmelzen",
+        "label": "Mit den Schatten verschmelzen",
+        "effects": [],
+        "text": "Voraussetzung: Ab 5. Hexenmeisterstufe"
+       },
+       {
+        "id": "neblige-visionen",
+        "label": "Neblige Visionen",
+        "effects": [],
+        "text": "Voraussetzung: Ab 2. Hexenmeisterstufe"
+       },
+       {
+        "id": "pakt-des-buches",
+        "label": "Pakt des Buches",
+        "effects": []
+       },
+       {
+        "id": "pakt-der-kette",
+        "label": "Pakt der Kette",
+        "effects": []
+       },
+       {
+        "id": "pakt-der-klinge",
+        "label": "Pakt der Klinge",
+        "effects": []
+       },
+       {
+        "id": "qualvoller-strahl",
+        "label": "Qualvoller Strahl",
+        "effects": [],
+        "text": "Voraussetzung: Ab 2. Hexenmeisterstufe, ein Hexenmeisterzaubertrick, der Schaden bewirkt"
+       },
+       {
+        "id": "schattenruestung",
+        "label": "Schattenrüstung",
+        "effects": []
+       },
+       {
+        "id": "schauerliches-niederstrecken",
+        "label": "Schauerliches Niederstrecken",
+        "effects": [],
+        "text": "Voraussetzung: Ab 5. Hexenmeisterstufe, Anrufung Pakt der Klinge"
+       },
+       {
+        "id": "schauerlicher-verstand",
+        "label": "Schauerlicher Verstand",
+        "effects": []
+       },
+       {
+        "id": "teufelssicht",
+        "label": "Teufelssicht",
+        "effects": [],
+        "text": "Voraussetzung: Ab 2. Hexenmeisterstufe"
+       },
+       {
+        "id": "unheimlicher-speer",
+        "label": "Unheimlicher Speer",
+        "effects": [],
+        "text": "Voraussetzung: Ab 2. Hexenmeisterstufe, ein Hexenmeisterzaubertrick, der Schaden bewirkt"
+       },
+       {
+        "id": "unholdische-vitalitaet",
+        "label": "Unholdische Vitalität",
+        "effects": [],
+        "text": "Voraussetzung: Ab 2. Hexenmeisterstufe"
+       },
+       {
+        "id": "verschlingende-klinge",
+        "label": "Verschlingende Klinge",
+        "effects": [],
+        "text": "Voraussetzung: Ab 12. Hexenmeisterstufe, Anrufung Dürstende Klinge"
+       },
+       {
+        "id": "visionen-von-fernen-gefilden",
+        "label": "Visionen von fernen Gefilden",
+        "effects": [],
+        "text": "Voraussetzung: Ab 9. Hexenmeisterstufe"
+       },
+       {
+        "id": "zurueckdraengender-strahl",
+        "label": "Zurückdrängender Strahl",
+        "effects": [],
+        "text": "Voraussetzung: Ab 2. Hexenmeisterstufe, ein Hexenmeisterzaubertrick, der Schaden über einen Angriffswurf bewirkt"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "invocations",
+     "label": "Schauerliche Anrufungen",
+     "count": {
+      "column": "invocations"
+     },
+     "from": {
+      "from": "list",
+      "options": [
+       {
+        "id": "aufsteigender-schritt",
+        "label": "Aufsteigender Schritt",
+        "effects": [],
+        "text": "Voraussetzung: Ab 5. Hexenmeisterstufe"
+       },
+       {
+        "id": "ausserweltlicher-sprung",
+        "label": "Außerweltlicher Sprung",
+        "effects": [],
+        "text": "Voraussetzung: Ab 2. Hexenmeisterstufe"
+       },
+       {
+        "id": "duerstende-klinge",
+        "label": "Dürstende Klinge",
+        "effects": [],
+        "text": "Voraussetzung: Ab 5. Hexenmeisterstufe, Anrufung Pakt der Klinge"
+       },
+       {
+        "id": "gabe-der-beschuetzer",
+        "label": "Gabe der Beschützer",
+        "effects": [],
+        "text": "Voraussetzung: Ab 9. Hexenmeisterstufe, Anrufung Pakt des Buches"
+       },
+       {
+        "id": "gabe-des-kettenmeisters",
+        "label": "Gabe des Kettenmeisters",
+        "effects": [],
+        "text": "Voraussetzung: Ab 5. Hexenmeisterstufe, Anrufung Pakt der Kette"
+       },
+       {
+        "id": "gabe-der-tiefen",
+        "label": "Gabe der Tiefen",
+        "effects": [
+         {
+          "t": "speedEqual",
+          "mode": "swim",
+          "factor": 1
+         },
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:water-breathing",
+          "mode": "prepared",
+          "uses": "water-breathing"
+         },
+         {
+          "t": "uses",
+          "id": "water-breathing",
+          "label": "Wasser atmen ohne Platz",
+          "count": 1,
+          "rest": "long"
+         }
+        ],
+        "text": "Voraussetzung: Ab 5. Hexenmeisterstufe"
+       },
+       {
+        "id": "gedankenblick",
+        "label": "Gedankenblick",
+        "effects": [],
+        "text": "Voraussetzung: Ab 5. Hexenmeisterstufe"
+       },
+       {
+        "id": "grabesfluestern",
+        "label": "Grabesflüstern",
+        "effects": [],
+        "text": "Voraussetzung: Ab 7. Hexenmeisterstufe"
+       },
+       {
+        "id": "hexensicht",
+        "label": "Hexensicht",
+        "effects": [
+         {
+          "t": "sense",
+          "sense": "truesight",
+          "meters": 9
+         }
+        ],
+        "text": "Voraussetzung: Ab 15. Hexenmeisterstufe"
+       },
+       {
+        "id": "lebenstrinker",
+        "label": "Lebenstrinker",
+        "effects": [],
+        "text": "Voraussetzung: Ab 9. Hexenmeisterstufe, Anrufung Pakt der Klinge"
+       },
+       {
+        "id": "lektionen-der-aeltesten",
+        "label": "Lektionen der Ältesten",
+        "effects": [],
+        "text": "Voraussetzung: Ab 2. Hexenmeisterstufe",
+        "choices": [
+         {
+          "id": "lessons-feat",
+          "label": "Herkunftstalent",
+          "count": 1,
+          "from": {
+           "from": "pages",
+           "variant": "feat",
+           "featCategory": "origin"
+          }
+         }
+        ]
+       },
+       {
+        "id": "maske-der-vielen-gesichter",
+        "label": "Maske der vielen Gesichter",
+        "effects": [],
+        "text": "Voraussetzung: Ab 2. Hexenmeisterstufe"
+       },
+       {
+        "id": "meister-der-myriaden-formen",
+        "label": "Meister der myriaden Formen",
+        "effects": [],
+        "text": "Voraussetzung: Ab 5. Hexenmeisterstufe"
+       },
+       {
+        "id": "mit-den-schatten-verschmelzen",
+        "label": "Mit den Schatten verschmelzen",
+        "effects": [],
+        "text": "Voraussetzung: Ab 5. Hexenmeisterstufe"
+       },
+       {
+        "id": "neblige-visionen",
+        "label": "Neblige Visionen",
+        "effects": [],
+        "text": "Voraussetzung: Ab 2. Hexenmeisterstufe"
+       },
+       {
+        "id": "pakt-des-buches",
+        "label": "Pakt des Buches",
+        "effects": []
+       },
+       {
+        "id": "pakt-der-kette",
+        "label": "Pakt der Kette",
+        "effects": [
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:find-familiar",
+          "mode": "known"
+         },
+         {
+          "t": "note",
+          "text": "Vertrauten finden ohne Zauberplatz als Magie-Aktion."
+         }
+        ]
+       },
+       {
+        "id": "pakt-der-klinge",
+        "label": "Pakt der Klinge",
+        "effects": []
+       },
+       {
+        "id": "qualvoller-strahl",
+        "label": "Qualvoller Strahl",
+        "effects": [],
+        "text": "Voraussetzung: Ab 2. Hexenmeisterstufe, ein Hexenmeisterzaubertrick, der Schaden bewirkt"
+       },
+       {
+        "id": "schattenruestung",
+        "label": "Schattenrüstung",
+        "effects": []
+       },
+       {
+        "id": "schauerliches-niederstrecken",
+        "label": "Schauerliches Niederstrecken",
+        "effects": [],
+        "text": "Voraussetzung: Ab 5. Hexenmeisterstufe, Anrufung Pakt der Klinge"
+       },
+       {
+        "id": "schauerlicher-verstand",
+        "label": "Schauerlicher Verstand",
+        "effects": [
+         {
+          "t": "saveNote",
+          "abilities": [
+           "con"
+          ],
+          "text": "Vorteil beim Aufrechterhalten der Konzentration"
+         }
+        ]
+       },
+       {
+        "id": "teufelssicht",
+        "label": "Teufelssicht",
+        "effects": [
+         {
+          "t": "sense",
+          "sense": "darkvision",
+          "meters": 36
+         },
+         {
+          "t": "note",
+          "text": "Normale Sicht auch in magischer Dunkelheit."
+         }
+        ],
+        "text": "Voraussetzung: Ab 2. Hexenmeisterstufe"
+       },
+       {
+        "id": "unheimlicher-speer",
+        "label": "Unheimlicher Speer",
+        "effects": [],
+        "text": "Voraussetzung: Ab 2. Hexenmeisterstufe, ein Hexenmeisterzaubertrick, der Schaden bewirkt"
+       },
+       {
+        "id": "unholdische-vitalitaet",
+        "label": "Unholdische Vitalität",
+        "effects": [],
+        "text": "Voraussetzung: Ab 2. Hexenmeisterstufe"
+       },
+       {
+        "id": "verschlingende-klinge",
+        "label": "Verschlingende Klinge",
+        "effects": [],
+        "text": "Voraussetzung: Ab 12. Hexenmeisterstufe, Anrufung Dürstende Klinge"
+       },
+       {
+        "id": "visionen-von-fernen-gefilden",
+        "label": "Visionen von fernen Gefilden",
+        "effects": [],
+        "text": "Voraussetzung: Ab 9. Hexenmeisterstufe"
+       },
+       {
+        "id": "zurueckdraengender-strahl",
+        "label": "Zurückdrängender Strahl",
+        "effects": [],
+        "text": "Voraussetzung: Ab 2. Hexenmeisterstufe, ein Hexenmeisterzaubertrick, der Schaden über einen Angriffswurf bewirkt"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "srd-5.2.1:classes:warlock/eldritch-master": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:warlock/fiend-patron/dark-ones-blessing": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:warlock/fiend-patron/dark-ones-own-luck": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:warlock/fiend-patron/fiendish-resilience": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:warlock/fiend-patron/hurl-through-hell": [
+  {
+   "effects": [],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "hurl-through-hell",
+     "label": "Schlund des Wahnsinns",
+     "count": 1,
+     "rest": "long"
+    },
+    {
+     "t": "action",
+     "activation": "other",
+     "uses": "hurl-through-hell"
+    },
+    {
+     "t": "note",
+     "text": "Auch neu nutzbar gegen einen Paktmagie-Platz."
+    }
+   ],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "hurl-through-hell",
+     "label": "Schlund des Wahnsinns",
+     "count": 1,
+     "rest": "long"
+    },
+    {
+     "t": "action",
+     "activation": "other",
+     "uses": "hurl-through-hell"
+    },
+    {
+     "t": "note",
+     "text": "Auch neu nutzbar gegen einen Paktmagie-Platz."
+    },
+    {
+     "t": "saveDc",
+     "ability": "spell",
+     "save": "cha"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:warlock/magical-cunning": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "magical-cunning",
+     "label": "Magische Raffinesse",
+     "count": 1,
+     "rest": "long"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:wizard/arcane-recovery": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "arcane-recovery",
+     "label": "Arkane Erholung",
+     "count": 1,
+     "rest": "long"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:wizard/evoker/overchannel": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:wizard/signature-spells": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:feats:boon-of-fate": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "ability",
+     "label": "Attributswert",
+     "count": 1,
+     "from": {
+      "from": "abilities",
+      "amount": 1,
+      "max": 30
+     }
+    }
+   ]
+  }
+ ],
+ "srd-5.2.1:feats:boon-of-spell-recall": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "ability",
+     "label": "Attributswert",
+     "count": 1,
+     "from": {
+      "from": "abilities",
+      "amount": 1,
+      "max": 30,
+      "only": [
+       "int",
+       "wis",
+       "cha"
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "srd-5.2.1:feats:magic-initiate": [
+  {
+   "effects": [
+    {
+     "t": "note",
+     "text": "Zauberliste: Druide, Kleriker oder Magier – die Zauber kommen alle aus derselben Liste."
+    }
+   ],
+   "choices": [
+    {
+     "id": "cantrips",
+     "label": "Zaubertricks",
+     "count": 2,
+     "from": {
+      "from": "spells",
+      "minLevel": 0,
+      "maxLevel": 0,
+      "mode": "known"
+     }
+    },
+    {
+     "id": "spell",
+     "label": "Zauber des 1. Grades",
+     "count": 1,
+     "from": {
+      "from": "spells",
+      "minLevel": 1,
+      "maxLevel": 1,
+      "mode": "prepared"
+     }
+    },
+    {
+     "id": "ability",
+     "label": "Zauberattribut",
+     "count": 1,
+     "from": {
+      "from": "list",
+      "options": [
+       {
+        "id": "int",
+        "label": "Intelligenz",
+        "effects": []
+       },
+       {
+        "id": "wis",
+        "label": "Weisheit",
+        "effects": []
+       },
+       {
+        "id": "cha",
+        "label": "Charisma",
+        "effects": []
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "srd-5.2.1:magicItems:animated-shield": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:armor-of-invulnerability": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:arrow-catching-shield": [
+  {
+   "effects": [
+    {
+     "t": "note",
+     "text": "RK +2 nur unter einer Bedingung – bitte selbst prüfen"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:bracers-of-defense": [
+  {
+   "effects": [
+    {
+     "t": "note",
+     "text": "RK +2 nur unter einer Bedingung – bitte selbst prüfen"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:cape-of-the-mountebank": [
+  {
+   "effects": [
+    {
+     "t": "spell",
+     "spell": "srd-5.2.1:spells:dimension-door",
+     "mode": "known"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:chime-of-opening": [
+  {
+   "effects": [
+    {
+     "t": "spell",
+     "spell": "srd-5.2.1:spells:knock",
+     "mode": "known"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:circlet-of-blasting": [
+  {
+   "effects": [
+    {
+     "t": "spell",
+     "spell": "srd-5.2.1:spells:scorching-ray",
+     "mode": "known"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:cloak-of-arachnida": [
+  {
+   "effects": [
+    {
+     "t": "spell",
+     "spell": "srd-5.2.1:spells:web",
+     "mode": "known"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:cloak-of-invisibility": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "charges",
+     "label": "Ladungen",
+     "count": 3,
+     "rest": "long",
+     "regain": "1W3"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:crystal-ball-of-mind-reading": [
+  {
+   "effects": [
+    {
+     "t": "spell",
+     "spell": "srd-5.2.1:spells:detect-thoughts",
+     "mode": "known"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:crystal-ball-of-telepathy": [
+  {
+   "effects": [
+    {
+     "t": "spell",
+     "spell": "srd-5.2.1:spells:suggestion",
+     "mode": "known"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:cubic-gate": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "charges",
+     "label": "Ladungen",
+     "count": 3,
+     "rest": "long",
+     "regain": "1W3"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:dagger-of-venom": [
+  {
+   "effects": [
+    {
+     "t": "itemWeapon",
+     "attack": 1,
+     "damage": 1
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:dancing-sword": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:demon-armor": [
+  {
+   "effects": [
+    {
+     "t": "acBonus",
+     "amount": 1
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:dragon-orb": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "charges",
+     "label": "Ladungen",
+     "count": 7,
+     "rest": "long",
+     "regain": "1W4+3"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:dragon-scale-mail": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "damage",
+     "label": "Schadensart",
+     "count": 1,
+     "from": {
+      "from": "list",
+      "options": [
+       {
+        "id": "acid",
+        "label": "Säure",
+        "effects": [
+         {
+          "t": "resist",
+          "damage": [
+           "acid"
+          ]
+         }
+        ]
+       },
+       {
+        "id": "bludgeoning",
+        "label": "Wucht",
+        "effects": [
+         {
+          "t": "resist",
+          "damage": [
+           "bludgeoning"
+          ]
+         }
+        ]
+       },
+       {
+        "id": "cold",
+        "label": "Kälte",
+        "effects": [
+         {
+          "t": "resist",
+          "damage": [
+           "cold"
+          ]
+         }
+        ]
+       },
+       {
+        "id": "fire",
+        "label": "Feuer",
+        "effects": [
+         {
+          "t": "resist",
+          "damage": [
+           "fire"
+          ]
+         }
+        ]
+       },
+       {
+        "id": "force",
+        "label": "Energie",
+        "effects": [
+         {
+          "t": "resist",
+          "damage": [
+           "force"
+          ]
+         }
+        ]
+       },
+       {
+        "id": "lightning",
+        "label": "Blitz",
+        "effects": [
+         {
+          "t": "resist",
+          "damage": [
+           "lightning"
+          ]
+         }
+        ]
+       },
+       {
+        "id": "necrotic",
+        "label": "Nekrotisch",
+        "effects": [
+         {
+          "t": "resist",
+          "damage": [
+           "necrotic"
+          ]
+         }
+        ]
+       },
+       {
+        "id": "piercing",
+        "label": "Stich",
+        "effects": [
+         {
+          "t": "resist",
+          "damage": [
+           "piercing"
+          ]
+         }
+        ]
+       },
+       {
+        "id": "poison",
+        "label": "Gift",
+        "effects": [
+         {
+          "t": "resist",
+          "damage": [
+           "poison"
+          ]
+         }
+        ]
+       },
+       {
+        "id": "psychic",
+        "label": "Psychisch",
+        "effects": [
+         {
+          "t": "resist",
+          "damage": [
+           "psychic"
+          ]
+         }
+        ]
+       },
+       {
+        "id": "radiant",
+        "label": "Gleißend",
+        "effects": [
+         {
+          "t": "resist",
+          "damage": [
+           "radiant"
+          ]
+         }
+        ]
+       },
+       {
+        "id": "slashing",
+        "label": "Hieb",
+        "effects": [
+         {
+          "t": "resist",
+          "damage": [
+           "slashing"
+          ]
+         }
+        ]
+       },
+       {
+        "id": "thunder",
+        "label": "Schall",
+        "effects": [
+         {
+          "t": "resist",
+          "damage": [
+           "thunder"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "srd-5.2.1:magicItems:dwarven-plate": [
+  {
+   "effects": [
+    {
+     "t": "acBonus",
+     "amount": 2
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:energy-bow": [
+  {
+   "effects": [
+    {
+     "t": "itemWeapon",
+     "attack": 1,
+     "damage": 1
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:flame-tongue": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:gem-of-brightness": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "charges",
+     "label": "Ladungen",
+     "count": 50,
+     "rest": "long"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:gem-of-seeing": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "charges",
+     "label": "Ladungen",
+     "count": 3,
+     "rest": "long",
+     "regain": "1W3"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:glamoured-studded-leather": [
+  {
+   "effects": [
+    {
+     "t": "acBonus",
+     "amount": 1
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:helm-of-brilliance": [
+  {
+   "effects": [
+    {
+     "t": "resist",
+     "damage": [
+      "fire"
+     ]
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:helm-of-telepathy": [
+  {
+   "effects": [
+    {
+     "t": "spell",
+     "spell": "srd-5.2.1:spells:detect-thoughts",
+     "mode": "known"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:javelin-of-lightning": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:luck-blade": [
+  {
+   "effects": [
+    {
+     "t": "itemWeapon",
+     "attack": 1,
+     "damage": 1
+    },
+    {
+     "t": "saveBonus",
+     "abilities": "all",
+     "amount": 1
+    },
+    {
+     "t": "spell",
+     "spell": "srd-5.2.1:spells:wish",
+     "mode": "known"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:mace-of-terror": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "charges",
+     "label": "Ladungen",
+     "count": 3,
+     "rest": "long",
+     "regain": "1W3"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:medallion-of-thoughts": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "charges",
+     "label": "Ladungen",
+     "count": 5,
+     "rest": "long",
+     "regain": "1W4"
+    },
+    {
+     "t": "spell",
+     "spell": "srd-5.2.1:spells:detect-thoughts",
+     "mode": "known",
+     "uses": "charges"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:pipes-of-haunting": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "charges",
+     "label": "Ladungen",
+     "count": 3,
+     "rest": "long",
+     "regain": "1W3"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:pipes-of-the-sewers": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "charges",
+     "label": "Ladungen",
+     "count": 3,
+     "rest": "long",
+     "regain": "1W3"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:plate-armor-of-etherealness": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:quarterstaff-of-the-acrobat": [
+  {
+   "effects": [
+    {
+     "t": "itemWeapon",
+     "attack": 2,
+     "damage": 2
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:ring-of-elemental-command": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "charges",
+     "label": "Ladungen",
+     "count": 5,
+     "rest": "long",
+     "regain": "1W4+1"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:ring-of-evasion": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "charges",
+     "label": "Ladungen",
+     "count": 3,
+     "rest": "long",
+     "regain": "1W3"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:ring-of-shooting-stars": [
+  {
+   "effects": [
+    {
+     "t": "spell",
+     "spell": "srd-5.2.1:spells:light",
+     "mode": "known"
+    },
+    {
+     "t": "spell",
+     "spell": "srd-5.2.1:spells:dancing-lights",
+     "mode": "known"
+    },
+    {
+     "t": "uses",
+     "id": "charges",
+     "label": "Ladungen",
+     "count": 6,
+     "rest": "long",
+     "regain": "1W6"
+    },
+    {
+     "t": "spell",
+     "spell": "srd-5.2.1:spells:faerie-fire",
+     "mode": "known",
+     "uses": "charges"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:ring-of-the-ram": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "charges",
+     "label": "Ladungen",
+     "count": 3,
+     "rest": "long",
+     "regain": "1W3"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:robe-of-scintillating-colors": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "charges",
+     "label": "Ladungen",
+     "count": 3,
+     "rest": "long",
+     "regain": "1W3"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:robe-of-stars": [
+  {
+   "effects": [
+    {
+     "t": "saveBonus",
+     "abilities": "all",
+     "amount": 1
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:rod-of-lordly-might": [
+  {
+   "effects": [
+    {
+     "t": "itemWeapon",
+     "attack": 3,
+     "damage": 3
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:scimitar-of-speed": [
+  {
+   "effects": [
+    {
+     "t": "itemWeapon",
+     "attack": 2,
+     "damage": 2
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:sending-stones": [
+  {
+   "effects": [
+    {
+     "t": "spell",
+     "spell": "srd-5.2.1:spells:sending",
+     "mode": "known"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:shield-of-the-cavalier": [
+  {
+   "effects": [
+    {
+     "t": "acBonus",
+     "amount": 2
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:staff-of-charming": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "charges",
+     "label": "Ladungen",
+     "count": 10,
+     "rest": "long",
+     "regain": "1W8+2"
+    },
+    {
+     "t": "spell",
+     "spell": "srd-5.2.1:spells:command",
+     "mode": "known",
+     "uses": "charges"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:staff-of-power": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "charges",
+     "label": "Ladungen",
+     "count": 20,
+     "rest": "long",
+     "regain": "2W8+4"
+    },
+    {
+     "t": "acBonus",
+     "amount": 2
+    },
+    {
+     "t": "saveBonus",
+     "abilities": "all",
+     "amount": 2
+    },
+    {
+     "t": "itemWeapon",
+     "attack": 2,
+     "damage": 2
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:staff-of-swarming-insects": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "charges",
+     "label": "Ladungen",
+     "count": 10,
+     "rest": "long",
+     "regain": "1W6+4"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:staff-of-the-magi": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "charges",
+     "label": "Ladungen",
+     "count": 50,
+     "rest": "long",
+     "regain": "4W6+2"
+    },
+    {
+     "t": "itemWeapon",
+     "attack": 2,
+     "damage": 2
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:staff-of-the-woodlands": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "charges",
+     "label": "Ladungen",
+     "count": 6,
+     "rest": "long",
+     "regain": "1W6"
+    },
+    {
+     "t": "itemWeapon",
+     "attack": 2,
+     "damage": 2
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:staff-of-thunder-and-lightning": [
+  {
+   "effects": [
+    {
+     "t": "itemWeapon",
+     "attack": 2,
+     "damage": 2
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:sun-blade": [
+  {
+   "effects": [
+    {
+     "t": "itemWeapon",
+     "attack": 2,
+     "damage": 2
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:talisman-of-pure-good": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "charges",
+     "label": "Ladungen",
+     "count": 7,
+     "rest": "long"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:talisman-of-ultimate-evil": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "charges",
+     "label": "Ladungen",
+     "count": 6,
+     "rest": "long"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:thunderous-greatclub": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:wand-of-enemy-detection": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "charges",
+     "label": "Ladungen",
+     "count": 7,
+     "rest": "long",
+     "regain": "1W6+1"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:wand-of-fireballs": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "charges",
+     "label": "Ladungen",
+     "count": 7,
+     "rest": "long",
+     "regain": "1W6+1"
+    },
+    {
+     "t": "spell",
+     "spell": "srd-5.2.1:spells:fireball",
+     "mode": "known",
+     "uses": "charges"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:wand-of-lightning-bolts": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "charges",
+     "label": "Ladungen",
+     "count": 7,
+     "rest": "long",
+     "regain": "1W6+1"
+    },
+    {
+     "t": "spell",
+     "spell": "srd-5.2.1:spells:lightning-bolt",
+     "mode": "known",
+     "uses": "charges"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:wand-of-paralysis": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "charges",
+     "label": "Ladungen",
+     "count": 7,
+     "rest": "long",
+     "regain": "1W6+1"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:wand-of-polymorph": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "charges",
+     "label": "Ladungen",
+     "count": 7,
+     "rest": "long",
+     "regain": "1W6+1"
+    },
+    {
+     "t": "spell",
+     "spell": "srd-5.2.1:spells:polymorph",
+     "mode": "known",
+     "uses": "charges"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:wand-of-secrets": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "charges",
+     "label": "Ladungen",
+     "count": 3,
+     "rest": "long",
+     "regain": "1W3"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:wand-of-web": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "charges",
+     "label": "Ladungen",
+     "count": 7,
+     "rest": "long",
+     "regain": "1W6+1"
+    },
+    {
+     "t": "spell",
+     "spell": "srd-5.2.1:spells:web",
+     "mode": "known",
+     "uses": "charges"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:wand-of-wonder": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "charges",
+     "label": "Ladungen",
+     "count": 7,
+     "rest": "long",
+     "regain": "1W6+1"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:wind-fan": [
+  {
+   "effects": [
+    {
+     "t": "spell",
+     "spell": "srd-5.2.1:spells:gust-of-wind",
+     "mode": "known"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:magicItems:winged-boots": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "charges",
+     "label": "Ladungen",
+     "count": 4,
+     "rest": "long",
+     "regain": "1W4"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:species:dragonborn#drakonischer-flug": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:species:dragonborn#odemwaffe": [
+  {
+   "effects": [],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "breath-weapon",
+     "label": "Odemwaffe",
+     "count": {
+      "pb": true
+     },
+     "rest": "long"
+    },
+    {
+     "t": "action",
+     "activation": "action",
+     "uses": "breath-weapon"
+    },
+    {
+     "t": "note",
+     "text": "Ersetzt einen Angriff der Angriffsaktion; SG 8 + Konstitutionsmodifikator + ÜB."
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:species:dwarf#steingespuer": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:species:dwarf#zwergische-unverwuestlichkeit": [
+  {
+   "effects": [
+    {
+     "t": "resist",
+     "damage": [
+      "poison"
+     ]
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:species:elf#elfische-abstammung": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "lineage",
+     "label": "Elfische Abstammung",
+     "count": 1,
+     "from": {
+      "from": "list",
+      "options": [
+       {
+        "id": "drow",
+        "label": "Drow",
+        "effects": [
+         {
+          "t": "sense",
+          "sense": "darkvision",
+          "meters": 36
+         },
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:dancing-lights",
+          "mode": "known"
+         },
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:faerie-fire",
+          "mode": "prepared",
+          "level": 3
+         },
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:darkness",
+          "mode": "prepared",
+          "level": 5
+         }
+        ],
+        "choices": [
+         {
+          "id": "drow-ability",
+          "label": "Zauberattribut",
+          "count": 1,
+          "from": {
+           "from": "list",
+           "options": [
+            {
+             "id": "int",
+             "label": "Intelligenz",
+             "effects": []
+            },
+            {
+             "id": "wis",
+             "label": "Weisheit",
+             "effects": []
+            },
+            {
+             "id": "cha",
+             "label": "Charisma",
+             "effects": []
+            }
+           ]
+          }
+         }
+        ]
+       },
+       {
+        "id": "hochelf",
+        "label": "Hochelf",
+        "effects": [
+         {
+          "t": "note",
+          "text": "Taschenspielerei nach jeder langen Rast gegen einen anderen Zaubertrick des Magiers tauschbar."
+         },
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:prestidigitation",
+          "mode": "known"
+         },
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:detect-magic",
+          "mode": "prepared",
+          "level": 3
+         },
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:misty-step",
+          "mode": "prepared",
+          "level": 5
+         }
+        ],
+        "choices": [
+         {
+          "id": "hochelf-ability",
+          "label": "Zauberattribut",
+          "count": 1,
+          "from": {
+           "from": "list",
+           "options": [
+            {
+             "id": "int",
+             "label": "Intelligenz",
+             "effects": []
+            },
+            {
+             "id": "wis",
+             "label": "Weisheit",
+             "effects": []
+            },
+            {
+             "id": "cha",
+             "label": "Charisma",
+             "effects": []
+            }
+           ]
+          }
+         }
+        ]
+       },
+       {
+        "id": "waldelf",
+        "label": "Waldelf",
+        "effects": [
+         {
+          "t": "speed",
+          "mode": "walk",
+          "meters": 10,
+          "op": "set"
+         },
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:druidcraft",
+          "mode": "known"
+         },
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:longstrider",
+          "mode": "prepared",
+          "level": 3
+         },
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:pass-without-trace",
+          "mode": "prepared",
+          "level": 5
+         }
+        ],
+        "choices": [
+         {
+          "id": "waldelf-ability",
+          "label": "Zauberattribut",
+          "count": 1,
+          "from": {
+           "from": "list",
+           "options": [
+            {
+             "id": "int",
+             "label": "Intelligenz",
+             "effects": []
+            },
+            {
+             "id": "wis",
+             "label": "Weisheit",
+             "effects": []
+            },
+            {
+             "id": "cha",
+             "label": "Charisma",
+             "effects": []
+            }
+           ]
+          }
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "srd-5.2.1:species:elf#feenblut": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:species:gnome#gnomische-abstammung": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "lineage",
+     "label": "Gnomische Abstammung",
+     "count": 1,
+     "from": {
+      "from": "list",
+      "options": [
+       {
+        "id": "forest-gnome",
+        "label": "Waldgnom",
+        "effects": [
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:minor-illusion",
+          "mode": "known"
+         },
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:speak-with-animals",
+          "mode": "prepared"
+         }
+        ],
+        "choices": [
+         {
+          "id": "forest-gnome-ability",
+          "label": "Zauberattribut",
+          "count": 1,
+          "from": {
+           "from": "list",
+           "options": [
+            {
+             "id": "int",
+             "label": "Intelligenz",
+             "effects": []
+            },
+            {
+             "id": "wis",
+             "label": "Weisheit",
+             "effects": []
+            },
+            {
+             "id": "cha",
+             "label": "Charisma",
+             "effects": []
+            }
+           ]
+          }
+         }
+        ]
+       },
+       {
+        "id": "rock-gnome",
+        "label": "Felsengnom",
+        "effects": [
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:mending",
+          "mode": "known"
+         },
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:prestidigitation",
+          "mode": "known"
+         }
+        ],
+        "choices": [
+         {
+          "id": "rock-gnome-ability",
+          "label": "Zauberattribut",
+          "count": 1,
+          "from": {
+           "from": "list",
+           "options": [
+            {
+             "id": "int",
+             "label": "Intelligenz",
+             "effects": []
+            },
+            {
+             "id": "wis",
+             "label": "Weisheit",
+             "effects": []
+            },
+            {
+             "id": "cha",
+             "label": "Charisma",
+             "effects": []
+            }
+           ]
+          }
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "srd-5.2.1:species:gnome#gnomische-gerissenheit": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:species:goliath#grosse-gestalt": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:species:goliath#riesische-abstammung": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "ancestry",
+     "label": "Riesische Abstammung",
+     "count": 1,
+     "from": {
+      "from": "list",
+      "options": [
+       {
+        "id": "eiseskaelte-frostriese",
+        "label": "Eiseskälte (Frostriese)",
+        "effects": []
+       },
+       {
+        "id": "felsenfestigkeit-steinriese",
+        "label": "Felsenfestigkeit (Steinriese)",
+        "effects": []
+       },
+       {
+        "id": "feuersbrunst-feuerriese",
+        "label": "Feuersbrunst (Feuerriese)",
+        "effects": []
+       },
+       {
+        "id": "huegelsturz-huegelriese",
+        "label": "Hügelsturz (Hügelriese)",
+        "effects": []
+       },
+       {
+        "id": "sturmdonner-sturmriese",
+        "label": "Sturmdonner (Sturmriese)",
+        "effects": []
+       },
+       {
+        "id": "wolkensprung-wolkenriese",
+        "label": "Wolkensprung (Wolkenriese)",
+        "effects": []
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "srd-5.2.1:species:halfling#tapferkeit": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:species:orc#adrenalinrausch": [
+  {
+   "effects": [],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "adrenaline-rush",
+     "label": "Adrenalinrausch",
+     "count": {
+      "pb": true
+     },
+     "rest": "short"
+    },
+    {
+     "t": "action",
+     "activation": "bonus",
+     "uses": "adrenaline-rush"
+    },
+    {
+     "t": "note",
+     "text": "Dabei temporäre TP in Höhe des Übungsbonus."
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:species:orc#durchhaltevermoegen": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:species:tiefling#unholdisches-erbe": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "legacy",
+     "label": "Unholdisches Erbe",
+     "count": 1,
+     "from": {
+      "from": "list",
+      "options": [
+       {
+        "id": "abyssisch",
+        "label": "Abyssisch",
+        "effects": [
+         {
+          "t": "resist",
+          "damage": [
+           "poison"
+          ]
+         },
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:poison-spray",
+          "mode": "known"
+         },
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:ray-of-sickness",
+          "mode": "prepared",
+          "level": 3
+         },
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:hold-person",
+          "mode": "prepared",
+          "level": 5
+         }
+        ],
+        "choices": [
+         {
+          "id": "abyssisch-ability",
+          "label": "Zauberattribut",
+          "count": 1,
+          "from": {
+           "from": "list",
+           "options": [
+            {
+             "id": "int",
+             "label": "Intelligenz",
+             "effects": []
+            },
+            {
+             "id": "wis",
+             "label": "Weisheit",
+             "effects": []
+            },
+            {
+             "id": "cha",
+             "label": "Charisma",
+             "effects": []
+            }
+           ]
+          }
+         }
+        ]
+       },
+       {
+        "id": "chthonisch",
+        "label": "Chthonisch",
+        "effects": [
+         {
+          "t": "resist",
+          "damage": [
+           "necrotic"
+          ]
+         },
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:chill-touch",
+          "mode": "known"
+         },
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:false-life",
+          "mode": "prepared",
+          "level": 3
+         },
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:ray-of-enfeeblement",
+          "mode": "prepared",
+          "level": 5
+         }
+        ],
+        "choices": [
+         {
+          "id": "chthonisch-ability",
+          "label": "Zauberattribut",
+          "count": 1,
+          "from": {
+           "from": "list",
+           "options": [
+            {
+             "id": "int",
+             "label": "Intelligenz",
+             "effects": []
+            },
+            {
+             "id": "wis",
+             "label": "Weisheit",
+             "effects": []
+            },
+            {
+             "id": "cha",
+             "label": "Charisma",
+             "effects": []
+            }
+           ]
+          }
+         }
+        ]
+       },
+       {
+        "id": "infernalisch",
+        "label": "Infernalisch",
+        "effects": [
+         {
+          "t": "resist",
+          "damage": [
+           "fire"
+          ]
+         },
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:fire-bolt",
+          "mode": "known"
+         },
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:hellish-rebuke",
+          "mode": "prepared",
+          "level": 3
+         },
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:darkness",
+          "mode": "prepared",
+          "level": 5
+         }
+        ],
+        "choices": [
+         {
+          "id": "infernalisch-ability",
+          "label": "Zauberattribut",
+          "count": 1,
+          "from": {
+           "from": "list",
+           "options": [
+            {
+             "id": "int",
+             "label": "Intelligenz",
+             "effects": []
+            },
+            {
+             "id": "wis",
+             "label": "Weisheit",
+             "effects": []
+            },
+            {
+             "id": "cha",
+             "label": "Charisma",
+             "effects": []
+            }
+           ]
+          }
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+};

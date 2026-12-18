@@ -8,10 +8,10 @@
  *
  * 5E-Regeln (fest, Entscheidung 4) und wo sie stehen: docs/charakterbau.md („Vertrag Charakterbau“, 4).
  */
-import { abilityMethodOf, B, parseBuildPath, BASE_SOURCE, BUILTIN_CHOICES, buildView, classLevels, instanceTag, equipItemId, equipItemPrefix, POINT_BUY_BUDGET, POINT_BUY_COST, STANDARD_ARRAY, type AbilityMethod, type BuildView, type EquipPick } from './build';
+import { abilityMethodOf, activeHpTotal, B, entriesUpTo, parseBuildPath, BASE_SOURCE, BUILTIN_CHOICES, buildView, classLevels, instanceTag, equipItemId, equipItemPrefix, POINT_BUY_BUDGET, POINT_BUY_COST, STANDARD_ARRAY, type AbilityMethod, type BuildView, type EquipPick } from './build';
 import { isCharPath, P, viewOf, type CharEntries, type Json } from './charDoc';
 import { formatNumber } from './formula';
-import { cellOf as levelCell, cellLinks, type Levels } from './levels';
+import { cellOf as levelCell, cellLinks, cellText, type LevelColumn, type Levels } from './levels';
 import { cellNumber, pactColumns, slotColumns } from './multiclass';
 import {
   ABILITY_CAP,
@@ -30,6 +30,11 @@ import {
   type AbilityKey,
   type Activation,
   type BonusAmount,
+  type CheckAmount,
+  type CheckTarget,
+  type ConvertStep,
+  type LevelAmount,
+  type RollTarget,
   type Choice,
   type ConditionKey,
   type ChoiceFrom,
@@ -133,6 +138,11 @@ export interface ChoiceState {
   classPage: string | null;
   /** Gegenstand im Inventar, an dessen Exemplar die Wahl hängt (Pfad `inv/<id>/o-<Wahl>`); fehlt sonst. */
   item?: string;
+  /**
+   * Ruhiger Satz unter der Liste, wenn Möglichkeiten wegen unerfüllter Voraussetzung nicht angeboten werden („3 weitere
+   * ab höherer Stufe“); fehlt = alles angeboten. Schon Gewähltes bleibt immer in `options`.
+   */
+  hiddenNote?: string;
 }
 
 /**
@@ -212,14 +222,22 @@ export interface Derived {
   /** Kopfzeile „Spezies Klasse Stufe“ (Bogen, Weltwerk). */
   identity: { species: string; class: string; background: string };
   abilities: Record<AbilityKey, AbilityBreakdown>;
-  hp: { max: number; hitDice: string; perLevel: { level: number; amount: number; rolled: boolean }[] };
+  /**
+   * `perLevel`: je Stufe der Anteil (Stufe 1 Höchstes des Würfels, danach Wurf, je + Kon, mindestens 1); mit einem
+   * eingetragenen TP-Höchstwert insgesamt (`total`) steht für die Stufen 1 … upTo nur eine Zeile `level: upTo`.
+   * `bonus` = Anteil ohne Würfel: Kon-Mod × Stufe + TP je Stufe × Stufe + TP je Klassenstufe (für `total`).
+   * `totalBonus` = der Anteil ohne Würfel, der im geltenden `total` steckt (festgehalten oder wie die Figur jetzt
+   * dasteht) – settleHpTotalChanges hält ihn fest. Fehlt ohne `total`.
+   */
+  hp: { max: number; hitDice: string; perLevel: { level: number; amount: number; rolled: boolean }[]; bonus: number; total: { max: number; upTo: number; bonus?: number } | null; totalBonus?: number };
   proficiencies: { saves: AbilityKey[]; skills: SkillKey[]; expertise: SkillKey[]; armor: string[]; weapons: string[]; tools: string[]; languages: string[] };
   speed: Partial<Record<SpeedMode, number>>;
   senses: { sense: SenseKey; meters: number }[];
   resist: { damage: DamageType; immune: boolean }[];
   /** `always`: immer vorbereitet aus einer Wirkung bzw. Verweis-Spalte (nicht gewählt); `usesId`: eigene Nutzung;
    * `path`: Pfad der Wahl, wenn gewählt (für „schon bekannt“ ohne sich selbst, domain/duplicates). */
-  spells: { page: string; mode: 'prepared' | 'known'; ability: AbilityKey | null; source: string; always?: true; usesId?: string; path?: string }[];
+  /** `dc`/`attack`: feste SG bzw. fester Angriffsbonus aus der Quelle (Zauberstab „Rettungswurf-SG 15“, Wirkung 'spellDc'). */
+  spells: { page: string; mode: 'prepared' | 'known'; ability: AbilityKey | null; source: string; always?: true; usesId?: string; path?: string; dc?: number; attack?: number }[];
   masteries: string[];
   /** Für das Spielen (domain/sheetPlay: derivePlay): Nutzungen, Aktionen, Angriffe, Hinweise, Verteidigung mit Herkunft. */
   play: DerivedExtras;
@@ -244,13 +262,88 @@ export interface Derived {
 /** Was die Wirkungen fürs Spielen beitragen (Wirkungen 'uses', 'action', 'saveNote', 'attack', 'extraAttack', Verteidigung). */
 /** Wonach eine Anzahl an Nutzungen geht, wenn der Bogen sie mit eigenen Werten nachrechnen kann (Attribut, ÜB). */
 export type UseCountBy = { ability: AbilityKey } | { pb: true };
+/** Wonach ein Wurf-Bonus geht, wenn der Bogen ihn mit eigenen Werten nachrechnet (dazu: halber ÜB). */
+export type CheckBy = UseCountBy | { halfPb: true; up?: true };
+
+/** Bonus auf Würfe (Wirkung 'checkBonus'), Betrag schon gerechnet; `by` = nach Attribut/ÜB (der Bogen rechnet nach). */
+export interface CheckMod {
+  on: CheckTarget;
+  ids?: string[];
+  amount: number;
+  by?: CheckBy;
+  min?: number;
+  onlyUnproficient?: true;
+  hint?: true;
+  source: string;
+}
+/** Vorteil (Wirkung 'advantage'); `note` = nur unter dieser Bedingung. */
+export interface AdvantageMod {
+  on: RollTarget;
+  ids?: string[];
+  note?: string;
+  source: string;
+}
+/** Mindestwurf (Wirkung 'rollFloor'); `min` schon gerechnet (beim Attributswert dessen Wert, `score: true`). */
+export interface FloorMod {
+  on: 'proficientSkills' | 'ability' | 'save';
+  ids?: AbilityKey[];
+  min: number;
+  score?: true;
+  source: string;
+}
+
+/**
+ * Wert eines Merkmals: Zelle der Klassentabelle (`column`, Text wie „+2“ oder „1W8“) bzw. Rettungswurf-SG (`dc`,
+ * 8 + Mod + ÜB; `ability` = Attribut dahinter, damit der Bogen mit eigenen Werten nachrechnet). `page`/`block` = das
+ * Merkmal (Karte, Aktion, Zähler derselben Seite).
+ */
+export type FeatureValueSpec =
+  | { kind: 'column'; page: string; block: string | null; label: string; text: string }
+  | { kind: 'dc'; page: string; block: string | null; label: string; ability: AbilityKey; value: number; save?: AbilityKey; spell?: true };
+
+/**
+ * Temporäre TP ('tempHp') bzw. Heilung ('healFrom') mit den Stufen der Figur gerechnet; Attributsmodifikatoren und
+ * Übungsbonus rechnet der Bogen mit seinen Werten nach. `dice` = Würfel ('' = keine), `flat` = feste Summanden samt
+ * Stufen, `abilities` = Modifikatoren, die dazukommen, `pb` = wie oft der Übungsbonus dazukommt; `hitDie`: einen eigenen
+ * Trefferwürfel ausgeben; `missing` = Hinweis, wenn etwas fehlt (Spalte, offene Wahl).
+ */
+export interface GainResolved {
+  temp: boolean;
+  dice: string;
+  flat: number;
+  abilities: AbilityKey[];
+  pb: number;
+  min: number;
+  cost: number;
+  hitDie: boolean;
+  missing?: string;
+}
+
+/**
+ * Vorräte zurückholen und umwandeln (Wirkungen 'refill', 'slotRecovery', 'convert', 'onInitiative'), mit den Stufen
+ * gerechnet. `page`/`block` = das Merkmal (Karte, Aktion); Zähler über ihren Schlüssel (usesKey bzw. Gegenstand).
+ * - 'refill': `target` um `amount` zurück gegen einen Platz ab Grad `slotMin` (`pact`: Paktmagie) bzw. `cost` aus `pool`.
+ * - 'recover': Plätze mit Graden zusammen bis `budget` (Zahl; 'halfMax'/'all' rechnet der Bogen mit der Höchstzahl der
+ *   Paktplätze), keiner über `maxLevel`; verbraucht `usesId` (einmal) und `cost` aus `pool`.
+ * - 'convert': Punkte aus `pool` gegen Plätze nach `table`; `classLevel` für die Mindeststufe (Hinweis).
+ * - 'initiative': `target` bei der Initiative bis `refillTo` auffüllen.
+ */
+export type ResourceSpec =
+  | { kind: 'refill'; page: string; block: string | null; title: string; target: string; amount: number; slotMin?: number; pact?: true; pool?: string; cost?: number }
+  | { kind: 'recover'; page: string; block: string | null; title: string; budget: number | 'halfMax' | 'all'; maxLevel: number; pact?: true; usesId?: string; rest?: 'short'; pool?: string; cost?: number }
+  | { kind: 'convert'; page: string; block: string | null; title: string; pool: string; table: ConvertStep[]; classLevel: number }
+  | { kind: 'initiative'; page: string; block: string | null; title: string; target: string; refillTo: number | 'all' };
 
 export interface DerivedExtras {
   /** Begrenzte Nutzungen, Anzahl schon gerechnet. `source` = Seite der Fähigkeit (Pfad `use/<source>/<id>`). */
   uses: { source: string; block: string | null; id: string; label: string; max: number; rest: RestKind; shortRegain?: number; by?: UseCountBy; /** Schlüssel eines Gegenstand-Exemplars (sonst usesKey). */ key?: string }[];
   /** `source` = Seite der Quelle (Klasse, Spezies …), `page` = Seite der Fähigkeit. */
   /** `heal` = Heilwirkung, `classLevel` = Stufe der Klasse dazu (Bonus „+ Klassenstufe“, in der Klassenkombination nur diese). */
-  actions: { source: string; page: string; title: string; activation: Activation; usesId?: string; heal?: HealSpec; classLevel?: number }[];
+  actions: { source: string; page: string; title: string; activation: Activation; usesId?: string; heal?: HealSpec; classLevel?: number; /** Baustein der Fähigkeit (für Werte desselben Merkmals). */ block?: string | null; /** Temporäre TP bzw. Heilung aus 'tempHp'/'healFrom'. */ gain?: GainResolved; /** Preis je Einsatz aus `usesId` (Wirkung 'optionAction', Vorgabe 1). */ cost?: number; /** Kurzer Hinweis einer Möglichkeit mit Preis. */ text?: string; /** Möglichkeit mit Preis (Wirkung 'optionAction'). */ option?: true }[];
+  /** Zurückholen, Umwandeln, bei Initiative auffüllen. */
+  resources: ResourceSpec[];
+  /** Werte eines Merkmals (Wirkungen 'columnValue' und 'saveDc'), schon gerechnet – stehen auf Karte und Aktion. */
+  values: FeatureValueSpec[];
   saveNotes: SaveNote[];
   /** `source` = Titel der Fähigkeit. */
   attacks: { source: string; name: string; ability: AbilityKey | 'best'; damage: string; range: string }[];
@@ -264,7 +357,13 @@ export interface DerivedExtras {
   /** Was eine Rast zusätzlich gewährt (Wirkung 'restGain'). */
   restGains: { rest: RestKind; what: RestGainKind; source: string }[];
   /** Boni auf Rettungswürfe (Wirkung 'saveBonus', Ring des Schutzes …), `source` = Titel der Quelle. */
-  saveBonuses: { abilities: AbilityKey[] | 'all'; amount: number; source: string }[];
+  saveBonuses: { abilities: AbilityKey[] | 'all'; amount: number; source: string; by?: UseCountBy; min?: number }[];
+  /** Boni auf Fertigkeiten, Attributswürfe, Initiative und Rettungswürfe (Wirkung 'checkBonus'). */
+  checks: CheckMod[];
+  /** Vorteil-Zeichen (Wirkung 'advantage'). */
+  advantages: AdvantageMod[];
+  /** Mindestwürfe als Hinweis (Wirkung 'rollFloor'). */
+  floors: FloorMod[];
 }
 
 // ---------------------------------------------------------------- Kleinigkeiten
@@ -277,6 +376,42 @@ const abilityLabel = (k: AbilityKey): string => ABILITIES.find((a) => a.key === 
 const skillLabel = (k: string): string => SKILLS.find((s) => s.key === k)?.name ?? k;
 const meters = (m: number): string => `${formatNumber(m)} m`;
 const byLabel = (a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label, 'de');
+
+/** Kennung einer Spalte ohne Herkunft („srd521-c-rage-damage“, „paste-c-rage-damage“ → „rage-damage“). */
+const columnSlug = (id: string): string => id.replace(/^(?:srd521|paste)-c-/, '');
+
+/**
+ * Zelle einer Spalte für „Wert aus der Klassentabelle“: die erste Tabelle (Merkmal, Quelle, Klasse), die die Spalte hat
+ * – genau diese Kennung, sonst dieselbe ohne Herkunft (eine eingefügte Unterklasse nennt `paste-c-rage-damage`, die
+ * Klasse aus dem SRD heißt `srd521-c-rage-damage`). Leere Zelle: die letzte gefüllte darunter. null = keine Spalte.
+ */
+export function columnCell(rules: RulesLookup, tables: readonly (string | null)[], column: string, level: number): { text: string; name: string } | null {
+  const levels = tables.map((id) => (id ? rules.page(id)?.levels ?? null : null)).filter((l): l is Levels => l !== null);
+  let hit: { table: Levels; col: LevelColumn } | null = null;
+  for (const t of levels) {
+    const col = t.columns.find((c) => c.id === column);
+    if (col) {
+      hit = { table: t, col };
+      break;
+    }
+  }
+  if (!hit) {
+    const slug = columnSlug(column);
+    for (const t of levels) {
+      const col = t.columns.find((c) => c.type !== 'refs' && columnSlug(c.id) === slug);
+      if (col) {
+        hit = { table: t, col };
+        break;
+      }
+    }
+  }
+  if (!hit) return null;
+  for (let l = Math.max(1, level); l >= 1; l--) {
+    const text = cellText(levelCell(hit.table, l, hit.col.id), hit.col).trim();
+    if (text !== '' && !/^[—–-]$/.test(text)) return { text, name: hit.col.name };
+  }
+  return { text: '', name: hit.col.name };
+}
 
 /** Kopf-Baustein einer Seite (der erste, alles außer 'feature'). */
 export function headRule(p: RulesPage | undefined): { id: string; rule: RuleBlock } | null {
@@ -341,8 +476,12 @@ class Acc {
   acBase: { base: number; abilities: AbilityKey[]; shield: boolean }[] = [];
   /** `item` = Gegenstand im Inventar, aus dessen Baustein der Bonus kommt (magische Rüstung zählt nur, wenn sie gezählt wird). */
   acBonus: { amount: number; armored: boolean; item?: string }[] = [];
+  /** RK-Bonus nur ohne Rüstung (Wirkung 'acBonusUnarmored'); `shieldOk`: auch mit Schild. */
+  acUnarmored: { amount: number; shieldOk: boolean; item?: string }[] = [];
   speedSet = new Map<SpeedMode, number>();
   speedAdd = new Map<SpeedMode, number>();
+  /** Bewegungsarten gleich der Gehbewegung (höchster Faktor je Art). */
+  speedEqual = new Map<SpeedMode, number>();
   senses = new Map<SenseKey, number>();
   resist = new Map<DamageType, boolean>();
   spells: Derived['spells'] = [];
@@ -359,6 +498,12 @@ class Acc {
   feats = new Map<string, number>();
   uses = new Map<string, { id: string; key?: string; source: string; block: string | null; label: string; count: UsesCount; rest: RestKind; shortRegain?: number; at: number; tables: (string | null)[]; classLevel: number }>();
   actions: DerivedExtras['actions'] = [];
+  /** Zurückholen, Umwandeln, Auffüllen; `at` = Stufe (dieselbe Nutzung bzw. dasselbe Ziel auf höherer Stufe ersetzt). */
+  resources: { spec: ResourceSpec; at: number; key: string }[] = [];
+  /** Stufe und Platz der Knöpfe für temporäre TP bzw. Heilung (höhere Stufe ersetzt). */
+  gainAt = new Map<string, { at: number; index: number }>();
+  /** Spaltenwerte (schon gelesen) und SG (gerechnet erst in Schritt 9b, wenn Modifikatoren und ÜB feststehen). */
+  values: (Extract<FeatureValueSpec, { kind: 'column' }> | { kind: 'dc'; page: string; block: string | null; label: string; ability: AbilityKey | null; save?: AbilityKey; spell?: true; title: string })[] = [];
   saveNotes: SaveNote[] = [];
   attacks: DerivedExtras['attacks'] = [];
   attacksPerAction = 1;
@@ -368,6 +513,14 @@ class Acc {
   weaponBonuses: DerivedExtras['weaponBonuses'] = [];
   restGains: DerivedExtras['restGains'] = [];
   saveBonuses: DerivedExtras['saveBonuses'] = [];
+  /** Rettungswürfe + Attributsmodifikator (Wirkung 'saveBonusAbility'), gerechnet in Schritt 9b. */
+  saveAbility: { ability: AbilityKey; saves: AbilityKey[] | 'all'; min?: number; source: string }[] = [];
+  /** Wurf-Boni, gerechnet in Schritt 9b; `classLevel` = Klassenstufe der Quelle beim Sammeln. */
+  checks: { eff: Extract<Effect, { t: 'checkBonus' }>; classLevel: number; source: string }[] = [];
+  advantages: AdvantageMod[] = [];
+  floors: { eff: Extract<Effect, { t: 'rollFloor' }>; source: string }[] = [];
+  /** Wahl „Übung, schon geübt: Expertise“ (ChoiceFrom 'skills' mit profOrExpertise) – aufgelöst in Schritt 7. */
+  profOrExp: { skill: string; src: ProfSource }[] = [];
   /** Attribut auf Wert (Wirkung 'abilitySet'): der höchste gilt. */
   abilitySet: Partial<Record<AbilityKey, { score: number; title: string }>> = {};
   /** Waffenbonus je Gegenstand (Wirkung 'itemWeapon'), summiert. */
@@ -390,6 +543,8 @@ class Deriver {
   acc = new Acc();
   readonly view: BuildView;
   readonly charLevel: number;
+  /** Feste SG bzw. fester Angriffsbonus je Zauber einer Quelle (Wirkung 'spellDc'): Schlüssel `<Zauber>|<Quelle>`. */
+  readonly fixedSpells = new Map<string, { dc?: number; attack?: number }>();
 
   constructor(
     readonly rules: RulesLookup,
@@ -402,6 +557,62 @@ class Deriver {
   /** Stufe für Quellen außerhalb von Klassen: Charakterstufe, beim Bau ohne Klasse 1. */
   get baseLevel(): number {
     return Math.max(1, this.charLevel);
+  }
+
+  /** Charakterstufe, auf der die Klasse ihre Stufe `classLevel` erreicht (sonst die heutige Charakterstufe). */
+  charLevelAt(classPage: string, classLevel: number): number {
+    let n = 0;
+    for (let i = 0; i < this.view.levels.length; i++) if (this.view.levels[i]?.cls === classPage && ++n >= classLevel) return i + 1;
+    return this.baseLevel;
+  }
+
+  private catalog: { prefix: string; id: string; label: string; picked: boolean }[] | null = null;
+
+  /**
+   * Was in Wahlen mit demselben Vorsatz wie `path` wirklich gewählt ist – nur Wahlen, die die Figur jetzt hat (eine
+   * verwaiste Wahl einer zurückgenommenen Stufe zählt nicht), und mit `upTo` nur bis zu dieser Stufe (beim Sprung
+   * schaltet eine Wahl auf Stufe 5 nichts auf Stufe 2 frei). Erst nach dem Sammeln aufrufen.
+   */
+  activePicks(path: string, upTo?: number): Set<string> {
+    const prefix = path.slice(0, path.lastIndexOf('/') + 1);
+    const out = new Set<string>();
+    for (const q of this.acc.pending) if (q.path.startsWith(prefix) && (upTo === undefined || q.level <= upTo)) for (const x of q.picked) out.add(x);
+    return out;
+  }
+
+  /**
+   * Alle Möglichkeiten aller Listen-Wahlen der Figur (je Wahl einmal, über alle Stufen) und ob sie gewählt sind – für
+   * Voraussetzungen über Wahlen hinweg („Pact of the Tome feature“). Erst nach dem Sammeln aufrufen.
+   */
+  listCatalog(): { prefix: string; id: string; label: string; picked: boolean }[] {
+    if (this.catalog) return this.catalog;
+    const out: { prefix: string; id: string; label: string; picked: boolean }[] = [];
+    const seen = new Set<string>();
+    for (const p of this.acc.pending) {
+      if (p.choice.from.from !== 'list') continue;
+      const prefix = p.path.slice(0, p.path.lastIndexOf('/') + 1);
+      if (seen.has(prefix)) continue;
+      seen.add(prefix);
+      const picked = this.activePicks(p.path);
+      for (const o of p.choice.from.options) out.push({ prefix, id: `${prefix}#${o.id}`, label: o.label || o.id, picked: picked.has(o.id) });
+    }
+    // Listen-Wahlen der eigenen Klassen und Unterklassen, die erst später fallen (Pakt auf Stufe 3): bekannt, noch nicht gewählt.
+    const pages = new Set([...this.view.levels.map((l) => l.cls), ...Object.values(this.view.subclasses)]);
+    for (const page of pages) {
+      for (const r of this.rules.page(page)?.rules ?? []) {
+        if (!('choices' in r.rule)) continue;
+        for (const c of r.rule.choices) {
+          if (c.from.from !== 'list') continue;
+          const path = B.choice(page, c.id, 1);
+          const prefix = path.slice(0, path.lastIndexOf('/') + 1);
+          if (seen.has(prefix)) continue;
+          seen.add(prefix);
+          for (const o of c.from.options) out.push({ prefix, id: `${prefix}#${o.id}`, label: o.label || o.id, picked: false });
+        }
+      }
+    }
+    this.catalog = out;
+    return out;
   }
 
   missingPage(id: string, what: string): void {
@@ -443,9 +654,22 @@ class Deriver {
       case 'acBonus':
         a.acBonus.push({ amount: eff.amount, armored: eff.armored === true, ...(ctx.item ? { item: ctx.item } : {}) });
         return;
+      case 'acBonusUnarmored':
+        a.acUnarmored.push({ amount: eff.amount, shieldOk: eff.shieldOk === true, ...(ctx.item ? { item: ctx.item } : {}) });
+        return;
+      case 'spellDc': {
+        const v: { dc?: number; attack?: number } = {};
+        if (eff.dc !== undefined) v.dc = eff.dc;
+        if (eff.attack !== undefined) v.attack = eff.attack;
+        if (eff.spell) this.fixedSpells.set(`${eff.spell}|${ctx.source}`, v);
+        return;
+      }
       case 'speed':
         if (eff.op === 'set') a.speedSet.set(eff.mode, Math.max(a.speedSet.get(eff.mode) ?? 0, eff.meters));
         else a.speedAdd.set(eff.mode, (a.speedAdd.get(eff.mode) ?? 0) + eff.meters);
+        return;
+      case 'speedEqual':
+        a.speedEqual.set(eff.mode, Math.max(a.speedEqual.get(eff.mode) ?? 0, eff.factor));
         return;
       case 'sense':
         a.senses.set(eff.sense, Math.max(a.senses.get(eff.sense) ?? 0, eff.meters));
@@ -476,13 +700,88 @@ class Deriver {
         return;
       }
       case 'action': {
-        const act: DerivedExtras['actions'][number] = { source: ctx.source, page: card.page, title: card.title, activation: eff.activation };
+        const act: DerivedExtras['actions'][number] = { source: ctx.source, page: card.page, title: card.title, activation: eff.activation, ...(card.block ? { block: card.block } : {}) };
         if (eff.uses) act.usesId = itemUse(card.page, eff.uses, ctx).key;
         if (eff.heal) {
           act.heal = eff.heal;
           act.classLevel = ctx.level;
         }
         a.actions.push(act);
+        return;
+      }
+      case 'tempHp':
+      case 'healFrom': {
+        const act: DerivedExtras['actions'][number] = { source: ctx.source, page: card.page, title: eff.label?.trim() || card.title, activation: eff.activation ?? 'other', ...(card.block ? { block: card.block } : {}) };
+        if (eff.uses) act.usesId = itemUse(card.page, eff.uses, ctx).key;
+        act.gain = this.gainOf(eff, card.page, ctx);
+        // Dieselbe Wirkung auf höherer Stufe (Beistand des Landes 2W6 → 3W6 → 4W6) ersetzt die frühere.
+        const gk = `${card.page}|${card.block ?? ''}|${act.title}|${eff.t}`;
+        const prev = a.gainAt.get(gk);
+        if (prev && prev.at > at) return;
+        if (act.gain.missing) a.hints.push(`${act.title}: ${act.gain.missing}`);
+        if (prev) a.actions[prev.index] = act;
+        else {
+          a.gainAt.set(gk, { at, index: a.actions.length });
+          a.actions.push(act);
+        }
+        if (prev) a.gainAt.set(gk, { at, index: prev.index });
+        return;
+      }
+      case 'optionAction': {
+        const act: DerivedExtras['actions'][number] = { source: ctx.source, page: card.page, title: eff.name.trim() || card.title, activation: eff.activation, option: true, ...(card.block ? { block: card.block } : {}) };
+        if (eff.cost) {
+          act.usesId = itemUse(card.page, eff.cost.uses, ctx).key;
+          act.cost = eff.cost.n;
+        }
+        if (eff.text) act.text = eff.text;
+        // Dieselbe Möglichkeit noch einmal (Verbesserung auf höherer Stufe): eine Zeile, der spätere Hinweis gilt.
+        const same = a.actions.findIndex((x) => x.option && x.title === act.title && x.usesId === act.usesId);
+        if (same >= 0) a.actions[same] = { ...a.actions[same]!, ...(act.text ? { text: act.text } : {}) };
+        else a.actions.push(act);
+        return;
+      }
+      case 'refill':
+      case 'slotRecovery':
+      case 'convert':
+      case 'onInitiative': {
+        const base = { page: card.page, block: card.block, title: card.title };
+        const half = (x: LevelAmount): number => (typeof x === 'number' ? x : x === 'halfClassLevel' ? Math.ceil(Math.max(1, ctx.level) / 2) : Math.max(1, Math.floor(Math.max(1, ctx.level) / 2)));
+        let spec: ResourceSpec;
+        let key: string;
+        if (eff.t === 'refill') {
+          const target = itemUse(card.page, eff.target, ctx).key;
+          spec = { kind: 'refill', ...base, target, amount: half(eff.amount ?? 1) };
+          if ('slotMin' in eff.by) {
+            spec.slotMin = eff.by.slotMin;
+            if (eff.by.pact) spec.pact = true;
+          } else {
+            spec.pool = itemUse(card.page, eff.by.uses, ctx).key;
+            spec.cost = eff.by.cost;
+          }
+          key = `refill|${target}|${'slotMin' in eff.by ? `s${eff.by.slotMin}${eff.by.pact ? 'p' : ''}` : `u${spec.pool}`}`;
+        } else if (eff.t === 'slotRecovery') {
+          const budget = eff.upTo === 'halfMax' || eff.upTo === 'all' ? eff.upTo : half(eff.upTo);
+          spec = { kind: 'recover', ...base, title: eff.label?.trim() || card.title, budget, maxLevel: eff.maxLevel ?? 9 };
+          if (eff.pact) spec.pact = true;
+          if (eff.rest) spec.rest = eff.rest;
+          if (eff.uses) spec.usesId = itemUse(card.page, eff.uses, ctx).key;
+          if (eff.cost) {
+            spec.pool = itemUse(card.page, eff.cost.uses, ctx).key;
+            spec.cost = eff.cost.n;
+          }
+          key = `recover|${spec.usesId ?? `${card.page}|${card.block ?? ''}|${spec.title}`}`;
+        } else if (eff.t === 'convert') {
+          const pool = itemUse(card.page, eff.from, ctx).key;
+          spec = { kind: 'convert', ...base, title: eff.label?.trim() || card.title, pool, table: eff.table.map((x) => ({ ...x })), classLevel: ctx.level };
+          key = `convert|${pool}`;
+        } else {
+          const target = itemUse(card.page, eff.target, ctx).key;
+          spec = { kind: 'initiative', ...base, title: eff.label?.trim() || card.title, target, refillTo: eff.refillTo };
+          key = `init|${card.page}|${card.block ?? ''}|${target}`;
+        }
+        const i = a.resources.findIndex((x) => x.key === key);
+        if (i < 0) a.resources.push({ spec, at, key });
+        else if (a.resources[i]!.at <= at) a.resources[i] = { spec, at, key };
         return;
       }
       case 'saveNote':
@@ -505,6 +804,22 @@ class Deriver {
         return;
       case 'saveBonus':
         if (eff.amount !== 0) a.saveBonuses.push({ abilities: eff.abilities, amount: eff.amount, source: card.title });
+        return;
+      case 'saveBonusAbility':
+        a.saveAbility.push({ ability: eff.ability, saves: eff.saves, ...(eff.min ? { min: eff.min } : {}), source: card.title });
+        return;
+      case 'checkBonus':
+        a.checks.push({ eff, classLevel: ctx.level, source: card.title });
+        return;
+      case 'advantage': {
+        const adv: AdvantageMod = { on: eff.on, source: card.title };
+        if (eff.ids?.length) adv.ids = [...eff.ids];
+        if (eff.note) adv.note = eff.note;
+        a.advantages.push(adv);
+        return;
+      }
+      case 'rollFloor':
+        a.floors.push({ eff, source: card.title });
         return;
       case 'abilitySet': {
         const old = a.abilitySet[eff.ability];
@@ -534,6 +849,29 @@ class Deriver {
       case 'grant':
         this.grant(eff.page, ctx, at, eff.param, `${ctx.inst ?? ''}|${card.page}|${card.block ?? ''}|${eff.param ?? ''}`);
         return;
+      case 'columnValue': {
+        const found = columnCell(this.rules, [card.page, ctx.source, ctx.classPage], eff.column, ctx.level);
+        const label = eff.label.trim() || found?.name || 'Wert';
+        if (!found) {
+          a.hints.push(`${card.title}: Spalte „${eff.column}“ fehlt im Stufen-Block – „${label}“ selbst nachsehen.`);
+          return;
+        }
+        if (found.text === '') return;
+        const n = Number(found.text.replace(/^\+/, ''));
+        const text = eff.die && Number.isInteger(n) && n > 0 ? `${n}W${eff.die}` : found.text;
+        a.values.push({ kind: 'column', page: card.page, block: card.block, label, text });
+        return;
+      }
+      case 'saveDc': {
+        const chosen = eff.abilityChoice ? this.chosenAbility(card.page, eff.abilityChoice, ctx) : null;
+        const spell = !chosen && eff.ability === 'spell';
+        const ability = chosen ?? (spell ? this.spellcastingOf(ctx.param ?? ctx.classPage) : eff.ability && eff.ability !== 'spell' ? eff.ability : null);
+        const v: (typeof a.values)[number] = { kind: 'dc', page: card.page, block: card.block, label: 'Rettungswurf-SG', ability, title: card.title };
+        if (eff.save) v.save = eff.save;
+        if (spell) v.spell = true;
+        a.values.push(v);
+        return;
+      }
       case 'note':
         // „Zauberliste: Druide, Kleriker oder Magier“ erübrigt sich, wenn die Gewährung die Liste schon nennt (param).
         if (ctx.param && /^Zauberliste:/i.test(eff.text.trim())) return;
@@ -543,6 +881,33 @@ class Deriver {
         }
         return;
     }
+  }
+
+  /** Temporäre TP bzw. Heilung mit Klassen- und Charakterstufe, Spalte und Attributs-Wahl gerechnet (GainResolved). */
+  gainOf(eff: Extract<Effect, { t: 'tempHp' | 'healFrom' }>, page: string, ctx: Ctx): GainResolved {
+    const out: GainResolved = { temp: eff.t === 'tempHp', dice: '', flat: 0, abilities: [], pb: 0, min: eff.min ?? 0, cost: eff.cost ?? 1, hitDie: eff.t === 'healFrom' && eff.hitDie === true };
+    const dice: string[] = eff.dice ? [eff.dice] : [];
+    const missing: string[] = [];
+    if (eff.column) {
+      const cell = columnCell(this.rules, [page, ctx.source, ctx.classPage], eff.column, ctx.level);
+      const m = cell ? /(\d{0,2})\s*[WwDd]\s*(\d{1,3})/.exec(cell.text) : null;
+      if (m) dice.push(`${(m[1] ? Number(m[1]) : 1) * (eff.rolls ?? 1)}W${Number(m[2])}`);
+      else missing.push(cell ? `Würfel aus Spalte „${cell.name}“ nicht lesbar – selbst würfeln.` : `Spalte „${eff.column}“ fehlt im Stufen-Block – Würfel selbst nachsehen.`);
+    }
+    out.dice = dice.join('+');
+    for (const t of eff.bonus ?? []) {
+      if (typeof t === 'number') out.flat += t;
+      else if ('ability' in t) out.abilities.push(t.ability);
+      else if ('abilityChoice' in t) {
+        const k = this.chosenAbility(page, t.abilityChoice, ctx);
+        if (k) out.abilities.push(k);
+        else missing.push(`Attribut aus Wahl „${t.abilityChoice}“ noch nicht gewählt.`);
+      } else if ('classLevel' in t) out.flat += t.classLevel * Math.max(0, ctx.level);
+      else if ('characterLevel' in t) out.flat += t.characterLevel * this.baseLevel;
+      else out.pb += 1;
+    }
+    if (missing.length) out.missing = missing.join(' ');
+    return out;
   }
 
   /**
@@ -644,7 +1009,9 @@ class Deriver {
       }
       case 'skills':
         for (const k of new Set(picked)) {
-          if (from.expertise) a.expertise.set(k, [...(a.expertise.get(k) ?? []), src]);
+          // Übung oder Expertise: erst in Schritt 7 entschieden, wenn alle anderen Übungen feststehen.
+          if (from.profOrExpertise) a.profOrExp.push({ skill: k, src });
+          else if (from.expertise) a.expertise.set(k, [...(a.expertise.get(k) ?? []), src]);
           else a.prof('skill', k, src);
         }
         return;
@@ -907,7 +1274,8 @@ class Deriver {
       if (hint && it.equipped) this.acc.hints.push(`${title}: ${hint}.`);
       const picked = rule.choices.flatMap((c) => (c.from.from === 'list' ? c.from.options.filter((o) => (it.picks?.[c.id] ?? []).includes(o.id)).flatMap((o) => o.effects) : []));
       const titleOf = (id: string): string | null => this.rules.page(id)?.title ?? null;
-      const summary = [...rule.effects, ...picked].filter((x) => x.t !== 'note').map((x) => effectText(x, titleOf)).join(' · ');
+      const all = [...rule.effects, ...picked];
+      const summary = all.filter((x) => x.t !== 'note').map((x) => effectText(x, titleOf, all)).join(' · ');
       out.push({ item: it.id, page: p.id, title, needs: rule.needs, active, base, baseKind, weapon: this.acc.itemWeapon.get(it.id) ?? null, summary, hint });
     }
     return out;
@@ -1079,18 +1447,39 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
   }
 
   // 6. Trefferpunkte (Stufe 1: Höchstes des Würfels der ersten Klasse; danach gewürfelt, Entscheidung 7).
+  // TP-Höchstwert insgesamt (`hp/<n>`, Vertrag „TP-Höchstwert insgesamt“): die Zahl ersetzt die Würfe 1 … upTo samt den
+  // Boni, die darin stecken. Festgehalten (`bonus`, nach „Fertig“ bzw. im Bogen) ist das der damalige Anteil ohne
+  // Würfel – jede spätere Änderung an Kon (Gegenstand, Zusatzbonus, Talent, Grundwert), TP je Stufe oder je
+  // Klassenstufe wirkt wie gewohnt auf alle Stufen. Noch nicht festgehalten (Bau bzw. Aufstieg läuft) gilt die Zahl für
+  // die Figur, wie sie auf Stufe upTo jetzt dasteht – im Bau Gewähltes (Kon, Talente) steckt schon darin.
+  const total = activeHpTotal(view);
+  const con = mod('con');
+  const hpBonus = con * level + acc.hpPerLevel * level + acc.hpFromClass;
   const perLevel: Derived['hp']['perLevel'] = [];
+  let totalBonus: number | undefined;
+  if (total) {
+    const at = total.bonus ?? (total.upTo >= level ? hpBonus : deriveCharacter(rules, entriesUpTo(e, total.upTo)).hp.bonus);
+    totalBonus = at;
+    // Was seither dazukam, steckt im heutigen Anteil ohne Würfel; die Stufen danach zählen ihren Teil selbst.
+    perLevel.push({ level: total.upTo, amount: Math.max(1, total.max - at + con * total.upTo), rolled: false });
+  }
   view.levels.forEach((l, i) => {
+    if (total && i + 1 <= total.upTo) return;
     const die = classes.find((c) => c.page === l.cls)?.hitDie;
     if (die === undefined) return;
-    if (i === 0) perLevel.push({ level: 1, amount: Math.max(1, die + mod('con')), rolled: false });
+    if (i === 0) perLevel.push({ level: 1, amount: Math.max(1, die + con), rolled: false });
     else if (l.hp === null) acc.hints.push(`Stufe ${i + 1}: TP-Wurf fehlt.`);
-    else perLevel.push({ level: i + 1, amount: Math.max(1, l.hp + mod('con')), rolled: true });
+    else perLevel.push({ level: i + 1, amount: Math.max(1, l.hp + con), rolled: true });
   });
-  const hpMax = perLevel.length ? perLevel.reduce((s, x) => s + x.amount, 0) + acc.hpPerLevel * level + acc.hpFromClass : 0;
+  const hpMax = perLevel.length ? Math.max(1, perLevel.reduce((s, x) => s + x.amount, 0) + acc.hpPerLevel * level + acc.hpFromClass) : 0;
   const hitDice = classes.map((c) => `${c.level}W${c.hitDie}`).join(' + ');
 
-  // 7. Übungen.
+  // 7. Übungen. „Übung, schon geübt: Expertise“ (Scharfsinn): geübt aus einer anderen Quelle → Expertise, sonst Übung
+  // (dieselbe Fertigkeit zweimal so gewählt: Übung und Expertise).
+  for (const x of acc.profOrExp) {
+    if (acc.profs.skill.has(x.skill)) acc.expertise.set(x.skill, [...(acc.expertise.get(x.skill) ?? []), x.src]);
+    else acc.prof('skill', x.skill, x.src);
+  }
   const saves = ABILITY_KEYS.filter((k) => acc.profs.save.has(k));
   const skills = SKILL_KEYS.filter((k) => acc.profs.skill.has(k) || acc.expertise.has(k));
   const expertise = SKILL_KEYS.filter((k) => acc.expertise.has(k));
@@ -1140,6 +1529,8 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
     ac = Math.max(...candidates);
   }
   ac += acc.acBonus.filter((b) => (!b.armored || body) && !(b.item && uncounted.has(b.item))).reduce((s, b) => s + b.amount, 0);
+  // Ohne Rüstung (Armschienen der Verteidigung): nur ohne Körperrüstung und – sofern nicht erlaubt – ohne Schild.
+  ac += acc.acUnarmored.filter((b) => !body && (b.shieldOk || !shield)).reduce((s, b) => s + b.amount, 0);
   for (const w of [body, shield]) {
     if (!w) continue;
     if (!acc.profs.armor.has(w.armor.type)) acc.hints.push(`${w.title}: ohne Übung in ${labelOf(ARMOR_TRAINING, w.armor.type)}.`);
@@ -1148,8 +1539,10 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
 
   // 9. Bewegung, Sinne, Verteidigung.
   const speed: Derived['speed'] = {};
+  // Gehen zuerst (SPEED_MODES beginnt damit): „gleich deiner Bewegungsrate“ rechnet mit der fertigen Gehbewegung.
   for (const m of SPEED_MODES) {
-    const set = Math.max(m.key === 'walk' ? walk : 0, acc.speedSet.get(m.key) ?? 0);
+    const equal = m.key !== 'walk' ? (speed.walk ?? 0) * (acc.speedEqual.get(m.key) ?? 0) : 0;
+    const set = Math.max(m.key === 'walk' ? walk : 0, acc.speedSet.get(m.key) ?? 0, equal);
     if (set > 0) speed[m.key] = set + (acc.speedAdd.get(m.key) ?? 0);
   }
   const senses = SENSES.filter((s) => acc.senses.has(s.key)).map((s) => ({ sense: s.key, meters: acc.senses.get(s.key)! }));
@@ -1179,9 +1572,61 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
     else if (typeof c !== 'number' && 'pb' in c) out.by = { pb: true };
     uses.push(out);
   }
+  // Rettungswurf-SG: 8 + Mod + ÜB; „Zauber-SG“ ohne eigene Zauberklasse (Talent, Spezies) nach der ersten Zauberklasse.
+  const firstCaster = classes.find((c) => c.spellcasting !== null)?.spellcasting ?? null;
+  const featureValues: FeatureValueSpec[] = [];
+  for (const v of acc.values) {
+    if (v.kind === 'column') {
+      featureValues.push(v);
+      continue;
+    }
+    const ability = v.ability ?? (v.spell ? firstCaster : null);
+    if (!ability) {
+      acc.hints.push(`${v.title}: Rettungswurf-SG ohne Attribut – ${v.spell ? 'keine Zauberklasse' : 'Attribut noch nicht gewählt'}.`);
+      continue;
+    }
+    const out: FeatureValueSpec = { kind: 'dc', page: v.page, block: v.block, label: v.label, ability, value: 8 + mod(ability) + pb };
+    if (v.save) out.save = v.save;
+    if (v.spell) out.spell = true;
+    featureValues.push(out);
+  }
+  // Wurf-Boni, Mindestwürfe, Rettungswürfe + Attribut (jetzt, wo Modifikatoren und ÜB feststehen).
+  const checkValue = (amount: CheckAmount, classLevel: number): { amount: number; by?: CheckBy } => {
+    if (typeof amount === 'number') return { amount };
+    if ('ability' in amount) return { amount: mod(amount.ability), by: { ability: amount.ability } };
+    if ('halfPb' in amount) return { amount: amount.up ? Math.ceil(pb / 2) : Math.floor(pb / 2), by: amount.up ? { halfPb: true, up: true } : { halfPb: true } };
+    if ('pb' in amount) return { amount: pb, by: { pb: true } };
+    return { amount: Math.max(1, classLevel) };
+  };
+  const checks: CheckMod[] = acc.checks.map(({ eff, classLevel, source }) => {
+    const v = checkValue(eff.amount, classLevel);
+    const out: CheckMod = { on: eff.on, amount: eff.min ? Math.max(eff.min, v.amount) : v.amount, source };
+    if (v.by) out.by = v.by;
+    if (eff.ids?.length) out.ids = [...eff.ids];
+    if (eff.min) out.min = eff.min;
+    if (eff.onlyUnproficient) out.onlyUnproficient = true;
+    if (eff.hint) out.hint = true;
+    return out;
+  });
+  const floors: FloorMod[] = acc.floors.map(({ eff, source }) => {
+    const ab = eff.ids?.[0] ?? 'str';
+    const out: FloorMod = { on: eff.on, min: eff.min === 'score' ? abilities[ab].total ?? 10 : eff.min, source };
+    if (eff.ids?.length) out.ids = [...eff.ids];
+    if (eff.min === 'score') out.score = true;
+    return out;
+  });
+  for (const x of acc.saveAbility) {
+    const amount = Math.max(x.min ?? -99, mod(x.ability));
+    if (amount === 0 && !x.min) continue;
+    const out: DerivedExtras['saveBonuses'][number] = { abilities: x.saves, amount, source: x.source, by: { ability: x.ability } };
+    if (x.min) out.min = x.min;
+    acc.saveBonuses.push(out);
+  }
   const play: DerivedExtras = {
     uses,
-    actions: dedupe(acc.actions, (x) => `${x.page}|${x.title}|${x.activation}`),
+    values: dedupe(featureValues, (x) => `${x.page}|${x.block ?? ''}|${x.kind}|${x.label}`),
+    resources: acc.resources.map((x) => x.spec),
+    actions: dedupe(withoutShadowed(acc.actions), (x) => `${x.page}|${x.title}|${x.activation}|${x.gain ? (x.gain.temp ? 't' : 'h') : ''}`),
     saveNotes: dedupe(acc.saveNotes, (x) => `${x.source}|${x.text}`),
     attacks: dedupe(acc.attacks, (x) => `${x.source}|${x.name}`),
     attacksPerAction: acc.attacksPerAction,
@@ -1196,27 +1641,31 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
     weaponBonuses: dedupe(acc.weaponBonuses, (x) => `${x.source}|${x.amount}|${x.to}|${x.weapons}`),
     restGains: dedupe(acc.restGains, (x) => `${x.rest}|${x.what}|${x.source}`),
     saveBonuses: dedupe(acc.saveBonuses, (x) => `${x.source}|${x.amount}|${x.abilities === 'all' ? 'all' : x.abilities.join(',')}`).map((x) => ({ ...x, abilities: x.abilities === 'all' ? 'all' : [...x.abilities] })),
+    // Gleiche Quelle doppelt (Talent zweimal gewählt): zählt einmal.
+    checks: dedupe(checks, (x) => `${x.source}|${x.on}|${(x.ids ?? []).join(',')}|${x.amount}|${x.hint === true}`),
+    advantages: dedupe(acc.advantages, (x) => `${x.source}|${x.on}|${(x.ids ?? []).join(',')}|${x.note ?? ''}`),
+    floors: dedupe(floors, (x) => `${x.source}|${x.on}|${(x.ids ?? []).join(',')}|${x.min}`),
   };
 
   // 10. Wahlen fertig machen (Möglichkeiten mit Hinweisen erst jetzt, wo alles gesammelt ist).
   const order: BuildStep[] = ['class', 'background', 'species', 'base', 'abilities', 'equipment'];
   const choices: ChoiceState[] = acc.pending
     .map((p) => {
-      const options = optionsOf(d, p);
-      if (!options.length && (p.choice.from.from === 'spells' || p.choice.from.from === 'pages')) {
+      const { options, hiddenNote } = optionsOf(d, p);
+      if (!options.length && !hiddenNote && (p.choice.from.from === 'spells' || p.choice.from.from === 'pages')) {
         const why = p.choice.from.from === 'spells' ? ' Zauber brauchen einen Werte-Block mit „Grad“ und die Zeile „Klassen: …“ (oder stehen in der Zauberliste der Klasse).' : '';
         acc.hints.push(`Wahl „${p.choice.label || p.choice.id}“: im freigegebenen Regelwerk gibt es nichts zur Auswahl.${why}`);
       }
       const { ctx, ...rest } = p;
       const valid = p.picked.length - p.picked.filter((k) => stalePicks(p.choice, [k]).length).length;
-      return { ...rest, options, missing: Math.max(0, p.count - valid), classPage: ctx.classPage };
+      return { ...rest, options, missing: Math.max(0, p.count - valid), classPage: ctx.classPage, ...(hiddenNote ? { hiddenNote } : {}) };
     })
     .sort((x, y) => order.indexOf(x.step) - order.indexOf(y.step));
   const itemChoices: ChoiceState[] = acc.itemPending.map((p) => {
-    const options = optionsOf(d, p);
+    const { options, hiddenNote } = optionsOf(d, p);
     const { ctx, ...rest } = p;
     const valid = p.picked.length - p.picked.filter((k) => stalePicks(p.choice, [k]).length).length;
-    return { ...rest, options, missing: Math.max(0, p.count - valid), classPage: ctx.classPage };
+    return { ...rest, options, missing: Math.max(0, p.count - valid), classPage: ctx.classPage, ...(hiddenNote ? { hiddenNote } : {}) };
   });
   const items: DerivedItem[] = itemStates.map((x) => ({ ...x, choices: itemChoices.filter((c) => c.item === x.item) }));
   const active = new Set(choices.map((c) => c.path));
@@ -1255,12 +1704,15 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
     background,
     identity: { species: species?.title ?? '', class: classes.map((c) => `${c.title} ${c.level}`).join(' / '), background: background?.title ?? '' },
     abilities,
-    hp: { max: hpMax, hitDice, perLevel },
+    hp: { max: hpMax, hitDice, perLevel, bonus: hpBonus, total, ...(totalBonus !== undefined ? { totalBonus } : {}) },
     proficiencies: { saves, skills, expertise, armor, weapons, tools, languages },
     speed,
     senses,
     resist,
-    spells: dedupe(acc.spells, (s) => `${s.page}|${s.mode}`),
+    spells: dedupe(acc.spells, (s) => `${s.page}|${s.mode}`).map((s) => {
+      const v = d.fixedSpells.get(`${s.page}|${s.source}`);
+      return v ? { ...s, ...v } : s;
+    }),
     masteries: [...new Set(acc.masteries)],
     play,
     features: acc.features,
@@ -1323,6 +1775,17 @@ function pickLabel(c: Choice, k: string): string {
     default:
       return k;
   }
+}
+
+/**
+ * Eine schlichte Aktion (ohne Heilung) desselben Merkmals mit derselben Aktionsart wie ein Knopf für temporäre TP bzw.
+ * Heilung ('tempHp'/'healFrom') fällt weg – der Knopf zeigt schon Aktionsart und Zähler. Hat die schlichte Aktion einen
+ * anderen Zähler, bleibt sie.
+ */
+function withoutShadowed(list: DerivedExtras['actions']): DerivedExtras['actions'] {
+  const gains = list.filter((x) => x.gain);
+  if (!gains.length) return [...list];
+  return list.filter((x) => x.gain || x.heal || !gains.some((g) => g.page === x.page && (g.block ?? null) === (x.block ?? null) && g.activation === x.activation && (!x.usesId || x.usesId === g.usesId)));
 }
 
 function dedupe<T>(list: readonly T[], key: (x: T) => string): T[] {
@@ -1482,18 +1945,61 @@ function choicePicksOf(choices: Readonly<Record<string, string[]>>, path: string
 
 /**
  * Fehlende Voraussetzung einer Möglichkeit als kurzer Text („verlangt Stufe 5 (jetzt 3)“, „setzt Pakt der Klinge
- * voraus“); null = erfüllt. `level` = Klassenstufe der Wahl (sonst Charakterstufe). Nur Hinweis, nie gesperrt.
+ * voraus“); null = erfüllt. `level` = Klassenstufe der Wahl (sonst Charakterstufe). `others` = Möglichkeiten anderer
+ * Wahlen der Figur (Listen-Wahlen; Pakt aus einer eigenen Wahl).
  */
-export function prereqMissing(o: ChoiceOption, options: readonly ChoiceOption[], level: number, picked: ReadonlySet<string>): string | null {
-  const { minLevel, requires } = optionPrereq(o, options);
+export function prereqMissing(
+  o: ChoiceOption,
+  options: readonly ChoiceOption[],
+  level: number,
+  picked: ReadonlySet<string>,
+  others: readonly { id: string; label: string; picked: boolean }[] = [],
+): string | null {
+  const u = prereqUnmet(o, options, level, picked, others);
   const parts: string[] = [];
-  if (minLevel !== null && level < minLevel) parts.push(`verlangt Stufe ${minLevel} (jetzt ${level})`);
-  const missing = requires.filter((r) => !picked.has(r)).map((r) => options.find((x) => x.id === r)?.label || r);
-  if (missing.length) parts.push(`setzt ${missing.join(' und ')} voraus`);
+  if (u.level !== null) parts.push(`verlangt Stufe ${u.level} (jetzt ${level})`);
+  if (u.missing.length) parts.push(`setzt ${u.missing.join(' und ')} voraus`);
   return parts.length ? `Voraussetzung: ${parts.join(', ')}` : null;
 }
 
-function optionsOf(d: Deriver, p: Pending): ChoiceOptionView[] {
+/** Was an der Voraussetzung fehlt: Stufe (null = reicht) und Namen der fehlenden Möglichkeiten. */
+function prereqUnmet(
+  o: Pick<ChoiceOption, 'id' | 'text' | 'minLevel' | 'requires'>,
+  options: readonly Pick<ChoiceOption, 'id' | 'label'>[],
+  level: number,
+  picked: ReadonlySet<string>,
+  others: readonly { id: string; label: string; picked: boolean }[],
+): { level: number | null; missing: string[] } {
+  const { minLevel, requires, requiresOther } = optionPrereq(o, options, others);
+  const missing = requires.filter((r) => !picked.has(r)).map((r) => options.find((x) => x.id === r)?.label || r);
+  // Gleichnamiges in mehreren anderen Wahlen: eines gewählt reicht.
+  const other = new Map<string, boolean>();
+  for (const id of requiresOther) {
+    const x = others.find((y) => y.id === id);
+    if (x) other.set(x.label, (other.get(x.label) ?? false) || x.picked);
+  }
+  for (const [label, ok] of other) if (!ok) missing.push(label);
+  return { level: minLevel !== null && level < minLevel ? minLevel : null, missing };
+}
+
+/** „3 weitere ab höherer Stufe · 1 weitere mit anderer Voraussetzung“; undefined = nichts ausgeblendet. */
+function hiddenNoteOf(byLevel: number, byOther: number): string | undefined {
+  const word = (n: number) => `${n} weitere`;
+  const parts: string[] = [];
+  if (byLevel) parts.push(`${word(byLevel)} ab höherer Stufe`);
+  if (byOther) parts.push(`${word(byOther)} mit anderer Voraussetzung`);
+  return parts.length ? parts.join(' · ') : undefined;
+}
+
+/** Möglichkeiten einer Wahl; was auf ihrer Stufe die Voraussetzung nicht erfüllt, wird nicht angeboten (nur gezählt). */
+function optionsOf(d: Deriver, p: Pending): { options: ChoiceOptionView[]; hiddenNote?: string } {
+  const hidden = { level: 0, other: 0 };
+  const options = optionList(d, p, hidden);
+  const note = hiddenNoteOf(hidden.level, hidden.other);
+  return note ? { options, hiddenNote: note } : { options };
+}
+
+function optionList(d: Deriver, p: Pending, hidden: { level: number; other: number }): ChoiceOptionView[] {
   const { rules, acc } = d;
   const from = p.choice.from;
   /** „schon geübt (Leuchtturmwärter)“ – aus anderen Quellen als dieser Wahl. */
@@ -1504,18 +2010,43 @@ function optionsOf(d: Deriver, p: Pending): ChoiceOptionView[] {
   const withHint = (o: ChoiceOptionView, hint: string | undefined): ChoiceOptionView => (hint ? { ...o, hint } : o);
   switch (from.from) {
     case 'list': {
-      const all = choicePicksOf(d.view.choices, p.path);
-      return from.options.map((o) => {
+      // Voraussetzung über eine andere Möglichkeit derselben Wahl: nur, was bis zu dieser Stufe wirklich gewählt ist.
+      const all = p.item ? d.activePicks(p.path) : d.activePicks(p.path, p.level);
+      const prefix = p.path.slice(0, p.path.lastIndexOf('/') + 1);
+      const others = p.item ? [] : d.listCatalog().filter((x) => x.prefix !== prefix);
+      // Angeboten wird, was auf der Stufe dieser Wahl geht (beim Sprung über mehrere Stufen: die jeweilige Stufe).
+      const at = p.item ? p.ctx.level : p.level;
+      const out: ChoiceOptionView[] = [];
+      for (const o of from.options) {
+        if (!p.picked.includes(o.id)) {
+          const u = prereqUnmet(o, from.options, at, all, others);
+          if (u.level !== null) {
+            hidden.level++;
+            continue;
+          }
+          if (u.missing.length) {
+            hidden.other++;
+            continue;
+          }
+        }
         const v: ChoiceOptionView = { id: o.id, label: o.label || o.id };
         if (o.page) v.page = o.page;
         if (o.text) v.note = o.text;
-        return withHint(v, prereqMissing(o, from.options, p.ctx.level, all) ?? undefined);
-      });
+        out.push(withHint(v, prereqMissing(o, from.options, p.ctx.level, all, others) ?? undefined));
+      }
+      return out;
     }
     case 'skills':
       return (from.only?.length ? from.only : [...SKILL_KEYS])
         .map((k) => {
           const o: ChoiceOptionView = { id: k, label: skillLabel(k) };
+          if (from.profOrExpertise) {
+            // Schon geübt (anderswo): wird Expertise – nur ein Hinweis, kein Doppel.
+            const exp = already(acc.expertise, k, 'schon Expertise');
+            if (exp) return withHint(o, exp);
+            const prof = (acc.profs.skill.get(k) ?? []).filter((x) => x.path !== p.path);
+            return prof.length ? { ...o, note: 'schon geübt – wird Expertise' } : o;
+          }
           if (from.expertise) return withHint(o, !acc.profs.skill.has(k) ? 'noch nicht geübt' : already(acc.expertise, k, 'schon Expertise'));
           return withHint(o, already(acc.profs.skill, k, 'schon geübt'));
         })
@@ -1546,9 +2077,30 @@ function optionsOf(d: Deriver, p: Pending): ChoiceOptionView[] {
           return [o];
         })
         .sort(byLabel);
-    case 'pages':
-      return pageCandidates(rules, from)
-        .filter((c) => c.id !== p.source)
+    case 'pages': {
+      const cands = pageCandidates(rules, from).filter((c) => c.id !== p.source);
+      const all = p.item ? d.activePicks(p.path) : d.activePicks(p.path, p.level);
+      // Talente zählen die Charakterstufe – die auf der Stufe, auf der die Wahl fällt.
+      const charAt = p.item ? d.baseLevel : p.ctx.classPage ? d.charLevelAt(p.ctx.classPage, p.level) : p.level;
+      const asOptions = cands.map((c) => ({ id: c.id, label: c.title }));
+      return cands
+        .filter((c) => {
+          if (p.picked.includes(c.id)) return true;
+          const feat = headOf(c, 'feat');
+          if (feat) {
+            if (feat.minLevel !== undefined && charAt < feat.minLevel) {
+              hidden.level++;
+              return false;
+            }
+            return true;
+          }
+          // Andere Seiten (Anrufung als eigene Seite): Voraussetzung aus der Kurzfassung.
+          const u = prereqUnmet({ id: c.id, ...(c.summary ? { text: c.summary } : {}) }, asOptions, p.ctx.classPage ? p.level : charAt, all, []);
+          if (u.level !== null) hidden.level++;
+          else if (u.missing.length) hidden.other++;
+          else return true;
+          return false;
+        })
         .map((c) => {
           const o: ChoiceOptionView = { id: c.id, label: c.title, page: c.id };
           if (c.summary) o.note = c.summary;
@@ -1564,6 +2116,7 @@ function optionsOf(d: Deriver, p: Pending): ChoiceOptionView[] {
           }
           return o;
         });
+    }
     case 'spells': {
       const cls = from.anyClass ? null : (from.classPage ?? p.ctx.param ?? p.ctx.classPage);
       // Zauber der eigenen Klasse über dem höchsten Grad mit Plätzen: nur ein Hinweis (nichts sperrt).
@@ -1816,12 +2369,27 @@ export function mergeEquipItems(items: readonly EquipItem[]): EquipItem[] {
 }
 
 /**
+ * TP-Höchstwert insgesamt festhalten („Fertig“ im Bau und im Aufstieg): der geltende `hp/<n>` bekommt den Anteil ohne
+ * Würfel, der jetzt darin steckt (`{max, bonus}`), damit spätere Änderungen an Kon, Gegenständen … wie gewohnt auf alle
+ * Stufen wirken. Werte über der jetzigen Stufe (Zielstufe im Assistenten wieder gesenkt) gehen weg. Die TP-Höchstzahl
+ * ändert sich dabei nicht.
+ */
+export function settleHpTotalChanges(d: Derived, e: CharEntries): CharChanges {
+  const out: CharChanges = {};
+  const v = buildView(e);
+  for (const n of Object.keys(v.hpTotals).map(Number)) if (n > v.levels.length) out[B.hpTotal(n)] = null;
+  const t = d.hp.total;
+  if (t && t.bonus === undefined && d.hp.totalBonus !== undefined && v.hpTotals[t.upTo] === t.max) out[B.hpTotal(t.upTo)] = { max: t.max, bonus: d.hp.totalBonus };
+  return out;
+}
+
+/**
  * „Zum Bogen“: st/built = true und – wenn noch keine eigenen TP stehen – v/<TP-Feld> = {cur: max, max} der Ableitung,
  * damit der Spieltisch (lifeOfPage) und Weltwerk die TP sofort sehen. Stehen schon volle TP (unverletzt, etwa vom
  * ersten „Zum Bogen“ vor einem Klassenwechsel), folgen sie dem neuen Höchstwert; verletzte bleiben, wie sie sind.
  */
 export function finishBuildChanges(fields: readonly StatField[], d: Derived, e: CharEntries): CharChanges {
-  const out: CharChanges = { [B.built]: true };
+  const out: CharChanges = { [B.built]: true, ...settleHpTotalChanges(d, e) };
   const field = findField(fields, 'hp', ['TP', 'Trefferpunkte']) ?? lifeField(fields) ?? null;
   if (field && d.hp.max > 0) {
     const own = e[P.value(field.id)]?.v;
@@ -1957,6 +2525,8 @@ export interface SheetDerived {
   hints: string[];
   /** Spielteil (Angriffe, Plätze, Nutzungen, Verteidigung mit Herkunft …) – füllt `derivePlay` (domain/sheetPlay). */
   play?: DerivedPlay;
+  /** Charakterstufe und geltender TP-Höchstwert insgesamt (`hp/<n>`) – für das TP-Fenster; fehlt ohne Charakterbau. */
+  hpTotal?: { level: number; total: { max: number; upTo: number } | null; bonus: number };
 }
 
 /** Was der Bogen von der Ableitung braucht (Werte nach Feldkennung, Kopf, Sinne, Verteidigung, Merkmale, Zauber). */
@@ -1984,5 +2554,6 @@ export function sheetDerived(fields: readonly StatField[], d: Derived, rules: Ru
     open: openChoices(d).length,
     hints,
     play: derivePlay(d, rules),
+    ...(d.level > 0 ? { hpTotal: { level: d.level, total: d.hp.total ? { max: d.hp.total.max, upTo: d.hp.total.upTo } : null, bonus: d.hp.bonus } } : {}),
   };
 }

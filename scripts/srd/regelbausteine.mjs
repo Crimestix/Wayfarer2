@@ -17,7 +17,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   ARTISAN_TOOLS, CLS, DAMAGE, DRAGON_ANCESTRY, FEATS, FEATURES, FEAT_PARAM_CLASS, ITEM_ALIASES, LINEAGES, MASTERY_COUNT, MULTICLASS,
-  OPTION_FEATURES, PARAGRAPH_OPTIONS, PARAGRAPH_TRAITS, SKILLS, SRC, TABLE_SPELL_OPTIONS, TEMPLATE_RULES, TRAITS,
+  OPTION_EFFECTS, OPTION_FEATURES, PARAGRAPH_OPTIONS, PARAGRAPH_TRAITS, SKILLS, SRC, TABLE_SPELL_OPTIONS, TEMPLATE_RULES, TRAITS,
 } from './regelbausteine-daten.mjs';
 
 export const FORMAT = 2;
@@ -360,6 +360,15 @@ function featureRule(f, c, sub) {
   if (opt) {
     const options = headingOptions(f.body);
     if (!options.length) note(f.id, 'keine Optionen gefunden');
+    for (const [oid, hand] of Object.entries(OPTION_EFFECTS[key] ?? {})) {
+      const o = options.find((x) => x.id === oid);
+      // Wert: Liste der Wirkungen oder { effects, choices }.
+      const { effects, choices } = Array.isArray(hand) ? { effects: hand, choices: [] } : common(hand);
+      if (o) {
+        o.effects = effects.map((e) => ({ ...e }));
+        if (choices.length) o.choices = choices.map((c) => ({ ...c }));
+      } else note(f.id, `Option ${oid} fehlt`);
+    }
     rule.choices.push({ id: opt.id, label: opt.label, count: opt.count, from: { from: 'list', options } });
   }
   const par = PARAGRAPH_OPTIONS[key];
@@ -437,14 +446,29 @@ function speciesRules(s) {
         const effects = [...(lin.rows[label] ?? [])];
         if (!lin.rows[label]) note(key, `Abstammung „${label}“ ohne Angaben`);
         refsIn(row[1]).forEach((spell) => effects.push({ t: 'spell', spell, mode: 'known' }));
-        [3, 5].forEach((level, i) => refsIn(row[2 + i]).forEach((spell) => effects.push({ t: 'spell', spell, mode: 'prepared', level })));
+        [3, 5].forEach((level, i) =>
+          refsIn(row[2 + i]).forEach((spell) => {
+            // `free`: einmal je Langer Rast ohne Zauberplatz (eigene Nutzung je Stufe).
+            if (!lin.free) return effects.push({ t: 'spell', spell, mode: 'prepared', level });
+            const use = `${lin.id}-${level}`;
+            effects.push({ t: 'spell', spell, mode: 'prepared', level, uses: use }, { t: 'uses', id: use, label: `Ohne Zauberplatz (${level}. Stufe)`, count: 1, rest: 'long', level });
+          }),
+        );
         const id = optionSlug(label);
         return { id, label, effects, choices: [{ id: `${id}-ability`, label: 'Zauberattribut', count: 1, from: { from: 'list', options: [{ id: 'int', label: 'Intelligenz', effects: [] }, { id: 'wis', label: 'Weisheit', effects: [] }, { id: 'cha', label: 'Charisma', effects: [] }] } }] };
       });
       rule.choices.push({ id: lin.id, label: trait.name, count: 1, from: { from: 'list', options } });
     }
     const pt = PARAGRAPH_TRAITS[key];
-    if (pt) rule.choices.push({ id: pt.id, label: pt.label, count: 1, from: { from: 'list', options: paragraphOptions(trait.body.slice(1), key) } });
+    if (pt) {
+      const options = paragraphOptions(trait.body.slice(1), key);
+      for (const [oid, effects] of Object.entries(pt.effects ?? {})) {
+        const o = options.find((x) => x.id === oid);
+        if (o) o.effects = effects.map((e) => ({ ...e }));
+        else note(key, `Möglichkeit ${oid} fehlt`);
+      }
+      rule.choices.push({ id: pt.id, label: pt.label, count: 1, from: { from: 'list', options } });
+    }
     out.push({ slug: optionSlug(trait.name), rule });
   }
   for (const k of Object.keys({ ...TRAITS, ...LINEAGES, ...PARAGRAPH_TRAITS })) {

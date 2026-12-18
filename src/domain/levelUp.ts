@@ -1,5 +1,5 @@
 /**
- * Aufstieg (Entscheidung 3 und 7, Vorbild D&D Beyond): Freigabe durch den Spielleiter (`gm/lvl`), Schritte einer neuen
+ * Aufstieg (Entscheidung 3 und 7, Vorbild D&D Beyond; Stufe frei ohne Freigabe seit 17. 12. 2026): Schritte einer neuen
  * Stufe, TP-Wurf, Klassenkombination, Rücknahme der letzten Stufe. Rein; die Zahlen rechnet weiter deriveCharacter.
  *
  * Ablauf: „Aufstieg auf Stufe N“ → Klasse wählen (addLevelChanges schreibt sofort `lvl/<N>`) → ab da beschreibt
@@ -7,7 +7,7 @@
  *
  * Vertrag: docs/charakterbau.md („Aufstieg, Klassenkombination, Zauber (Vertrag 16. 12. 2026)“). Besitzer: KERN-A.
  */
-import { B, BASE_SOURCE, buildView, characterLevel, MAX_LEVEL } from './build';
+import { B, BASE_SOURCE, buildView, characterLevel, entriesUpTo, hpCoveredUpTo, MAX_LEVEL, parseBuildPath, staleHpTotalChanges } from './build';
 import type { WizardCard } from './buildWizard';
 import { P, type CharEntries, type Json } from './charDoc';
 import { deriveCharacter, finishBuildChanges, headRule, multiclassRequirementHints, ruleList, type ChoiceState, type Derived, type GrantedFeature } from './character';
@@ -18,51 +18,39 @@ import { ABILITIES, findField, type CharChanges } from './sheet';
 import { spellSlots } from './sheetPlay';
 import { lifeField, type StatField } from './stats';
 
-// ---------------------------------------------------------------- Freigabe
+// ---------------------------------------------------------------- Stufe frei (früher: Freigabe)
 
-/** Freigegebene Stufe (`gm/lvl`), null = keine Freigabe. */
+/**
+ * Gespeicherte Freigabe (`gm/lvl`), null = keine. Seit 17. 12. 2026 stellt der Spieler die Stufe selbst ein (frei bis
+ * 20 wie bei D&D Beyond); der Wert bleibt in alten Figuren stehen, begrenzt aber nichts mehr.
+ */
 export const releasedLevel = (e: CharEntries): number | null => buildView(e).released;
 
-/** Darf der Spieler selbst aufsteigen? Nur mit gebauter Stufe 1 und Freigabe über der jetzigen Stufe. */
+/** Kann die Figur aufsteigen? Mit gebauter Stufe 1 und unter Stufe 20 – ohne Freigabe. */
 export function canLevelUp(e: CharEntries): boolean {
-  const v = buildView(e);
-  const n = characterLevel(v);
-  return n >= 1 && n < MAX_LEVEL && v.released !== null && v.released > n;
+  const n = characterLevel(buildView(e));
+  return n >= 1 && n < MAX_LEVEL;
 }
 
-/** Nächste Stufe für den Knopf „Aufstieg auf Stufe N“; null = kein Aufstieg freigegeben. */
+/** Nächste Stufe für den Knopf „Aufstieg auf Stufe N“; null = kein Aufstieg (keine Klasse oder Stufe 20). */
 export function levelUpTo(e: CharEntries): number | null {
   return canLevelUp(e) ? characterLevel(buildView(e)) + 1 : null;
 }
 
 /**
- * Stufe für „Aufstieg auf Stufe N“: eine angefangene Stufe (Klasse gewählt, TP-Wurf fehlt) geht vor – auch ohne
- * Freigabe, sie steht ja schon (etwa vom Spielleiter ohne Wurf angelegt) –, sonst die freigegebene nächste Stufe
- * (levelUpTo); null = kein Aufstieg.
+ * Stufe für „Aufstieg auf Stufe N“: eine angefangene Stufe (Klasse gewählt, TP-Wurf fehlt) geht vor – sie steht ja
+ * schon (etwa vom Spielleiter ohne Wurf angelegt) –, sonst die nächste Stufe (levelUpTo); null = kein Aufstieg.
  */
 export function levelUpTarget(e: CharEntries): number | null {
   const v = buildView(e);
   const n = characterLevel(v);
-  if (n >= 2 && v.levels[n - 1]?.hp === null) return n;
+  if (n >= 2 && n > hpCoveredUpTo(v) && v.levels[n - 1]?.hp === null) return n;
   return levelUpTo(e);
 }
 
-/** Freigabe setzen (Weltwerk, nur Spielleiter): Zahl 1–20, null = zurückziehen (Grabstein). */
+/** Freigabe setzen (nur noch für alte Stände und Tests): Zahl 1–20, null = zurückziehen (Grabstein). */
 export function releaseChanges(level: number | null): CharChanges {
   return { [B.release]: level === null ? null : Math.max(1, Math.min(MAX_LEVEL, Math.floor(level))) };
-}
-
-/** „Für alle“: je Figur die Änderung (Figuren, die schon genau so freigegeben sind, fallen weg). */
-export function releaseAllChanges(figures: readonly { pageId: string; e: CharEntries }[], level: number | null): { pageId: string; changes: CharChanges }[] {
-  return figures.filter((f) => releasedLevel(f.e) !== level).map((f) => ({ pageId: f.pageId, changes: releaseChanges(level) }));
-}
-
-/** Zeile für Weltwerk: „Stufe 3 · Aufstieg freigegeben bis 4“ / „Stufe 3 · kein Aufstieg freigegeben“. */
-export function releaseText(e: CharEntries): string {
-  const v = buildView(e);
-  const n = characterLevel(v);
-  const head = n > 0 ? `Stufe ${n}` : 'Noch keine Klasse';
-  return v.released !== null && v.released > n ? `${head} · Aufstieg freigegeben bis ${v.released}` : `${head} · kein Aufstieg freigegeben`;
 }
 
 /** Übungsbonus nach Charakterstufe (5E: +2 auf 1–4, +3 auf 5–8 …) – bei Klassenkombination nach der Gesamtstufe. */
@@ -217,16 +205,7 @@ export interface LevelUpPlan {
   hints: string[];
 }
 
-/** Einträge der Figur bis Stufe `n` (höhere `lvl/*` fallen weg; alles andere bleibt). */
-export function entriesUpTo(e: CharEntries, n: number): CharEntries {
-  const out: CharEntries = {};
-  for (const [path, entry] of Object.entries(e)) {
-    const m = /^lvl\/([1-9][0-9]{0,2})$/.exec(path);
-    if (m && Number(m[1]) > n) continue;
-    out[path] = entry;
-  }
-  return out;
-}
+export { entriesUpTo } from './build';
 
 const isOpen = (c: ChoiceState): boolean => c.missing > 0 && !c.choice.optional;
 const featureKey = (f: GrantedFeature): string => `${f.source}|${f.page}|${f.block ?? ''}|${f.inst ?? ''}`;
@@ -287,7 +266,9 @@ export function levelUpPlan(rules: RulesLookup, e: CharEntries, level?: number):
   const die = dc?.hitDie ?? 0;
   const newClass = classLevel === 1 && n > 1;
   const roll = n === 1 ? null : entry.hp;
-  const gain = n === 1 || roll !== null ? d.hp.max - before.hp.max : null;
+  // Im eingetragenen TP-Höchstwert insgesamt: kein Wurf offen, kein Zuwachs je Stufe.
+  const covered = n <= hpCoveredUpTo(v);
+  const gain = covered ? null : n === 1 || roll !== null ? d.hp.max - before.hp.max : null;
 
   // Neue Wahlen: auf dieser Klassen- bzw. Charakterstufe oder vorher nicht vorhanden (gewährtes Talent …).
   const beforePaths = new Set(before.choices.map((c) => c.path));
@@ -336,12 +317,12 @@ export function levelUpPlan(rules: RulesLookup, e: CharEntries, level?: number):
   // Zusammenfassung.
   const titles = [...new Set(features.filter((f) => !beforeKeys.has(featureKey(f))).map((f) => f.title))];
   const summary = summaryLines(rules, before, d, n, n, {
-    missing: n > 1 && roll === null ? 1 : 0,
+    missing: n > 1 && roll === null && !covered ? 1 : 0,
     newTitles: titles,
     extra: mc && mc.gains.length ? [`Übungen der neuen Klasse: ${mc.gains.join(' · ')}`] : [],
   });
 
-  const open = { hp: n > 1 && roll === null ? 1 : 0, features: choices.filter(isOpen).length + (subclass && isOpen(subclass) ? 1 : 0), spells: spells.filter(isOpen).length };
+  const open = { hp: n > 1 && roll === null && !covered ? 1 : 0, features: choices.filter(isOpen).length + (subclass && isOpen(subclass) ? 1 : 0), spells: spells.filter(isOpen).length };
   return {
     level: n,
     cls: { page: cls, title: dc?.title ?? rules.page(cls)?.title ?? cls, classLevel, hitDie: die, newClass },
@@ -374,7 +355,7 @@ export function finishLevelUpChanges(fields: readonly StatField[], d: Derived, e
  */
 export function undoLastLevelChanges(e: CharEntries): CharChanges {
   const n = characterLevel(buildView(e));
-  return n >= 2 ? { [B.level(n)]: null } : {};
+  return n >= 2 ? { [B.level(n)]: null, ...staleHpTotalChanges(e, n - 1) } : {};
 }
 
 /**
@@ -401,8 +382,10 @@ export function withHpFollow(rules: RulesLookup, fields: readonly StatField[], e
   const hp = finishLevelUpChanges(fields, deriveCharacter(rules, after), after);
   delete hp[B.built];
   // Erst die Stufen (aufsteigend, wie geliefert), dann der TP-Vorrat – beim Teilen des Ausgangs kommen Stufen zuerst.
+  // Den TP-Höchstwert insgesamt hält erst „Fertig“ fest (settleHpTotalChanges); einer über der Stufe wartet bis dahin
+  // (Zielstufe im Assistenten gesenkt und wieder erhöht: die Zahl ist noch da). Zurücknehmen räumt ihn selbst weg.
   const out: CharChanges = { ...changes };
-  for (const [path, v] of Object.entries(hp)) if (!(path in out)) out[path] = v;
+  for (const [path, v] of Object.entries(hp)) if (!(path in out) && parseBuildPath(path)?.kind !== 'hpTotal') out[path] = v;
   return out;
 }
 

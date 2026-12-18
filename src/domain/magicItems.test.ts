@@ -32,6 +32,9 @@ const PLATTE = 'tw-platte-der-probe';
 const SCHILD1 = 'tw-schild-der-probe-1';
 const SCHILD2 = 'tw-schild-der-probe-2';
 const UMHANG = 'tw-umhang-der-wacht';
+const WICKEL = 'tw-wickel-der-ruhe';
+const GURT = 'tw-gurt-der-ruhe';
+const ZEPTER = 'tw-zepter-des-frosts';
 const bonusChoice = {
   id: 'bonus',
   label: 'Bonus',
@@ -50,6 +53,14 @@ const EXTRA: RulesPage[] = [
   item(SCHILD1, 'Schild +1', { needs: 'equipped', base: { page: 'tw-srd-schild' }, choices: [], effects: [{ t: 'acBonus', amount: 1 }] }),
   item(SCHILD2, 'Schild +2', { needs: 'equipped', base: { page: 'tw-srd-schild' }, choices: [], effects: [{ t: 'acBonus', amount: 2 }] }),
   item(UMHANG, 'Umhang der Wacht', { needs: 'attuned', base: null, choices: [], effects: [{ t: 'acBonus', amount: 1 }] }),
+  item(WICKEL, 'Wickel der Ruhe', { needs: 'attuned', base: null, choices: [], effects: [{ t: 'acBonusUnarmored', amount: 2 }] }),
+  item(GURT, 'Gurt der Ruhe', { needs: 'equipped', base: null, choices: [], effects: [{ t: 'acBonusUnarmored', amount: 1, shieldOk: true }] }),
+  page({ id: 'tw-frostlicht', title: 'Frostlicht', area: 'spells', spell: { level: 2, classes: [], save: 'dex' } }),
+  page({ id: 'tw-glutpfeil', title: 'Glutpfeil', area: 'spells', spell: { level: 1, classes: [], attack: 'ranged' } }),
+  item(ZEPTER, 'Zepter des Frosts', { needs: 'carried', base: null, choices: [], effects: [
+    { t: 'spell', spell: 'tw-frostlicht', mode: 'known' }, { t: 'spellDc', spell: 'tw-frostlicht', dc: 15 },
+    { t: 'spell', spell: 'tw-glutpfeil', mode: 'known' }, { t: 'spellDc', spell: 'tw-glutpfeil', attack: 7 },
+  ] }),
 ];
 const rules = rulesLookup([...FULL_WORLD, ...EXTRA]);
 
@@ -191,6 +202,24 @@ describe('Ableitung: Gegenstände wirken', () => {
     const s = sheetOf(e);
     expect(s.d.values.ac).toBe(17); // Kettenpanzer 16 + 1
     expect(s.p.inventory.rows[0]?.armorText).toBe('RK 16');
+  });
+
+  it('RK-Bonus ohne Rüstung: zählt ohne Rüstung und Schild, mit Schild nur wenn erlaubt, mit Rüstung nie', () => {
+    const ac0 = sheetOf(guard()).d.values.ac as number;
+    const on = { [P.item('w', 'eq')]: true, [P.item('w', 'att')]: true };
+    expect(sheetOf(apply(guard(), give('w', WICKEL, 'Wickel', on))).d.values.ac).toBe(ac0 + 2);
+    const shield = give('s', 'tw-srd-schild', 'Schild', { [P.item('s', 'eq')]: true });
+    expect(sheetOf(apply(guard(), give('w', WICKEL, 'Wickel', on), shield)).d.values.ac).toBe(ac0 + 2);
+    expect(sheetOf(apply(guard(), give('g', GURT, 'Gurt', { [P.item('g', 'eq')]: true }), shield)).d.values.ac).toBe(ac0 + 2 + 1);
+    expect(sheetOf(apply(guard(), give('w', WICKEL, 'Wickel', on), give('k', 'tw-srd-kettenpanzer', 'Kette', { [P.item('k', 'eq')]: true }))).d.values.ac).toBe(16);
+  });
+
+  it('Feste SG und fester Angriff eines Gegenstands gehen vor den Werten der Figur', () => {
+    const s = sheetOf(apply(guard(), give('z', ZEPTER, 'Zepter')));
+    expect(s.d.spells.find((x) => x.page === 'tw-frostlicht')).toMatchObject({ dc: 15 });
+    const rows = s.p.spells.levels.flatMap((l) => l.spells);
+    expect(rows.find((x) => x.page === 'tw-frostlicht')?.save).toBe('SG 15 Ges');
+    expect(rows.find((x) => x.page === 'tw-glutpfeil')?.toHit).toBe('+7');
   });
 
   it('Stab: Ladungen als Nutzung, im Besitz genügt', () => {

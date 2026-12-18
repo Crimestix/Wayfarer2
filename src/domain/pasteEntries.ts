@@ -11,7 +11,7 @@
  */
 import { detectLanguage } from './pasteParse';
 import {
-  featureHeading, HEADER_LABELS, isBookLine, isCategoryLine, isItemTypeLine, isKindLine, isKnownLabel, isSpellLevelLine, plainLead,
+  featureHeading, featureLevelLine, HEADER_LABELS, isBookLine, isCategoryLine, isItemTypeLine, isKindLine, isKnownLabel, isSpellLevelLine, plainLead, sentenceLevel,
 } from './pastePlain';
 import type {
   Confidence, PasteBlock, PasteDoc, PasteEntry, PasteHint, PasteInline, PasteKind, PasteLang, PastePart,
@@ -161,11 +161,26 @@ function uniqueBest(counts: ReadonlyMap<string, number>): string | null {
  * Häufigster Klassenname im Text (nur wenn eindeutig), sonst null. Ein Name, der in beiden Sprachen gleich lautet
  * („Paladin“), zählt nur einmal – je Name gilt das Höchste seiner Muster.
  */
-export function classFromText(texts: readonly string[]): string | null {
+export function classFromText(texts: readonly string[], anyCase = false): string | null {
   const all = texts.join(' ');
   const counts = new Map<string, number>();
-  for (const [name, re] of CLASS_FORMS) counts.set(name, Math.max(counts.get(name) ?? 0, (all.match(re) ?? []).length));
+  for (const [name, re] of anyCase ? CLASS_FORMS_ANY_CASE : CLASS_FORMS) counts.set(name, Math.max(counts.get(name) ?? 0, (all.match(re) ?? []).length));
   return uniqueBest(counts);
+}
+
+const CLASS_FORMS_ANY_CASE: [string, RegExp][] = CLASS_FORMS.map(([n, re]) => [n, new RegExp(re.source, 'giu')]);
+
+/** Titelwort einer Unterklasse → Klasse („… Domain“ → Cleric, „Circle of …“ → Druid …), sonst null. */
+const TITLE_WORD_CLASS: [RegExp, string][] = [
+  [/\bdomain$|^domain of\b/iu, 'Cleric'], [/^circle of\b/iu, 'Druid'], [/^college of\b/iu, 'Bard'], [/^oath of\b/iu, 'Paladin'],
+  [/^path of\b/iu, 'Barbarian'], [/^way of\b/iu, 'Monk'], [/^school of\b/iu, 'Wizard'],
+  [/-domäne$|^domäne\b/iu, 'Kleriker'], [/^zirkel\b/iu, 'Druide'], [/^kolleg\b/iu, 'Barde'], [/^eid\b/iu, 'Paladin'],
+  [/^pfad\b/iu, 'Barbar'], [/^weg\b/iu, 'Mönch'], [/^schule\b/iu, 'Magier'],
+];
+
+function classFromTitleWord(title: string): string | null {
+  const t = title.trim();
+  return TITLE_WORD_CLASS.find(([re]) => re.test(t))?.[1] ?? null;
 }
 
 /** Klassennamen als Pattern-Teil (Grundform, ohne Endungen). */
@@ -219,7 +234,23 @@ function levelLeadOf(b: PasteBlock): { level: number; name: string; rest: PasteB
   return { level, name: body.replace(/[.:]$/, '').trim(), rest: null };
 }
 
-function splitByHeadings(blocks: readonly PasteBlock[]): Split {
+/**
+ * Stufe eines Teils aus seinem Anfang wie in den Büchern der Regeln 2014: Zeile „6th-level … feature“ oder der erste
+ * Satz („At 6th level, …“, „Ab der 6. Stufe …“). null = keine.
+ */
+function partSentenceLevel(blocks: readonly PasteBlock[]): number | null {
+  const first = blocks.find((b) => b.type === 'p');
+  if (!first) return null;
+  const line = featureLevelLine(blockText(first));
+  if (line !== null) return line;
+  return sentenceLevel(blockText(first));
+}
+
+/**
+ * Teile an Überschriften. `sentences`: gibt es keine Stufen-Überschrift („Level n:“), liest jeder Teil seine Stufe
+ * aus dem Anfang (Regeln 2014, siehe partSentenceLevel) – nur für Unterklassen.
+ */
+function splitByHeadings(blocks: readonly PasteBlock[], sentences = false): Split {
   const heads = blocks.map((b, i) => ({ b, i })).filter((x): x is { b: Extract<PasteBlock, { type: 'h' }>; i: number } => x.b.type === 'h');
   const leveled = heads.filter((h) => featureHeading(inlineText(h.b.c)) !== null);
   let starts: number[];
@@ -251,15 +282,17 @@ function splitByHeadings(blocks: readonly PasteBlock[]): Split {
     return { intro, parts };
   }
   const intro = blocks.slice(0, starts[0] ?? blocks.length);
+  const fromSentence = sentences && !leveled.length;
   const parts = starts.map((s, k) => {
     const h = blocks[s];
     const text = h && h.type === 'h' ? inlineText(h.c) : '';
     const fh = featureHeading(text);
+    const body = blocks.slice(s + 1, starts[k + 1] ?? blocks.length);
     return {
       name: fh ? fh.name : text.replace(/[.:]$/, '').trim(),
-      level: fh ? fh.level : null,
+      level: fh ? fh.level : fromSentence ? partSentenceLevel(body) : null,
       style: 'heading' as const,
-      blocks: blocks.slice(s + 1, starts[k + 1] ?? blocks.length),
+      blocks: body,
     };
   });
   return { intro, parts };
@@ -308,7 +341,7 @@ function splitByLeads(blocks: readonly PasteBlock[]): Split {
 }
 
 function splitFor(kind: PasteKind, blocks: readonly PasteBlock[]): Split {
-  if (kind === 'class' || kind === 'subclass') return splitByHeadings(blocks);
+  if (kind === 'class' || kind === 'subclass') return splitByHeadings(blocks, kind === 'subclass');
   if (kind === 'species' || kind === 'feat') return splitByLeads(blocks);
   return { intro: [...blocks], parts: [] };
 }
@@ -325,11 +358,24 @@ function parentFor(kind: PasteKind, blocks: readonly PasteBlock[]): string | nul
 const FROM_TEXT_HINT: PasteHint = { code: 'field-unsure', text: 'Klasse aus dem Text geschlossen – Ziel bitte prüfen.' };
 
 /**
+ * Stufen der Merkmale nur aus dem ersten Satz bzw. der Zeile „Nth-level … feature“ gelesen – keine Überschriften oder
+ * Absätze „Level n:“ (so drucken die Bücher der Regeln 2014, auch wenn das erste Merkmal erst auf Stufe 3 liegt).
+ */
+function levelsFromSentences(blocks: readonly PasteBlock[]): boolean {
+  return minPartLevel(blocks) === null && splitByHeadings(blocks, true).parts.some((p) => p.level !== null);
+}
+
+/** Aufbau der Regeln 2014: Merkmale auf Stufe 1/2 (Stufen-Überschrift oder Satz) oder Stufen nur im Satz. */
+function olderLayout(blocks: readonly PasteBlock[]): boolean {
+  return levelsFromSentences(blocks) || splitByHeadings(blocks, true).parts.some((p) => p.level !== null && p.level < 3);
+}
+
+/**
  * Klasse einer Unterklasse, in dieser Reihenfolge: gedruckte Zeile („Bard Subclass“) im Eintrag; Zusammenhang des
  * Einfügens (Überschrift „X Subclasses“ davor, ganze Klassenseite im selben Text); sonst der häufigste Klassenname
  * im Text (erst in der Einleitung, dann im ganzen Eintrag) – dann mit Hinweis. null = nicht bestimmbar.
  */
-function subclassParent(kind: PasteKind, blocks: readonly PasteBlock[], listParent: string | undefined): { name: string | null; hint: PasteHint | null } {
+function subclassParent(kind: PasteKind, blocks: readonly PasteBlock[], listParent: string | undefined, title = ''): { name: string | null; hint: PasteHint | null } {
   if (kind !== 'subclass') return { name: null, hint: null };
   const printed = parentFor(kind, blocks);
   if (printed) return { name: printed, hint: null };
@@ -339,7 +385,10 @@ function subclassParent(kind: PasteKind, blocks: readonly PasteBlock[], listPare
   const src = sourceBlockIndex(blocks);
   const guess = classFromLevelMention(all)
     ?? classFromText(intro.filter((_b, i) => i !== src).map(blockText).map(withoutSpellListSentences))
-    ?? classFromText(all.map(withoutSpellListSentences));
+    ?? classFromText(all.map(withoutSpellListSentences))
+    // Nur im Aufbau der Regeln 2014 (Merkmale auf Stufe 1/2 oder Stufen nur im Satz): dort steht die Klasse klein („a warlock spell“, „your
+    // cleric level“); zuletzt das Titelwort („… Domain“ → Cleric).
+    ?? (olderLayout(blocks) ? classFromText(all.map(withoutSpellListSentences), true) ?? classFromTitleWord(title) : null);
   return guess ? { name: guess, hint: FROM_TEXT_HINT } : { name: null, hint: null };
 }
 
@@ -374,6 +423,16 @@ function hasClassMarks(title: string, blocks: readonly PasteBlock[]): boolean {
   return /^core\s+.+\s+traits$/iu.test(title);
 }
 
+const OLD_CLASS_MARK = /^(?:hit dice|hit points at 1st level|trefferwürfel|trefferpunkte auf der 1\. stufe)\b/iu;
+
+/** Unterklasse im Aufbau der Regeln 2014 (Stufen nur im Satz)? Siehe detectKind. */
+function looksLikeOldSubclass(title: string, blocks: readonly PasteBlock[]): boolean {
+  const levels = splitByHeadings(blocks, true).parts.map((p) => p.level).filter((l): l is number => l !== null);
+  if (levels.length < 2 || new Set(levels).size > 7) return false;
+  if (CLASS_NAMES.some((n) => n.toLowerCase() === title.trim().toLowerCase())) return false;
+  return !blocks.some((b) => (b.type === 'p' || b.type === 'h') && OLD_CLASS_MARK.test(blockText(b)));
+}
+
 interface Detected {
   kind: PasteKind;
   sure: Confidence;
@@ -392,7 +451,8 @@ function detectKind(title: string, blocks: readonly PasteBlock[], listParent?: s
 
   if (first.some((t) => subclassLine(t) !== null)) return { kind: 'subclass', sure: 'sure', hint: null };
   const minLevel = minPartLevel(blocks);
-  if (SUBCLASS_TITLE.test(title) && minLevel !== null && minLevel >= 2) return { kind: 'subclass', sure: 'sure', hint: null };
+  // Titel wie „Circle of …“/„… Domain“ mit Merkmalen „Level n:“ – ab Stufe 1 nur ohne Klassenkopf (Regeln 2014).
+  if (SUBCLASS_TITLE.test(title) && minLevel !== null && (minLevel >= 2 || !hasClassMarks(title, blocks))) return { kind: 'subclass', sure: 'sure', hint: null };
 
   const classMarks = hasClassMarks(title, blocks);
   if (classMarks) return { kind: 'class', sure: 'sure', hint: null };
@@ -402,6 +462,17 @@ function detectKind(title: string, blocks: readonly PasteBlock[], listParent?: s
   if (countLabels(blocks, HEADER_LABELS.background) >= 2) return { kind: 'background', sure: 'sure', hint: null };
   if (countLabels(blocks, HEADER_LABELS.species) >= 2) return { kind: 'species', sure: 'sure', hint: null };
   if (first.some(isItemTypeLine)) return { kind: 'item', sure: 'sure', hint: null };
+  // Regeln 2014: keine Stufen-Überschriften, aber mindestens zwei Merkmale nennen ihre Stufe im ersten Satz („At 6th
+  // level, …“) oder in der Zeile „6th-level … feature“. Nur mit einem weiteren Zeichen (Titel wie „… Domain“,
+  // Quellenzeile, Klassenname im Text …) – ohne bleibt es eine Seite mit Hinweis: Abenteuer nennen Stufen genauso
+  // („designed for characters at 1st level“). Eine ganze Klasse (Titel = Klassenname, „Hit Dice“) ist es nie.
+  if (minLevel === null && looksLikeOldSubclass(title, blocks)) {
+    const texts = blocks.map(blockText);
+    const more = SUBCLASS_TITLE.test(title) || listParent !== undefined || (head?.type === 'h' && head.sub === true)
+      || sourceBlockIndex(blocks) >= 0 || blocks.some((b) => b.type === 'p' && featureLevelLine(blockText(b)) !== null)
+      || classFromLevelMention(texts) !== null || classFromText(texts) !== null;
+    return more ? { kind: 'subclass', sure: 'sure', hint: null } : { kind: 'page', sure: 'unsure', hint: KIND_WEAK };
+  }
   // Merkmale „Level n:“ erst ab Stufe 2 und kein Klassenkopf: Unterklasse, egal wie sie heißt („Battle Master“) –
   // sicher nur mit einem weiteren Zeichen (Quellenzeile, Klassenname im Text); sonst unsicher mit Hinweis – es kann
   // auch ein Ort mit Geschossen „Level 2: Keller“ sein.
@@ -440,6 +511,8 @@ interface RawEntry {
   list?: string;
   /** Klasse aus dem Zusammenhang (Liste davor, Klassenseite im selben Einfügen). */
   listParent?: string;
+  /** Abschnitt eines Kapitels (Überschrift höher als der Eintrag davor): lose Seite. */
+  section?: boolean;
 }
 
 /** Eine Überschrift „X Subclasses“ und die Ebene der Unterklassen-Titel danach. */
@@ -478,7 +551,7 @@ function subclassLists(blocks: readonly PasteBlock[]): SubclassList[] {
   return out;
 }
 
-function entryStarts(blocks: readonly PasteBlock[], lists: readonly SubclassList[]): number[] {
+function entryStarts(blocks: readonly PasteBlock[], lists: readonly SubclassList[]): { starts: number[]; sections: Set<number> } {
   const starts = new Set<number>();
   const heads = blocks.map((b, i) => ({ b, i })).filter((x) => x.b.type === 'h');
   if (heads.length) {
@@ -528,12 +601,52 @@ function entryStarts(blocks: readonly PasteBlock[], lists: readonly SubclassList
       if (x?.type === 'h' && x.level === l.level && featureHeading(inlineText(x.c)) === null) starts.add(i);
     }
   }
-  return [...starts].sort((a, b) => a - b);
+  const sorted = [...starts].sort((a, b) => a - b);
+  const sections = sectionStarts(blocks, sorted, lists);
+  return { starts: [...new Set([...sorted, ...sections])].sort((a, b) => a - b), sections };
+}
+
+/**
+ * Abschnitte eines Kapitels: eine Überschrift, die höher steht als die Überschrift des Eintrags davor (H2 „Artifacts“
+ * nach Gegenständen in H3), beginnt einen eigenen losen Eintrag – sonst landete sie samt Einleitung im letzten Eintrag.
+ * Nach einem solchen Abschnitt beginnt auch jede Überschrift derselben Ebene einen. Nicht in Listen von Unterklassen
+ * und nicht in den Merkmalen von Klassen und Unterklassen („Level n: …“).
+ */
+function sectionStarts(blocks: readonly PasteBlock[], starts: readonly number[], lists: readonly SubclassList[]): Set<number> {
+  const out = new Set<number>();
+  const startSet = new Set(starts);
+  let level: number | null = null;
+  let section = false;
+  let features = false;
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i]!;
+    if (startSet.has(i)) {
+      level = b.type === 'h' ? b.level : null;
+      section = false;
+      features = false;
+      continue;
+    }
+    if (b.type !== 'h') {
+      if (levelLeadOf(b) !== null) features = true;
+      continue;
+    }
+    if (featureHeading(inlineText(b.c)) !== null) {
+      features = true;
+      continue;
+    }
+    if (level === null || features || lists.some((l) => i > l.at && i < l.end)) continue;
+    if (b.level < level || (section && b.level <= level)) {
+      out.add(i);
+      level = b.level;
+      section = true;
+    }
+  }
+  return out;
 }
 
 function rawEntries(blocks: readonly PasteBlock[]): RawEntry[] {
   const lists = subclassLists(blocks);
-  const starts = entryStarts(blocks, lists);
+  const { starts, sections } = entryStarts(blocks, lists);
   const out: RawEntry[] = [];
   const firstStart = starts[0] ?? blocks.length;
   if (firstStart > 0) {
@@ -556,6 +669,7 @@ function rawEntries(blocks: readonly PasteBlock[]): RawEntry[] {
       loose: false,
     };
     if (head) raw.head = head;
+    if (sections.has(s)) raw.section = true;
     const list = lists.find((l) => l.at === s);
     if (list) raw.list = list.name;
     const inside = lists.find((l) => s > l.at && s < l.end);
@@ -598,7 +712,7 @@ function foldLists(raws: readonly RawEntry[]): RawEntry[] {
       out.pop();
     }
     // Ganze Klassenseite im selben Einfügen: die Klasse gilt für die folgenden Einträge ohne eigene Liste.
-    if (!copy.listParent && lastClass && !copy.loose) copy.listParent = lastClass.name;
+    if (!copy.listParent && lastClass && !copy.loose && !copy.section) copy.listParent = lastClass.name;
     if (copy.list) lastClass = null;
     out.push(copy);
   }
@@ -634,6 +748,67 @@ const LIST_HINT: PasteHint = {
   text: 'Überschrift einer Liste von Unterklassen mit Einleitung – als eigene Seite neben den Unterklassen erkannt. Nicht nötig? Häkchen entfernen.',
 };
 
+const SECTION_HINT: PasteHint = {
+  code: 'section',
+  text: 'Abschnitt des Kapitels (Überschrift über den Einträgen davor) – als eigene Seite erkannt. Gehört er doch zum Eintrag davor? „Mit vorherigem zusammenlegen“. Nicht nötig? Häkchen entfernen.',
+};
+
+const LIST_ONLY_HINT: PasteHint = {
+  code: 'list-only',
+  text: 'Nur eine Liste – für ganze Einträge das Buchkapitel oder die Einzelseiten einfügen.',
+};
+
+/** Spalte mit den Namen einer Liste („Spell“, „Name“, „Magic Item“ …). */
+const LIST_NAME_COL = /^(?:spells?|cantrips?|zauber|zaubertricks?|name|names|items?|magic items?|gegenst(?:a|ä)nde?|magische[rn]? gegenst(?:a|ä)nde?)$/iu;
+/** Weitere Spalten einer Zauber- oder Gegenstandsliste. */
+const LIST_INFO_COL = /^(?:school|schule|level|grad|casting time|zeitaufwand|range|reichweite|duration|wirkungsdauer|components|komponenten|concentration|konzentration|ritual|classes|klassen|rarity|seltenheit|type|art|attunement|einstimmung|category|kategorie|source|quelle)$/iu;
+
+/**
+ * Besteht ein Eintrag fast nur (≥ 70 % des Texts) aus Tabellen, deren Köpfe nach einer Zauber- oder Gegenstandsliste
+ * aussehen (Namensspalte und Grad, Schule, Seltenheit …, mindestens 5 Zeilen)? Dann steht dort nur die Liste, nicht die
+ * Einträge selbst. Nur ein Hinweis; es wird nichts erfunden.
+ */
+export function isNameListOnly(blocks: readonly PasteBlock[]): boolean {
+  let total = 0;
+  let inTables = 0;
+  let listTable = false;
+  for (const b of blocks) {
+    const len = blockText(b).length;
+    total += len;
+    if (b.type !== 'table') continue;
+    inTables += len;
+    const head = (b.head ?? b.rows[0] ?? []).map(inlineText);
+    const rows = b.head ? b.rows.length : b.rows.length - 1;
+    if (rows >= 5 && head.some((c) => LIST_NAME_COL.test(c)) && head.some((c) => LIST_INFO_COL.test(c))) listTable = true;
+  }
+  return listTable && total > 0 && inTables / total >= 0.7;
+}
+
+const OLDER_HINT: PasteHint = { code: 'older-rules', text: 'Ältere Unterklasse – Merkmale der Stufe 1/2 gelten ab 3.' };
+
+/** Merkmale einer Unterklasse 2014, die es in den Regeln 2024 schon an der Klasse gibt (nur ein Hinweis). */
+const DOUBLED: { re: RegExp; text: string }[] = [
+  {
+    re: /^(?:divine strike|potent spellcasting|göttlicher schlag|mächtiges zauberwirken)$/iu,
+    text: 'entspricht in den Regeln 2024 „Gesegnete Schläge“ des Klerikers (Stufe 7) – nicht doppelt nehmen; nichts wurde entfernt.',
+  },
+];
+
+/**
+ * Hinweise für Unterklassen im Aufbau der Regeln 2014: Merkmale auf Stufe 1/2 (gelten ab 3, wie die Rechnung es tut)
+ * und Merkmale, die es in den Regeln 2024 schon an der Klasse gibt. Nur Hinweise, es wird nichts verändert.
+ */
+function olderRulesHints(kind: PasteKind, parts: readonly PastePart[]): PasteHint[] {
+  if (kind !== 'subclass') return [];
+  const out: PasteHint[] = [];
+  if (parts.some((p) => p.level !== null && p.level < 3)) out.push(OLDER_HINT);
+  for (const p of parts) {
+    const d = DOUBLED.find((x) => x.re.test(p.name.trim()));
+    if (d) out.push({ code: 'older-rules', text: `„${p.name}“ ${d.text}`, at: p.name });
+  }
+  return out;
+}
+
 const SIBLING_HINT: PasteHint = { code: 'field-unsure', text: 'Klasse aus den anderen Unterklassen dieses Texts geschlossen – Ziel bitte prüfen.' };
 
 export function pasteEntries(doc: PasteDoc): PasteEntry[] {
@@ -651,6 +826,7 @@ export function pasteEntries(doc: PasteDoc): PasteEntry[] {
     let kind: PasteKind = 'page';
     let kindSure: Confidence = 'sure';
     if (raw.loose) addHint(hints, LOOSE_HINT);
+    else if (raw.section) addHint(hints, SECTION_HINT);
     else if (raw.list) addHint(hints, LIST_HINT);
     else {
       const d = detectKind(raw.title, raw.blocks, raw.listParent, raw.head);
@@ -660,14 +836,16 @@ export function pasteEntries(doc: PasteDoc): PasteEntry[] {
     }
     const { lang, hint } = langOf(raw.title, raw.blocks, doc);
     if (hint) addHint(hints, hint);
+    if (isNameListOnly(raw.blocks)) addHint(hints, LIST_ONLY_HINT);
     doc.hints.forEach((h, k) => {
       // Die Sprache bestimmt jeder Eintrag selbst (langOf); der Hinweis des ganzen Texts gälte sonst fälschlich dem ersten.
       if (h.code === 'lang-unsure') return;
       if (placed[k] === index) addHint(hints, h);
     });
     const { intro, parts } = splitFor(kind, raw.blocks);
+    for (const h of olderRulesHints(kind, parts)) addHint(hints, h);
     const listParent = raw.list ?? raw.listParent;
-    const parent = subclassParent(kind, raw.blocks, listParent);
+    const parent = subclassParent(kind, raw.blocks, listParent, cleanTitle(raw.title, kind));
     if (parent.hint) addHint(hints, parent.hint);
     const entry: PasteEntry = {
       key: `e${index}`,
@@ -706,8 +884,9 @@ export function pasteEntries(doc: PasteDoc): PasteEntry[] {
  */
 export function retypeEntry(entry: PasteEntry, kind: PasteKind): PasteEntry {
   const { intro, parts } = splitFor(kind, entry.blocks);
-  const parent = subclassParent(kind, entry.blocks, entry.listParent);
-  const hints = entry.hints.filter((h) => h.code !== 'kind-unsure' && !sameHint(h, FROM_TEXT_HINT) && !sameHint(h, SIBLING_HINT));
+  const parent = subclassParent(kind, entry.blocks, entry.listParent, entry.title);
+  const hints = entry.hints.filter((h) => h.code !== 'kind-unsure' && h.code !== 'older-rules' && !sameHint(h, FROM_TEXT_HINT) && !sameHint(h, SIBLING_HINT));
+  for (const h of olderRulesHints(kind, parts)) addHint(hints, h);
   if (parent.hint) addHint(hints, parent.hint);
   const { parentSure: _old, ...rest } = entry;
   return {

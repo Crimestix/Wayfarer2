@@ -3,7 +3,9 @@
  * Bonus. Antippen des Bonus würfelt W20 + Bonus (Erschöpfung zieht ab).
  */
 import './Skills.css';
+import { rollAdvantage } from '../../domain/sheet';
 import { d20Expr, rollLabel } from '../../domain/sheetTop';
+import { AdvMark } from './common';
 import { ProfDot } from './common';
 import type { PartProps } from './types';
 
@@ -23,13 +25,18 @@ export function Skills({ s }: PartProps) {
       <ul className="cs-list">
         {m.skills.map((r) => {
           const expr = d20Expr(r.value?.text, pen);
+          const { adv, suffix } = rollAdvantage(r.adv, s.play.conditions.active, 'check');
           return (
             <li key={r.key} className="cs-row cs-skill" title={r.value?.hint}>
               <ProfDot prof={r.prof} readOnly={readOnly} onToggle={s.commit} name={r.name} />
               <span className="cs-row-ability">{r.ability}</span>
-              <span className="cs-row-name">{r.name}</span>
+              <span className="cs-row-name">
+                {r.name}
+                <AdvMark marks={r.adv} />
+                {r.notes && <span className="cs-roll-note" title={r.notes.join('\n')} aria-label={r.notes.join('; ')}>*</span>}
+              </span>
               {expr ? (
-                <button type="button" className="cs-row-value cs-rollable cs-skill-value" title={`${r.name} würfeln`} onClick={() => s.roll(rollLabel(r.name, pen), expr)}>
+                <button type="button" className="cs-row-value cs-rollable cs-skill-value" title={`${r.name} würfeln`} onClick={() => s.roll(rollLabel(`${r.name}${suffix}`, pen), expr, adv)}>
                   {r.value?.text}
                 </button>
               ) : (

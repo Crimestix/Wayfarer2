@@ -39,13 +39,13 @@ const spellPage = (id: string, title: string, alias: string): Page => ({ ...newP
 const SPELLS = [spellPage('sp-leap', 'Nebelsprung', 'Leap of Mist'), spellPage('sp-read', 'Gedankenlauschen', 'Read Minds'), spellPage('sp-grip', 'Geistergriff', 'Ghost Grip')];
 
 const GENERAL = P(I('General Feat (Prerequisite: Level 4+)'));
-const MENTAL_ASI = P(BI('Ability Score Increase.'), ' Increase your Intelligence, Wisdom, or Charisma score by 1, to a maximum of 20.');
+const MENTAL_ASI = P(BI('Ability Score Increase.'), ' Increase your Intelligence, Wisdom, or Charisma score by 1, up to a maximum of 20.');
 
 describe('Talent: TP je Stufe (WW-01)', () => {
   it('englisch: „twice your character level“ und Folgesatz mit „additional 2“ → genau eine Wirkung +2', () => {
     const { rule } = feat('Sturdy Frame', [
       P(I('Origin Feat')),
-      P('Sturdy bones: your Hit Point maximum increases by an amount equal to twice your character level. Whenever you gain a level thereafter, your Hit Point maximum increases by an additional 2.'),
+      P('Sturdy bones: your Hit Point maximum increases by an amount equal to twice your level. Whenever you gain a level thereafter, your Hit Point maximum increases by an additional 2.'),
     ]);
     expect(rule.effects).toEqual([{ t: 'hpPerLevel', amount: 2 }]);
     expect(rule.choices).toEqual([]);
@@ -68,7 +68,7 @@ describe('Talent: TP je Stufe (WW-01)', () => {
   it('Folgesatz mit anderem Betrag → eine Wirkung und ein Hinweis (nie doppelt gezählt)', () => {
     const { rule, hints } = feat('Odd Frame', [
       P(I('Origin Feat')),
-      P('Sturdy bones: your Hit Point maximum increases by an amount equal to twice your character level. Whenever you gain a level thereafter, your Hit Point maximum increases by an additional 3.'),
+      P('Sturdy bones: your Hit Point maximum increases by an amount equal to twice your level. Whenever you gain a level thereafter, your Hit Point maximum increases by an additional 3.'),
     ]);
     expect(rule.effects).toEqual([{ t: 'hpPerLevel', amount: 2 }]);
     expect(hints.some((h) => h.code === 'field-unsure' && /TP je Stufe/.test(h.text))).toBe(true);
@@ -104,7 +104,7 @@ describe('Talent: Schadensart, Waffenmeisterschaft, Werkzeuge', () => {
     const { rule } = feat('Energy Focus', [
       GENERAL,
       MENTAL_ASI,
-      P(BI('Focused Energy.'), ' Choose one of the following damage types: Acid, Cold, Fire, Lightning, or Thunder. Your focus bends that energy past every ward.'),
+      P(BI('Focused Energy.'), ' Choose one of the following damage types: Acid, Cold, Fire, Lightning, or else Thunder. Your focus bends that energy past every ward.'),
     ]);
     expect(rule.choices.map((c) => c.id)).toEqual(['ability', 'damage']);
     const dmg = rule.choices[1]!;
@@ -126,8 +126,8 @@ describe('Talent: Schadensart, Waffenmeisterschaft, Werkzeuge', () => {
   it('Waffenmeisterschaft „of one kind of Simple or Martial weapon of your choice“ → Wahl „mastery“', () => {
     const { rule } = feat('Blade Adept', [
       GENERAL,
-      P(BI('Ability Score Increase.'), ' Increase your Strength or Dexterity score by 1, to a maximum of 20.'),
-      P(BI('Mastery.'), ' Hours at the practice post unlock the mastery property of one kind of Simple or Martial weapon of your choice for you.'),
+      P(BI('Ability Score Increase.'), ' Increase your Strength or Dexterity score by 1, up to a maximum of 20.'),
+      P(BI('Mastery.'), ' Hours at the practice post unlock for you the mastery property of one kind of Martial or Simple weapon of your choice.'),
     ]);
     expect(rule.choices.find((c) => c.id === 'mastery')).toEqual({ id: 'mastery', label: 'Waffenmeisterschaft', count: 1, from: { from: 'weapons', categories: ['simple', 'martial'], mastery: true } });
     expect(rule.effects.filter((e) => e.t === 'prof')).toEqual([]);
@@ -138,7 +138,7 @@ describe('Talent: Schadensart, Waffenmeisterschaft, Werkzeuge', () => {
   it('drei Handwerkszeuge deiner Wahl aus einer Tabelle → Wahl mit diesen drei; ohne Tabelle alle Handwerkszeuge', () => {
     const { rule } = feat('Tinkerer', [
       P(I('Origin Feat')),
-      P(BI('Tool Proficiency.'), ' You gain proficiency with three different Artisan’s Tools of your choice from the Quick Work table.'),
+      P(BI('Tool Proficiency.'), ' You gain proficiency with three different Artisan’s Tools of your choice, all from the Quick Work table.'),
       P(BI('Quick Work.'), ' When you finish a Long Rest, you can make one simple thing from the Quick Work table.'),
       T(['Artisan’s Tools', 'Thing'], [['Carpenter’s Tools', 'Ladder'], ['Smith’s Tools', 'Pot'], ['Weaver’s Tools', 'Net']]),
     ]);
@@ -170,7 +170,7 @@ describe('Talent: Zauber (Fey-Touched-Bau)', () => {
       GENERAL,
       P('A glimmer of strange magic grants you the following benefits.'),
       MENTAL_ASI,
-      P(BI('Glimmer Magic.'), ' Choose one level 1 spell from the Divination or Enchantment school of magic. Beside it, you always have that spell and the Leap of Mist spell prepared. Each of them may be cast once with no slot; you must finish a Long Rest before you can cast it in this way again. For both, your spellcasting ability is the ability increased by this feat.'),
+      P(BI('Glimmer Magic.'), ' Choose one level 1 spell from the Divination or Enchantment school. Beside it, you always have that spell and the Leap of Mist spell prepared. Each of them may be cast once with no slot; you must finish a Long Rest before you can cast it this way again. For both, your spellcasting ability is the ability increased by this feat.'),
     ], 'en', SPELLS);
     expect(rule.choices).toEqual([
       { id: 'ability', label: 'Attributswert', count: 1, from: { from: 'abilities', only: ['int', 'wis', 'cha'], amount: 1, max: 20 } },
@@ -196,13 +196,13 @@ describe('Talent: Zauber (Fey-Touched-Bau)', () => {
     expect(hints.some((h) => /Fading Step/.test(h.text))).toBe(true);
   });
 
-  it('„must finish a Long Rest before you can cast it in this way again“ ist eine Nutzung (englisch und deutsch)', () => {
-    expect(parseUses('You can cast it without a spell slot, and you must finish a Long Rest before you can cast it in this way again.', 'en')).toMatchObject({ count: 1, rest: 'long' });
+  it('„must finish a Long Rest before … cast it this way again“ ist eine Nutzung (englisch und deutsch)', () => {
+    expect(parseUses('The spell needs no slot once; then you must finish a Long Rest before you can cast it this way again.', 'en')).toMatchObject({ count: 1, rest: 'long' });
     expect(parseUses('Du kannst ihn ohne Zauberplatz wirken und musst eine Lange Rast beenden, bevor du ihn erneut auf diese Weise wirken kannst.', 'de')).toMatchObject({ count: 1, rest: 'long' });
     const { rule } = feat('Mind Whisper', [
       GENERAL,
       MENTAL_ASI,
-      P(BI('Read Minds.'), ' Quiet thoughts drift to you: you always have the Read Minds spell prepared. It needs no slot here, but you must finish a Long Rest before you can cast it in this way again. For it, your spellcasting ability is the ability increased by this feat.'),
+      P(BI('Read Minds.'), ' Quiet thoughts drift to you: you always have the Read Minds spell prepared. It needs no slot here, but then you must finish a Long Rest before you can cast it this way again. For it, your spellcasting ability is the ability increased by this feat.'),
     ], 'en', SPELLS);
     expect(rule.effects).toEqual([
       { t: 'uses', id: 'u1', label: 'Read Minds', count: 1, rest: 'long' },
@@ -214,7 +214,7 @@ describe('Talent: Zauber (Fey-Touched-Bau)', () => {
     const { rule } = feat('Rite Keeper', [
       GENERAL,
       MENTAL_ASI,
-      P(BI('Rites.'), ' Choose a number of level 1 spells equal to your Proficiency Bonus that have the Ritual tag. These rites stay prepared for you at all times. For them, your spellcasting ability is the ability increased by this feat.'),
+      P(BI('Rites.'), ' Choose a number of level 1 spells, as many as your Proficiency Bonus, that have the Ritual tag. These rites stay prepared for you at all times. For them, your spellcasting ability is the ability increased by this feat.'),
     ], 'en', SPELLS);
     expect(rule.choices[1]).toEqual({ id: 'spells', label: 'Zauber', count: { pb: true }, from: { from: 'spells', minLevel: 1, maxLevel: 1, mode: 'prepared', anyClass: true, ritual: true, abilityChoice: 'ability' } });
     survives(rule);

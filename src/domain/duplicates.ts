@@ -31,7 +31,8 @@ export function duplicateKind(c: Choice): DuplicateKind | null {
   const f = c.from;
   switch (f.from) {
     case 'skills':
-      return f.expertise ? 'expertise' : 'skill';
+      // Übung oder Expertise: schon geübt ist gewollt (wird Expertise) – kein Doppel.
+      return f.profOrExpertise ? null : f.expertise ? 'expertise' : 'skill';
     case 'languages':
       return 'language';
     case 'tools':

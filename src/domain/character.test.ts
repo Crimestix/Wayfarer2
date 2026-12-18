@@ -109,7 +109,7 @@ describe('Ableitung: Testfigur Sturmrufer (docs §10)', () => {
   });
 
   it('TP Stufe 1 = Trefferwürfel + Kon-Mod, RK mit Lederrüstung', () => {
-    expect(d.hp).toEqual({ max: 10, hitDice: '1W8', perLevel: [{ level: 1, amount: 10, rolled: false }] });
+    expect(d.hp).toEqual({ max: 10, hitDice: '1W8', perLevel: [{ level: 1, amount: 10, rolled: false }], bonus: 2, total: null });
     expect(d.values.hp).toEqual({ cur: 10, max: 10 });
     expect(d.values['hit-dice']).toBe('1W8');
     expect(d.values.ac).toBe(13);
@@ -387,7 +387,7 @@ describe('Stufen, Trefferpunkte, Mehrfachklasse', () => {
     expect(asi).toMatchObject({ count: 2, missing: 2, source: ASI_FEAT });
   });
 
-  it('Voraussetzung eines Talents: nur Hinweis', () => {
+  it('Voraussetzung eines Talents: nicht angeboten; schon gewählt bleibt es mit Hinweis', () => {
     const e = apply(sturmrufer(), { [B.choice(LEUCHTTURM, 'abilities', 1)]: ['wis', 'con', 'int'] });
     // Talent mit min. 4. Stufe über eine Seiten-Wahl einer Stufe-1-Figur (Kampfstil des Wächters ist leer erlaubt).
     const world: RulesPage[] = FULL_WORLD.map((p) =>
@@ -395,10 +395,13 @@ describe('Stufen, Trefferpunkte, Mehrfachklasse', () => {
     );
     const w = rulesLookup(world);
     let e2 = apply(e, chooseClassChanges(e, WAECHTER));
-    const opts = choiceOf(deriveCharacter(w, e2), B.choice('tw-srd-kampfstil', 'stil', 1)).options;
-    expect(opts.find((o) => o.id === ASI_FEAT)?.hint).toBe('Voraussetzung: min. 4. Stufe');
+    const st = choiceOf(deriveCharacter(w, e2), B.choice('tw-srd-kampfstil', 'stil', 1));
+    expect(st.options.find((o) => o.id === ASI_FEAT)).toBeUndefined();
+    expect(st.hiddenNote).toBe('1 weitere ab höherer Stufe');
     e2 = apply(e2, { [B.choice('tw-srd-kampfstil', 'stil', 1)]: [ASI_FEAT] });
-    expect(deriveCharacter(w, e2).hints).toContain('Talent „Attributswerterhöhung“: Voraussetzung min. 4. Stufe.');
+    const d2 = deriveCharacter(w, e2);
+    expect(choiceOf(d2, B.choice('tw-srd-kampfstil', 'stil', 1)).options.find((o) => o.id === ASI_FEAT)?.hint).toBe('Voraussetzung: min. 4. Stufe');
+    expect(d2.hints).toContain('Talent „Attributswerterhöhung“: Voraussetzung min. 4. Stufe.');
   });
 });
 

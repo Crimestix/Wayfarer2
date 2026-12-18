@@ -115,7 +115,7 @@ export function Sheet({
   rules: RulesView;
   /** Bauassistent öffnen. */
   onBuild: () => void;
-  /** „Aufstieg auf Stufe N“ (nach Freigabe des Spielleiters); fehlt = kein Knopf. */
+  /** „Aufstieg auf Stufe N“ (nächste Stufe, Zielstufe im Assistenten frei bis 20); fehlt = kein Knopf. */
   onLevelUp?: () => void;
   levelUpTo?: number | null;
 }) {

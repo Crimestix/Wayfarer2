@@ -161,6 +161,30 @@
   color: var(--cs-text-2);
 }
 
+.cs-hpe-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  font-size: 14px;
+}
+
+.cs-hpe-total .cs-link {
+  font-size: 14px;
+  color: var(--cs-text-2);
+}
+
+.cs-hpe-confirm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.cs-hpe-total .cs-link.cs-danger-text {
+  color: var(--cs-red);
+}
+
 .cs-hpe-note {
   margin: 0;
   font-size: 12px;

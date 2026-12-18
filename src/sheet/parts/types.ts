@@ -29,7 +29,9 @@ export type PanelRequest =
   /** Zauber wählen bzw. vorbereiten (Zauberwahl wie im Bau; tabs/SpellbookPanel, UI-B). `classPage` = nur diese Gruppe. */
   | { kind: 'spellbook'; classPage?: string }
   /** Heilen über eine Aktion mit Heilwirkung (tabs/HealPanel): Seite und Titel der Aktion. */
-  | { kind: 'heal'; page: string; title: string };
+  | { kind: 'heal'; page: string; title: string }
+  /** Vorrat zurückholen bzw. umwandeln (tabs/ResourcePanel): Schlüssel der Zeile in `play.resources`. */
+  | { kind: 'resource'; key: string; title: string };
 
 export interface SheetCtx {
   m: SheetModel;
@@ -60,7 +62,8 @@ export interface SheetCtx {
   /** `section`: nur der Abschnitt mit dieser Überschrift (Merkmal einer Spezies ohne eigene Seite). */
   ruleText?: (pageId: string, section?: string) => ReactNode;
   /** Würfeln: zeigt ein kleines Ergebnis im Bogen (kein Protokoll). `expr` wie „W20+5“ oder „1W8+3“. */
-  roll: (label: string, expr: string) => RollResult | null;
+  /** `adv`: mit Vorteil (zwei W20, der höhere zählt). */
+  roll: (label: string, expr: string, adv?: boolean) => RollResult | null;
   /** Zufall für Würfe, die selbst rechnen (Todesrettungswurf, Trefferwürfel); Vorgabe Math.random. */
   rand: () => number;
 }

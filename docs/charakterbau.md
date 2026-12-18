@@ -5,7 +5,8 @@ von einem Richter. **Entscheidungen des Spielleiters gehen allem Folgenden vor:*
 
 1. Regeln kommen aus **seinem Regelwerk** in Weltwerk (übernommenes SRD, seine Änderungen, Eigenes).
 2. **Beide ändern alles**; je Feld gilt das zuletzt Geänderte, Verdrängtes bleibt im Verlauf.
-3. **Aufstieg nur nach Freigabe** durch den Spielleiter (alle oder einzeln).
+3. **Stufe frei wie bei D&D Beyond** (Entscheidung 17. 12. 2026, ersetzt „Aufstieg nur nach Freigabe“): der Spieler
+   stellt die Stufe selbst ein, z. B. 1 → 12, ohne Freigabe durch den Spielleiter (siehe letzter Abschnitt).
 4. **Erstmal nur D&D 5E (2024).** Abweichend von Abschnitt 1 und 4 unten darf der Charakterbauer 5E-Wissen fest
    kennen (sechs Attribute, Übungsbonus, 18 Fertigkeiten, Rettungswürfe, Zauberplätze, Punktekauf …). Der
    regelunabhängige Baustein „Aufbau“ entfällt vorerst: Klassen, Spezies, Hintergründe, Talente und Zauber werden
@@ -114,7 +115,7 @@ Nachgeprüft am Code:
 - Ein Spieler öffnet einmal den Einladungslink und gibt seinen Namen ein. Danach zeigt jedes Öffnen (auch vom iPhone-Startbildschirm) direkt seinen Charakter. Gibt es noch keinen, beginnt der Bau.
 - **Regeln aus seinem Regelwerk:** Was die Spieler-App weiß, kommt aus seinen Seiten (SRD 5.2.1, seine Änderungen, Eigenes). Was er für Spieler ausblendet, gelangt nie hinaus.
 - **Beide ändern alles:** Der Charakter ist eine Seite in „Gruppe“. Je Feld gilt das zuletzt Geänderte. Was dabei verdrängt wird, bleibt im Verlauf.
-- **Aufstieg nur nach Freigabe** (für alle oder einzeln). Der Dienst prüft das, die Spieler-App zeigt den Knopf nur dann. Für den Spielleiter gilt keine Grenze.
+- **Stufe frei** (seit 17. 12. 2026, vorher „Aufstieg nur nach Freigabe“): der Spieler stellt die Stufe selbst ein, bis 20. Der Dienst lehnt keine Stufe mehr ab; `gm/*` schreibt weiter nur der Spielleiter.
 - Weltwerk bleibt regelunabhängig. Im Code steht kein 5E-Begriff. Regelwissen steht in Daten: im Baustein „Aufbau“ auf Regelseiten, in den Feldlisten und in structure.json.
 
 ## 2. Architektur
@@ -477,6 +478,7 @@ Stand der Seiten). 5E-Regeln (fest):
 - Stufe = Anzahl `lvl/*`. Klassenstufen über `classLevels`.
 - **TP**: Stufe 1 = Trefferwürfel der ersten Klasse + Kon-Mod; je weitere Stufe `hp` + Kon-Mod (mindestens 1; fehlt der
   Wurf: nichts dazu, Hinweis „Stufe n: TP-Wurf fehlt“); plus `hpPerLevel` × Stufe. Wert `hp` = `{cur: max, max}`.
+  Mit einem eingetragenen TP-Höchstwert insgesamt (`hp/<n>`) gilt der Abschnitt „TP-Höchstwert insgesamt“ unten.
   `hit-dice` als Text („1W8“, „2W8 + 1W10“).
 - **Attribute**: Grundwert + Boni (Hintergrund-Wahl, `ability`-Wirkungen, `abilities`-Wahlen) + Zusatzbonus; über der
   Obergrenze (20 bzw. `max`) nur Hinweis. Rettungswurf-Übung aus `prof save` der ersten Klasse und aus anderen Quellen.
@@ -856,6 +858,27 @@ Regeln (5E 2024, fest; Zahlen aus Ableitung + eigenen Werten des Modells, eigene
 - **Vorrat über 20** (Kästchen als Zahl): die Zahl „übrig“ ist ein Eingabefeld (`trackerLeftChanges`), − und + bleiben.
 - **Regelbausteine nachtragen** ergänzt außerdem unbearbeitete frühere SRD-Fassungen (Wachsam, Bogenschießen,
   Einfallsreich, Durchschnaufen, Handauflegen: `SUPERSEDED` in `srdRules.ts`, genauer Vergleich von Wirkungen und Wahlen); selbst geänderte bleiben.
+- **SRD rechnet mehr (P2, 17. 12.)**: etwa 70 SRD-Bausteine, die nur Textkarten waren, tragen jetzt Nutzungen und
+  Aktionsart (Einschüchternde Präsenz, Vergeltung, Bannlied, Schneidende Worte, Göttliche Intervention, Glückstreffer,
+  Natürliche Erholung, Zaubereiauffrischung, Unversehrtheit des Körpers, Naturschleier, Intuitive Zauberei …), feste
+  Wirkungen (Urwissen als Fertigkeitswahl, Übung in Rettungswürfen, Blindsicht, Immunität der Auren nur für die Figur,
+  Schutz der Natur mit Resistenz je Land, Elementare Affinität und Widerstandskraft des Unholds als Wahl, Anrufungen
+  Hexensicht, Teufelssicht, Schauerlicher Verstand) und Merkmalszauber (Paladin-Niederstrecken, Treues Reittier,
+  Schutzherrn kontaktieren, Lieblingszauber, Gabe der Tiefen, Drachengefährte: immer vorbereitet und einmal ohne Platz).
+  Spezies: Feenblut, Gnomische Gerissenheit, Tapferkeit, Zwergische Unverwüstlichkeit (Vorteil auf Rettungswürfe),
+  Odemwaffe, Drakonischer Flug, Große Gestalt, Adrenalinrausch, Durchhaltevermögen, Steingespür und Riesische
+  Abstammung (je Möglichkeit eigene Nutzung `giant-<art>`) mit Zähler und Aktion; Elfische Abstammung und Unholdisches
+  Erbe (`free`: Zauber der 3./5. Stufe je einmal ohne Platz, Nutzung `lineage-3`/`legacy-3` …), Waldgnom (Mit Tieren
+  sprechen so oft wie der ÜB). Talente: Eingeweihter der Magie (Zauber des 1. Grades einmal ohne Platz), Gabe des
+  Schicksals (einmal je Kurzer Rast). Einsätze über einen Punkt (Vibrierende Handfläche, Überlegene Verteidigung) sind
+  Aktion plus Hinweis. Daten: `regelbausteine-daten.mjs` (FEATURES, OPTION_EFFECTS auch als `{effects, choices}`,
+  TRAITS, LINEAGES `free`, PARAGRAPH_TRAITS `effects`, FEATS).
+- **Frühere Stände gemerkt**: `node scripts/srd/fruehere-staende.mjs <Ordner mit altem Datenstand>` vergleicht die
+  Regelbausteine und schreibt jeden alten Stand (nur Wahlen und Wirkungen, SRD-Kennungen) nach `src/domain/srdSuperseded.ts`
+  – vor jedem Neubau des Datenstands mit dem bisherigen Stand aufrufen. `planRuleBackfill` vergleicht einen Baustein der
+  Kampagne Feld für Feld mit allen gemerkten und den von Hand gepflegten Ständen (`SUPERSEDED`); nur bei genauer
+  Übereinstimmung kommt der heutige Stand hinein. Zusätzlich bekommt der Stufen-Block des Magiers die Spalte Zauberbuch,
+  wenn sie fehlt (nur angehängt, nichts überschrieben) – damit zählt die Wahl „Zauberbuch“ auch in älteren Kampagnen.
 
 Kern erweitert dafür (eigene Dateien, siehe 5):
 - `ruleBlocks.ts` neue Wirkungen: `{t:'uses'; id; label?; count: number | {column} | {ability} | {pb: true}; rest:
@@ -931,6 +954,9 @@ Regelwerk. Vorbild D&D Beyond nur für Abläufe, eigene Worte und Gestaltung.
 `BuildView.released`, `MulticlassRule`, Schritt `'spells'` im Assistenten, Fenster `spellbook`, Bewegungs-Klassen.
 
 ### 1. Freigabe des Aufstiegs
+
+> **Überholt am 17. 12. 2026:** die Freigabe wirkt nicht mehr (Abschnitt „Stufe frei ohne Freigabe“ am Ende). Der
+> Pfad `gm/lvl` bleibt lesbar und gespeichert; Auswahl, „Alle bis Stufe [N] freigeben“ und der Hinweis sind weg.
 
 - **Pfad** `gm/lvl` (`B.release`, Zahl 1–20, besteht `isCharPath`): höchste Charakterstufe, die der Spieler selbst
   erreichen darf. Fehlt = kein Aufstieg (der Bau auf Stufe 1 braucht nie eine Freigabe). Liegt in der Figur selbst –
@@ -1384,8 +1410,8 @@ Stubs: `src/domain/levelJump.ts` (Rümpfe „TODO Kern“), Tests als `it.todo` 
   `lvl/<n> = {cls, hp}`, Wahlen `choice/<Quelle>/<Wahl>/<Klassen- bzw. Charakterstufe>`, Unterklasse `sub/<Klasse>`.
   Die Reihenfolge der Stufen ist lückenlos; `lvl/1` bleibt die erste Klasse (volle Übungen), weitere Klassen geben nur
   `multiclass`.
-- **Nie über die Freigabe** (`gm/lvl`): die Auswahl bietet nur Stufen bis `max(base, Freigabe)` an, darunter ruhig
-  `limitText` („Der Spielleiter hat bis Stufe 5 freigegeben.“). Der Spielleiter in Weltwerk hat keine Grenze.
+- ~~Nie über die Freigabe~~ – seit 17. 12. 2026 bietet die Auswahl immer Stufen bis 20 an (`max` = 20, kein
+  `limitText` mehr); siehe „Stufe frei ohne Freigabe“.
 - **Nie einschränken:** offene Wahlen sind markiert und zählbar („3 Wahlen offen · 2 Würfe offen“), „Fertig“ geht
   trotzdem; Offenes bleibt wie heute in „Was nun“ bzw. als „n offene Wahlen“ am Bogen.
 - **Nichts doppelt bauen:** Karten (`BuildCard`), Unterklasse (`SubclassPick`), Attributswerterhöhung/Talent, Zauber
@@ -1545,3 +1571,228 @@ Weltwerk (TP-Vorrat folgt). Behoben:
   Schlüssel in React).
 - Weltwerk „Spieler am Tisch“: Stufe und Freigabe je Figur werden bei offenem Fenster mit jedem Abgleich neu gezeichnet
   (stand sonst noch auf „Stufe 1“).
+
+## Werte auf Karten und Aktionen (17. 12. 2026)
+
+Merkmale zeigen jetzt, was der Spieler sonst in der Klassentabelle nachschlägt: Schadensbonus des Kampfrauschs,
+Kampfkunst-Würfel, Hinterhältiger Angriff, Bardenwürfel (Wirkung „Wert aus der Klassentabelle“, Spalte aus dem
+Stufen-Block nach Klassenstufe; leere Zelle = letzter Wert darunter) und den Rettungswurf-SG (8 + Attribut + ÜB bzw.
+Zauber-SG). Ableitung: `character.ts` → `play.values` (`FeatureValueSpec`); Bogen: `sheetPlay.ts` (`featureValue`
+rechnet den SG mit den aktuellen Modifikatoren nach), Karte unter „Merkmale“ und zweite Zeile im Reiter Aktionen.
+Gespeicherte Pfade bleiben unverändert; ältere Spieler-Apps behalten die neuen Wirkungen unbekannt in `rest` und zeigen
+die Karte wie bisher. SRD: Kampfrausch, Raserei, Kampfkünste, Hinterhältiger Angriff, Raffinierter Schlag, Bardische
+Inspiration, Schneidende Worte, Überlegene Inspiration, Unglaublicher Stoffwechsel, Unversehrtheit des Körpers;
+SG an Odemwaffe, Betäubender Schlag, Göttliche Macht fokussieren, Untote versengen, Einschüchternde Präsenz u. a.
+Ältere Stände stehen in `srdSuperseded.ts`, „Regelbausteine nachtragen“ hebt unveränderte Bausteine an.
+Tests: `src/domain/featureValues.test.ts`.
+
+**Grenze bei älteren Spieler-Apps:** „unbekannt in `rest` aufheben“ gilt nur für Wirkungen oben im Baustein. Steht eine
+neue Art in einer Möglichkeit einer Liste (Anrufung „Gabe der Tiefen“ mit `speedEqual`, Metamagie mit `optionAction`),
+verwerfen Spieler-Apps vor 0.1.27 sie beim Lesen still: dort fehlt dann etwa die Schwimmbewegung, am Schreibtisch
+nicht. Nichts stürzt ab, die Kampagne bleibt unberührt (Spieler-Apps schreiben keine Regelbausteine zurück); die
+Spieler-App neu laden behebt es. Seit 0.1.27 heben auch Möglichkeiten unbekannte Wirkungen unter `rest` auf.
+Ein leerer früherer Stand in `srdSuperseded.ts`, nach dem ein gefüllter kam, zählt nur auf einer seit der Übernahme
+unveränderten Seite als „unbearbeitet“ – einen selbst geleerten Baustein füllt das Nachtragen nicht wieder.
+
+## Temporäre TP, Heilung aus Spalte oder Stufe, Trefferwürfel ausgeben (17. 12. 2026)
+
+Zwei neue Wirkungen im Regelbaustein (Formular: Würfel, Würfel aus Spalte mit Anzahl Würfe, Summanden Zahl /
+Attributsmod. / n × Klassenstufe / n × Charakterstufe / Übungsbonus, mindestens, Zähler mit Verbrauch je Einsatz,
+Aktionsart, Name des Knopfes):
+
+- **Temporäre TP** (`tempHp`): Knopf „Temporäre TP …“; das Fenster würfelt oder nimmt das eigene Ergebnis, „Auf mich
+  anwenden“ setzt `st/tempHp` auf den höheren Wert (nie addiert, nie gesenkt; `tempHpGainChanges` in `sheet.ts`),
+  „Anderes Ziel“ verbraucht nur.
+- **Heilung** (`healFrom`): ohne Würfel (5 × Klerikerstufe) steht die Menge schon da; Würfel aus einer Spalte nach
+  Klassenstufe; `uses` darf ein fremder benannter Vorrat sein (`channel-divinity`, `wild-shape`); `hitDie` gibt einen
+  eigenen Trefferwürfel aus (Knopf „Trefferwürfel …“, Wahl der Klasse bei mehreren, zählt `hd/<Klasse>`).
+
+Eigene Arten statt neuer Felder an `action.heal`, weil ältere Spieler-Apps unbekannte Felder dort verwerfen würden; so
+heben sie die Wirkung unverändert in `rest` auf. Ableitung: `character.ts` (`gainOf` → `GainResolved`; höhere Stufe
+derselben Wirkung ersetzt die frühere, eine schlichte Aktion desselben Merkmals fällt weg), Bogen: `sheetPlay.ts`
+(`gainModel`, Heilmodelle `temp` und `hitDie`, `healPlan`, `healActionChanges` mit `temp`), Fenster `HealPanel.tsx` –
+gleich in Weltwerk und Spieler-App. Gespeicherte Pfade bleiben unverändert.
+
+SRD: Unermüdlichkeit (1W8 + Wei, mindestens 1, eigener Zähler), Segen des Dunklen Meisters (Cha + Hexenmeisterstufe),
+Leben erhalten (5 × Klerikerstufe aus Göttliche Macht fokussieren), Beistand des Landes (2W6/3W6/4W6 aus Tiergestalt),
+Unglaublicher Stoffwechsel (Kampfkunst-Würfel + Mönchsstufe), Adrenalinrausch (ÜB); Erquickende Berührung als zweiter
+Eintrag am Vorrat von Handauflegen mit allen sieben Zuständen. Ältere Stände in `srdSuperseded.ts`. Regeneration je Zug
+bleibt Hinweis. Tests: `src/domain/tempHpHeal.test.ts`, `src/sheet/tabs/HealPanel.test.ts`.
+
+## Würfe: Vorteil-Zeichen, Wurf-Boni, Mindestwurf, Übung oder Expertise (17. 12. 2026)
+
+Neue Wirkungen im Regelbaustein (Formular: Wurf, Fertigkeiten bzw. Attribute – leer = alle –, Höhe, mindestens):
+
+- `checkBonus`: Bonus auf Fertigkeiten, Attributswürfe, Initiative oder Rettungswürfe – Zahl, Attributsmod., halber
+  Übungsbonus (ab- oder aufgerundet), Übungsbonus oder Klassenstufe; „nur ohne Übung“ (Alleskönner); „nur als Hinweis“
+  (Unbeugsamkeit: Wiederholung mit + Kämpferstufe).
+- `advantage`: Vorteil-Zeichen „V“ an Fertigkeit, Rettungswurf, Initiative, Todesrettungswurf; mit Bedingung „V*“.
+  Ohne Bedingung würfelt der Bogen zwei W20 und nimmt den höheren (`rollAdvantage` in `sheetPlay.ts`).
+- `rollFloor`: „W20 mindestens 10“ an geübten Fertigkeiten (Verlässliches Talent) bzw. „Ergebnis mindestens
+  Attributswert“ (Unbändige Stärke) – als Hinweis an der Zeile, der Wert bleibt.
+- `saveBonusAbility`: Attributsmod. auf Rettungswürfe (Aura des Schutzes, mindestens +1).
+- Wahl `skills` mit `profOrExpertise`: Übung, schon geübt → Expertise (Scharfsinn, Aufmerksam); die Auswahl sagt
+  „schon geübt – wird Expertise“. Ältere Apps lesen sie als gewöhnliche Fertigkeitswahl derselben Kennung.
+
+Ableitung in `character.ts` (`play.checks`, `play.advantages`, `play.floors`, `saveBonuses` mit Attribut), Werte in
+`sheet.ts` (Fertigkeiten, Rettungswürfe, Initiative; eigener Wert schlägt die Regel, der Hinweis nennt die Herkunft),
+Bogen und Spieler-App gleich (`Skills.tsx`, `LeftColumn.tsx` mit Liste „Würfe“, `CombatBox.tsx`, Todesrettung).
+SRD: Alleskönner, Verlässliches Talent, Grenzenlose Begabung (Aktion am Inspirationsvorrat), Bemerkenswerter Athlet,
+Der Überlebende, Wilder Instinkt, Unbändige Stärke, Aura des Schutzes, Unbeugsamkeit, Thaumaturg und Magier (Göttliche
+bzw. Urtümliche Ordnung) – ältere Stände in `srdSuperseded.ts`. Gespeicherte Pfade bleiben unverändert.
+
+## Wahlen und Zauber aus eingefügten Merkmalen (17. 12. 2026)
+
+Eingefügte Merkmale mit benannten Möglichkeiten („Owl. / Panther. / Salmon.“) werden eine gewöhnliche Listenwahl mit
+Wirkungen je Möglichkeit (Formular: „Möglichkeit“ mit eigener Wirkungsliste und „Wahl in dieser Möglichkeit“); feste
+Zauber aus dem Satz stehen als „Immer vorbereiteter Zauber“ bzw. „Bekannter Zauber“ im Baustein, mit Nutzung, wenn sie
+einmal ohne Zauberplatz gewirkt werden. Keine neue Art: Ableitung, Bogen, Spieler-App und Freigabepaket bleiben gleich.
+Einzelheiten in `docs/einfuege-import.md`.
+
+## Gegenstände rechnen (17. 12. 2026)
+
+Zwei neue Wirkungsarten am Gegenstand-Baustein: **„RK-Bonus ohne Rüstung“** (`acBonusUnarmored`, zählt nur ohne
+Körperrüstung und – ohne Häkchen „auch mit Schild“ – ohne Schild) und **„Zauber mit fester SG“** (`spellDc`: der Zauber
+aus diesem Gegenstand nutzt SG bzw. Angriffsbonus des Gegenstands statt der Werte der Figur; Bogen und Spieler-App
+zeigen sie in der Zauberliste). Eingefügte Gegenstände bekommen ihren Baustein beim Einfügen; Einzelheiten in
+`docs/einfuege-import.md`.
+
+
+## Vorräte zurückholen, Plätze, Umwandeln, Preise (17. 12. 2026)
+
+Reiter Aktionen (Weltwerk und Spieler-App, `src/sheet/tabs/Actions.tsx`, Rechnung in `src/domain/sheetResources.ts`):
+
+- **Zurückholen**: an der Zeile des Zählers; mit Platz öffnet sich ein Fenster zur Wahl des Platzes (der niedrigste
+  freie, der reicht, ist vorgewählt), mit Vorrat geht es gleich.
+- **Plätze zurückholen …** (Arkane Erholung, Natürliche Erholung, Magische Raffinesse, Mystischer Meister,
+  Wilde Wiederkehr): Fenster `ResourcePanel` mit Anzahl je Grad, Summe und Höchstgrad; verbraucht die Nutzung.
+- **Umwandeln …** (Quelle der Magie): Platz → Punkte, Punkte → Platz; fehlt ein verbrauchter Platz, entsteht ein
+  zusätzlicher unter `slot/<Grad>/extra` (zählt zur Höchstzahl, verschwindet mit der Langen Rast).
+- **Initiative: auf N** (Überlegene Inspiration, Perfekter Fokus) und **Einsetzen** bei Möglichkeiten mit Preis
+  (Metamagie, Schlaghagel, Geduldige Verteidigung, Windschritt, Göttlicher Funke, Untote vertreiben, Göttliches Gespür);
+  Raffinierter Schlag zeigt seine Würfelkosten nur als Hinweis.
+- Nichts sperrt: zu viel oder ohne freien Platz geht es trotzdem, mit Hinweis. Jeder Knopf hat **Rückgängig**.
+
+## Stufe frei ohne Freigabe (Entscheidung 17. 12. 2026)
+
+„Man muss alle Level gleichzeitig machen können. Wie bei DND Beyond.“ – auf Rückfrage: der Spieler stellt die Stufe
+selbst ein (z. B. 1 → 12), ganz ohne Freigabe durch den Spielleiter.
+
+- **Rahmen** (`levelJump.ts`): `LevelRange` = `{base, from, max}`, `max` immer 20 (`MAX_LEVEL`); `released` und
+  `limitText` entfallen. `levelUpRange` ist null nur ohne Klasse oder auf Stufe 20 ohne fehlenden Wurf;
+  `buildLevelRange` = `{1, 2, 20}` sobald eine Klasse gewählt ist; `resumeLevelUpRange` wie bisher, `max` 20.
+- **levelUp.ts:** `canLevelUp` = Stufe 1–19; `levelUpTo` = nächste Stufe; `levelUpTarget` wie bisher (angefangene
+  Stufe zuerst). `releaseText` und `releaseAllChanges` entfallen; `releaseChanges`/`releasedLevel` bleiben für alte
+  Stände. Ein gespeichertes `gm/lvl` bleibt in der Figur (nie Daten verlieren), begrenzt aber nichts.
+- **Spieler-App:** im Bau (Schritt Klasse) steht immer „Stufe [1 … 20]“; der Aufstieg öffnet mit **einer** neuen Stufe
+  (Knopf „Aufstieg auf Stufe N“ nennt die nächste, `levelUpButtonTo`), die Zielstufe ist im Schritt Klasse frei bis 20.
+  Kein Hinweis „Aufstieg freigegeben“ mehr. Ein gemerkter Sprung gilt als erledigt, sobald kein TP-Wurf mehr fehlt.
+- **Dienst:** `levelGuard(push)` nimmt aus dem push eines Spielers nur noch `gm/*` heraus (Grund `'level'`); `lvl/<n>`
+  wird nie mehr wegen der Freigabe abgelehnt. Ältere Spieler-Apps schicken dieselben Pfade – verträglich. Wirksam erst
+  nach `npx wrangler deploy`.
+- **Weltwerk:** die Freigabe-Auswahl (Baustein `character`, „Spieler am Tisch“ je Figur und für alle) ist entfernt; in
+  „Spieler am Tisch“ steht je Figur ruhig „Stufe N“. **„Stufe hinzufügen“** nimmt mehrere Stufen auf einmal: Zielstufe
+  „Stufe 3 → [Stufe 7]“, Klasse, bei mehreren Stufen „Alle n TP-Würfe würfeln“ (sonst bleiben sie offen und der Spieler
+  trägt sie in der App nach), bei einer Stufe wie bisher Wurf eintragen oder würfeln (`levelJump.addLevelsChanges`).
+
+## TP-Höchstwert insgesamt (Vertrag 17. 12. 2026)
+
+Wunsch: „Auch muss man manuelle HP insgesamt eingeben können, die Spieler wissen ja nicht mehr, was sie alles genau
+gewürfelt haben.“ Vorbild D&D Beyond („Trefferpunkte überschreiben“), aber so, dass spätere Stufen und Regeländerungen
+weiter wirken.
+
+### 1. Speichern
+
+- Pfad `hp/<n>` (n = 1 … 20) = ganze Zahl 1–9999: **die höchsten TP der Figur auf Stufe n**, so wie der Spieler sie von
+  seinem bisherigen Bogen kennt (Kon, Talente, Gegenstände eingerechnet). `B.hpTotal(n)`; geschrieben von
+  `hpTotalChanges(e, max)` immer für die **jetzige** Charakterstufe. Neuer Dienst nicht nötig (Pfad passt in
+  `isCharPath`, kein `gm/`).
+- **Festgehalten** (Prüffund 17. 12.): „Fertig“ im Bau und im Aufstieg (`settleHpTotalChanges` in
+  `finishBuildChanges`) schreibt den geltenden Wert als `{max, bonus}` – `bonus` = der Anteil ohne Würfel, der in der
+  Zahl steckt. Das TP-Fenster des Bogens hält gleich fest (`hpTotalChanges(e, max, bonus)`). Eine bloße Zahl (Bau
+  oder Aufstieg läuft noch, Weltwerk „Stufe hinzufügen“) ist noch nicht festgehalten.
+- Es **gilt** der Wert der höchsten Stufe n ≤ Charakterstufe (`activeHpTotal`); ein Wert über der Stufe wartet (wird
+  aber beim Zurücknehmen von Stufen und bei „Fertig“ gleich mit entfernt, siehe 4). Die Einzelwürfe (`lvl/<k>.hp`) bleiben immer
+  gespeichert und gelten wieder, sobald kein Wert mehr gilt.
+
+### 2. Rechnung (deriveCharacter, `hp.max`)
+
+Begründung der Wahl: eine feste Zahl („überschreiben“) würde nach dem nächsten Aufstieg oder einer höheren Kon falsch.
+Darum ersetzt die Zahl genau das, was der Spieler nicht mehr weiß – die Würfe der Stufen 1 … n **samt den Boni, die bis
+Stufe n gelten** – und alles danach rechnet wie gewohnt:
+
+```
+bonus(Figur)  = Kon-Mod × Stufe + TP je Stufe × Stufe + TP je Klassenstufe     (Derived.hp.bonus)
+bonus_n       = festgehalten: der gespeicherte bonus; sonst bonus der Figur bis Stufe n (Ableitung von entriesUpTo(e, n))
+Zeile „1 … n“ = max(1, Zahl − bonus_n + Kon-Mod_jetzt × n)
+hp.max        = Zeile „1 … n“ + Σ_{k > n} max(1, Wurf_k + Kon-Mod_jetzt) + TP je Stufe × Stufe + TP je Klassenstufe
+```
+
+Folgen: Auf Stufe n ist `hp.max` genau die Zahl – auch wenn Kon im Bau erst danach eingetragen wird (die Zahl gilt für
+die Figur, wie sie dasteht). Kommen Stufen dazu, zählen deren Wurf + Kon; erhöht ein Talent auf Stufe 8 die Kon, gilt
+das rückwirkend für alle Stufen (+1 je Stufe, auch für 1 … n); „Zäh“ später gewählt gibt +2 je Stufe. Solange der Wert
+nicht festgehalten ist, gilt alles bis Stufe n (auch Gegenstände, eigene Attribut-Boni, Grundwerte) als in der Zahl
+enthalten – im Bau wird das ja erst nach der Zahl eingetragen. Nach dem Festhalten wirkt jede Änderung an Kon (Amulett
+der Gesundheit, Zusatzbonus, Grundwert, ein anderes Talent auf Stufe ≤ n) wie gewohnt auf alle Stufen.
+`Derived.hp.total` = der geltende Wert (mit `bonus`, wenn festgehalten), `hp.totalBonus` = der darin steckende Anteil,
+`perLevel` hat dafür eine Zeile `level: n`.
+
+### 3. Was „offen“ ist
+
+Stufen ≤ n brauchen keinen Wurf: `missingHpLevels`, `levelUpRange.from`, `levelUpTarget`, `hpRows(...).covered`,
+`levelUpPlan` (Schritt Trefferpunkte, Zusammenfassung „Würfe fehlen“), Hinweise „Stufe k: TP-Wurf fehlt“ und damit
+„Noch offen“ im Bau zählen sie nicht.
+
+### 4. Ändern, zurücknehmen
+
+- Zahl ändern: jederzeit, gilt dann für die jetzige Stufe. `hpTotalChanges(e, null)` = zurück zu den Einzelwürfen: nur
+  der geltende Wert wird Grabstein (ein früherer gilt wieder; der Verlauf behält ihn), in der Oberfläche erst nach
+  Rückfrage „… entfernen?“.
+- Stufen zurücknehmen (`undoLastLevelChanges`, `undoJumpChanges`): Werte oberhalb der neuen Stufe werden Grabsteine
+  (`staleHpTotalChanges`), ein früherer Wert gilt wieder (Sprung 7 → 9 mit neuem Wert, abgebrochen: der Wert für 7
+  gilt). Die Zielstufe im Assistenten nachstellen (`levelJumpChanges`, `withHpFollow`) lässt sie stehen – 12 → 8 → 12
+  behält die eingetippte Zahl; „Fertig“ räumt, was dann noch über der Stufe steht.
+- Ältere Fassungen (offener Tab, Weltwerk ohne Update) kennen `hp/<n>` nicht und rechnen mit den Würfen; nichts geht
+  verloren. Weltwerk und Spieler-App darum zusammen ausliefern.
+- TP-Vorrat: alle Wege laufen über `withHpFollow` bzw. im Bogen über `withRuleHpFollow` – voll bleibt voll, verletzt
+  bleibt verletzt.
+
+### 5. Oberfläche
+
+- Spieler-App, Bau (Schritt Klasse) und Aufstieg (Schritt Trefferpunkte): unter der Würfelliste ruhig „Würfe nicht mehr
+  bekannt? TP-Höchstwert insgesamt eintragen“; offen ein Zahlfeld „TP-Höchstwert insgesamt auf Stufe n“ (gespeichert
+  beim Verlassen oder mit Enter) – immer für die **jetzige** Stufe n; ein Wert einer niedrigeren Stufe steht nur als
+  Satz darunter. „Zurück zu den Einzelwürfen“ (mit Rückfrage) nur, wenn der Wert Stufen dieser Liste abdeckt, sonst
+  „Doch einzeln würfeln“ (schließt nur). Abgedeckte Stufen verschwinden aus der Liste. Der Assistent legt beim Öffnen
+  keine neue Stufe an, wenn eine vorhandene nur ihren Wurf nachträgt (`openingJumpChanges`).
+- Bogen (TP-Fenster, „Höchste Trefferpunkte“, Weltwerk und App): liegt die eigene Höchstzahl über der Regel,
+  „Eigene 87 als Höchstwert für Stufe 10 übernehmen“ (darunter nicht: das ist meist die alte Höchstzahl eines verletzten
+  Vorrats nach dem Aufstieg); mit Wert „Insgesamt eingetragen für Stufe n: …“ und „Zurück zu
+  den Einzelwürfen“.
+- Weltwerk „Stufe hinzufügen“: Feld „oder TP insgesamt“ – gefüllt ersetzt es die Würfe bis zur Zielstufe.
+- Tests: `src/domain/hpTotal.test.ts`.
+
+## Ältere Unterklassen (Regeln 2014) beim Einfügen (18. 12. 2026)
+
+Entscheidungen des Spielleiters (17. 12.): erweiterte Zauberlisten sind **immer vorbereitet**; doppelte Merkmale zu 2024
+(„Divine Strike“/„Potent Spellcasting“ neben „Gesegnete Schläge“) bekommen **nur einen Hinweis**; schlank halten, nur
+echte Sonderfälle mit Hinweis (mehrere Zauberlisten zur Wahl wie beim Zirkel des Landes).
+
+- **Erkennen** (`pasteEntries.ts`, `detectKind`): ohne Stufen-Überschrift („Level n:“) liest jeder Teil seine Stufe aus
+  der Zeile „6th-level … feature“ oder aus dem ersten Satz („At 1st level“, „Starting at 2nd level“, „Beginning at 6th
+  level“, „When you choose this domain at 1st level“, „Ab der 6. Stufe“ – `sentenceLevel`/`featureLevelLine` in
+  `pastePlain.ts`). Mindestens zwei Teile mit Stufe, keine ganze Klasse (Titel = Klassenname, „Hit Dice“, mehr als
+  sieben Stufen) → Unterklasse; sicher mit einem weiteren Zeichen (Titel „… Domain“/„Circle of …“, Quellenzeile,
+  Klassenname im Text), sonst unsicher mit Hinweis. Titel „… Domain“ mit „Level 1:“-Überschriften ist ebenfalls eine
+  Unterklasse. Bei Merkmalen auf Stufe 1/2 kommt die Klasse zur Not aus klein geschriebenen Nennungen („a warlock spell“) oder dem Titelwort
+  („Domain“ → Cleric, „Circle of“ → Druid …), dann mit dem Hinweis „Klasse aus dem Text geschlossen“.
+- **Stufen** bleiben wie gedruckt (6, 10, 14, 17 …) und kommen in den Stufen-Block; Stufe 1/2 gilt ab 3 (die Rechnung
+  hebt sie auf die Stufe der Unterklasse). Vorschau-Hinweis „Ältere Unterklasse – Merkmale der Stufe 1/2 gelten ab 3.“
+  (Code `older-rules`, nur zur Kenntnis).
+- **Zaubertabellen** (`pasteRules.ts`, `spellTables`): auch Spalten „Circle Spells“, „Oath Spells“, „Domain Spells“
+  und „Spell“ (Einzahl, nur mit Stufen-/Grad-Spalte davor). Klassenstufe 1/2 → 3. Spalte „Spell Level“ (Zaubergrad):
+  Vollzauberer 1/2 → 3, 3 → 5, 4 → 7, 5 → 9; Paladin/Waldläufer/Artificer 1 → 3, 2 → 5, 3 → 9, 4 → 13, 5 → 17; ohne
+  erkennbare Klasse Vollzauberer mit Hinweis.
+- Prüfung: die 66 eingefügten 2024-Unterklassen der Kampagne werden genauso erkannt wie vorher (Art, Klasse, Teile,
+  Stufen, Hinweise); drei davon („Circle Spells“, „Ranger Level | Spell“) bekommen jetzt zusätzlich ihre immer
+  vorbereiteten Zauber. Tests: `src/domain/pasteOlderSubclass.test.ts`.

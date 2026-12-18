@@ -192,8 +192,8 @@ describe('Voraussetzungen einer Möglichkeit', () => {
   });
   it('aus dem Text: deutsch und englisch', () => {
     const options = [{ id: 'klinge', label: 'Pakt der Klinge' }, { id: 'ember', label: 'Ember Pact' }];
-    expect(optionPrereq({ id: 'x', text: 'Voraussetzung: Ab 5. Hexenmeisterstufe, Anrufung Pakt der Klinge' }, options)).toEqual({ minLevel: 5, requires: ['klinge'] });
-    expect(optionPrereq({ id: 'y', text: 'Prerequisite: Level 7+ Runecaller, Ember Pact Invocation' }, options)).toEqual({ minLevel: 7, requires: ['ember'] });
-    expect(optionPrereq({ id: 'z', text: 'Ein Hinweis ohne Voraussetzung, Stufe 5.' }, options)).toEqual({ minLevel: null, requires: [] });
+    expect(optionPrereq({ id: 'x', text: 'Voraussetzung: Ab 5. Hexenmeisterstufe, Anrufung Pakt der Klinge' }, options)).toEqual({ minLevel: 5, requires: ['klinge'], requiresOther: [] });
+    expect(optionPrereq({ id: 'y', text: 'Prerequisite: Level 7+ Runecaller, Ember Pact Invocation' }, options)).toEqual({ minLevel: 7, requires: ['ember'], requiresOther: [] });
+    expect(optionPrereq({ id: 'z', text: 'Ein Hinweis ohne Voraussetzung, Stufe 5.' }, options)).toEqual({ minLevel: null, requires: [], requiresOther: [] });
   });
 });

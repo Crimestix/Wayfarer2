@@ -100,3 +100,19 @@ it('Durchschnaufen: erst würfeln (1W10+3), dann auf mich anwenden', () => {
   expect(got[0]?.[path]).toBe(1);
   expect(Object.keys(got[0] ?? {}).length).toBe(2);
 });
+
+it('Unermüdlichkeit: temporäre TP würfeln und setzen, der höhere Wert gilt', () => {
+  const e = hurtHero('ranger', 10, 5);
+  const got: CharChanges[] = [];
+  const s = ctx(e, (c) => got.push(c));
+  const path = s.play.combat.actions.find((a) => a.page === cls('ranger/tireless'))!.uses!.path;
+  render(s, cls('ranger/tireless'), 'Unermüdlichkeit');
+  expect(document.body.textContent).toContain('der höhere Wert gilt');
+  // Würfeln mit der Formel auf dem Knopf (1W8 + Weisheitsmodifikator).
+  const roll = [...document.querySelectorAll('button')].find((b) => /würfeln$/.test(b.textContent ?? ''))!;
+  act(() => roll.click());
+  const value = Number((document.querySelector('input[aria-label="Temporäre TP"]') as HTMLInputElement).value);
+  expect(value).toBeGreaterThan(0);
+  act(() => button('Auf mich anwenden').click());
+  expect(got[0]).toEqual({ [path]: 1, 'st/tempHp': value });
+});

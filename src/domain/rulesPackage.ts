@@ -821,6 +821,10 @@ const SAVE_WORDS: readonly [RegExp, AbilityKey][] = [
   [/\bcharisma saving throw/i, 'cha'],
 ];
 
+/** Vor bzw. nach einem Rettungswurf: ein Vorteil oder Bonus darauf, kein Rettungswurf gegen den Zauber. */
+const SAVE_BOOST_BEFORE = /(?:\bvorteil|\bnachteil|\bbonus|\+\s*\d+|\badvantage|\bdisadvantage)\b[^.;]{0,30}$/i;
+const SAVE_BOOST_AFTER = /^\S*\s+(?:im (?:vor|nach)teil|with (?:dis)?advantage)\b/i;
+
 /** Schadensarten nach Wortstamm („Feuerschaden“, „gleißenden Schaden“). */
 const DAMAGE_STEMS: readonly [string, DamageType][] = DAMAGE_TYPES.map((d) => [normalize(d.label), d.key]);
 
@@ -853,10 +857,14 @@ export function spellMechanics(docs: readonly DocNode[]): Pick<SpellInfo, 'attac
   else if (/fernkampf-zauberangriff|ranged spell attack/i.test(main)) out.attack = 'ranged';
   let firstSave = Infinity;
   for (const [re, k] of SAVE_WORDS) {
-    const m = re.exec(main);
-    if (m && m.index < firstSave) {
+    // Vorteil, Bonus oder +N auf einen Rettungswurf (Hast: „bei Geschicklichkeitsrettungswürfen im Vorteil“) ist eine
+    // Wirkung auf das Ziel, kein Rettungswurf gegen den Zauber.
+    for (const m of main.matchAll(new RegExp(re.source, 'gi'))) {
+      if (m.index >= firstSave) break;
+      if (SAVE_BOOST_BEFORE.test(main.slice(Math.max(0, m.index - 40), m.index)) || SAVE_BOOST_AFTER.test(main.slice(m.index, m.index + m[0].length + 40))) continue;
       firstSave = m.index;
       out.save = k;
+      break;
     }
   }
   const dmgDe = /(\d+W\d+(?:\s*\+\s*\d+)?)\s+([A-Za-zÄÖÜäöüß]+?)(?:schaden|en schaden|e[nr]? schaden)\b/i.exec(main) ?? /(\d+W\d+(?:\s*\+\s*\d+)?)\s+([A-Za-zÄÖÜäöüß]+)\s+schaden/i.exec(main);

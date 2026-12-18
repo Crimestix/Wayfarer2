@@ -114,6 +114,16 @@ function FeatureCardView({ s, f }: { s: SheetCtx; f: FeatureCard }) {
 export function FeatureDetails({ s, f, editMax }: { s: SheetCtx; f: FeatureCard; editMax?: boolean }) {
   return (
     <>
+      {f.values && f.values.length > 0 && (
+        <dl className="cs-ft-picks cs-ft-values">
+          {f.values.map((v) => (
+            <div key={`${v.label}:${v.text}`} className="cs-ft-pick">
+              <dt>{v.label}</dt>
+              <dd>{v.text}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       {f.picks.length > 0 && (
         <dl className="cs-ft-picks">
           {f.picks.map((p) => (

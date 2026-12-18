@@ -625,6 +625,9 @@ export function entryToPages(entry: PasteEntry, ctx: PasteContext): PasteDraftSe
       break;
     }
     case 'item':
+      // Gegenstand-Baustein (Bedingung, Grundgegenstand, Wirkungen) direkt nach den Werten, wie im SRD.
+      content.push(...head, ...pasteBlocksToDoc(without(entry.blocks, consumed)));
+      break;
     case 'page':
       content.push(...pasteBlocksToDoc(without(entry.blocks, consumed)));
       break;

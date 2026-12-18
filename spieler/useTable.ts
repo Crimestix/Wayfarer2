@@ -37,7 +37,7 @@ const REFUSED_NOTICE: Record<RefusedMessage['reason'], string> = {
   owner: 'Diese Figur gehört am Tisch einem anderen Spieler. Die Änderung bleibt auf diesem Gerät.',
   limit: 'Du hast an diesem Tisch schon die höchste Zahl an Figuren. Die neue bleibt auf diesem Gerät.',
   missing: '',
-  level: 'Der Spielleiter hat diesen Aufstieg noch nicht freigegeben.',
+  level: 'Diese Änderung darf nur der Spielleiter machen. Sie bleibt auf diesem Gerät.',
 };
 
 export function useTable(invite: PlayerInvite) {
