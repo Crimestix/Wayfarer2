@@ -9674,6 +9674,29 @@ path.map-plain {
   cursor: pointer;
 }
 
+/* ---------- Als Text exportieren ---------- */
+
+.dialog > .text-export {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  margin-bottom: 14px;
+}
+
+.text-export .w1-check {
+  margin: 0 0 7px;
+}
+
+.text-export .muted {
+  color: var(--text-3);
+}
+
+.text-export-more {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
 /* ---------- Regelwerk übernehmen (SRD 5.2.1) ---------- */
 
 /* Lange Listen scrollen im Fenster; die Knöpfe darunter bleiben immer sichtbar. */

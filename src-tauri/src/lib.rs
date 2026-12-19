@@ -145,6 +145,16 @@ async fn project_export(app: tauri::AppHandle, file: String) -> Result<String, S
     .map_err(|e| e.to_string())?
 }
 
+/// Kampagne als lesbaren Text (.md) ablegen. Der Text kommt fertig aus der Oberfläche; gelesen wird hier nichts.
+/// Gibt den tatsächlichen Pfad der Datei zurück.
+#[tauri::command]
+async fn text_export(file: String, text: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || project::write_text(Path::new(&file), &text))
+        .await
+        .map_err(|e| e.to_string())?
+        .map(|p| p.to_string_lossy().to_string())
+}
+
 /// Projekt aus einer .weltwerk-Datei in einen neuen oder leeren Ordner entpacken.
 /// Gibt den Ordner des Projekts zurück; geöffnet wird es danach wie gewohnt.
 #[tauri::command]
@@ -232,6 +242,7 @@ pub fn run() {
             image_download,
             project_export,
             project_import,
+            text_export,
             text_files_read
         ])
         .run(tauri::generate_context!())

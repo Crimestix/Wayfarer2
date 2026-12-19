@@ -1,6 +1,6 @@
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import type { Page } from '../domain/types';
-import { PROJECT_EXTENSION } from './projectFile';
+import { PROJECT_EXTENSION, TEXT_EXTENSION } from './projectFile';
 import { imageFileName, revivePage, type CampaignStore } from './store';
 
 interface CampaignInfo {
@@ -20,6 +20,14 @@ export async function exportProject(suggestedName: string): Promise<string | nul
   const file = await save({ title: 'Projekt exportieren', defaultPath: suggestedName, filters: PROJECT_FILTER });
   if (!file) return null;
   return invoke<string>('project_export', { file });
+}
+
+/** Fragt, wohin der Text soll, und schreibt ihn. Gibt den Pfad zurück oder null bei Abbruch. */
+export async function exportText(suggestedName: string, text: () => string): Promise<string | null> {
+  const { save } = await import('@tauri-apps/plugin-dialog');
+  const file = await save({ title: 'Als Text exportieren', defaultPath: suggestedName, filters: [{ name: 'Text (Markdown)', extensions: [TEXT_EXTENSION] }] });
+  if (!file) return null;
+  return invoke<string>('text_export', { file, text: text() });
 }
 
 /** Fragt nach einer .weltwerk-Datei. */

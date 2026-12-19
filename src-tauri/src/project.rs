@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 pub const EXTENSION: &str = "weltwerk";
+pub const TEXT_EXTENSION: &str = "md";
 
 /// Ein noch nicht vorhandener Pfad im Temp-Ordner des Systems.
 pub fn temp_path(tag: &str) -> PathBuf {
@@ -24,18 +25,23 @@ pub fn temp_path(tag: &str) -> PathBuf {
     std::env::temp_dir().join(format!("weltwerk-{tag}-{}-{nanos}-{n}", std::process::id()))
 }
 
-/// Zielname der Exportdatei: endet immer auf „.weltwerk“. Wird die Endung erst angehängt,
-/// darf es die Datei noch nicht geben – nie etwas überschreiben, das der Nutzer nicht bestätigt hat.
+/// Zielname der Exportdatei: endet immer auf „.weltwerk“.
 pub fn export_target(chosen: &Path) -> Result<PathBuf, String> {
+    target_with(chosen, EXTENSION)
+}
+
+/// Zielname mit fester Endung. Wird die Endung erst angehängt, darf es die Datei noch nicht geben –
+/// nie etwas überschreiben, das der Nutzer nicht bestätigt hat.
+fn target_with(chosen: &Path, extension: &str) -> Result<PathBuf, String> {
     let ok = chosen
         .extension()
-        .map(|e| e.to_string_lossy().eq_ignore_ascii_case(EXTENSION))
+        .map(|e| e.to_string_lossy().eq_ignore_ascii_case(extension))
         .unwrap_or(false);
     if ok {
         return Ok(chosen.to_path_buf());
     }
     let mut s = chosen.as_os_str().to_os_string();
-    s.push(format!(".{EXTENSION}"));
+    s.push(format!(".{extension}"));
     let target = PathBuf::from(s);
     if target.exists() {
         return Err(format!("„{}“ gibt es schon. Bitte einen anderen Namen wählen.", file_name(&target)));
@@ -45,6 +51,22 @@ pub fn export_target(chosen: &Path) -> Result<PathBuf, String> {
 
 fn file_name(p: &Path) -> String {
     p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+}
+
+/// „Als Text exportieren“: schreibt `text` in eine Markdown-Datei und gibt ihren Pfad zurück.
+/// Erst in eine Zwischendatei, dann umbenennen: eine halb geschriebene Datei bleibt nie liegen.
+pub fn write_text(chosen: &Path, text: &str) -> Result<PathBuf, String> {
+    let target = target_with(chosen, TEXT_EXTENSION)?;
+    let mut part = target.as_os_str().to_os_string();
+    part.push(".teil");
+    let part = PathBuf::from(part);
+    let result = fs::write(&part, text)
+        .map_err(|e| format!("Schreiben gescheitert: {e}"))
+        .and_then(|_| fs::rename(&part, &target).map_err(|e| format!("Exportdatei lässt sich nicht ablegen: {e}")));
+    if result.is_err() {
+        let _ = fs::remove_file(&part);
+    }
+    result.map(|_| target)
 }
 
 /// Packt die Datenbank-Kopie `db` und alle Bilder aus `image_dir` nach `target`.
@@ -406,6 +428,21 @@ mod tests {
         // Die Projektdatei selbst kann nie Ziel sein: sie endet nicht auf .weltwerk.
         let db = tmp.path().join(DB_FILE);
         assert_eq!(export_target(&db).unwrap(), tmp.path().join("kampagne.wayfarer.weltwerk"));
+    }
+
+    #[test]
+    fn text_export_writes_markdown_only() {
+        let tmp = tempfile::tempdir().unwrap();
+        let target = write_text(&tmp.path().join("Probe"), "Über den Turm\n").unwrap();
+        assert_eq!(target, tmp.path().join("Probe.md"));
+        assert_eq!(fs::read_to_string(&target).unwrap(), "Über den Turm\n");
+        // Ohne Endung gewählt und schon da: nie ungefragt überschreiben. Mit Endung hat der Dialog gefragt.
+        assert!(write_text(&tmp.path().join("Probe"), "neu").is_err());
+        write_text(&tmp.path().join("Probe.md"), "neu").unwrap();
+        assert_eq!(fs::read_to_string(&target).unwrap(), "neu");
+        // Die Projektdatei kann nie Ziel sein.
+        assert_eq!(write_text(&tmp.path().join(DB_FILE), "x").unwrap(), tmp.path().join("kampagne.wayfarer.md"));
+        assert_eq!(listing(tmp.path()), ["Probe.md", "kampagne.wayfarer.md"]);
     }
 
     #[test]

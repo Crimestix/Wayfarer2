@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { baseName, exportFileName } from './projectFile';
+import { baseName, exportFileName, TEXT_EXTENSION } from './projectFile';
 
 describe('exportFileName', () => {
   const day = new Date(2026, 11, 9, 23, 30);
 
   it('Name und Datum', () => {
     expect(exportFileName('Nebelreich', day)).toBe('Nebelreich 2026-12-09.weltwerk');
+  });
+
+  it('andere Endung für den Text', () => {
+    expect(exportFileName('Nebelreich', day, TEXT_EXTENSION)).toBe('Nebelreich 2026-12-09.md');
   });
 
   it('entfernt Zeichen, die als Dateiname nicht gehen', () => {
