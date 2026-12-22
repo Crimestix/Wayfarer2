@@ -31,7 +31,7 @@ function yamlScalar(s: string): string {
   return t;
 }
 
-function yamlList(value: string, following: readonly string[]): string[] {
+export function yamlList(value: string, following: readonly string[]): string[] {
   const v = value.trim();
   if (v.startsWith('[') && v.endsWith(']')) return v.slice(1, -1).split(',').map(yamlScalar).filter((x) => x !== '');
   if (v !== '') return [yamlScalar(v)].filter((x) => x !== '');
@@ -46,7 +46,7 @@ function yamlList(value: string, following: readonly string[]): string[] {
 }
 
 /** Vorspann abtrennen: Meta (nur Zweitnamen und Schlagwörter) und der Rest der Datei. */
-function frontMatter(lines: string[]): { meta: MarkdownMeta; body: string[] } {
+export function frontMatter(lines: string[]): { meta: MarkdownMeta; body: string[] } {
   const meta: MarkdownMeta = { aliases: [], tags: [] };
   if ((lines[0] ?? '').trim() !== '---') return { meta, body: lines };
   const end = lines.findIndex((l, i) => i > 0 && /^(?:---|\.\.\.)\s*$/.test(l));
@@ -381,7 +381,7 @@ export function markdownToBlocks(md: string): MarkdownResult {
  * Regelseite landen (die Spieler sehen das freigegebene Regelwerk). Ein nicht geschlossener Kommentar reicht wie in
  * Obsidian bis zum Ende der Datei. Codeblöcke bleiben unberührt. Zeilen, die nur aus einem Kommentar bestanden, fallen weg.
  */
-function stripComments(lines: readonly string[]): { lines: string[]; count: number } {
+export function stripComments(lines: readonly string[]): { lines: string[]; count: number } {
   const out: string[] = [];
   let count = 0;
   let open: '%%' | '-->' | null = null;

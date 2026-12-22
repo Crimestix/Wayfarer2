@@ -20,11 +20,23 @@ export interface RawTextFiles {
   skipped: string[];
 }
 
-const FILTERS = [{ name: 'Webseiten, Markdown, Text', extensions: ['html', 'htm', 'md', 'markdown', 'txt'] }];
+/** Wofür gelesen wird: Regeln (Webseiten, Markdown, Text) oder Artikel und Statblocks (Markdown, Text, JSON). */
+export type FileUse = 'rules' | 'articles';
 
-async function readPaths(paths: string[]): Promise<RawTextFiles> {
+const FILTERS: Record<FileUse, { name: string; extensions: string[] }[]> = {
+  rules: [{ name: 'Webseiten, Markdown, Text', extensions: ['html', 'htm', 'md', 'markdown', 'txt'] }],
+  articles: [{ name: 'Markdown, Text, JSON', extensions: ['md', 'markdown', 'txt', 'json'] }],
+};
+const NO_FIT: Record<FileUse, string> = { rules: 'kein HTML, Markdown oder Text', articles: 'kein Markdown, Text oder JSON' };
+
+/** Passt die Endung? */
+const fits = (name: string, use: FileUse): boolean => (use === 'rules' ? bulkFormatOf(name) !== null : /\.(?:md|markdown|txt|text|json)$/i.test(name));
+/** Wird die Datei an diesem Weg gelesen (keine versteckten Ordner)? */
+const wanted = (path: string, use: FileUse): boolean => fits(path, use) && bulkWanted(path.replace(/\.json$/i, '.md'));
+
+async function readPaths(paths: string[], use: FileUse): Promise<RawTextFiles> {
   const { invoke } = await import('@tauri-apps/api/core');
-  const res = await invoke<{ files: { name: string; text: string; lossy: boolean }[]; skipped: string[] }>('text_files_read', { paths });
+  const res = await invoke<{ files: { name: string; text: string; lossy: boolean }[]; skipped: string[] }>('text_files_read', { paths, articles: use === 'articles' });
   const skipped = [...res.skipped];
   const lossy = res.files.filter((f) => f.lossy).length;
   if (lossy) skipped.push(`${lossy} ${lossy === 1 ? 'Datei' : 'Dateien'} nicht in UTF-8 – einzelne Zeichen ersetzt`);
@@ -32,39 +44,39 @@ async function readPaths(paths: string[]): Promise<RawTextFiles> {
 }
 
 /** Dateien wählen (mehrere). null = abgebrochen. */
-export async function pickRuleFiles(): Promise<RawTextFiles | null> {
+export async function pickRuleFiles(use: FileUse = 'rules'): Promise<RawTextFiles | null> {
   if (!isTauri()) return null;
   const { open } = await import('@tauri-apps/plugin-dialog');
-  const res = await open({ multiple: true, directory: false, title: 'Dateien mit Regeln wählen', filters: FILTERS });
+  const res = await open({ multiple: true, directory: false, title: use === 'rules' ? 'Dateien mit Regeln wählen' : 'Artikel und Statblocks wählen', filters: FILTERS[use] });
   const paths = Array.isArray(res) ? res : typeof res === 'string' ? [res] : [];
-  return paths.length ? readPaths(paths) : null;
+  return paths.length ? readPaths(paths, use) : null;
 }
 
 /** Einen Ordner wählen (mit allen Unterordnern, z. B. ein Obsidian-Ordner). null = abgebrochen. */
-export async function pickRuleFolder(): Promise<RawTextFiles | null> {
+export async function pickRuleFolder(use: FileUse = 'rules'): Promise<RawTextFiles | null> {
   if (!isTauri()) return null;
   const { open } = await import('@tauri-apps/plugin-dialog');
-  const res = await open({ multiple: false, directory: true, title: 'Ordner mit Regeln wählen' });
-  return typeof res === 'string' ? readPaths([res]) : null;
+  const res = await open({ multiple: false, directory: true, title: use === 'rules' ? 'Ordner mit Regeln wählen' : 'Ordner mit Artikeln wählen' });
+  return typeof res === 'string' ? readPaths([res], use) : null;
 }
 
 /** Größte Datei, die gelesen wird (wie auf der Rust-Seite). */
 const MAX_BYTES = 8 * 1024 * 1024;
 
 /** Abgelegte oder im Browser gewählte Dateien lesen (fremde Endungen und zu große Dateien werden genannt). */
-export async function readFileList(list: FileList | readonly File[]): Promise<RawTextFiles> {
-  return readNamed(Array.from(list).map((f) => ({ file: f, rel: (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name })));
+export async function readFileList(list: FileList | readonly File[], use: FileUse = 'rules'): Promise<RawTextFiles> {
+  return readNamed(Array.from(list).map((f) => ({ file: f, rel: (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name })), use);
 }
 
 /** Höchstzahl gelesener Dateien (wie auf der Rust-Seite). */
 const MAX_FILES = 5000;
 
-async function readNamed(list: readonly { file: File; rel: string }[]): Promise<RawTextFiles> {
+async function readNamed(list: readonly { file: File; rel: string }[], use: FileUse): Promise<RawTextFiles> {
   const files: RawTextFile[] = [];
   const skipped: string[] = [];
   for (const { file: f, rel } of list) {
-    if (!bulkWanted(rel)) {
-      if (bulkFormatOf(f.name) === null) skipped.push(f.type === '' && !/\.[^./\\]+$/.test(f.name) ? `${f.name} (Ordner? – bitte „Ordner wählen …“ nutzen)` : `${f.name} (kein HTML, Markdown oder Text)`);
+    if (!wanted(rel, use)) {
+      if (!fits(f.name, use)) skipped.push(f.type === '' && !/\.[^./\\]+$/.test(f.name) ? `${f.name} (Ordner? – bitte „Ordner wählen …“ nutzen)` : `${f.name} (${NO_FIT[use]})`);
       continue;
     }
     if (f.size > MAX_BYTES) {
@@ -104,11 +116,11 @@ const fileOf = (entry: FileSystemFileEntry): Promise<File | null> => new Promise
  * Abgelegtes lesen – auch ganze Ordner mit Unterordnern (ein Obsidian-Ordner): über webkitGetAsEntry, mit dem Weg im
  * Ordner als Name (für Begleitordner und Unterordner wie bei „Ordner wählen …“). Ohne Ordnerzugriff: wie readFileList.
  */
-export async function readDropped(dt: DataTransfer): Promise<RawTextFiles> {
+export async function readDropped(dt: DataTransfer, use: FileUse = 'rules'): Promise<RawTextFiles> {
   const entries = Array.from(dt.items)
     .filter((it) => it.kind === 'file')
     .map((it) => (typeof it.webkitGetAsEntry === 'function' ? it.webkitGetAsEntry() : null));
-  if (!entries.length || entries.some((x) => x === null) || !entries.some((x) => x!.isDirectory)) return readFileList(dt.files);
+  if (!entries.length || entries.some((x) => x === null) || !entries.some((x) => x!.isDirectory)) return readFileList(dt.files, use);
   const named: { file: File; rel: string }[] = [];
   const skipped: string[] = [];
   let full = false;
@@ -118,7 +130,7 @@ export async function readDropped(dt: DataTransfer): Promise<RawTextFiles> {
       for (const child of await readAllEntries(entry as FileSystemDirectoryEntry)) await walk(child, `${path}/${child.name}`);
       return;
     }
-    if (!bulkWanted(path) && bulkFormatOf(entry.name) !== null) return;
+    if (!wanted(path, use) && fits(entry.name, use)) return;
     if (named.length >= MAX_FILES) {
       full = true;
       skipped.push(`weitere Dateien (mehr als ${MAX_FILES})`);
@@ -129,7 +141,7 @@ export async function readDropped(dt: DataTransfer): Promise<RawTextFiles> {
     else skipped.push(`${entry.name} (nicht lesbar)`);
   };
   for (const e of entries) await walk(e!, e!.name);
-  const res = await readNamed(named);
+  const res = await readNamed(named, use);
   return { files: res.files, skipped: [...skipped, ...res.skipped] };
 }
 

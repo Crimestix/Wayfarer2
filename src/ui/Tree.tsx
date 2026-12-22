@@ -1,5 +1,5 @@
 import {
-  ArrowUpRight, ChevronRight, ClipboardPaste, Columns2, ChevronsDownUp, ChevronsUpDown, Copy, Ellipsis, EyeOff, Eye, FolderInput, House, LayoutTemplate, ListChecks, Pencil, Pin, PinOff, Plus, Shapes, Tags, Trash, Unlink, UserRound, UserRoundX,
+  ArrowUpRight, ChevronRight, ClipboardPaste, Columns2, ChevronsDownUp, ChevronsUpDown, Copy, Ellipsis, EyeOff, Eye, FolderInput, House, LayoutTemplate, ListChecks, Pencil, Pin, PinOff, Plus, Shapes, Tags, Trash, Unlink, UserRound, UserRoundX, X,
 } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { AREA_INFO } from '../domain/areas';
@@ -9,7 +9,7 @@ import { pasteNearOf } from '../domain/pasteView';
 import { keyLabel } from '../domain/keys';
 import { displayTitle, MAIN_TAB_NAME, makeId } from '../domain/pages';
 import { dropSlot, movePlacement, placementLabel, placementTab, placementTabName, renamePlacement } from '../domain/placements';
-import { ancestors, applyMove, duplicate, isInside, planMove, rowKey, sectionChangeText, sectionOf, subtree, undoMove, visibleRows, type TreeIndex, type VisibleRow } from '../domain/tree';
+import { ancestors, applyMove, duplicate, isInside, movedManyText, pickedTops, planMoves, rowKey, sectionChangeText, sectionOf, subtree, undoMove, visibleRows, type TreeIndex, type VisibleRow } from '../domain/tree';
 import type { DropPosition, Page, Placement, Section } from '../domain/types';
 import { useApp, useWorkspace, type AppApi, type Point } from './context';
 import { CategoryAssign, PAGE_DRAG_TYPE } from './Home';
@@ -17,6 +17,7 @@ import { IconPicker } from './IconPicker';
 import { PageIcon } from './icons';
 import { Menu, type MenuEntry } from './Menu';
 import { MoveDialog } from './MoveDialog';
+import { getPicks, setPicks, usePicks } from './treePicks';
 import { PlacesDialog, removeRefEntry, retargetRefEntry } from './PlacesDialog';
 import { withOwnQuestions } from './questionOps';
 import { kindName, storyIcon, storyKindOf } from '../domain/story';
@@ -42,19 +43,31 @@ interface DropTarget {
  * Die gerade gezogene Zeile – für alle Bereiche gemeinsam, damit eine Seite zwischen Welt, Geschichte und
  * Vorlagen gezogen werden kann (der ganze Zweig wechselt dabei den Bereich).
  */
-const sharedDrag: { current: { pageId: string; placementId?: string } | null } = { current: null };
+const sharedDrag: { current: { pageId: string; /** Alle gezogenen Seiten (Auswahl), in Reihenfolge des Baums. */ ids: string[]; placementId?: string } | null } = { current: null };
 
 /**
  * Schreibt einen Zug. Wechselt die Seite dabei den Bereich, sagt ein Hinweis es – mit „Zurücknehmen“.
  * `moved[0]` ist die gezogene Seite.
  */
-function putMove(app: AppApi, tree: TreeIndex, moved: Page[], to: Section) {
+function putMove(app: AppApi, tree: TreeIndex, moved: Page[], to: Section, tops = 1) {
   const ws = app.ws;
   const before = moved.map((p) => tree.get(p.id)).filter((p): p is Page => p !== undefined);
   ws.put(moved, { immediate: true });
   const old = before[0];
-  const text = old ? sectionChangeText(old.title, sectionOf(old), to) : null;
+  // Mehrere Seiten auf einmal: immer mit „Zurücknehmen“.
+  const text = tops > 1 ? movedManyText(tops, before.every((p) => sectionOf(p) === to) ? null : to) : old ? sectionChangeText(old.title, sectionOf(old), to) : null;
   if (text) app.notify({ text, undo: () => ws.put(undoMove(before, (id) => ws.get(id), Date.now()), { immediate: true }) });
+}
+
+/** Verschiebt eine oder mehrere Seiten an ein Ziel; false, wenn das nicht geht. */
+function movePages(app: AppApi, tree: TreeIndex, ids: readonly string[], targetId: string | null, position: DropPosition, section: Section): boolean {
+  const plans = planMoves(tree, ids, targetId, position, section);
+  const to = plans?.[0]?.section;
+  if (!plans || !to) return false;
+  const now = Date.now();
+  putMove(app, tree, ids.flatMap((id, i) => applyMove(tree, id, plans[i]!, now)), to, ids.length);
+  setPicks([]);
+  return true;
 }
 
 /**
@@ -86,9 +99,7 @@ export function useAreaDrop(section: Section, onMoved?: () => void): {
         e.preventDefault();
         sharedDrag.current = null;
         const tree = app.ws.tree();
-        const plan = planMove(tree, drag.pageId, null, 'after', section);
-        if (!plan) return;
-        putMove(app, tree, applyMove(tree, drag.pageId, plan, Date.now()), plan.section);
+        if (!movePages(app, tree, drag.ids, null, 'after', section)) return;
         // Ein zugeklappter (oder leerer) Bereich geht auf – die Seite verschwindet nicht aus dem Blick.
         onMoved?.();
       },
@@ -123,7 +134,10 @@ export function Tree({ section, expanded, setExpanded, rootId = null, showCurren
   const [activeRef, setActiveRef] = useState<string | null>(null);
   const [placing, setPlacing] = useState<string | null>(null);
   const [iconFor, setIconFor] = useState<{ at: Point; page: Page } | null>(null);
-  const [moving, setMoving] = useState<Page | null>(null);
+  const [moving, setMoving] = useState<Page[] | null>(null);
+  const picks = usePicks();
+  // Zuletzt angeklickte Seite: von ihr aus wählt Umschalt+Klick einen Bereich.
+  const anchor = useRef<string | null>(null);
   const [assigning, setAssigning] = useState<string | null>(null);
   const [drop, setDrop] = useState<DropTarget | null>(null);
   // Zweites Menü an derselben Stelle: Art wählen oder Unterseite einer Art anlegen (Geschichte).
@@ -180,6 +194,47 @@ export function Tree({ section, expanded, setExpanded, rootId = null, showCurren
       app.openPage(row.page.id, side);
     }
   };
+  /** Strg+Klick: Seite zur Auswahl dazu oder heraus. Die eben angeklickte, offene Seite gehört schon dazu. */
+  const togglePick = (pageId: string) => {
+    const next = new Set(getPicks());
+    if (next.size === 0 && anchor.current !== null && anchor.current !== pageId && anchor.current === app.currentId) next.add(anchor.current);
+    if (!next.delete(pageId)) next.add(pageId);
+    anchor.current = pageId;
+    setPicks(next);
+  };
+  /** Umschalt+Klick: alle sichtbaren Seiten von der zuletzt angeklickten bis hierher. */
+  const pickRange = (pageId: string) => {
+    const ids = rows.filter((r) => !r.placement).map((r) => r.page.id);
+    const to = ids.indexOf(pageId);
+    const from = ids.indexOf(anchor.current ?? app.currentId ?? pageId);
+    if (from < 0) anchor.current = pageId;
+    setPicks(from < 0 ? [pageId] : ids.slice(Math.min(from, to), Math.max(from, to) + 1));
+  };
+  const onRowClick = (e: React.MouseEvent, row: RowRef) => {
+    if (!row.placement && e.shiftKey) return pickRange(row.page.id);
+    // Am Tisch öffnet Strg+Klick wie bisher daneben.
+    if (!row.placement && !app.playing && (e.ctrlKey || e.metaKey)) return togglePick(row.page.id);
+    setPicks([]);
+    anchor.current = row.placement ? null : row.page.id;
+    openRow(row, e.ctrlKey || e.metaKey);
+  };
+  const trashPicked = () => {
+    const ids = pickedTops(tree, getPicks());
+    setPicks([]);
+    ids.forEach((id) => app.trashPage(id));
+    if (ids.length > 1) app.notify({ text: `${ids.length} Seiten liegen jetzt im Papierkorb.` });
+  };
+  /** Menü der Auswahl: gilt für alle ausgewählten Seiten samt Unterseiten. */
+  const pickEntries = (): MenuEntry[] => {
+    const pages = pickedTops(tree, picks).map((id) => tree.get(id)).filter((p): p is Page => p !== undefined);
+    return [
+      { heading: `${picks.size} Seiten ausgewählt` },
+      { label: 'Verschieben …', icon: <FolderInput size={15} />, onSelect: () => setMoving(pages) },
+      { label: 'Auswahl aufheben', icon: <X size={15} />, hint: 'Esc', onSelect: () => setPicks([]) },
+      'separator',
+      { label: 'In den Papierkorb', icon: <Trash size={15} />, hint: 'Entf', danger: true, onSelect: trashPicked },
+    ];
+  };
   const besideEntry = (row: RowRef): MenuEntry[] =>
     app.playing ? [{ label: 'Daneben öffnen', icon: <Columns2 size={15} />, hint: keyLabel('Strg+Klick'), onSelect: () => openRow(row, true) }, 'separator'] : [];
 
@@ -222,7 +277,7 @@ export function Tree({ section, expanded, setExpanded, rootId = null, showCurren
       { label: 'Umbenennen', icon: <Pencil size={15} />, hint: 'F2', onSelect: () => setRenaming(page.id) },
       { label: 'Symbol ändern', icon: <Shapes size={15} />, onSelect: () => setIconFor({ at, page }) },
       { label: 'Duplizieren', icon: <Copy size={15} />, onSelect: () => ws.put(withOwnQuestions(ws, duplicate(tree, page.id, Date.now(), makeId, { titleSuffix: ' (Kopie)' })), { immediate: true }) },
-      { label: 'Verschieben …', icon: <FolderInput size={15} />, onSelect: () => setMoving(page) },
+      { label: 'Verschieben …', icon: <FolderInput size={15} />, onSelect: () => setMoving([page]) },
       ...(section === 'world'
         ? [
             { label: 'Erscheint auch unter …', icon: <ArrowUpRight size={15} />, onSelect: () => setPlacing(page.id) },
@@ -312,14 +367,14 @@ export function Tree({ section, expanded, setExpanded, rootId = null, showCurren
     if (row?.placement) {
       // Eine echte Seite neben einen Verweis-Eintrag: sie zieht unter dessen Ort, an genau diese Stelle.
       const slot = dropSlot(worldKids, placed, row, position);
-      if (!slot || !tree.get(drag.pageId) || isInside(tree, slot.parentId, drag.pageId)) return;
-      putMove(app, tree, applyMove(tree, drag.pageId, { parentId: slot.parentId, order: slot.order, section: 'world' }, Date.now()), 'world');
+      if (!slot || drag.ids.some((id) => !tree.get(id) || isInside(tree, slot.parentId, id))) return;
+      const now = Date.now();
+      putMove(app, tree, drag.ids.flatMap((id, i) => applyMove(tree, id, { parentId: slot.parentId, order: slot.order + i * 1e-6, section: 'world' }, now)), 'world', drag.ids.length);
+      setPicks([]);
       return;
     }
     const targetId = row ? row.page.id : rootId;
-    const plan = planMove(tree, drag.pageId, targetId, row ? position : rootId ? 'inside' : 'after', section);
-    if (!plan) return;
-    putMove(app, tree, applyMove(tree, drag.pageId, plan, Date.now()), plan.section);
+    if (!movePages(app, tree, drag.ids, targetId, row ? position : rootId ? 'inside' : 'after', section)) return;
     if (row && position === 'inside') toggle(row.page.id, true);
   };
 
@@ -365,8 +420,18 @@ export function Tree({ section, expanded, setExpanded, rootId = null, showCurren
         e.preventDefault();
         if (row) setRenaming(rowKey(row));
         break;
+      case 'Escape':
+        if (picks.size === 0) break;
+        e.preventDefault();
+        e.stopPropagation();
+        setPicks([]);
+        break;
       case 'Delete':
         e.preventDefault();
+        if (picks.size > 0) {
+          trashPicked();
+          break;
+        }
         if (row) {
           go(idx + 1 < rows.length ? idx + 1 : idx - 1);
           // Auf einem Verweis-Eintrag entfernt Entf nur den Eintrag, nie die Seite.
@@ -388,7 +453,7 @@ export function Tree({ section, expanded, setExpanded, rootId = null, showCurren
   return (
     <div
       ref={listRef}
-      className="tree"
+      className={`tree${picks.size > 0 ? ' has-picks' : ''}`}
       tabIndex={0}
       role="tree"
       onKeyDown={onKeyDown}
@@ -412,6 +477,7 @@ export function Tree({ section, expanded, setExpanded, rootId = null, showCurren
         const key = rowKey(row);
         const isDrop = drop?.key === key ? drop.position : null;
         const isCurrent = showCurrent && page.id === app.currentId && (!placement || key === currentKey);
+        const isPicked = !placement && picks.has(page.id);
         const tabName = placement ? placementTabName(page, placement) : null;
         return (
           <div
@@ -419,12 +485,13 @@ export function Tree({ section, expanded, setExpanded, rootId = null, showCurren
             data-key={key}
             role="treeitem"
             aria-expanded={hasChildren ? isOpen : undefined}
-            aria-selected={isCurrent}
+            aria-selected={picks.size > 0 ? isPicked : isCurrent}
             title={placement ? refTitle(page, tabName, ancestors(tree, page.id)) : undefined}
             className={[
               'tree-row',
               placement ? 'is-ref' : '',
               isCurrent ? 'current' : '',
+              isPicked ? 'picked' : '',
               key === focusKey && !isCurrent ? 'cursor' : '',
               page.hidden ? 'is-hidden' : '',
               isDrop ? `drop-${isDrop}` : '',
@@ -432,7 +499,11 @@ export function Tree({ section, expanded, setExpanded, rootId = null, showCurren
             style={{ paddingLeft: 6 + depth * 16 }}
             draggable={renaming !== key}
             onDragStart={(e) => {
-              dragRow.current = { pageId: page.id, placementId: placement?.id };
+              // Eine ausgewählte Zeile zieht die ganze Auswahl mit; jede andere hebt die Auswahl auf.
+              const all = isPicked ? pickedTops(tree, picks) : [];
+              if (!isPicked) setPicks([]);
+              dragRow.current = { pageId: page.id, ids: all.length ? all : [page.id], placementId: placement?.id };
+              if (all.length > 1) setDragCount(e, all.length);
               e.dataTransfer.effectAllowed = 'copyMove';
               e.dataTransfer.setData('text/plain', displayTitle(page));
               e.dataTransfer.setData(PAGE_DRAG_TYPE, page.id);
@@ -457,7 +528,7 @@ export function Tree({ section, expanded, setExpanded, rootId = null, showCurren
               e.stopPropagation();
               onDrop(row, positionFor(e, e.currentTarget, placement !== undefined));
             }}
-            onClick={(e) => openRow(row, e.ctrlKey || e.metaKey)}
+            onClick={(e) => onRowClick(e, row)}
             onMouseDown={(e) => {
               // Mittlere Taste: kein Rollen, sondern „daneben öffnen“.
               if (e.button === 1 && app.playing) e.preventDefault();
@@ -471,6 +542,7 @@ export function Tree({ section, expanded, setExpanded, rootId = null, showCurren
             onContextMenu={(e) => {
               e.preventDefault();
               setCursor(key);
+              if (!isPicked) setPicks([]);
               setMenu({ at: { x: e.clientX, y: e.clientY }, page, placement });
             }}
           >
@@ -538,7 +610,7 @@ export function Tree({ section, expanded, setExpanded, rootId = null, showCurren
         );
       })}
       {drop?.key === null && <div className="tree-drop-end" />}
-      {menu && <Menu at={menu.at} entries={menu.placement ? refEntries(menu.page, menu.placement) : menuEntries(menu.page)} onClose={() => setMenu(null)} />}
+      {menu && <Menu at={menu.at} entries={menu.placement ? refEntries(menu.page, menu.placement) : picks.size > 1 && picks.has(menu.page.id) ? pickEntries() : menuEntries(menu.page)} onClose={() => setMenu(null)} />}
       {subMenu && <Menu at={subMenu.at} entries={subMenu.entries} onClose={() => setSubMenu(null)} />}
       {placing && <PlacesDialog pageId={placing} onClose={() => setPlacing(null)} />}
       {iconFor && (
@@ -552,12 +624,11 @@ export function Tree({ section, expanded, setExpanded, rootId = null, showCurren
       {assigning && <CategoryAssign pageId={assigning} onClose={() => setAssigning(null)} />}
       {moving && (
         <MoveDialog
-          page={moving}
+          pages={moving}
           onClose={() => setMoving(null)}
           onMove={(targetId, position, targetSection) => {
-            const plan = planMove(tree, moving.id, targetId, position, targetSection);
             // Wechselt der Bereich, sagt es ein Hinweis – mit „Zurücknehmen“, wie beim Ziehen.
-            if (plan) putMove(app, tree, applyMove(tree, moving.id, plan, Date.now()), plan.section);
+            movePages(app, tree, moving.map((p) => p.id), targetId, position, targetSection);
             if (targetId && position === 'inside') toggle(targetId, true);
             setMoving(null);
           }}
@@ -565,6 +636,16 @@ export function Tree({ section, expanded, setExpanded, rootId = null, showCurren
       )}
     </div>
   );
+}
+
+/** Beim Ziehen einer Auswahl steht am Zeiger, wie viele Seiten mitkommen. */
+function setDragCount(e: React.DragEvent, count: number) {
+  const chip = document.createElement('div');
+  chip.className = 'tree-drag-count';
+  chip.textContent = `${count} Seiten`;
+  document.body.append(chip);
+  e.dataTransfer.setDragImage(chip, -10, 10);
+  setTimeout(() => chip.remove(), 0);
 }
 
 /** Tooltip eines Verweis-Eintrags: welche Seite es ist und wo sie zu Hause ist. */

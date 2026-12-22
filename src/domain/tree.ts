@@ -1,4 +1,4 @@
-import { AREA_INFO, flagsFor } from './areas';
+import { AREA_INFO, flagsFor, SECTION_ORDER } from './areas';
 import { cloneBlocks, cloneTabs, cloneJson, type IdMaker } from './pages';
 import { freshInlineBlocks } from './encounter';
 import type { PlacementIndex } from './placements';
@@ -63,6 +63,17 @@ export function orderBetween(before: number | undefined, after: number | undefin
   if (before === undefined) return (after as number) - 1;
   if (after === undefined) return before + 1;
   return (before + after) / 2;
+}
+
+/** `n` aufsteigende Plätze zwischen zwei Nachbarn. */
+function ordersBetween(before: number | undefined, after: number | undefined, n: number): number[] {
+  const at = (i: number): number => {
+    if (before === undefined && after === undefined) return i;
+    if (before === undefined) return (after as number) - n + i;
+    if (after === undefined) return before + 1 + i;
+    return before + ((after - before) * (i + 1)) / (n + 1);
+  };
+  return Array.from({ length: n }, (_, i) => at(i));
 }
 
 /** Alle Vorfahren von unten nach oben. */
@@ -140,26 +151,57 @@ export function planMove(
   position: DropPosition,
   section: Section,
 ): MovePlan | null {
-  const drag = tree.get(dragId);
-  if (!drag) return null;
-  if (targetId === null) {
-    const siblings = tree.children(null, section).filter((p) => p.id !== dragId);
-    return { parentId: null, order: orderAfterLast(siblings), section };
-  }
+  return planMoves(tree, [dragId], targetId, position, section)?.[0] ?? null;
+}
+
+/**
+ * Wie `planMove` für mehrere Seiten auf einmal: je Seite ein Plan, sie stehen danach in dieser Reihenfolge beieinander.
+ * null, wenn eine der Seiten fehlt oder das Ziel in einer von ihnen liegt – dann bewegt sich nichts.
+ */
+export function planMoves(
+  tree: TreeIndex,
+  dragIds: readonly string[],
+  targetId: string | null,
+  position: DropPosition,
+  section: Section,
+): MovePlan[] | null {
+  if (dragIds.length === 0 || dragIds.some((id) => !tree.get(id))) return null;
+  const dragged = new Set(dragIds);
+  const plans = (parentId: string | null, to: Section, before: Page | undefined, after: Page | undefined): MovePlan[] =>
+    ordersBetween(before?.order, after?.order, dragIds.length).map((order) => ({ parentId, order, section: to }));
+  const atEnd = (parentId: string | null, to: Section): MovePlan[] => {
+    const siblings = tree.children(parentId, to).filter((p) => !dragged.has(p.id));
+    const last = siblings[siblings.length - 1];
+    return plans(parentId, to, last, undefined);
+  };
+  if (targetId === null) return atEnd(null, section);
   const target = tree.get(targetId);
   if (!target || target.deletedAt !== null) return null;
-  if (isInside(tree, targetId, dragId)) return null;
+  if (dragIds.some((id) => isInside(tree, targetId, id))) return null;
   const targetSection = sectionOf(target);
-  if (position === 'inside') {
-    const siblings = tree.children(target.id, targetSection).filter((p) => p.id !== dragId);
-    return { parentId: target.id, order: orderAfterLast(siblings), section: targetSection };
-  }
+  if (position === 'inside') return atEnd(target.id, targetSection);
   const parentId = target.parentId !== null && tree.get(target.parentId)?.deletedAt === null ? target.parentId : null;
-  const siblings = tree.children(parentId, targetSection).filter((p) => p.id !== dragId);
+  const siblings = tree.children(parentId, targetSection).filter((p) => !dragged.has(p.id));
   const idx = siblings.findIndex((p) => p.id === target.id);
   const before = position === 'before' ? siblings[idx - 1] : target;
   const after = position === 'before' ? target : siblings[idx + 1];
-  return { parentId, order: orderBetween(before?.order, after?.order), section: targetSection };
+  return plans(parentId, targetSection, before, after);
+}
+
+/**
+ * Ausgewählte Seiten in der Reihenfolge des Baums. Seiten, die in einer ebenfalls ausgewählten Seite liegen, fallen
+ * weg – sie wandern mit ihr. Gelöschte zählen nicht.
+ */
+export function pickedTops(tree: TreeIndex, ids: ReadonlySet<string>): string[] {
+  const out: string[] = [];
+  const walk = (parentId: string | null, section: Section) => {
+    for (const p of tree.children(parentId, section)) {
+      if (ids.has(p.id)) out.push(p.id);
+      else walk(p.id, section);
+    }
+  };
+  for (const section of SECTION_ORDER) walk(null, section);
+  return out;
 }
 
 /**
@@ -197,6 +239,11 @@ export function sectionChangeText(title: string, from: Section, to: Section): st
   const name = title.trim() === '' ? 'Ohne Titel' : title.trim();
   const kindHint = from === 'templates' ? ' Als Vorlage und Art wird sie nicht mehr angeboten.' : '';
   return `„${name}“ steht jetzt ${AREA_INFO[to].where}.${kindHint}`;
+}
+
+/** Hinweis nach dem Verschieben mehrerer Seiten; `to` nur, wenn sie dabei den Bereich gewechselt haben. */
+export function movedManyText(count: number, to: Section | null): string {
+  return to === null ? `${count} Seiten verschoben.` : `${count} Seiten verschoben – sie stehen jetzt ${AREA_INFO[to].where}.`;
 }
 
 export interface VisibleRow {

@@ -10,13 +10,13 @@ import { PageIcon } from './icons';
 import { Dialog } from './Menu';
 import { storyIcon } from '../domain/story';
 
-/** „Verschieben …“: Ziel wählen, die Seite wird dort als Unterseite eingehängt. */
+/** „Verschieben …“: Ziel wählen, die Seite (oder jede der ausgewählten) wird dort als Unterseite eingehängt. */
 export function MoveDialog({
-  page,
+  pages,
   onClose,
   onMove,
 }: {
-  page: Page;
+  pages: Page[];
   onClose: () => void;
   onMove: (targetId: string | null, position: DropPosition, section: Section) => void;
 }) {
@@ -27,11 +27,11 @@ export function MoveDialog({
     const nq = normalize(q.trim());
     return ws
       .all()
-      .filter((p) => p.deletedAt === null && !isInside(tree, p.id, page.id) && p.id !== page.parentId)
+      .filter((p) => p.deletedAt === null && !pages.some((x) => isInside(tree, p.id, x.id)) && !pages.every((x) => p.id === x.parentId))
       .filter((p) => nq === '' || normalize(p.title).includes(nq))
       .sort((a, b) => a.title.localeCompare(b.title, 'de'))
       .slice(0, 60);
-  }, [ws, tree, q, page]);
+  }, [ws, tree, q, pages]);
 
   const path = (p: Page) =>
     ancestors(tree, p.id)
@@ -40,10 +40,10 @@ export function MoveDialog({
       .join(' › ');
 
   return (
-    <Dialog title={`„${displayTitle(page)}“ verschieben nach …`} onClose={onClose}>
+    <Dialog title={pages.length === 1 ? `„${displayTitle(pages[0]!)}“ verschieben nach …` : `${pages.length} Seiten verschieben nach …`} onClose={onClose}>
       <input autoFocus className="input" placeholder="Seite suchen …" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="pick-list">
-        {ROOTS.filter(([section]) => page.parentId !== null || sectionOf(page) !== section).map(([section, label]) => (
+        {ROOTS.filter(([section]) => pages.some((x) => x.parentId !== null || sectionOf(x) !== section)).map(([section, label]) => (
           <button key={section} type="button" className="pick-row" onClick={() => onMove(null, 'after', section)}>
             <CornerLeftUp size={15} /> <span>{label}</span>
           </button>

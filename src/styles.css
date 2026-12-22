@@ -735,6 +735,17 @@ button.area-name:hover {
   color: var(--text);
 }
 
+/* Solange etwas ausgewählt ist, sieht nur die Auswahl gewählt aus – die offene Seite bleibt am goldenen Symbol erkennbar. */
+.tree.has-picks .tree-row.current:not(.picked) {
+  background: none;
+}
+
+.tree-row.picked {
+  background: var(--gold-soft);
+  color: var(--text);
+  border-radius: 0;
+}
+
 .tree-row.current .tree-icon {
   color: var(--gold);
 }
@@ -832,6 +843,18 @@ button.area-name:hover {
   border-radius: 4px;
   background: var(--bg);
   outline: none;
+}
+
+.tree-drag-count {
+  position: fixed;
+  top: -100px;
+  left: 0;
+  padding: 4px 10px;
+  border-radius: 5px;
+  background: var(--gold);
+  color: #17181a;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .tree-row.drop-before::before,
@@ -1532,7 +1555,7 @@ button.area-name:hover {
 }
 
 .banner {
-  height: 230px;
+  height: 290px;
   background-size: cover;
   background-position-x: center;
   position: relative;
@@ -9695,6 +9718,65 @@ path.map-plain {
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--line);
+}
+
+/* ---------- Dateien importieren (Artikel, Statblocks) ---------- */
+
+.dialog > .article-import {
+  flex: 1 1 auto;
+  padding-right: 6px;
+  min-height: 0;
+  overflow-y: auto;
+  margin-bottom: 14px;
+}
+
+.article-import-paste {
+  width: 100%;
+  height: 74px;
+  margin-top: 10px;
+  resize: vertical;
+}
+
+.article-import-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.article-import-head > :first-child {
+  flex: 1;
+}
+
+.article-import-head select {
+  width: auto;
+}
+
+.article-import-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 2px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.article-import-row input {
+  flex: none;
+  transform: translateY(2px);
+}
+
+.article-import-row .muted {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.article-import-row .article-import-hint {
+  display: block;
+  color: var(--text-3);
+  font-size: 12px;
 }
 
 /* ---------- Regelwerk übernehmen (SRD 5.2.1) ---------- */

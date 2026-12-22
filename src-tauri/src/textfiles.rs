@@ -12,7 +12,32 @@ use std::path::{Path, PathBuf};
 pub const MAX_BYTES: u64 = 8 * 1024 * 1024;
 /// Höchstens so viele Dateien in einem Rutsch.
 pub const MAX_FILES: usize = 5000;
-const EXTENSIONS: [&str; 7] = ["html", "htm", "xhtml", "md", "markdown", "txt", "text"];
+const RULES: [&str; 7] = ["html", "htm", "xhtml", "md", "markdown", "txt", "text"];
+/// „Dateien importieren …“: Artikel und Statblocks.
+const ARTICLES: [&str; 5] = ["md", "markdown", "txt", "text", "json"];
+
+/// Welche Endungen gelesen werden.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Kind {
+    Rules,
+    Articles,
+}
+
+impl Kind {
+    fn extensions(self) -> &'static [&'static str] {
+        match self {
+            Kind::Rules => &RULES,
+            Kind::Articles => &ARTICLES,
+        }
+    }
+
+    fn names(self) -> &'static str {
+        match self {
+            Kind::Rules => "kein HTML, Markdown oder Text",
+            Kind::Articles => "kein Markdown, Text oder JSON",
+        }
+    }
+}
 
 #[derive(Serialize, Debug, PartialEq)]
 pub struct TextFile {
@@ -46,10 +71,10 @@ fn has_room(out: &mut TextFiles) -> bool {
     false
 }
 
-fn ext_ok(path: &Path) -> bool {
+fn ext_ok(path: &Path, kind: Kind) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
-        .map(|e| EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+        .map(|e| kind.extensions().contains(&e.to_ascii_lowercase().as_str()))
         .unwrap_or(false)
 }
 
@@ -60,9 +85,9 @@ pub fn dir_skipped(name: &str) -> bool {
 }
 
 /// Datei eines Ordners, die gelesen wird?
-pub fn file_wanted(path: &Path) -> bool {
+pub fn file_wanted(path: &Path, kind: Kind) -> bool {
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-    !name.starts_with('.') && ext_ok(path)
+    !name.starts_with('.') && ext_ok(path, kind)
 }
 
 fn read_one(path: &Path, name: String, out: &mut TextFiles) {
@@ -90,7 +115,7 @@ fn read_one(path: &Path, name: String, out: &mut TextFiles) {
     }
 }
 
-fn walk(root: &Path, dir: &Path, out: &mut TextFiles) {
+fn walk(root: &Path, dir: &Path, kind: Kind, out: &mut TextFiles) {
     let mut entries: Vec<PathBuf> = match fs::read_dir(dir) {
         Ok(rd) => rd.filter_map(|e| e.ok().map(|e| e.path())).collect(),
         Err(_) => {
@@ -108,9 +133,9 @@ fn walk(root: &Path, dir: &Path, out: &mut TextFiles) {
         let Ok(meta) = fs::symlink_metadata(&path) else { continue };
         if meta.is_dir() {
             if !dir_skipped(&name) {
-                walk(root, &path, out);
+                walk(root, &path, kind, out);
             }
-        } else if meta.is_file() && file_wanted(&path) {
+        } else if meta.is_file() && file_wanted(&path, kind) {
             let rel = path.strip_prefix(root).unwrap_or(&path).to_string_lossy().replace('\\', "/");
             read_one(&path, rel, out);
         }
@@ -118,19 +143,19 @@ fn walk(root: &Path, dir: &Path, out: &mut TextFiles) {
 }
 
 /// Gewählte Dateien und Ordner lesen. Einzeln gewählte Dateien mit fremder Endung werden genannt.
-pub fn read_paths(paths: &[String]) -> TextFiles {
+pub fn read_paths(paths: &[String], kind: Kind) -> TextFiles {
     let mut out = TextFiles::default();
     for p in paths {
         let path = Path::new(p);
         let name = path.file_name().and_then(|n| n.to_str()).unwrap_or(p).to_string();
         if path.is_dir() {
-            walk(path, path, &mut out);
-        } else if ext_ok(path) {
+            walk(path, path, kind, &mut out);
+        } else if ext_ok(path, kind) {
             if has_room(&mut out) {
                 read_one(path, name, &mut out);
             }
         } else {
-            out.skipped.push(format!("{name} (kein HTML, Markdown oder Text)"));
+            out.skipped.push(format!("{name} ({})", kind.names()));
         }
     }
     out
@@ -146,10 +171,13 @@ mod tests {
         assert!(dir_skipped(".trash"));
         assert!(dir_skipped("Kapitel_files"));
         assert!(!dir_skipped("Zauber"));
-        assert!(file_wanted(Path::new("a/Feuerball.MD")));
-        assert!(file_wanted(Path::new("Seite.html")));
-        assert!(!file_wanted(Path::new("bild.png")));
-        assert!(!file_wanted(Path::new(".hidden.md")));
+        assert!(file_wanted(Path::new("a/Feuerball.MD"), Kind::Rules));
+        assert!(file_wanted(Path::new("Seite.html"), Kind::Rules));
+        assert!(!file_wanted(Path::new("bild.png"), Kind::Rules));
+        assert!(!file_wanted(Path::new(".hidden.md"), Kind::Rules));
+        assert!(!file_wanted(Path::new("wesen.json"), Kind::Rules));
+        assert!(file_wanted(Path::new("wesen.json"), Kind::Articles));
+        assert!(!file_wanted(Path::new("seite.html"), Kind::Articles));
     }
 
     #[test]
@@ -165,7 +193,7 @@ mod tests {
         fs::write(root.join("Kapitel.html"), "<h1>K</h1>").unwrap();
         fs::write(root.join("bild.png"), [0u8, 1, 2]).unwrap();
         fs::write(root.join("gross.txt"), vec![b'a'; (MAX_BYTES + 1) as usize]).unwrap();
-        let out = read_paths(&[root.to_string_lossy().to_string()]);
+        let out = read_paths(&[root.to_string_lossy().to_string()], Kind::Rules);
         let names: Vec<&str> = out.files.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, vec!["Kapitel.html", "Zauber/Glimmer.md"]);
         assert_eq!(out.files[1].text, "# Glimmer");
@@ -185,8 +213,8 @@ mod tests {
         for i in 0..MAX_FILES {
             out.files.push(TextFile { name: format!("{i}"), path: String::new(), text: String::new(), lossy: false });
         }
-        walk(root, root, &mut out);
-        walk(root, root, &mut out);
+        walk(root, root, Kind::Rules, &mut out);
+        walk(root, root, Kind::Rules, &mut out);
         assert_eq!(out.files.len(), MAX_FILES);
         assert_eq!(out.skipped.iter().filter(|s| s.starts_with("weitere Dateien")).count(), 1);
         // Auch einzeln gewählte Dateien (read_paths) prüfen die Grenze über has_room.

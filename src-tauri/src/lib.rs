@@ -165,10 +165,12 @@ async fn project_import(file: String, dir: String) -> Result<String, String> {
         .map(|p| p.to_string_lossy().to_string())
 }
 
-/// Großimport von Regeln: gewählte Dateien und Ordner lesen (HTML, Markdown, Text). Nur lesen.
+/// Gewählte Dateien und Ordner lesen: für den Großimport von Regeln (HTML, Markdown, Text) oder – mit `articles` – für
+/// Artikel und Statblocks (Markdown, Text, JSON). Nur lesen.
 #[tauri::command]
-async fn text_files_read(paths: Vec<String>) -> Result<textfiles::TextFiles, String> {
-    tauri::async_runtime::spawn_blocking(move || textfiles::read_paths(&paths))
+async fn text_files_read(paths: Vec<String>, articles: Option<bool>) -> Result<textfiles::TextFiles, String> {
+    let kind = if articles.unwrap_or(false) { textfiles::Kind::Articles } else { textfiles::Kind::Rules };
+    tauri::async_runtime::spawn_blocking(move || textfiles::read_paths(&paths, kind))
         .await
         .map_err(|e| e.to_string())
 }

@@ -5,7 +5,9 @@ import {
   buildTree,
   duplicate,
   inSection,
+  pickedTops,
   planMove,
+  planMoves,
   purgeIds,
   restore,
   sectionChangeText,
@@ -395,5 +397,33 @@ describe('Eigene Bereiche', () => {
     expect(blocks[0]?.['stats']?.['define']).toBeUndefined();
     expect(blocks[0]?.['stats']?.['def']).toEqual({ page: 'regel', key: 'w' });
     expect(blocks[1]?.['enc']?.['foes']).toEqual([{ id: 'f', group: 'g', n: 1, hp: null }]);
+  });
+});
+
+describe('Mehrere Seiten auf einmal', () => {
+  const four = () => ['a', 'b', 'c', 'd'].map((id, i) => newPage({ id, parentId: null, order: i, now: 1, title: id }));
+  const roots = (pages: Page[]) => buildTree(pages).children(null, 'world').map((p) => p.id);
+  const move = (pages: Page[], ids: string[], target: string | null, pos: 'before' | 'after' | 'inside') => {
+    const t = buildTree(pages);
+    const plans = planMoves(t, ids, target, pos, 'world')!;
+    return apply(pages, ids.flatMap((id, i) => applyMove(t, id, plans[i]!, 2)));
+  };
+
+  it('stehen danach in ihrer Reihenfolge beieinander', () => {
+    expect(roots(move(four(), ['a', 'd'], 'b', 'after'))).toEqual(['b', 'a', 'd', 'c']);
+    expect(roots(move(four(), ['b', 'd'], 'a', 'before'))).toEqual(['b', 'd', 'a', 'c']);
+    const inside = move(four(), ['a', 'c'], 'd', 'inside');
+    expect(buildTree(inside).children('d', 'world').map((p) => p.id)).toEqual(['a', 'c']);
+  });
+
+  it('nichts bewegt sich, wenn das Ziel in der Auswahl liegt', () => {
+    const t = buildTree(world());
+    expect(planMoves(t, ['wald', 'reich'], 'gasse', 'inside', 'world')).toBeNull();
+  });
+
+  it('Unterseiten ausgewählter Seiten wandern mit ihnen', () => {
+    const t = buildTree(world());
+    expect(pickedTops(t, new Set(['wald', 'gasse', 'reich']))).toEqual(['reich', 'wald']);
+    expect(pickedTops(t, new Set(['gasse', 'wald']))).toEqual(['gasse', 'wald']);
   });
 });

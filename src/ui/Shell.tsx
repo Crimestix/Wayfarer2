@@ -11,6 +11,7 @@ import type { Page, Section, ShelfArea } from '../domain/types';
 import { baseName, exportFileName, ONLY_IN_APP } from '../storage/projectFile';
 import { extensionOf } from '../storage/store';
 import { exportProject, isTauri } from '../storage/tauriStore';
+import { ArticleImportDialog } from './ArticleImport';
 import { TextExportDialog } from './TextExport';
 import type { Workspace } from '../storage/workspace';
 import { AssignDialog, NoticeBar } from './AssignDialog';
@@ -442,6 +443,7 @@ function ShellBody(props: {
   const [mapCatchUp, setMapCatchUp] = useState<false | 'menu' | 'auto'>(false);
   const [timelineCatchUp, setTimelineCatchUp] = useState<false | 'menu' | 'auto'>(false);
   const [textExport, setTextExport] = useState(false);
+  const [articleImport, setArticleImport] = useState(false);
   const exporting = useRef(false);
   /** Ganzes Projekt in eine Datei. Erst alles speichern; die offene Kampagne bleibt unverändert. */
   const exportNow = async () => {
@@ -690,6 +692,7 @@ ${ws.store.location}`} onClick={props.onLeave}>
             { label: 'Regelwerk übernehmen … (SRD 5.2.1, 5E-kompatibel)', icon: <Library size={15} />, onSelect: () => setSrdImport(true) },
             { label: 'Aus Text übernehmen …', note: 'Kopierten Regeltext als neue Seiten anlegen', icon: <ClipboardPaste size={15} />, onSelect: () => app.openPasteImport?.() },
             { label: 'Eingefügte Regeln nachbessern …', note: 'Talente, Hintergründe, Klassen, Unterklassen, Merkmale: was der Seitentext heute ergibt, nur ergänzen', icon: <ClipboardPaste size={15} />, onSelect: () => app.openPasteRefresh?.() },
+            { label: 'Dateien importieren …', note: 'Artikel (Markdown) und Statblocks (JSON) als neue Seiten', icon: <FileInput size={15} />, onSelect: () => setArticleImport(true) },
             { label: 'Projekt exportieren …', note: 'Sicherung mit allem, auch Bildern – zum Wiederöffnen', icon: <Download size={15} />, onSelect: () => void exportNow() },
             { label: 'Als Text exportieren …', note: 'Eine lesbare Datei, zum Beispiel für Claude', icon: <FileText size={15} />, onSelect: () => setTextExport(true) },
           ]}
@@ -702,6 +705,7 @@ ${ws.store.location}`} onClick={props.onLeave}>
           entries={[...newStoryEntries(app, null, storyAddAt), 'separator', { label: 'Namen der Arten …', onSelect: () => app.openStoryKindNames() }]}
         />
       )}
+      {articleImport && <ArticleImportDialog onClose={() => setArticleImport(false)} />}
       {textExport && <TextExportDialog onClose={() => setTextExport(false)} />}
       {repairing && <LkTabRepair onClose={() => setRepairing(false)} />}
       {w1Import && <WayfarerImportDialog onClose={() => setW1Import(false)} />}
