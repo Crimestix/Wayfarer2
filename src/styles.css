@@ -2001,6 +2001,13 @@ button.area-name:hover {
   margin: 0;
 }
 
+/* Enter beginnt einen Absatz: kleiner Abstand. Umschalt+Enter bricht nur die Zeile um: ohne Abstand. Gilt auch in
+   Zitat, Hinweis, Geheimnis, Aufklapper, Spalten und Tabellen – nicht im Wertekasten (.wk) mit eigenem Satz. */
+.prose p + p:not(:where(.cs-sheet *, .wk *)),
+.prose > * + p:not(:where(.cs-sheet *)) {
+  margin-top: 0.65em;
+}
+
 .prose :is(h1, h2, h3):not(:where(.cs-sheet *)) {
   font-weight: 600;
   line-height: 1.3;
@@ -2038,6 +2045,10 @@ button.area-name:hover {
 .prose ol:not(:where(.cs-sheet *)) {
   padding-left: 1.4em;
   margin: 0;
+}
+
+.prose > * + :is(ul, ol):not(:where(.cs-sheet *)) {
+  margin-top: 0.65em;
 }
 
 .prose li:not(:where(.cs-sheet *)) > p {
