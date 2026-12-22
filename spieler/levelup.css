@@ -518,6 +518,17 @@
   display: inline-block;
 }
 
+/* Fester Wert für diese eine Stufe; verschwindet, sobald etwas eingetragen ist. */
+.lj-fix {
+  min-width: 44px;
+  min-height: 44px;
+  margin-left: 4px;
+  padding: 0 6px;
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+}
+
 .lj-hp-face {
   color: var(--text-2);
   font-weight: 700;

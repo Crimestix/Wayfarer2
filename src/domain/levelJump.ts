@@ -389,6 +389,20 @@ export function hpRollAllChanges(rules: RulesLookup, e: CharEntries, levels: rea
   return out;
 }
 
+/** Fester Wert statt eines Wurfs (SRD „Stufenaufstieg“, Tabelle „Fixe Trefferpunkte nach Klassen“): W6 4, W8 5, W10 6, W12 7. */
+export const fixedHp = (die: number): number => Math.floor(die / 2) + 1;
+
+/** „Fester Wert“: trägt für jede genannte Stufe den festen Wert ihrer Klasse ein – ein Eintrag wie ein Wurf, je Zeile weiter änderbar. */
+export function hpFixedAllChanges(rules: RulesLookup, e: CharEntries, levels: readonly number[]): CharChanges {
+  const view = buildView(e).levels;
+  const out: CharChanges = {};
+  for (const n of [...new Set(levels)].sort((x, y) => x - y)) {
+    const die = n >= 2 && view[n - 1] ? hitDieOf(rules, view[n - 1]!.cls) : 0;
+    if (die > 0) Object.assign(out, hpRollChanges(e, n, fixedHp(die)));
+  }
+  return out;
+}
+
 /** „Dazu +2 TP je Stufe durch Zäh.“ – was der Höchstwert über Wurf und Konstitution hinaus wächst. */
 export function hpExtraLines(d: Pick<Derived, 'hp' | 'classes'>): string[] {
   return (d.hp.sources ?? []).map((s) => {

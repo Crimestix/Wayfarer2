@@ -149,7 +149,7 @@ export function addLevelChanges(e: CharEntries, classPage: string, n?: number): 
   return { [B.level(target)]: { cls: classPage, hp: null } };
 }
 
-// ---------------------------------------------------------------- Trefferpunkte (immer würfeln, Entscheidung 7)
+// ---------------------------------------------------------------- Trefferpunkte (würfeln oder fester Wert, Entscheidung 7)
 
 /** Ein Trefferwürfel: 1 … die. */
 export function rollHitDie(die: number, rand: () => number): number {

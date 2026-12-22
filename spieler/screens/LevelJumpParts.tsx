@@ -15,7 +15,7 @@ import { buildView } from '../../src/domain/build';
 import { deriveCharacter } from '../../src/domain/character';
 import type { CharEntries } from '../../src/domain/charDoc';
 import { entriesUpTo, levelUpClassOptions, rollHitDie } from '../../src/domain/levelUp';
-import { addClassAlloc, allocRows, jumpAlloc, jumpRolls, keepRolls, levelJumpChanges, setAllocCount, setJumpTotal, type HpRow, type JumpRolls, type LevelRange } from '../../src/domain/levelJump';
+import { addClassAlloc, allocRows, fixedHp, jumpAlloc, jumpRolls, keepRolls, levelJumpChanges, setAllocCount, setJumpTotal, type HpRow, type JumpRolls, type LevelRange } from '../../src/domain/levelJump';
 import type { RulesLookup } from '../../src/domain/rulesPackage';
 import type { CharChanges } from '../../src/domain/sheet';
 import { SheetInput } from '../../src/sheet/SheetInput';
@@ -241,7 +241,13 @@ export interface HpTotalProps {
   onTotal: (max: number | null) => void;
 }
 
-export function HpList({ rows, onRoll, onSet, title = 'Trefferpunkte', total, extra = [] }: { rows: readonly HpRow[]; onRoll: (levels: number[]) => void; /** Was der Höchstwert je Stufe sonst noch wächst („Dazu +2 TP je Stufe durch Zäh.“). */ extra?: readonly string[]; onSet: (level: number, roll: number | null) => void; title?: string; total?: HpTotalProps }) {
+/** „Fester Wert: 4“ – die Zahl nur, wenn sie für alle offenen Stufen dieselbe ist. */
+const fixedLabel = (rows: readonly HpRow[]): string => {
+  const values = new Set(rows.map((r) => fixedHp(r.die)));
+  return values.size === 1 ? `Fester Wert: ${[...values][0]}` : 'Feste Werte';
+};
+
+export function HpList({ rows, onRoll, onFixed, onSet, title = 'Trefferpunkte', total, extra = [] }: { rows: readonly HpRow[]; onRoll: (levels: number[]) => void; /** Den festen Wert für diese Stufen eintragen. */ onFixed: (levels: number[]) => void; /** Was der Höchstwert je Stufe sonst noch wächst („Dazu +2 TP je Stufe durch Zäh.“). */ extra?: readonly string[]; onSet: (level: number, roll: number | null) => void; title?: string; total?: HpTotalProps }) {
   const { faces, roll } = useRolling();
   // Bildschirmleser: nur eine Ansage mit den Ergebnissen, nie die rollenden Zahlen.
   const [said, setSaid] = useState<number[]>([]);
@@ -275,10 +281,13 @@ export function HpList({ rows, onRoll, onSet, title = 'Trefferpunkte', total, ex
               <Dices size={18} aria-hidden />
               {missing.length === 1 ? 'Würfeln' : `Alle würfeln (${missing.length})`}
             </button>
+            <button type="button" className="main-btn lj-roll-all" onClick={() => onFixed(missing.map((r) => r.level))}>
+              {fixedLabel(missing)}
+            </button>
           </div>
         )}
       </div>
-      <p className="bw-summary">Je Stufe der Trefferwürfel der Klasse plus Konstitutionsmodifikator, mindestens 1. Würfle hier oder trage deinen echten Wurf ein.</p>
+      <p className="bw-summary">Je Stufe der Trefferwürfel der Klasse plus Konstitutionsmodifikator, mindestens 1. Würfle hier, trage deinen echten Wurf ein oder nimm den festen Wert.</p>
       {extra.map((x) => (
         <p key={x} className="bw-line">
           {x}
@@ -396,6 +405,11 @@ function HpLine({ r, face, onRoll, onSet }: { r: HpRow; face: number | null; onR
             <span className="bw-bang" aria-label="Wurf fehlt">
               !
             </span>
+            {r.die > 0 && (
+              <button type="button" className="lj-fix" aria-label={`Stufe ${r.level}: festen Wert ${fixedHp(r.die)} nehmen`} onClick={() => onSet(fixedHp(r.die))}>
+                fest {fixedHp(r.die)}
+              </button>
+            )}
           </span>
         )}
       </span>

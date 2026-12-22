@@ -15,7 +15,8 @@ von einem Richter. **Entscheidungen des Spielleiters gehen allem Folgenden vor:*
 5. **Wieder hinein nur über den Spielleiter:** neues Gerät oder gelöschtes Symbol → er schickt den persönlichen
    Link aus Weltwerk. Keine PIN, keine Selbst-Anmeldung.
 6. **Attribute:** alle vier Wege – Standardreihe, Punktekauf (27), Würfeln (4W6, niedrigsten weg), frei.
-7. **Trefferpunkte beim Aufstieg: immer würfeln** (in der App oder echtes Ergebnis eintragen).
+7. **Trefferpunkte beim Aufstieg:** würfeln (in der App oder echtes Ergebnis eintragen) oder den festen Wert der Regeln
+   2024 nehmen (W6 4 · W8 5 · W10 6 · W12 7) – „Festen Wert erlauben“, Spielleiter am 22. 12.; davor galt „immer würfeln“.
 8. **Vorbild D&D Beyond** (Wunsch 16. 12.): Aufbau und Abläufe wie dort – Bauassistent mit den Schritten Klasse,
    Hintergrund, Spezies, Attribute, Ausrüstung, Beschreibung; Bogen mit Kopfzeile (Name, Stufe, Klasse), Attributen
    oben, Rettungswürfen, Sinnen, Fertigkeiten links, RK/Initiative/Tempo/TP-Kasten, Reitern Aktionen, Zauber,
@@ -951,7 +952,7 @@ Seite, `item` mit Kennung, `feature` mit Seite, `rule` mit Seite und Titel).
 Wunsch des Spielleiters (16. 12.): „Level Up unbedingt einbauen – ganz wichtig. Multiclass, also mehrere Klassen
 hinzufügen – ganz, ganz wichtig. Bei Klasse wie bei D&D Beyond eine eigene Seite für Zauber. Wenn man Geschichte hat,
 darf Geschichte nicht nochmal wählbar sein. Schönere, ruhigere Animationen, Polishing.“ Es gelten weiter: Entscheidung 3
-(Aufstieg nur nach Freigabe), 7 (TP beim Aufstieg immer würfeln), 2 (beide ändern alles), „nie einschränken, nur
+(Aufstieg nur nach Freigabe), 7 (TP beim Aufstieg würfeln oder fester Wert), 2 (beide ändern alles), „nie einschränken, nur
 Hinweise“ (Voraussetzungen, zu viele Zauber, Doppel). 5E-2024-Regelwissen fest im Code (Tabelle der Zauberplätze für
 Klassenkombinationen, Rundung, Mindestwert 13); Inhalte (Klassen, Zauber, Übungen bei Klassenkombination) aus seinem
 Regelwerk. Vorbild D&D Beyond nur für Abläufe, eigene Worte und Gestaltung.

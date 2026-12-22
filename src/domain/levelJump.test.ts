@@ -15,6 +15,7 @@ import {
   allocRows,
   buildLevelRange,
   hpExtraLines,
+  hpFixedAllChanges,
   hpRollAllChanges,
   hpRows,
   jumpAlloc,
@@ -317,6 +318,15 @@ describe('Trefferpunkte (hpRows, hpRollAllChanges, missingHpLevels)', () => {
     // Stufe 1 und Unbekanntes werden übergangen.
     expect(hpRollAllChanges(rules, e, [1, 9], () => 0.5)).toEqual({});
     expect(missingHpLevels(apply(e, ch))).toEqual([]);
+  });
+
+  it('fester Wert statt Wurf: W10 6, W6 4 – danach weiter änderbar, Stufe 1 bleibt', () => {
+    let e = hero(K, 7);
+    e = apply(e, levelJumpChanges(e, 1, [{ cls: K, count: 2 }, { cls: R, count: 1 }], 7));
+    const ch = hpFixedAllChanges(rules, e, [4, 1, 2, 3, 9]);
+    expect(ch).toEqual({ [B.level(2)]: { cls: K, hp: 6 }, [B.level(3)]: { cls: K, hp: 6 }, [B.level(4)]: { cls: R, hp: 4 } });
+    e = apply(e, ch, hpRollChanges(e, 3, 9));
+    expect(hpRows(rules, e, 2, 4).map((r) => r.roll)).toEqual([6, 9, 4]);
   });
 
   it('TP je Stufe nennt, woher sie kommen', () => {

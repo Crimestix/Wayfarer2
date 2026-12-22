@@ -37,7 +37,7 @@ import {
 import { switchChanges, switchToChanges, type SwitchKind, type SwitchMemory } from '../../src/domain/switchBack';
 import { characterDerived, hasCharacterRules } from '../../src/domain/campaignRules';
 import { hpRollChanges, withHpFollow } from '../../src/domain/levelUp';
-import { buildLevelRange, hpExtraLines, hpRollAllChanges, hpRows } from '../../src/domain/levelJump';
+import { buildLevelRange, hpExtraLines, hpFixedAllChanges, hpRollAllChanges, hpRows } from '../../src/domain/levelJump';
 import {
   abilityBonusChanges,
   abilityMethodChanges,
@@ -492,6 +492,7 @@ function ClassStep({ d, e, rules, lookup, onChange, onLink, onPicked, onSwitch, 
         <HpList
           rows={hp}
           onRoll={(levels) => write(hpRollAllChanges(lookup, e, levels, Math.random))}
+          onFixed={(levels) => write(hpFixedAllChanges(lookup, e, levels))}
           extra={hpExtraLines(d)}
           onSet={(n, v) => write(hpRollChanges(e, n, v))}
           total={{ total: d.hp.total, level: d.level, current: d.hp.max, onTotal: (max) => write(hpTotalChanges(e, max)) }}
