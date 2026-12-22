@@ -4,9 +4,9 @@
  * - `POST /api/tische` legt einen Tisch an und gibt Kennung, Schlüssel des Spielleiters und Beitrittscode zurück.
  *   Gespeichert werden nur Prüfsummen von Schlüssel und Code. Je Internetanschluss höchstens wenige Tische pro Minute.
  * - `/api/t/<tisch>/…` geht an den Tisch (ein Durable Object):
- *   - `beitreten` (POST {code, name}) – mit dem Einladungscode ein persönlicher Spieler werden. Antwort {player, key,
+ *   - `beitreten` (POST {code, name, versuch?}) – mit dem Einladungscode ein persönlicher Spieler werden. Antwort {player, key,
  *     name}; dauerhaft bleibt nur die Prüfsumme des Schlüssels (im Klartext nur, bis Weltwerk ihn gespeichert hat –
- *     für „Persönlichen Link kopieren“). Gebremst je Internetanschluss, höchstens PLAYER_LIMIT.
+ *     für „Persönlichen Link kopieren“). Mit demselben `versuch` noch einmal: derselbe Spieler (Antwort ging verloren). Gebremst je Internetanschluss, höchstens PLAYER_LIMIT.
  *   - `ws` – Live-Verbindung. Spielleiter: `rolle=sl&k=<Schlüssel>`; Spieler persönlich: `rolle=spieler&p=<Spieler>&
  *     s=<Schlüssel>&geraet=…`; nur „Zeigen“ wie bisher: `rolle=spieler&k=<Code>&geraet=…&name=…`.
  *     Nachrichten der Geräte: `sync`, `push` (Figuren), beim Spielleiter dazu `stored` und `fieldSet`.
@@ -41,6 +41,7 @@ import {
   IMAGE_COUNT_LIMIT,
   IMAGE_LIMIT,
   isImageHash,
+  isJoinAttempt,
   isRulesHash,
   isToken,
   RULES_BLOB_MAX,
@@ -577,6 +578,8 @@ export class Tisch extends DurableObject<Env> {
       const next: CharDoc = { ...doc, owner: id, rev: doc.rev + 1 };
       this.saveChar(next);
       this.spreadChar({ t: 'char', char: next.id, owner: next.owner, rev: next.rev, e: next.e, full: true });
+      // Dem bisherigen Besitzer nur, dass sie jetzt jemand anderem gehört – seine Geräte blenden sie dann aus.
+      this.broadcast({ t: 'char', char: next.id, owner: next.owner, rev: next.rev, e: {}, full: false }, playerTag(doc.owner));
       this.tellGm();
       return json({ ok: true, rev: next.rev });
     }
@@ -613,18 +616,31 @@ export class Tisch extends DurableObject<Env> {
 
   /** Mit dem Einladungscode ein persönlicher Spieler werden. Gespeichert wird nur die Prüfsumme des Schlüssels. */
   private async join(request: Request, meta: Meta): Promise<Response> {
-    const body = (await request.json().catch(() => null)) as { code?: unknown; name?: unknown } | null;
+    const body = (await request.json().catch(() => null)) as { code?: unknown; name?: unknown; versuch?: unknown } | null;
     const code = typeof body?.code === 'string' ? body.code : null;
     if (!isToken(code, 6, 40) || (await sha256(code)) !== meta.codeHash) return json({ fehler: 'Der Einladungslink stimmt nicht (mehr).' }, 403);
     const name = cleanPlayerName(body?.name);
     if (!name) return json({ fehler: 'Bitte einen Namen eingeben.' }, 400);
+    // Der Schlüssel folgt aus dem Geheimnis des Beitritts: Kommt dieselbe Anfrage noch einmal (die Antwort ging unterwegs
+    // verloren), findet sich der Spieler über die Prüfsumme wieder – ohne zweiten Platz und ohne eigene Spalte.
+    const attempt = typeof body?.versuch === 'string' && isJoinAttempt(body.versuch) ? body.versuch : null;
+    const key = attempt ? (await sha256(`beitritt:${attempt}`)).slice(0, 40) : token(40);
+    const keyHash = await sha256(key);
+    const again = attempt ? this.sql.exec<{ id: string; name: string }>('SELECT id, name FROM spieler WHERE schluessel = ?', keyHash).toArray()[0] : undefined;
+    if (again) {
+      if (again.name !== name) {
+        this.sql.exec('UPDATE spieler SET name = ? WHERE id = ?', name, again.id);
+        this.tellGm();
+      }
+      const out: JoinReply = { player: again.id, key, name };
+      return json(out);
+    }
     const count = this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM spieler').one().n;
     if (!mayAddPlayer(count)) return json({ fehler: 'Am Tisch ist kein Platz für weitere Spieler. Frag deinen Spielleiter.' }, 409);
     const player = token(12);
-    const key = token(40);
     const now = Date.now();
     // Der Schlüssel bleibt im Klartext nur, bis Weltwerk ihn gespeichert hat (für „Persönlichen Link kopieren“).
-    this.sql.exec('INSERT INTO spieler (id, name, schluessel, erstellt, gesehen, gesperrt, offen) VALUES (?, ?, ?, ?, ?, 0, ?)', player, name, await sha256(key), now, now, key);
+    this.sql.exec('INSERT INTO spieler (id, name, schluessel, erstellt, gesehen, gesperrt, offen) VALUES (?, ?, ?, ?, ?, 0, ?)', player, name, keyHash, now, now, key);
     await this.touch();
     this.tellGm();
     const out: JoinReply = { player, key, name };

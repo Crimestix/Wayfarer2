@@ -17,7 +17,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   ARTISAN_TOOLS, CLS, DAMAGE, DRAGON_ANCESTRY, FEATS, FEATURES, FEAT_PARAM_CLASS, ITEM_ALIASES, LINEAGES, MASTERY_COUNT, MULTICLASS,
-  OPTION_EFFECTS, OPTION_FEATURES, PARAGRAPH_OPTIONS, PARAGRAPH_TRAITS, SKILLS, SRC, TABLE_SPELL_OPTIONS, TEMPLATE_RULES, TRAITS,
+  MAGICAL_SECRETS, OPTION_EFFECTS, OPTION_FEATURES, PARAGRAPH_OPTIONS, PARAGRAPH_TRAITS, SKILLS, SRC, TABLE_SPELL_OPTIONS, TEMPLATE_RULES, TRAITS,
 } from './regelbausteine-daten.mjs';
 
 export const FORMAT = 2;
@@ -318,6 +318,8 @@ function headingOptions(body) {
     const next = body[i + 1];
     const pre = next?.type === 'p' ? plain(next.c).trim() : '';
     if (/^Voraussetzung/.test(pre)) o.text = pre;
+    // „Kann wiederholt werden: Du kannst diese Anrufung mehr als einmal erhalten.“
+    for (let j = i + 1; j < body.length && body[j].type !== 'h'; j++) if (body[j].type === 'p' && /\bmehr als einmal erhalten\b/.test(plain(body[j].c))) o.repeatable = true;
     out.push(o);
   }
   return out;
@@ -353,7 +355,7 @@ function featureRule(f, c, sub) {
   }
   if ((last === 'spellcasting' || last === 'pact-magic') && !sub && c.spellcasting) {
     if (cols.has('cantrips')) rule.choices.push({ id: 'cantrips', label: 'Zaubertricks', count: { column: 'cantrips' }, from: { from: 'spells', minLevel: 0, maxLevel: 0, mode: 'known' } });
-    if (cols.has('prepared')) rule.choices.push({ id: 'prepared', label: 'Vorbereitete Zauber', count: { column: 'prepared' }, from: { from: 'spells', minLevel: 1, maxLevel: maxSpellLevel(c), mode: 'prepared' } });
+    if (cols.has('prepared')) rule.choices.push({ id: 'prepared', label: 'Vorbereitete Zauber', count: { column: 'prepared' }, from: { from: 'spells', minLevel: 1, maxLevel: maxSpellLevel(c), mode: 'prepared', ...(MAGICAL_SECRETS[c.id.split(':')[2]] ?? {}) } });
     if (cols.has('spellbook')) rule.choices.push({ id: 'spellbook', label: 'Zauberbuch', count: { column: 'spellbook' }, from: { from: 'spells', minLevel: 1, maxLevel: maxSpellLevel(c), mode: 'known' } });
   }
   const opt = OPTION_FEATURES[key];
@@ -372,7 +374,15 @@ function featureRule(f, c, sub) {
     rule.choices.push({ id: opt.id, label: opt.label, count: opt.count, from: { from: 'list', options } });
   }
   const par = PARAGRAPH_OPTIONS[key];
-  if (par) rule.choices.push({ id: par.id, label: par.label, count: 1, from: { from: 'list', options: paragraphOptions(f.body, f.id) } });
+  if (par) {
+    const options = paragraphOptions(f.body, f.id);
+    for (const [oid, effects] of Object.entries(par.effects ?? {})) {
+      const o = options.find((x) => x.id === oid);
+      if (o) o.effects = effects.map((e) => ({ ...e }));
+      else note(f.id, `Möglichkeit ${oid} fehlt`);
+    }
+    rule.choices.push({ id: par.id, label: par.label, count: 1, from: { from: 'list', options } });
+  }
   const tab = TABLE_SPELL_OPTIONS[key];
   if (tab) {
     const options = f.body
@@ -397,10 +407,9 @@ function featureRule(f, c, sub) {
       const m = typeof v === 'string' ? /^\+\s*(\d+(?:,\d+)?)\s*m$/.exec(v.trim()) : null;
       if (!m) continue;
       const total = Number(m[1].replace(',', '.'));
-      if (total > prev) rule.effects.push({ t: 'speed', mode: 'walk', meters: Math.round((total - prev) * 10) / 10, op: 'add', ...(r.level > f.levels[0] ? { level: r.level } : {}) });
+      if (total > prev) rule.effects.push({ t: 'speedUnarmored', meters: Math.round((total - prev) * 10) / 10, armor: 'none', ...(r.level > f.levels[0] ? { level: r.level } : {}) });
       prev = total;
     }
-    rule.effects.push({ t: 'note', text: 'Gilt nur ohne Rüstung und Schild.' });
   }
   return rule;
 }
@@ -443,19 +452,21 @@ function speciesRules(s) {
       const table = trait.body.find((b) => b.type === 'table');
       const options = (table?.rows ?? []).map((row) => {
         const label = plain(row[0]).trim();
-        const effects = [...(lin.rows[label] ?? [])];
+        // Alle Zauber der Abstammung nutzen das dort gewählte Attribut.
+        const id = optionSlug(label);
+        const abilityChoice = `${id}-ability`;
+        const effects = [...(lin.rows[label] ?? []), ...(lin.also ?? []).map((slug) => ({ t: 'spell', spell: `${SRC}:spells:${slug}`, mode: 'known', abilityChoice }))];
         if (!lin.rows[label]) note(key, `Abstammung „${label}“ ohne Angaben`);
-        refsIn(row[1]).forEach((spell) => effects.push({ t: 'spell', spell, mode: 'known' }));
+        refsIn(row[1]).forEach((spell) => effects.push({ t: 'spell', spell, mode: 'known', abilityChoice }));
         [3, 5].forEach((level, i) =>
           refsIn(row[2 + i]).forEach((spell) => {
             // `free`: einmal je Langer Rast ohne Zauberplatz (eigene Nutzung je Stufe).
-            if (!lin.free) return effects.push({ t: 'spell', spell, mode: 'prepared', level });
+            if (!lin.free) return effects.push({ t: 'spell', spell, mode: 'prepared', level, abilityChoice });
             const use = `${lin.id}-${level}`;
-            effects.push({ t: 'spell', spell, mode: 'prepared', level, uses: use }, { t: 'uses', id: use, label: `Ohne Zauberplatz (${level}. Stufe)`, count: 1, rest: 'long', level });
+            effects.push({ t: 'spell', spell, mode: 'prepared', level, uses: use, abilityChoice }, { t: 'uses', id: use, label: `Ohne Zauberplatz (${level}. Stufe)`, count: 1, rest: 'long', level });
           }),
         );
-        const id = optionSlug(label);
-        return { id, label, effects, choices: [{ id: `${id}-ability`, label: 'Zauberattribut', count: 1, from: { from: 'list', options: [{ id: 'int', label: 'Intelligenz', effects: [] }, { id: 'wis', label: 'Weisheit', effects: [] }, { id: 'cha', label: 'Charisma', effects: [] }] } }] };
+        return { id, label, effects, choices: [{ id: abilityChoice, label: 'Zauberattribut', count: 1, from: { from: 'list', options: [{ id: 'int', label: 'Intelligenz', effects: [] }, { id: 'wis', label: 'Weisheit', effects: [] }, { id: 'cha', label: 'Charisma', effects: [] }] } }] };
       });
       rule.choices.push({ id: lin.id, label: trait.name, count: 1, from: { from: 'list', options } });
     }

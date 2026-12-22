@@ -7,12 +7,12 @@
  */
 import '@fontsource-variable/inter';
 import './styles.css';
-import { StrictMode, useRef, useState } from 'react';
+import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Invite } from '../src/domain/playerSession';
 import { Join, PasteInvite } from './screens/Join';
 import { Table } from './screens/Table';
-import { adoptInvite, forgetInvite, pickInvite, setHomeHint, startInvite } from './session';
+import { adoptInvite, forgetInvite, openedInvite, pickInvite, setHomeHint, startInvite } from './session';
 
 function App() {
   const [boot] = useState(startInvite);
@@ -21,6 +21,19 @@ function App() {
   const fallback = useRef(boot.fallback);
   // Geöffneter Einladungslink, falls das Gerät stattdessen einen gemerkten Spieler nahm, der nicht mehr gilt.
   const codeFallback = useRef(boot.codeFallback);
+
+  // Ein anderer Link im selben Reiter: Es ändert sich nur der Teil hinter „#“, der Browser lädt nicht neu.
+  useEffect(() => {
+    const opened = () => {
+      const next = openedInvite();
+      if (!next) return;
+      fallback.current = next.fallback;
+      codeFallback.current = next.codeFallback;
+      setInvite(next.invite);
+    };
+    window.addEventListener('hashchange', opened);
+    return () => window.removeEventListener('hashchange', opened);
+  }, []);
 
   const take = (i: Invite) => setInvite(pickInvite(i));
 

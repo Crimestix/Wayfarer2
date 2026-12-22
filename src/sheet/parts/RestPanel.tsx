@@ -2,10 +2,12 @@
  * Rasten (Vorbild, Regeln SRD 5.2.1). Kurze Rast: Trefferwürfel je Klasse ausgeben (Kästchen, „W10+2“), in der App
  * würfeln oder das echte Ergebnis eintragen, Vorschau der Heilung, dazu was mit der Kurzen Rast zurückkommt; erst
  * „Kurze Rast beenden“ schreibt. Lange Rast: Vorschau, was zurückgesetzt wird (TP, alle Trefferwürfel, Plätze,
- * Nutzungen, temporäre TP, Todesrettungswürfe, Erschöpfung −1), dann bestätigen.
+ * Nutzungen, temporäre TP, Todesrettungswürfe, Erschöpfung −1), dann bestätigen. Ladungen mit eigenem Rückgewinn
+ * („1W6+1“) sind beim Öffnen schon gewürfelt und bleiben änderbar.
  */
 import { useState } from 'react';
-import { longRestChanges, restHpHint, rollDice, shortRestChanges } from '../../domain/sheetPlay';
+import { parseAmount } from '../../domain/sheet';
+import { longRestChanges, restHpHint, rollDice, rollRegains, shortRestChanges, type RegainRoll } from '../../domain/sheetPlay';
 import { abilityMod, hitDiceRows, hitDieText, longRestPreview, readRolls, shortRestPreview, shortRestPreviewHeal, type HitDiceRow } from '../../domain/sheetTop';
 import { Boxes } from './common';
 import { Panel } from './Panel';
@@ -22,6 +24,44 @@ export function RestPanel({ s, req }: PanelProps<'rest'>) {
 
 const classTitle = (s: SheetCtx) => (page: string): string => s.derived?.play?.classes.find((c) => c.page === page)?.title ?? s.rules?.page(page)?.title ?? '';
 
+/** Rückgewonnene Ladungen: einmal beim Öffnen gewürfelt; ein echter Wurf lässt sich eintragen. */
+function useRegains(s: SheetCtx, rest: 'short' | 'long') {
+  const [rows] = useState<RegainRoll[]>(() => rollRegains(s.play, rest, s.rand));
+  const [text, setText] = useState<Record<string, string>>(() => Object.fromEntries(rows.map((r) => [r.path, String(r.amount)])));
+  const regained: Record<string, number> = Object.fromEntries(rows.map((r) => [r.path, parseAmount(text[r.path] ?? '') ?? 0]));
+  const fields =
+    rows.length > 0 ? (
+      <>
+        {rows.map((r) => (
+          <label key={r.path} className="cs-rest-spend">
+            <span>
+              {r.label}: {r.regain} Ladungen zurück
+            </span>
+            <input
+              className="cs-field cs-num cs-rest-roll"
+              type="text"
+              inputMode="numeric"
+              enterKeyHint="done"
+              autoComplete="off"
+              aria-label={`${r.label}: Ladungen zurück`}
+              title={r.text}
+              readOnly={s.readOnly}
+              value={text[r.path] ?? ''}
+              onChange={(e) => setText({ ...text, [r.path]: e.target.value })}
+            />
+          </label>
+        ))}
+      </>
+    ) : null;
+  return { regained, fields };
+}
+
+/** „Konzentration auf … endet“ – nur, wenn diese Rast sie beendet. */
+function ConcentrationEnds({ s, long }: { s: SheetCtx; long: boolean }) {
+  const now = s.play.concentration;
+  return now && (long || !now.long) ? <p className="cs-rest-hint">Die Konzentration auf {now.title} endet.</p> : null;
+}
+
 function ShortRest({ s }: { s: SheetCtx }) {
   const { m, play, readOnly } = s;
   const con = abilityMod(m, 'con');
@@ -32,11 +72,14 @@ function ShortRest({ s }: { s: SheetCtx }) {
   const all = rows.flatMap(rollsOf);
   const pre = shortRestPreviewHeal(all, con, m.hp);
   const back = shortRestPreview(play, m.inspiration);
+  const { regained, fields: regainFields } = useRegains(s, 'short');
 
+  const dieRoll = (r: HitDiceRow): string => String(rollDice({ dice: [{ count: 1, sides: r.die }], bonus: 0 }, s.rand).total);
+  // „+“ würfelt gleich; das Ergebnis bleibt änderbar (echter Würfel am Tisch).
   const setCount = (r: HitDiceRow, n: number) => {
     const cur = spend[r.classPage] ?? [];
     const next = Math.max(0, Math.min(r.left, n));
-    setSpend({ ...spend, [r.classPage]: next > cur.length ? [...cur, ...Array.from({ length: next - cur.length }, () => '')] : cur.slice(0, next) });
+    setSpend({ ...spend, [r.classPage]: next > cur.length ? [...cur, ...Array.from({ length: next - cur.length }, () => dieRoll(r))] : cur.slice(0, next) });
   };
   const setRoll = (r: HitDiceRow, i: number, raw: string) => {
     const cur = [...(spend[r.classPage] ?? [])];
@@ -45,16 +88,16 @@ function ShortRest({ s }: { s: SheetCtx }) {
   };
   const rollAll = (r: HitDiceRow) => {
     const cur = spend[r.classPage] ?? [];
-    setSpend({ ...spend, [r.classPage]: cur.map((x) => (x.trim() ? x : String(rollDice({ dice: [{ count: 1, sides: r.die }], bonus: 0 }, s.rand).total))) });
+    setSpend({ ...spend, [r.classPage]: cur.map((x) => (x.trim() ? x : dieRoll(r))) });
   };
   const finish = () => {
-    s.commit(shortRestChanges({ hp: m.hp, conMod: con, spend: rows.map((r) => ({ classPage: r.classPage, rolls: rollsOf(r) })), play, death: { ok: m.deathOk, fail: m.deathFail, stable: m.stable }, inspired: m.inspiration }));
+    s.commit(shortRestChanges({ hp: m.hp, conMod: con, spend: rows.map((r) => ({ classPage: r.classPage, rolls: rollsOf(r) })), play, death: { ok: m.deathOk, fail: m.deathFail, stable: m.stable }, inspired: m.inspiration, regained }));
     s.close();
   };
 
   return (
     <div className="cs-rest">
-      <p className="cs-muted">Trefferwürfel ausgeben: je Würfel Wurf + Konstitution (mindestens 1) TP zurück.</p>
+      <p className="cs-muted">Trefferwürfel ausgeben: je Würfel Wurf + Konstitution (mindestens 1) TP zurück. „+“ würfelt; einen echten Wurf trägst du darüber ein.</p>
       {restHpHint(m.hp) && <p className="cs-rest-hint">{restHpHint(m.hp)}</p>}
       {rows.length === 0 && <p className="cs-muted">Keine Trefferwürfel bekannt – im Bogen „Trefferwürfel“ eintragen (z. B. „3W10“).</p>}
       {rows.map((r) => {
@@ -79,7 +122,7 @@ function ShortRest({ s }: { s: SheetCtx }) {
                 <button type="button" className="cs-icon" aria-label="einen mehr" disabled={fields.length >= r.left} onClick={() => setCount(r, fields.length + 1)}>
                   +
                 </button>
-                {fields.length > 0 && (
+                {fields.some((x) => !x.trim()) && (
                   <button type="button" className="cs-btn" onClick={() => rollAll(r)}>
                     Würfeln
                   </button>
@@ -131,6 +174,8 @@ function ShortRest({ s }: { s: SheetCtx }) {
           </ul>
         </>
       )}
+      {regainFields}
+      <ConcentrationEnds s={s} long={false} />
 
       {!readOnly && (
         <button type="button" className="cs-btn cs-rest-go" onClick={finish}>
@@ -142,8 +187,10 @@ function ShortRest({ s }: { s: SheetCtx }) {
 }
 
 function LongRest({ s }: { s: SheetCtx }) {
-  const changes = longRestChanges({ hp: s.m.hp, play: s.play, entries: s.entries });
-  const list = longRestPreview(changes, s.m.hp, s.play);
+  const { regained, fields } = useRegains(s, 'long');
+  const changes = longRestChanges({ hp: s.m.hp, play: s.play, entries: s.entries, regained });
+  // Gewürfelte Ladungen stehen als eigene, änderbare Zeile darunter – nicht noch einmal in der Liste.
+  const list = longRestPreview(Object.fromEntries(Object.entries(changes).filter(([path]) => !(path in regained))), s.m.hp, s.play);
   return (
     <div className="cs-rest">
       {restHpHint(s.m.hp) && <p className="cs-rest-hint">{restHpHint(s.m.hp)}</p>}
@@ -155,8 +202,10 @@ function LongRest({ s }: { s: SheetCtx }) {
           ))}
         </ul>
       ) : (
-        <p>Nichts zurückzusetzen – alles ist voll.</p>
+        !fields && <p>Nichts zurückzusetzen – alles ist voll.</p>
       )}
+      {fields}
+      <ConcentrationEnds s={s} long />
       {!s.readOnly && (
         <button
           type="button"

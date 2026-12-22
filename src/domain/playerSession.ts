@@ -1,7 +1,7 @@
 /**
  * Spieler-App: Einladungslink lesen und Adressen beim Dienst bilden. Rein, ohne Browser – die App (spieler/) ruft das.
  */
-import { CLOSE_DISSOLVED, CLOSE_REMOVED, isToken, type JoinReply } from './playerProtocol';
+import { CLOSE_DISSOLVED, CLOSE_REMOVED, isJoinAttempt, isToken, type JoinReply } from './playerProtocol';
 
 export interface PlayerSession {
   table: string;
@@ -34,6 +34,20 @@ export function playerImageUrl(s: PlayerSession, hash: string): string {
 export function reconnectDelay(attempt: number): number {
   return Math.min(20_000, 1000 * 2 ** Math.max(0, attempt));
 }
+
+/** So lange auf eine Bestätigung des Dienstes warten, bevor der Ausgang noch einmal hinausgeht: 5 s, 10 s … höchstens 30 s. */
+export function resendDelay(attempt: number): number {
+  return Math.min(30_000, 5000 * 2 ** Math.max(0, attempt));
+}
+
+/** Nächster Versuch, das Regelwerk zu laden: 4 s, 8 s … höchstens 2 Minuten. */
+export function rulesRetryDelay(attempt: number): number {
+  return Math.min(120_000, 4000 * 2 ** Math.max(0, attempt));
+}
+
+/** Frist für kurze Anfragen und für den Aufbau der Live-Verbindung (Funkloch: es kommt gar keine Antwort). */
+export const CHECK_MS = 8_000;
+export const OPEN_MS = 10_000;
 
 /** Ein eingefügter Einladungslink (ganze Adresse, wie der Spielleiter sie schickt). */
 export function parseInviteLink(text: string): PlayerSession | null {
@@ -125,6 +139,17 @@ export function chooseStartInvite(fromLink: Invite | null, remembered: Invite | 
 type PlayerInvite = Extract<Invite, { kind: 'player' }>;
 
 /**
+ * In der offenen App wurde ein anderer Link geöffnet (nur der Teil hinter „#“ ändert sich, der Browser lädt nicht neu).
+ * Anders als beim Start gilt ein persönlicher Link hier immer – er wurde gerade ausdrücklich geöffnet; der bisherige
+ * Schlüssel desselben Spielers bleibt als Rückfall. Ein Einladungslink nimmt wie immer den bekannten Spieler.
+ */
+export function chooseOpenedInvite(opened: Invite, remembered: Invite | null): { invite: Invite; fallback: PlayerInvite | null; codeFallback: Extract<Invite, { kind: 'code' }> | null } {
+  const invite = chooseInvite(opened, remembered) ?? opened;
+  const same = invite.kind === 'player' && remembered?.kind === 'player' && remembered.table === invite.table && remembered.player === invite.player;
+  return { invite, fallback: same && remembered.key !== invite.key ? remembered : null, codeFallback: codeFallbackOf(opened, invite) };
+}
+
+/**
  * Ein Einladungslink wurde geöffnet, das Gerät nahm aber den gemerkten Spieler desselben Tisches (chooseInvite). Gilt
  * dieser nicht mehr (vom Tisch genommen, gesperrt), soll der Einladungslink zum Beitreten führen statt in die Sackgasse
  * „Dein persönlicher Link gilt nicht mehr“. Liefert den Einladungslink, auf den dann zurückgegriffen wird.
@@ -176,13 +201,30 @@ export function reviveInvite(raw: unknown): Invite | null {
   return isToken(r['code'] as string | null | undefined, 6, 40) ? { kind: 'code', table: t, code: r['code'] as string } : null;
 }
 
-/** Beitreten: `POST /api/t/<tisch>/beitreten` mit {code, name}. */
+/** Beitreten: `POST /api/t/<tisch>/beitreten` mit {code, name, versuch} (siehe joinBody). */
 export function joinUrl(origin: string, table: string): string {
   return `${origin}/api/t/${table}/beitreten`;
 }
 
-export function joinBody(code: string, name: string): string {
-  return JSON.stringify({ code, name });
+/**
+ * `attempt`: zufälliges Geheimnis dieses Beitritts. Ging die Antwort verloren, ergibt dieselbe Kennung beim zweiten Mal
+ * denselben Spieler. Ältere Dienste überlesen sie.
+ */
+export function joinBody(code: string, name: string, attempt?: string): string {
+  return JSON.stringify(attempt ? { code, name, versuch: attempt } : { code, name });
+}
+
+/** Ein angefangener Beitritt gilt so lange als derselbe; danach sitzt vielleicht jemand anderes am Gerät. */
+export const JOIN_ATTEMPT_MS = 60 * 60 * 1000;
+
+/** Gemerkte Kennung eines angefangenen Beitritts zu diesem Tisch; null = keine (oder zu alt). */
+export function reviveJoinAttempt(raw: unknown, table: string, now: number): string | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const id = r['id'];
+  const at = r['at'];
+  if (r['table'] !== table || typeof id !== 'string' || !isJoinAttempt(id) || typeof at !== 'number') return null;
+  return now - at >= 0 && now - at < JOIN_ATTEMPT_MS ? id : null;
 }
 
 /** Antwort auf „beitreten“ lesen; Unbrauchbares ergibt null. */

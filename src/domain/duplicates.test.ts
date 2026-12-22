@@ -25,13 +25,13 @@ const SKILLS = B.choice(RUNENSCHREIBER, 'skills', 1);
 const slot = (d: Derived, path: string, n: number, id: string) => slotOptions(d, at(d, path), n, rules).find((s) => s.option.id === id);
 
 describe('Art einer Wahl', () => {
-  it('Fertigkeiten, Expertise, Sprachen, Werkzeuge, Waffen (ohne Meisterschaft), Zauber, Talente', () => {
+  it('Fertigkeiten, Expertise, Sprachen, Werkzeuge, Waffen, Meisterschaften, Zauber, Talente', () => {
     expect(duplicateKind({ id: 'a', label: '', count: 1, from: { from: 'skills' } })).toBe('skill');
     expect(duplicateKind({ id: 'a', label: '', count: 1, from: { from: 'skills', expertise: true } })).toBe('expertise');
     expect(duplicateKind({ id: 'a', label: '', count: 1, from: { from: 'languages' } })).toBe('language');
     expect(duplicateKind({ id: 'a', label: '', count: 1, from: { from: 'tools' } })).toBe('tool');
     expect(duplicateKind({ id: 'a', label: '', count: 1, from: { from: 'weapons' } })).toBe('weapon');
-    expect(duplicateKind({ id: 'a', label: '', count: 1, from: { from: 'weapons', mastery: true } })).toBeNull();
+    expect(duplicateKind({ id: 'a', label: '', count: 1, from: { from: 'weapons', mastery: true } })).toBe('mastery');
     expect(duplicateKind({ id: 'a', label: '', count: 1, from: { from: 'spells', minLevel: 0, maxLevel: 0, mode: 'known' } })).toBe('spell');
     expect(duplicateKind({ id: 'spellbook', label: '', count: 1, from: { from: 'spells', minLevel: 1, maxLevel: 9, mode: 'known' } })).toBeNull();
     expect(duplicateKind({ id: 'a', label: '', count: 1, from: { from: 'pages', variant: 'feat', featCategory: 'general' } })).toBe('feat');

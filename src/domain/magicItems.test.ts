@@ -197,6 +197,14 @@ describe('Ableitung: Gegenstände wirken', () => {
     expect(sheetOf(e).d.items[0]?.hint).toBe('Grundwaffe wählen');
   });
 
+  it('Waffenbonus ohne Grundwaffe im Baustein: die Grundwaffe bleibt wählbar statt ohne Angriff', () => {
+    const RUTE2 = 'tw-rute-der-schlaege';
+    const more = rulesLookup([...FULL_WORLD, item(RUTE2, 'Rute der Schläge', { needs: 'equipped', base: null, choices: [], effects: [{ t: 'itemWeapon', attack: 1, damage: 1 }] })]);
+    const e = apply(guard(), give('r', RUTE2, 'Rute der Schläge', { [P.item('r', 'eq')]: true }));
+    expect(deriveCharacter(more, e).items[0]).toMatchObject({ baseKind: 'weapon', base: null, hint: 'Grundwaffe wählen' });
+    expect(deriveCharacter(more, apply(e, itemBaseChanges('r', 'tw-srd-langklinge'))).items[0]).toMatchObject({ base: 'tw-srd-langklinge', hint: null });
+  });
+
   it('Panzer: RK seiner Grundrüstung + 1, im Inventar mit RK-Angabe', () => {
     const e = apply(guard(), give('p', PANZER, 'Panzer der Probe', { [P.item('p', 'eq')]: true }));
     const s = sheetOf(e);
@@ -239,8 +247,8 @@ describe('Ableitung: Gegenstände wirken', () => {
     // Verbrauch am einen Stab ändert die anderen nicht.
     const used = sheetOf(apply(e, { [`use/${STAB}/charges`]: 2 }));
     expect(used.p.trackers.filter((t) => t.label === 'Ladungen').map((t) => t.used)).toEqual([2, 0, 0]);
-    // Der Zauber aus dem Stab zeigt den Zähler seines Exemplars (eine Zeile je Zauber: die des ersten Stabs).
-    expect(s.d.spells.filter((x) => x.page === 'tw-funkenwurf').map((x) => x.usesId)).toEqual([`${STAB}@s#charges`]);
+    // Der Zauber aus dem Stab zeigt den Zähler seines Exemplars (eine Zeile je Zauber, beide Stäbe zur Wahl).
+    expect(s.d.spells.filter((x) => x.page === 'tw-funkenwurf').map((x) => x.usesId)).toEqual([`${STAB}@s#charges`, `${STAB}@s2#charges`]);
     expect(s.p.spells.levels.flatMap((l) => l.spells).find((x) => x.page === 'tw-funkenwurf')?.uses?.path).toBe(`use/${STAB}/charges`);
   });
 
@@ -265,6 +273,25 @@ describe('Ableitung: Gegenstände wirken', () => {
     const n = (x: string | undefined) => Number((x ?? '').replace('−', '-').replace('+', ''));
     expect(n(save(s, 'str')?.text)).toBe(n(save(base, 'str')?.text) + 1);
     expect(s.d.hints).toContain('Reif der Wacht: weiteres Exemplar von Reif der Wacht – seine Wirkungen gelten nicht doppelt (gleichnamige Wirkungen zählen nur einmal).');
+  });
+
+  it('zwei Spielarten derselben Seite wirken beide, zweimal dieselbe nur einmal', () => {
+    const STEIN = 'tw-stein-der-kreise';
+    const own = rulesLookup([...FULL_WORLD, item(STEIN, 'Stein der Kreise', { needs: 'attuned', base: null, effects: [], choices: [{ id: 'kind', label: 'Art', count: 1, from: { from: 'list', options: [
+      { id: 'v1', label: 'Wall', effects: [{ t: 'acBonus', amount: 1 }] }, { id: 'v2', label: 'Kraft', effects: [{ t: 'ability', ability: 'str', amount: 2, max: 20 }] },
+    ] } }] })]);
+    const stone = (id: string, kind: string) => give(id, STEIN, 'Stein der Kreise', { [P.item(id, 'eq')]: true, [P.item(id, 'att')]: true, [P.itemPick(id, 'kind')]: [kind] });
+    const of = (...all: CharChanges[]) => deriveCharacter(own, apply(guard(), ...all));
+    const none = of();
+    const str = (d: ReturnType<typeof of>) => d.abilities.str.total ?? 0;
+    const ac = (d: ReturnType<typeof of>) => d.values.ac as number;
+    const both = of(stone('a', 'v1'), stone('b', 'v2'));
+    expect([ac(both) - ac(none), str(both) - str(none)]).toEqual([1, 2]);
+    const twice = of(stone('a', 'v2'), stone('b', 'v2'));
+    expect(str(twice) - str(none)).toBe(2);
+    expect(twice.hints.join()).toContain('gelten nicht doppelt');
+    expect(twice.items.map((x) => x.double ?? false)).toEqual([false, true]);
+    expect(both.items.some((x) => x.double)).toBe(false);
   });
 
   it('gleicher Gegenstand über Startausrüstung oder später hinzugefügt: gleiche Ableitung', () => {

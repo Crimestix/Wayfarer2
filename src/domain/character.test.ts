@@ -436,7 +436,7 @@ describe('Rüstungsklasse', () => {
     e = apply(e, { [P.item('k', 'name')]: 'Kettenpanzer', [P.item('k', 'ref')]: 'tw-srd-kettenpanzer', [P.item('k', 'eq')]: true });
     const d = deriveCharacter(rules, e);
     expect(d.values.ac).toBe(16);
-    expect(d.hints).toContain('Kettenpanzer: ohne Übung in Schwere Rüstung.');
+    expect(d.hints).toContain('Kettenpanzer: ohne Übung in Schwere Rüstung – Nachteil auf alle Würfe mit Stärke und Geschicklichkeit, keine Zauber.');
   });
 });
 

@@ -1,7 +1,7 @@
 /**
  * Nachbessern mit den neuen Satzmustern (0.1.27): ergänzt Zustandsimmunität, Bewegung gleich Gehen, Telepathie und
  * gestaffelte Bewegung an eingefügten Merkmalen; Satzreste als Werkzeug-Übung („the …“) werden auf Wunsch ersetzt;
- * eine früher fälschlich dauerhaft gespeicherte Wirkung bekommt nur einen Hinweis. Erfundene Seiten.
+ * eine früher fälschlich dauerhaft gespeicherte Wirkung wird zum Hinweis. Erfundene Seiten.
  */
 import { describe, expect, it } from 'vitest';
 import type { Levels } from './levels';
@@ -45,7 +45,7 @@ function world(): Page[] {
 }
 
 describe('Nachbessern: neue Satzmuster an Merkmalen', () => {
-  it('ergänzt nur, idempotent; die falsche Dauerwirkung bleibt und bekommt einen Hinweis', () => {
+  it('ergänzt, nimmt die falsche Dauerwirkung zurück (als Hinweis), idempotent', () => {
     const pages = world();
     const plan = planRulesRepair(pages, 9);
     const byId = new Map(plan.map((i) => [i.pageId, i]));
@@ -58,11 +58,13 @@ describe('Nachbessern: neue Satzmuster an Merkmalen', () => {
       { t: 'speed', mode: 'walk', meters: 1.5, op: 'add', level: 7 },
       { t: 'speed', mode: 'walk', meters: 1.5, op: 'add', level: 15 },
     ]);
-    // Die gespeicherte Flugbewegung wird nicht entfernt (nie Daten verlieren) – nur genannt.
-    expect(byId.get('f-wing')).toBeUndefined();
+    // Die gespeicherte Flugbewegung steht noch genau so da, wie die frühere Fassung sie las: sie wird zum Hinweis.
+    expect(byId.get('f-wing')!.removed).toEqual([{ t: 'speed', mode: 'fly', meters: 12, op: 'set' }]);
+    expect(ruleOf(byId.get('f-wing')!.page).effects.map((e) => e.t)).toEqual(['uses', 'action', 'note']);
     expect(planTemporaryNotes(pages)).toEqual([{ pageId: 'f-wing', title: 'Foam Wings', effects: [{ t: 'speed', mode: 'fly', meters: 12, op: 'set' }] }]);
     const after = pages.map((p) => byId.get(p.id)?.page ?? p);
     expect(planRulesRepair(after, 10)).toEqual([]);
+    expect(planTemporaryNotes(after)).toEqual([]);
     // Text bleibt Byte für Byte.
     for (const it of plan) {
       const was = pages.find((p) => p.id === it.pageId)!;

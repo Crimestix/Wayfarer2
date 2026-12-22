@@ -1,8 +1,9 @@
 /**
  * „Eingefügte Talente nachbessern“: früher per „Aus Text übernehmen“ eingefügte Talentseiten bekommen, was die
  * Erkennung heute aus ihrem eigenen Seitentext liest (TP je Stufe, Attribut mit Rettungswurf-Übung, Schadensart,
- * Waffenmeisterschaft, Werkzeugwahl, feste und gewählte Zauber …). Rein additiv: vorhandene Wahlen und Wirkungen
- * bleiben, wie sie sind (auch alles, was der Spielleiter selbst geändert hat); nur Fehlendes kommt dazu, und an einer
+ * Waffenmeisterschaft, Werkzeugwahl, feste und gewählte Zauber …). Vorhandene Wahlen und Wirkungen bleiben, wie sie
+ * sind (auch alles, was der Spielleiter selbst geändert hat) – zurückgenommen wird nur, was eine frühere Fassung falsch
+ * las und seither unverändert dasteht (pasteRetract). Fehlendes kommt dazu, und an einer
  * vorhandenen Wahl mit gleicher Kennung und gleicher Quelle nur neue, bisher fehlende Zusatzangaben (z. B.
  * „mit Rettungswurf-Übung“). Kennungen vorhandener Wahlen ändern sich nie – gespeicherte Wahlen der Figuren bleiben
  * gültig. SRD-Seiten sind ausgenommen (dafür gibt es „Regelbausteine nachtragen“). Ein zweiter Lauf findet nichts mehr.
@@ -13,8 +14,10 @@ import { detectLanguage } from './pasteParse';
 import { blockSources } from './blocks';
 import { srdFieldId } from './srdFormat';
 import { inferRules, pastedItemRule } from './pasteRules';
+import { retractOutdated } from './pasteRetract';
+import { withoutGone } from './ruleGone';
 import { EFFECT_NAMES, ITEM_BASE_KINDS, ITEM_NEEDS, reviveRuleBlockData, type Choice, type ChoiceFrom, type Effect, type RuleBlock, type RuleBlockData } from './ruleBlocks';
-import type { HeadingLevel, PasteBlock, PasteInline } from './pasteTypes';
+import type { HeadingLevel, InferredRule, PasteBlock, PasteInline } from './pasteTypes';
 import type { DocNode, Page } from './types';
 
 // ---------------------------------------------------------------- Seite → Gliederung
@@ -92,7 +95,7 @@ const EXTRA_KEYS: Partial<Record<ChoiceFrom['from'], string[]>> = {
   abilities: ['saveProf'],
   // „Übung, schon geübt: Expertise“ (seit 0.1.27): an der alten Expertisewahl gleicher Kennung – gespeicherte Wahlen bleiben.
   skills: ['profOrExpertise'],
-  spells: ['anyClass', 'schools', 'ritual', 'uses', 'abilityChoice'],
+  spells: ['anyClass', 'schools', 'ritual', 'uses', 'abilityChoice', 'alsoClasses', 'alsoFrom', 'always', 'owned'],
 };
 const SPELL_EXTRA = ['abilityChoice', 'uses'];
 
@@ -161,6 +164,21 @@ export function effectSlot(e: Effect): string | null {
       return `rollFloor|${e.on}|${[...(e.ids ?? [])].sort().join(',')}${at}`;
     case 'saveBonusAbility':
       return `saveBonusAbility|${e.saves === 'all' ? 'all' : [...e.saves].sort().join(',')}${at}`;
+    case 'extraDamage':
+      return `extraDamage|${e.on}|${e.label ?? ''}${at}`;
+    case 'spellBonus':
+      return `spellBonus|${e.to}|${e.cantrips === true}|${e.school ?? ''}|${e.choice ?? ''}${at}`;
+    case 'spellCast':
+      return `spellCast|${e.spell ?? ''}|${e.choice ?? ''}${at}`;
+    case 'speedUnarmored':
+      return `speedUnarmored|${e.armor}${at}`;
+    case 'senseAdd':
+      return `senseAdd|${e.sense}${at}`;
+    case 'attackStyle':
+    case 'critRange':
+    case 'damageFloor':
+    case 'attunement':
+    case 'weaponTraits':
     case 'acBase':
     case 'saveDc':
     case 'initiative':
@@ -174,7 +192,8 @@ export function effectSlot(e: Effect): string | null {
   }
 }
 
-export function mergeRuleAdditive(old: RuleBlock, fresh: RuleBlock): RuleMerge | null {
+export function mergeRuleAdditive(old: RuleBlock, read: RuleBlock): RuleMerge | null {
+  const fresh = withoutGone(read, old);
   const rule: RuleBlock = { ...old, choices: old.choices.map((c) => ({ ...c, from: { ...c.from } as ChoiceFrom })), effects: old.effects.map((e) => ({ ...e })) };
   const added: RuleMerge['added'] = { choices: [], effects: [], extended: [] };
   const allIds = new Set(rule.choices.map((c) => c.id));
@@ -245,6 +264,8 @@ export interface PasteRefreshItem {
   /** Die Seite danach (nur der Talent-Baustein ist ergänzt, Text und alles andere Byte für Byte gleich). */
   page: Page;
   added: RuleMerge['added'];
+  /** Zurückgenommen: Wirkungen, die eine frühere Fassung falsch las und die unverändert dastanden (fehlt = keine). */
+  removed?: Effect[];
   /** Übungen, die nach Satzresten aussehen („three different … of your choice“) – nur genannt, nie entfernt. */
   suspicious: string[];
   /** Seite, ohne deren Ergänzung dieser Vorschlag nicht stimmt (wird sie abgewählt, fällt er mit weg). */
@@ -328,8 +349,16 @@ function replaceBlock(nodes: readonly DocNode[], id: string, data: RuleBlockData
   });
 }
 
+/** Ergänztes samt dem, was an die Stelle von Zurückgenommenem kam (Vorschau). */
+export const withRetraction = (added: RuleMerge['added'], back: { added: Effect[]; choices: Choice[] } | null): RuleMerge['added'] =>
+  back ? { choices: [...back.choices, ...added.choices], effects: [...back.added, ...added.effects], extended: added.extended } : added;
+
 /** Neu erkannter Talent-Baustein aus dem Seitentext; null = der Text ergibt kein Talent. */
 export function featRuleFromPage(page: Page, pages: readonly Page[]): RuleBlock | null {
+  return featFromPage(page, pages)?.rule ?? null;
+}
+
+function featFromPage(page: Page, pages: readonly Page[]): InferredRule | null {
   const blocks = docToPasteBlocks(page.content.content ?? []);
   if (!blocks.length) return null;
   const text = blocks.map((b) => (b.type === 'p' || b.type === 'h' ? plain(b.c) : '')).join(' ');
@@ -337,8 +366,8 @@ export function featRuleFromPage(page: Page, pages: readonly Page[]): RuleBlock 
   const [first] = pasteEntries({ source: 'html', lang, langSure: 'sure', blocks: [{ type: 'h', level: 1, c: [{ text: page.title }] }, ...blocks], hints: [] });
   if (!first) return null;
   const entry = first.kind === 'feat' ? first : retypeEntry(first, 'feat');
-  const head = inferRules(entry, pages).head?.rule;
-  return head && head.variant === 'feat' ? head : null;
+  const head = inferRules(entry, pages).head;
+  return head?.rule.variant === 'feat' ? head : null;
 }
 
 /**
@@ -352,12 +381,15 @@ export function planPasteRefresh(pages: readonly Page[], now: number, opts: { re
     const nodes = p.content.content ?? [];
     const block = featBlockOf(nodes, `${p.id}-rule`);
     if (!block) continue;
-    const fresh = featRuleFromPage(p, pages);
-    if (!fresh) continue;
+    const found = featFromPage(p, pages);
+    if (!found) continue;
+    const fresh = withoutGone(found.rule, block.rule);
+    const back = retractOutdated(block.rule, fresh, found.outdated ?? [], p.title);
+    const stored = back?.rule ?? block.rule;
     const suspicious = block.rule.effects.flatMap((e) => (e.t === 'prof' ? e.ids.filter(isSuspicious) : []));
     // Satzreste als Übung nur auf ausdrücklichen Wunsch entfernen (der Spielleiter hakt es an) – vor dem Ergänzen,
     // damit das saubere Gegenstück („the Poisoner's Kit“ → Giftmischerausrüstung) seinen Platz bekommt.
-    const base = opts.removeSuspicious && suspicious.length ? withoutSuspicious(block.rule) : block.rule;
+    const base = opts.removeSuspicious && suspicious.length ? withoutSuspicious(stored) : stored;
     const merged = mergeRuleAdditive(base, fresh) ?? (base !== block.rule ? { rule: base, added: { choices: [], effects: [], extended: [] } } : null);
     if (!merged) {
       // Nichts zu ergänzen, aber Satzreste: nur nennen (die Seite bleibt, bis der Haken gesetzt ist).
@@ -366,7 +398,7 @@ export function planPasteRefresh(pages: readonly Page[], now: number, opts: { re
     }
     const data: RuleBlockData = { kind: 'rule', id: block.id, rule: merged.rule };
     const page: Page = { ...p, content: { ...p.content, content: replaceBlock(nodes, block.id, data) }, updatedAt: now };
-    out.push({ pageId: p.id, title: p.title, page, added: merged.added, suspicious });
+    out.push({ pageId: p.id, title: p.title, page, added: withRetraction(merged.added, back), ...(back?.removed.length ? { removed: back.removed } : {}), suspicious });
   }
   return out;
 }

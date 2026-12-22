@@ -20,8 +20,11 @@ import { ABILITIES, isItemId, type CharChanges, type SheetModel } from './sheet'
 import {
   activationOf,
   parseDice,
+  playRollMode,
   proficiencyBonus,
+  concentrateChanges,
   signed,
+  spellConcentrates,
   splitDamage,
   trackerChanges,
   withMod,
@@ -30,6 +33,7 @@ import {
   type HealModel,
   type ResourceRow,
   type SheetPlay,
+  type SpellEffectView,
   type SpellRow,
   type SpellsModel,
   type Tracker,
@@ -278,7 +282,7 @@ function ownHit(o: OwnEntry, c: PlayCtx): { toHit: string | null; save: string |
 }
 
 /** Eigener Angriff als Zeile der Angriffstabelle. */
-export function ownAttackRow(o: OwnEntry, c: PlayCtx): AttackRow {
+export function ownAttackRow(o: OwnEntry, c: PlayCtx, play?: SheetPlay): AttackRow {
   const { toHit, save } = ownHit(o, c);
   const { dice, type } = splitDamage(o.damage);
   const damage = dice && o.damageMod && o.ability ? withMod(dice, c.mods[o.ability]) : dice;
@@ -298,6 +302,8 @@ export function ownAttackRow(o: OwnEntry, c: PlayCtx): AttackRow {
     masteryPage: null,
     proficient: o.ability ? o.proficient : true,
     hints: [],
+    ...(o.ability ? { ability: o.ability } : {}),
+    ...(toHit && play ? { roll: playRollMode(play, { kind: 'attack', marks: play.attackAdv ?? [], ...(o.ability ? { ability: o.ability } : {}) }) } : {}),
   };
 }
 
@@ -312,10 +318,12 @@ function ownCasting(o: OwnEntry, model: SpellsModel, c: PlayCtx): { attack: stri
 }
 
 /** Eigener Zauber als Zeile der Zaubertabelle (`page` = '' – er hat keine Seite). */
-export function ownSpellRow(o: OwnEntry, model: SpellsModel, c: PlayCtx): SpellRow {
+export function ownSpellRow(o: OwnEntry, model: SpellsModel, c: PlayCtx, play?: SheetPlay): SpellRow {
   const cast = ownCasting(o, model, c);
   const saveAb = /^save-(str|dex|con|int|wis|cha)$/.exec(o.hit)?.[1] as AbilityKey | undefined;
+  const ability = o.ability ?? model.casting[0]?.ability;
   return {
+    ...(o.hit === 'atk' && cast && play ? { roll: playRollMode(play, { kind: 'attack', marks: play.attackAdv ?? [], ...(ability ? { ability } : {}) }) } : {}),
     page: '',
     title: o.name,
     level: o.level,
@@ -358,6 +366,10 @@ export interface ActionItem {
   heal?: HealModel;
   /** Möglichkeit mit Preis: Knopf „Einsetzen“ verbraucht `cost` aus `uses` (domain/sheetResources). */
   cost?: number;
+  /** Statt der Kästchen, wenn die Zeile nur aus einem geteilten Vorrat zahlt: „Zaubereipunkte: noch 11 von 11“. */
+  usesText?: string;
+  /** Verbraucht ein Stück dieses Gegenstands (Trank): `consume` von healActionChanges. */
+  consume?: { id: string; qty: number };
   /** Zurückholen, Umwandeln, Auffüllen an diesem Zähler bzw. als eigene Zeile (Plätze zurückholen). */
   res?: ResourceRow[];
   ownId: string | null;
@@ -386,6 +398,9 @@ export interface ActionsView {
   empty: boolean;
 }
 
+/** „Zaubereipunkte: noch 11 von 11“. */
+const leftText = (t: Tracker): string => `${t.label}: noch ${Math.max(0, t.max - t.used)} von ${t.max}`;
+
 const firstLine = (t: string): string => t.split('\n').map((x) => x.trim()).find((x) => x !== '') ?? '';
 
 /**
@@ -395,7 +410,9 @@ const firstLine = (t: string): string => t.split('\n').map((x) => x.trim()).find
  */
 export function actionsView(play: SheetPlay, own: readonly OwnEntry[], c: PlayCtx, filter: ActionFilter): ActionsView {
   const attacks: AttackItem[] = play.combat.attacks.map((row, index) => ({ key: `a${index}:${row.itemId ?? row.name}`, row, index, ownId: null }));
-  for (const o of own) if (o.kind === 'attack') attacks.push({ key: `own:${o.id}`, row: ownAttackRow(o, c), index: null, ownId: o.id });
+  for (const o of own) if (o.kind === 'attack') attacks.push({ key: `own:${o.id}`, row: ownAttackRow(o, c, play), index: null, ownId: o.id });
+  // Zusätzlicher Schaden (Hinterhältiger Angriff) steht unter den Angriffen, zu denen er gehört.
+  attacks.sort((a, b) => Number(a.row.rider === true) - Number(b.row.rider === true));
   const rows: ActionItem[] = [];
   const basic: ActionItem[] = [];
   const placed = new Set<string>();
@@ -404,9 +421,13 @@ export function actionsView(play: SheetPlay, own: readonly OwnEntry[], c: PlayCt
     const values = [optionCostText(a), a.text ?? '', ...(a.values ?? []).map((v) => v.short)].filter((x) => x !== '').join(' · ');
     const item: ActionItem = { key: `x${i}:${a.page ?? a.title}`, title: a.title, source: a.source, page: a.page, activation: a.activation, uses: a.uses, ownId: null, summary: '', meta: metaOf(a.title, a.source, values) };
     if (a.heal) item.heal = a.heal;
-    if (a.option && a.cost) item.cost = a.cost;
+    if (a.consume) item.consume = a.consume;
+    if (a.option && a.cost) {
+      item.cost = a.cost;
+      if (a.uses) item.usesText = leftText(a.uses);
+    }
     // Zurückholen und Auffüllen hängen am Zähler der Aktion (nicht an Möglichkeiten, die ihn nur verbrauchen).
-    const res = a.option ? [] : resourcesAt(play.resources, a.uses).filter((r) => !placed.has(r.key));
+    const res = a.option ? [] : resourcesAt(play.resources, a.uses).filter((r) => !placed.has(r.key) && !(r.kind === 'refill' && r.own));
     if (res.length) {
       item.res = res;
       for (const r of res) placed.add(r.key);
@@ -416,8 +437,8 @@ export function actionsView(play: SheetPlay, own: readonly OwnEntry[], c: PlayCt
   // Plätze zurückholen und alles, was keinen Zähler in einer Zeile fand, als eigene Zeile unter „Andere“.
   for (const r of play.resources ?? []) {
     if (placed.has(r.key)) continue;
-    const uses = r.kind === 'recover' ? r.uses : r.kind === 'convert' ? r.pool : r.target;
-    rows.push({ key: `res:${r.key}`, title: r.title, source: r.title, page: r.page, activation: 'other', uses, ownId: null, summary: '', meta: '', res: [r] });
+    const uses = r.kind === 'recover' ? r.uses : r.kind === 'convert' || (r.kind === 'refill' && r.own) ? r.pool : r.target;
+    rows.push({ key: `res:${r.key}`, title: r.title, source: r.title, page: r.page, activation: 'other', uses, ownId: null, summary: '', meta: r.kind === 'convert' && r.pool ? leftText(r.pool) : '', res: [r] });
   }
   // Eigene Angriffe mit Nutzungen stehen zusätzlich unter „Begrenzt“.
   const ownLimitedAttacks: ActionItem[] = [];
@@ -446,9 +467,10 @@ export function actionsView(play: SheetPlay, own: readonly OwnEntry[], c: PlayCt
   return { attacksPerAction: play.combat.attacksPerAction, sections, empty: sections.length === 0 };
 }
 
-/** Kurzer Hinweis-Text einer Angriffszeile: Eigenschaften, Meisterschaft, Hinweise. */
+/** Kurzer Hinweis-Text einer Angriffszeile: Bereich kritischer Treffer, Hinweise, Eigenschaften. */
 export function attackNotes(row: AttackRow): string[] {
-  return [...row.hints, ...row.properties];
+  const crit = row.critFrom !== undefined && row.critFrom < 20 ? [`kritisch ${row.critFrom}–20`] : [];
+  return [...crit, ...row.hints, ...row.properties];
 }
 
 // ---------------------------------------------------------------- Reiter Zauber
@@ -461,6 +483,7 @@ export const MODE_LABELS: Record<SpellRow['mode'], string> = {
   known: 'bekannt',
   always: 'immer vorbereitet',
   own: 'von Hand',
+  ritual: 'aus dem Zauberbuch, nur als Ritual',
 };
 
 export interface SpellItem {
@@ -491,7 +514,7 @@ export interface SpellsView {
 const norm = (t: string): string => t.toLocaleLowerCase('de').normalize('NFD').replace(/[̀-ͯ]/g, '');
 
 /** Zauber nach Grad, mit Suche (Name, Schule, Quelle) und Gradfilter; Plätze und Paktmagie am Kopf ihres Grades. */
-export function spellsView(model: SpellsModel, own: readonly OwnEntry[], c: PlayCtx, opts: { query: string; level: number | 'all' }): SpellsView {
+export function spellsView(model: SpellsModel, own: readonly OwnEntry[], c: PlayCtx, opts: { query: string; level: number | 'all'; play?: SheetPlay }): SpellsView {
   const byLevel = new Map<number, SpellGroup>();
   const group = (lv: number): SpellGroup => {
     let g = byLevel.get(lv);
@@ -506,14 +529,14 @@ export function spellsView(model: SpellsModel, own: readonly OwnEntry[], c: Play
     g.slots = l.slots;
     for (const r of l.spells) g.spells.push({ key: `p:${r.page}`, row: r, ownId: null });
   }
-  for (const o of own) if (o.kind === 'spell') group(o.level).spells.push({ key: `own:${o.id}`, row: ownSpellRow(o, model, c), ownId: o.id });
+  for (const o of own) if (o.kind === 'spell') group(o.level).spells.push({ key: `own:${o.id}`, row: ownSpellRow(o, model, c, opts.play), ownId: o.id });
   if (model.pact && model.pactLevel > 0) group(model.pactLevel).pact = model.pact;
   for (const g of byLevel.values()) g.spells.sort((a, b) => a.row.title.localeCompare(b.row.title, 'de'));
 
   const all = [...byLevel.values()].sort((a, b) => a.level - b.level);
   const total = all.reduce((n, g) => n + g.spells.length, 0);
   const q = norm(opts.query.trim());
-  const match = (r: SpellRow) => !q || norm(`${r.title} ${r.school} ${r.source}`).includes(q);
+  const match = (r: SpellRow) => !q || norm([r.title, ...(r.aliases ?? []), r.school, r.source].join(' ')).includes(q);
   const groups = all
     .filter((g) => opts.level === 'all' || g.level === opts.level)
     .map((g) => ({ ...g, spells: g.spells.filter((s) => match(s.row)) }))
@@ -554,6 +577,19 @@ export interface CastOption {
   free: number;
   /** Grad, mit dem gewirkt wird (für höhere Grade). */
   level: number;
+  /** So viele Nutzungen kostet es (Stab: 3 Ladungen); fehlt = 1. */
+  cost?: number;
+  /** Ohne Zauberplatz gewirkt (Ladungen, eigene Nutzung, beliebig oft, Ritual): Boni „nur mit Platz“ gelten nicht. */
+  noSlot?: true;
+}
+
+/** Die Zeile, wie der Zauber auf diese Weise wirkt: ohne Zauberplatz ohne die Boni, die einen Platz verlangen. */
+export function rowForCast(r: SpellRow, opt: Pick<CastOption, 'noSlot'> | null): SpellRow {
+  if (!opt?.noSlot || !r.noSlot) return r;
+  const { effect, views, upcast, bonuses } = r.noSlot;
+  const { views: _views, upcast: _upcast, bonuses: _bonuses, ...rest } = r;
+  void [_views, _upcast, _bonuses];
+  return { ...rest, effect, ...(views ? { views } : {}), ...(upcast ? { upcast } : {}), ...(bonuses ? { bonuses } : {}) };
 }
 
 /**
@@ -563,14 +599,28 @@ export interface CastOption {
  */
 export function castOptions(model: SpellsModel, r: SpellRow): CastOption[] {
   if (r.level === 0) return [{ key: 'free', label: 'Zaubertrick (ohne Platz)', tracker: null, free: Infinity, level: 0 }];
+  const ritual: CastOption = { key: 'ritual', label: 'Als Ritual (ohne Platz)', tracker: null, free: Infinity, level: r.level, noSlot: true };
+  // Nur im Zauberbuch, nicht vorbereitet: allein als Ritual.
+  if (r.mode === 'ritual') return [ritual];
   const out: CastOption[] = [];
-  if (r.uses) out.push({ key: 'uses', label: r.uses.label && r.uses.label !== r.title ? r.uses.label : 'Eigene Nutzung', tracker: r.uses, free: Math.max(0, r.uses.max - r.uses.used), level: r.level });
+  const without = r.noSlot ? `ohne ${r.noSlot.without}` : '';
+  // Beliebig oft (Anrufung, Zaubermeisterschaft): ohne Platz und ohne Zähler.
+  if (r.atWill) out.push({ key: 'atwill', label: `Ohne Zauberplatz${r.atWill.note || without ? ` (${[r.atWill.note, without].filter(Boolean).join(', ')})` : ''}`, tracker: null, free: Infinity, level: r.atWill.grade ?? r.level, noSlot: true });
+  const uses = r.useList ?? (r.uses ? [{ tracker: r.uses, source: '' }] : []);
+  uses.forEach((u, i) => {
+    const t = u.tracker;
+    const cost = 'cost' in u && u.cost !== undefined ? u.cost : 1;
+    const name = /ohne zauberplatz/i.test(t.label) ? 'Ohne Zauberplatz' : t.label && t.label !== r.title ? t.label : 'Eigene Nutzung';
+    const extra = [uses.length > 1 && u.source !== name ? u.source : '', 'note' in u && u.note ? u.note : '', 'grade' in u && u.grade && uses.filter((x) => x.tracker.path === t.path).length > 1 ? `${u.grade}. Grad` : '', cost !== 1 ? `kostet ${cost}` : '', without].filter(Boolean).join(', ');
+    const left = Math.max(0, t.max - t.used);
+    out.push({ key: i === 0 ? 'uses' : `uses${i + 1}`, label: extra ? `${name} (${extra})` : name, tracker: t, free: cost > 0 ? Math.floor(left / cost) : Infinity, level: ('grade' in u && u.grade) || r.level, noSlot: true, ...(cost !== 1 ? { cost } : {}) });
+  });
   for (const l of model.levels) {
     if (!l.slots || l.level < r.level || l.slots.max <= 0) continue;
     out.push({ key: `slot${l.level}`, label: levelShort(l.level), tracker: l.slots, free: Math.max(0, l.slots.max - l.slots.used), level: l.level });
   }
   if (model.pact && model.pactLevel >= r.level) out.push({ key: 'pact', label: `Paktmagie (${model.pactLevel}. Grad)`, tracker: model.pact, free: Math.max(0, model.pact.max - model.pact.used), level: model.pactLevel });
-  if (r.ritual) out.push({ key: 'ritual', label: 'Als Ritual (ohne Platz)', tracker: null, free: Infinity, level: r.level });
+  if (r.ritual) out.push(ritual);
   return out;
 }
 
@@ -588,9 +638,15 @@ export function effectAt(r: Pick<SpellRow, 'effect' | 'upcast' | 'level'>, level
   return level > r.level ? r.upcast?.[level] ?? r.effect : r.effect;
 }
 
-/** Auf diesem Grad ändert sich mehr, als der Bogen rechnet (Hinweis „siehe Regeltext“). */
+/** Dieselbe Wirkung zum Würfeln (Würfel, Art, Strahlen, weitere Teile); null = keine bzw. eigener Zauber (dann effectParts). */
+export function effectViewAt(r: Pick<SpellRow, 'views' | 'level'>, level: number): SpellEffectView | null {
+  return r.views?.[r.level === 0 ? 0 : Math.max(r.level, level)] ?? null;
+}
+
+/** Auf diesem Grad (Zaubertrick: auf dieser Stufe) ändert sich mehr, als der Bogen rechnet (Hinweis „siehe Regeltext“). */
 export function upcastHint(r: Pick<SpellRow, 'upcast' | 'upcastNote' | 'level'>, level: number): boolean {
-  return level > r.level && r.level > 0 && r.upcastNote === true && r.upcast?.[level] === undefined;
+  if (r.level === 0) return r.upcastNote === true;
+  return level > r.level && r.upcastNote === true && r.upcast?.[level] === undefined;
 }
 
 /** Vorauswahl beim Wirken: die erste Möglichkeit mit freiem Platz, sonst die erste. */
@@ -604,12 +660,58 @@ export function defaultCast(options: readonly CastOption[]): CastOption | null {
  */
 export function quickCast(model: SpellsModel, r: SpellRow): CastOption | null {
   if (r.level === 0) return null;
-  return castOptions(model, r).find((o) => o.tracker !== null && o.free > 0) ?? null;
+  return castOptions(model, r).find((o) => (o.tracker !== null || o.key === 'atwill' || r.mode === 'ritual') && o.free > 0) ?? null;
 }
 
-/** Wirken: verbraucht einen Platz bzw. eine Nutzung (Zaubertrick und Ritual: nichts). */
-export function castChanges(opt: CastOption): CharChanges {
-  return opt.tracker ? trackerChanges(opt.tracker, opt.tracker.used + 1) : {};
+/** Was eine Zeile der Zauberliste zeigt: passend zu dem Platz, den ihr Knopf „Wirken“ verbraucht. */
+export interface LineCast {
+  /** Was „Wirken“ tut; null = nichts frei bzw. Zaubertrick (dann öffnet der Knopf das Zauberfenster). */
+  cast: CastOption | null;
+  /** Die Zeile, wie sie so wirkt (rowForCast) – zum Würfeln. */
+  row: SpellRow;
+  /** Grad, für den `effect` gilt – auch ohne freien Platz (Paktmagie: der Grad der Paktplätze). */
+  level: number;
+  effect: string;
+  view: SpellEffectView | null;
+  /** „Wirken“, „Wirken · 3.“ (höherer Grad), „Als Ritual“. */
+  label: string;
+}
+
+export function lineCast(model: SpellsModel, r: SpellRow): LineCast {
+  const cast = quickCast(model, r);
+  const options = castOptions(model, r);
+  const shown = cast ?? options.find((o) => o.tracker !== null) ?? options[0] ?? null;
+  const level = shown?.level ?? r.level;
+  const row = rowForCast(r, shown);
+  const label = cast?.key === 'ritual' ? 'Als Ritual' : level > r.level ? `Wirken · ${level}.` : 'Wirken';
+  return { cast, row, level, effect: effectAt(row, level), view: effectViewAt(row, level), label };
+}
+
+/** Kurze Meldung nach dem Wirken: „Feuerball gewirkt – 3. Grad, noch 1 Platz.“ */
+export function castDoneText(opt: CastOption, title: string): string {
+  if (!opt.tracker) return `${title} gewirkt${opt.key === 'ritual' ? ' – als Ritual, ohne Platz' : ''}.`;
+  const cost = opt.cost ?? 1;
+  const left = Math.max(0, opt.tracker.max - opt.tracker.used - cost);
+  const slot = opt.key === 'pact' || opt.key.startsWith('slot');
+  return `${title} gewirkt – ${opt.label}, ${left === 0 ? (slot ? 'kein Platz mehr' : 'keine Nutzung mehr') : `noch ${left} ${slot ? (left === 1 ? 'Platz' : 'Plätze') : left === 1 ? 'Nutzung' : 'Nutzungen'}`}.`;
+}
+
+/**
+ * Wirken: verbraucht einen Platz bzw. eine Nutzung (Zaubertrick und Ritual: nichts). Mit `spell` (die Zeile) merkt sich
+ * die Figur auch die Konzentration; sie ersetzt eine frühere.
+ */
+export function castChanges(opt: CastOption, spell?: Pick<SpellItem, 'row' | 'ownId'>): CharChanges {
+  return {
+    ...(opt.tracker ? trackerChanges(opt.tracker, opt.tracker.used + (opt.cost ?? 1)) : {}),
+    ...(spell && spellConcentrates(spell.row, opt.level) ? concentrateChanges({ page: spell.row.page, ownId: spell.ownId }) : {}),
+  };
+}
+
+/** „Beendet die Konzentration auf Segnen“ – Hinweis vor dem Wirken; null = nichts endet. */
+export function concentrationHint(play: Pick<SheetPlay, 'concentration'>, spell: Pick<SpellItem, 'row' | 'ownId'>, level: number): string | null {
+  const now = play.concentration;
+  if (!now || !spellConcentrates(spell.row, level)) return null;
+  return now.id === (spell.ownId !== null ? `own:${spell.ownId}` : spell.row.page) ? null : `Beendet die Konzentration auf ${now.title}`;
 }
 
 /** Zauber aus dem Regelwerk, die man von Hand dazunehmen kann (Suche im Titel), ohne die schon vorhandenen. */

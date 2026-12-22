@@ -5421,6 +5421,17 @@ body.table-dragging .tp-tab {
   margin-top: 2px;
 }
 
+/* Schmale Fläche: der Titel bekommt die ganze Zeile, die Knöpfe rücken darunter. */
+@container (max-width: 400px) {
+  .tp-title-row {
+    flex-wrap: wrap;
+  }
+
+  .tp-title-row .title-input {
+    flex: 1 0 100%;
+  }
+}
+
 .tp-page .page-tabs {
   margin: 6px 0 0;
   gap: 0 20px;
@@ -10202,6 +10213,11 @@ path.map-plain {
 }
 .ww-block:has(.stats) {
   container-type: inline-size;
+}
+@container (max-width: 280px) {
+  .stats-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .stats-name {
   color: var(--text-2);

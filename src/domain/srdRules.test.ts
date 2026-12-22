@@ -251,7 +251,7 @@ describe('Übernahme mit Regelbausteinen', () => {
 const strip = (n: DocNode): DocNode => (n.content ? { ...n, content: n.content.filter((c) => !(c.type === 'wwBlock' && (c.attrs?.['data'] as BlockData | undefined)?.kind === 'rule')).map(strip) } : n);
 const old = (p: Page): Page => {
   const q = { ...p, content: strip(p.content) };
-  return p.origin ? { ...q, origin: { ...p.origin, hash: srdPageHash(q) } } : q;
+  return p.origin ? { ...q, origin: { source: p.origin.source, id: p.origin.id, hash: srdPageHash(q) } } : q;
 };
 
 describe('Regelbausteine nachtragen', () => {
@@ -389,6 +389,7 @@ describe('Regelbausteine nachtragen: frühere Hinweise werden rechenbar (Wachsam
               if (keep && o.id === 'gabe-der-tiefen') o.effects = [{ t: 'speedEqual', mode: 'swim', factor: 1 }];
               else o.effects = [];
               delete o.choices;
+              delete (o as { repeatable?: true }).repeatable;
             }
           return { ...n, attrs: { ...n.attrs, data: { ...data, rule } } };
         }
@@ -688,6 +689,18 @@ describe('Gemerkte frühere Stände (srdSuperseded): Nachtragen ergänzt nur Unb
     expect(planRuleBackfill([{ ...later.page, origin: { ...later.page.origin!, hash: 'anders' } }], snapshot, structure, 9)[0]?.patched).toEqual([later.block]);
   });
 
+  it('ein von Hand gelöschter Baustein kommt nicht zurück, ein nie gehabter schon', () => {
+    const fresh = [...pageById.values()].find((p) => (p.content.content ?? []).some((n) => (n.attrs?.['data'] as { kind?: string } | undefined)?.kind === 'rule'))!;
+    const content = { ...fresh.content, content: (fresh.content.content ?? []).filter((n) => (n.attrs?.['data'] as { kind?: string } | undefined)?.kind !== 'rule') };
+    const deleted: Page = { ...fresh, content };
+    expect(planRuleBackfill([deleted], snapshot, structure, 9)).toEqual([]);
+    const { had, ...origin } = fresh.origin!;
+    expect(had?.length).toBeGreaterThan(0);
+    const [it] = planRuleBackfill([{ ...deleted, origin }], snapshot, structure, 9);
+    expect(it?.added.length).toBeGreaterThan(0);
+    expect(planRuleBackfill([{ ...it!.page, content }], snapshot, structure, 10)).toEqual([]);
+  });
+
   it('jeder gemerkte Stand wird ergänzt (genau wie eine neue Übernahme), ein bearbeiteter bleibt; zweiter Lauf ändert nichts', () => {
     const keys = Object.keys(SRD_SUPERSEDED);
     expect(keys.length).toBeGreaterThanOrEqual(60);
@@ -708,6 +721,19 @@ describe('Gemerkte frühere Stände (srdSuperseded): Nachtragen ergänzt nur Unb
       }
     }
   }, 60_000);
+
+  it('Grundwaffe, die der Datenstand erst später kennt, kommt auf unberührten Seiten dazu', () => {
+    const key = 'srd-5.2.1:magicItems:staff-of-withering';
+    const srd = srdRuleOf(key)!;
+    const { page, block } = withOld(key, { effects: srd.effects, choices: srd.choices }, (r) => {
+      r['base'] = null;
+    });
+    const [it] = planRuleBackfill([page], snapshot, structure, 9);
+    expect(it?.patched).toEqual([block]);
+    expect(canonical(it?.page.content)).toBe(canonical(pageById.get(page.id)!.content));
+    expect(planRuleBackfill([it!.page], snapshot, structure, 10)).toEqual([]);
+    expect(planRuleBackfill([{ ...page, origin: { ...page.origin!, hash: 'anders' } }], snapshot, structure, 9)).toEqual([]);
+  });
 
   it('Zauberwirken des Magiers: alte Fassung ohne Zauberbuch bekommt die Wahl, der Stufen-Block die Spalte Zauberbuch', () => {
     const WIZ = 'srd521-classes-wizard';

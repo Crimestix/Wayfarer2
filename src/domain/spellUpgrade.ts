@@ -23,8 +23,9 @@ function dieOf(dice: string): number | null {
  * Würfel je Grad über einem Grad aus dem Höhergrad-Absatz, nur wenn Schaden bzw. Heilung mit derselben Würfelart wie die
  * Grundwirkung steigt („Für jeden Zauberplatzgrad über dem 1. wird die Heilung um 2W8 erhöht“, „The damage increases by
  * 1d6 for each spell slot level above 2“). Andere Würfel, Ziele, Dauer usw. → null.
+ * `fits` prüft, ob der Satz diese Schadensangabe meint („der Kälteschaden“ steigt, nicht der Stichschaden).
  */
-export function slotStepOf(upgrade: string, baseDice: string): { step: number; from: number } | null {
+export function slotStepOf(upgrade: string, baseDice: string, fits: (sentence: string) => boolean = () => true): { step: number; from: number } | null {
   const die = dieOf(baseDice);
   if (die === null || upgrade.trim() === '') return null;
   const t = germanDice(upgrade);
@@ -35,7 +36,7 @@ export function slotStepOf(upgrade: string, baseDice: string): { step: number; f
   for (const m of t.matchAll(/([^.]*?)\bum\s+(\d+)W(\d+)\s+(?:für\s+jeden|je)\s+(?:zauberplatz)?grad\s+über\s+dem\s+(\d+)/gi)) found.push({ seg: m[1]!, n: Number(m[2]), die: Number(m[3]), from: Number(m[4]) });
   // Englisch: „The healing increases by 2d8 for each spell slot level above 1“ (auch „slot level above 1st“).
   for (const m of t.matchAll(/([^.]*?)\bincreases?\s+by\s+(\d+)W(\d+)\s+for\s+each\s+(?:spell\s+)?slot\s+level\s+above\s+(\d+)/gi)) found.push({ seg: m[1]!, n: Number(m[2]), die: Number(m[3]), from: Number(m[4]) });
-  const first = found[0];
+  const first = found.find((f) => fits(f.seg));
   if (!first || first.n <= 0 || first.from < 0 || first.from > 9) return null;
   if (!/(schaden|heilung|damage|healing)/i.test(first.seg)) return null;
   if (first.die !== die) return null;
@@ -54,4 +55,41 @@ export function cantripStepOf(upgrade: string, baseDice: string): number | null 
   const m = /\b(?:um\s+(?:jeweils\s+)?|increases?\s+by\s+)(\d+)W(\d+)\b/i.exec(t);
   if (!m || Number(m[2]) !== die || Number(m[1]) <= 0) return null;
   return Number(m[1]);
+}
+
+/** Fester Zuwachs je Grad („erhältst du 5 zusätzliche temporäre Trefferpunkte“, „wird die Heilung um 10 Trefferpunkte erhöht“); null = keiner. */
+export function slotBonusOf(upgrade: string): number | null {
+  if (!/über\s+dem\s+\d|slot\s+level\s+above/i.test(upgrade)) return null;
+  const m =
+    /\b(\d+)\s+zusätzliche\s+(?:temporäre\s+)?Trefferpunkte/i.exec(upgrade) ??
+    /Heilung\s+um\s+(\d+)\s+Trefferpunkte/i.exec(upgrade) ??
+    /\b(\d+)\s+additional\s+(?:temporary\s+)?hit\s+points/i.exec(upgrade) ??
+    /healing\s+increases\s+by\s+(\d+)\s+for\b/i.exec(upgrade);
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * Mehrere Strahlen bzw. Geschosse, jedes mit den Würfeln der Wirkung: `count` am Anfang, `cantrip` = einer mehr auf
+ * Stufe 5, 11 und 17, `slot` = so viele mehr je Grad über dem des Zaubers.
+ */
+export interface SpellShots {
+  count: number;
+  word: 'ray' | 'dart';
+  cantrip?: true;
+  slot?: number;
+}
+
+const SHOT_NUMBERS: Readonly<Record<string, number>> = { zwei: 2, two: 2, drei: 3, three: 3, vier: 4, four: 4, fünf: 5, five: 5, sechs: 6, six: 6 };
+const SHOT_WORD = '(Strahl(?:en)?|Geschosse?|Wurfpfeile?|beams?|rays?|darts?|missiles?)';
+const shotWord = (w: string): SpellShots['word'] => (/^(?:strahl|beam|ray)/i.test(w) ? 'ray' : 'dart');
+
+/** „5. (zwei Strahlen)“, „two beams at level 5“ bzw. „drei feurige Strahlen“ mit „einen zusätzlichen Strahl“ je Grad; null = nicht lesbar. */
+export function spellShotsOf(main: string, upgrade: string): SpellShots | null {
+  const cantrip = new RegExp(`\\b5\\.\\s*\\(zwei\\s+${SHOT_WORD}\\)`, 'i').exec(upgrade) ?? new RegExp(`\\btwo\\s+${SHOT_WORD}\\s+at\\s+(?:level\\s+5|5th\\s+level)`, 'i').exec(upgrade);
+  if (cantrip) return { count: 1, word: shotWord(cantrip[1]!), cantrip: true };
+  const more = new RegExp(`\\b(?:einen?|one)\\s+(?:zusätzliche[ns]?|weitere[ns]?|additional|more)\\s+${SHOT_WORD}\\b`, 'i').exec(upgrade);
+  if (!more || !/über\s+dem\s+\d|slot\s+level\s+above/i.test(upgrade)) return null;
+  const base = new RegExp(`(?:^|\\s)(${Object.keys(SHOT_NUMBERS).join('|')})\\s+(?:[A-Za-zÄÖÜäöüß-]+\\s+){0,2}${SHOT_WORD}\\b`, 'i').exec(main);
+  const count = base ? SHOT_NUMBERS[base[1]!.toLowerCase()] : undefined;
+  return count ? { count, word: shotWord(more[1]!), slot: 1 } : null;
 }

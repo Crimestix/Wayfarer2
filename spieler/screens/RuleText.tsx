@@ -5,6 +5,7 @@
 import { useState, type ReactNode } from 'react';
 import { docSection, docTextLength } from '../../src/domain/rulesClient';
 import type { DocNode } from '../../src/domain/types';
+import { useBackClose } from '../../src/sheet/backClose';
 import type { RulesView } from '../rulesCache';
 
 /** Ab so vielen Zeichen wird gekürzt. */
@@ -146,6 +147,7 @@ export function PageText({ rules, page, section, onLink, clamp = true, facts = t
 
 /** Kleine Vorschau einer verwiesenen Seite (Zauber, Talent, Waffe …) über allem; Verweise darin öffnen die nächste. */
 export function PagePreview({ rules, page, onLink, onClose }: { rules: RulesView; page: string; onLink: (id: string) => void; onClose: () => void }) {
+  useBackClose(onClose);
   const p = rules.lookup?.page(page);
   return (
     <div className="rt-overlay" role="dialog" aria-modal="true" aria-label={p?.title ?? 'Vorschau'} onClick={onClose}>

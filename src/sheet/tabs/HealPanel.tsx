@@ -7,7 +7,7 @@
  */
 import { useState } from 'react';
 import { parseAmount } from '../../domain/sheet';
-import { CONDITIONS, healActionChanges, healDefaultCount, healFixed, healPlan, healResult, parseDice, rollDice, type ConditionKey } from '../../domain/sheetPlay';
+import { CONDITIONS, healActionChanges, healDefaultCount, healFixedFor, healHalfText, healPlan, healResult, parseDice, rollDice, type ConditionKey } from '../../domain/sheetPlay';
 import { hpPreview } from '../../domain/sheetTop';
 import { Boxes, restLabel } from '../parts/common';
 import { Panel } from '../parts/Panel';
@@ -26,7 +26,8 @@ export function HealPanel({ s, req }: PanelProps<'heal'>) {
   const hd = heal?.mode === 'hitDie' ? hitDice.find((x) => x.classPage === hdClass) ?? hitDice[0] ?? null : null;
   const uses = heal?.mode === 'hitDie' ? hd : a?.uses ?? null;
   const [count, setCount] = useState(() => (heal ? String(healDefaultCount(heal, uses, hp)) : '1'));
-  const fixed = heal ? healFixed(heal) : null;
+  const known = hp && hp.set ? hp : null;
+  const fixed = heal ? healFixedFor(heal, known) : null;
   const [result, setResult] = useState(fixed !== null ? String(fixed) : '');
   const [rolled, setRolled] = useState('');
   const [cure, setCure] = useState<ConditionKey | null>(null);
@@ -45,6 +46,7 @@ export function HealPanel({ s, req }: PanelProps<'heal'>) {
   const unit = heal.mode === 'dice' ? `W${heal.sides}` : heal.mode === 'points' ? 'TP' : heal.mode === 'hitDie' && hd ? `W${hd.die}` : '';
   const needsResult = heal.mode !== 'points' && parseAmount(result) === null;
   const temp = heal.mode === 'temp';
+  const halfText = healHalfText(heal, known, amount);
   const tempNow = hp?.temp ?? 0;
   const preview = temp ? null : hp && hp.set && amount > 0 ? hpPreview(hp, amount).heal : null;
 
@@ -52,11 +54,11 @@ export function HealPanel({ s, req }: PanelProps<'heal'>) {
     const expr = plan.expr ? parseDice(plan.expr) : null;
     if (!expr) return;
     const r = rollDice(expr, s.rand);
-    setResult(String(healResult(heal, r.total)));
+    setResult(String(healResult(heal, r.total, known)));
     setRolled(r.text);
   };
   const applyTo = (target: 'self' | 'other') => {
-    s.commit(healActionChanges({ hp, death: { ok: s.m.deathOk, fail: s.m.deathFail, stable: s.m.stable }, uses, spend: plan.spend, amount, target, cure, temp }));
+    s.commit(healActionChanges({ hp, death: { ok: s.m.deathOk, fail: s.m.deathFail, stable: s.m.stable }, uses, spend: plan.spend, amount, target, cure, temp, consume: a.consume ?? null }));
     s.close();
   };
 
@@ -139,6 +141,7 @@ export function HealPanel({ s, req }: PanelProps<'heal'>) {
           </div>
         )}
         {rolled && <p className="cs-muted">{rolled}</p>}
+        {halfText && <p className="cs-rest-hint">{halfText}</p>}
 
         {plan.hints.map((h) => (
           <p key={h} className="cs-rest-hint">
@@ -148,7 +151,8 @@ export function HealPanel({ s, req }: PanelProps<'heal'>) {
 
         {!s.readOnly && (
           <p className="cs-rest-sum" aria-live="polite">
-            Verbraucht <strong>{plan.spend}</strong>
+            {a.consume ? 'Verbraucht 1 Stück' : 'Verbraucht '}
+            {!a.consume && <strong>{plan.spend}</strong>}
             {amount > 0 && !temp && (
               <>
                 {' '}
@@ -174,10 +178,10 @@ export function HealPanel({ s, req }: PanelProps<'heal'>) {
         {!s.readOnly && (
           <>
             <button type="button" className="cs-btn cs-rest-go" disabled={needsResult && cure === null} title={needsResult ? 'Erst würfeln oder das Ergebnis eintragen' : undefined} onClick={() => applyTo('self')}>
-              Auf mich anwenden
+              {a.consume ? 'Selbst trinken' : 'Auf mich anwenden'}
             </button>
             <button type="button" className="cs-btn" onClick={() => applyTo('other')} title="Verbraucht nur – die eigenen TP bleiben">
-              Anderes Ziel (nur verbrauchen)
+              {a.consume ? 'Jemand anderes trinkt (nur verbrauchen)' : 'Anderes Ziel (nur verbrauchen)'}
             </button>
           </>
         )}

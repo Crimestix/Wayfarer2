@@ -28,6 +28,7 @@ import {
 } from './levelUp';
 import type { RulesLookup } from './rulesPackage';
 import type { CharChanges } from './sheet';
+import { isSpellChoice } from './spellPick';
 import type { StatField } from './stats';
 
 // ---------------------------------------------------------------- Rahmen: von wo bis wo
@@ -87,16 +88,6 @@ export function openingJumpChanges(e: CharEntries, range: LevelRange): CharChang
   if (max <= base || v.levels.length > base || range.from <= base) return {};
   const main = v.levels[base - 1]?.cls;
   return main ? levelJumpChanges(e, base, setJumpTotal(jumpAlloc(e, base), main, 1, max - base), max) : {};
-}
-
-/**
- * Zahl auf dem Knopf „Aufstieg auf Stufe N“ im Kopf des Bogens (Spieler-App): die nächste bzw. angefangene Stufe –
- * der Assistent öffnet mit einer neuen Stufe, die Zielstufe stellt der Spieler dort frei bis 20 ein. `next` =
- * levelUp.levelUpTarget; null = kein Knopf.
- */
-export function levelUpButtonTo(e: CharEntries, next: number | null): number | null {
-  if (next === null) return null;
-  return levelUpRange(e) ? next : null;
 }
 
 /**
@@ -422,6 +413,8 @@ export interface LevelJumpPlan {
   spellClasses: string[];
   /** Diese Zauberwahlen (nach dem Sprung) – für den Zähler „Neu 3/6“. */
   spells: ChoiceState[];
+  /** Davon neu oder gewachsen (Zähler „Neu“) – ohne ältere Wahlen, die nur noch offen sind. */
+  newSpells: ChoiceState[];
   /** Zusammenfassung von Stufe from − 1 nach to: „TP 31 → 58“, „Übungsbonus +2 → +3“, Plätze, Attribute, neue Merkmale. */
   summary: string[];
   hints: string[];
@@ -449,11 +442,8 @@ export function levelJumpPlan(rules: RulesLookup, e: CharEntries, from: number, 
   // Zaubertricks 3 → 4) oder die noch offen sind – levelUpPlan zählt je Stufe nur ganz neue Wahlen.
   const jumpClasses = new Set(levels.map((l) => l.plan.cls!.page));
   const beforeCount = new Map(before.choices.map((c) => [c.path, c.count]));
-  const spells = after.choices.filter((c) => {
-    if (c.choice.from.from !== 'spells' || !c.classPage || !jumpClasses.has(c.classPage)) return false;
-    const was = beforeCount.get(c.path);
-    return was === undefined || c.count > was || isOpen(c);
-  });
+  const grown = (c: ChoiceState): boolean => c.count > (beforeCount.get(c.path) ?? -1);
+  const spells = after.choices.filter((c) => isSpellChoice(c) && !!c.classPage && jumpClasses.has(c.classPage) && (grown(c) || isOpen(c)));
   const spellOpen = spells.filter(isOpen).length;
   const steps = LEVEL_UP_STEPS.filter((s) => s.key !== 'spells' || spells.length > 0).map((s) => ({
     ...s,
@@ -471,7 +461,7 @@ export function levelJumpPlan(rules: RulesLookup, e: CharEntries, from: number, 
     const extra = levels.flatMap((l) => (l.plan.multiclass && l.plan.multiclass.gains.length && l.plan.cls ? [`Übungen von ${l.plan.cls.title} (neue Klasse): ${l.plan.multiclass.gains.join(' · ')}`] : []));
     summary = summaryLines(rules, before, after, f, t, { missing: sum('hp'), newTitles: titles, extra });
   }
-  return { from: f, to: Math.max(f, t), levels, steps, openChoices, spellClasses, spells, summary, hints: [...new Set(levels.flatMap((l) => l.plan.hints))] };
+  return { from: f, to: Math.max(f, t), levels, steps, openChoices, spellClasses, spells, newSpells: spells.filter(grown), summary, hints: [...new Set(levels.flatMap((l) => l.plan.hints))] };
 }
 
 // ---------------------------------------------------------------- Rücknahme

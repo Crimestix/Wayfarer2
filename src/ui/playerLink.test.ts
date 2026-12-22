@@ -7,7 +7,8 @@ import type { ClientMessage } from '../domain/playerProtocol';
 import type { Page } from '../domain/types';
 import type { CampaignStore } from '../storage/store';
 import { Workspace } from '../storage/workspace';
-import { PlayerLink } from './playerLink';
+import { buildRulesPackage } from '../domain/rulesPackage';
+import { PlayerLink, rulesStateOf } from './playerLink';
 
 // Erfundene Welt: eine Regelseite mit der Feldliste „Spielerfigur“, eine Figur „Wren“.
 class MemoryStore implements CampaignStore {
@@ -189,5 +190,98 @@ describe('Figuren zwischen Weltwerk und Dienst', () => {
     await pending;
     expect(fetches.some((f) => f.url.endsWith('/aufloesen'))).toBe(true);
     expect(link.get().config).toBeNull();
+  });
+});
+
+describe('Regelwerk von selbst an die Spieler geben', () => {
+  const release = { index: 'a'.repeat(64), at: 1, pages: 1, bytes: 10, blobs: ['a'.repeat(64)] };
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  const pongs: ReturnType<typeof setInterval>[] = [];
+  afterEach(() => {
+    pongs.splice(0).forEach((t) => clearInterval(t));
+    vi.useRealTimers();
+  });
+
+  /** Verbunden, Regelwerk freigegeben (Stand der Seite „Regeln“ oder ein älterer). */
+  async function released(opts: { auto: boolean; old?: boolean }) {
+    const store = new MemoryStore();
+    store.settings.set('players', JSON.stringify({ url: 'https://dienst.test', table: 'tisch01', key: 'schluessel01', code: 'code01' }));
+    const fingerprint = opts.old ? 'aelter' : buildRulesPackage([rules], { now: 0 }).fingerprint;
+    store.settings.set('playersRules', JSON.stringify({ fingerprint, release }));
+    if (opts.auto) store.settings.set('playersRulesAuto', 'true');
+    const ws = new Workspace(store, [rules], 10);
+    const link = new PlayerLink(ws);
+    const give = vi.spyOn(link, 'releaseRules').mockImplementation(async () => undefined);
+    link.start();
+    await vi.advanceTimersByTimeAsync(10);
+    const s = FakeSocket.all[0]!;
+    s.open();
+    s.receive({ t: 'hello', name: 'Tisch', shown: null, history: [], serverTime: Date.now(), player: null, chars: [], fieldSet: null, rules: release });
+    await vi.advanceTimersByTimeAsync(3000);
+    // Der Dienst lebt: er beantwortet das Klopfen, sonst gälte die Verbindung als tot.
+    const pong = setInterval(() => s.onmessage?.({ data: 'pong' }), 5000);
+    pongs.push(pong);
+    const edit = (title: string) => ws.update('regeln', (p) => ({ ...p, title }));
+    return { ws, link, give, store, edit };
+  }
+
+  it('Vorgabe aus: eine Änderung wird gemeldet, aber nie gesendet', async () => {
+    const { link, give, edit } = await released({ auto: false });
+    expect(rulesStateOf(link.get())).toBe('released');
+    edit('Hausregeln');
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(rulesStateOf(link.get())).toBe('changed');
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(give).not.toHaveBeenCalled();
+    link.stop();
+  });
+
+  it('an: etwa eine Minute nach der letzten Änderung, einmal; Zurückgeändertes geht nicht hinaus', async () => {
+    const { link, give, edit } = await released({ auto: true });
+    edit('Hausregeln');
+    await vi.advanceTimersByTimeAsync(40_000);
+    edit('Hausregeln 2');
+    await vi.advanceTimersByTimeAsync(50_000);
+    expect(give).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(give).toHaveBeenCalledTimes(1);
+    link.stop();
+
+    FakeSocket.all = [];
+    const b = await released({ auto: true });
+    b.edit('Hausregeln');
+    await vi.advanceTimersByTimeAsync(10_000);
+    b.edit('Regeln');
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(b.give).not.toHaveBeenCalled();
+    b.link.stop();
+  });
+
+  it('an: beim Verbinden gleich, wenn sich seit der Freigabe etwas geändert hat', async () => {
+    const { link, give } = await released({ auto: true, old: true });
+    expect(give).toHaveBeenCalledTimes(1);
+    link.stop();
+  });
+
+  it('ein Fehlschlag steht als Hinweis da und wird nicht bei jeder fremden Änderung wiederholt', async () => {
+    const { ws, link, give, edit } = await released({ auto: true });
+    give.mockRejectedValue(new Error('Kein Netz.'));
+    edit('Hausregeln');
+    await vi.advanceTimersByTimeAsync(70_000);
+    expect(give).toHaveBeenCalledTimes(1);
+    expect(link.get().rulesProblem).toBe('Kein Netz.');
+    ws.setWorld({ ...ws.world });
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(give).toHaveBeenCalledTimes(1);
+    link.stop();
+  });
+
+  it('der Schalter wird in der Kampagne gemerkt', async () => {
+    const { link, store } = await released({ auto: false });
+    await link.setRulesAuto(true);
+    expect([link.get().rulesAuto, store.settings.get('playersRulesAuto')]).toEqual([true, 'true']);
+    link.stop();
   });
 });

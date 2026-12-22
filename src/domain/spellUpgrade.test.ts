@@ -70,7 +70,8 @@ describe('Zauber auf höherem Grad (deutsch)', () => {
     expect(m.upcastNote).toBeUndefined();
     const swap = spellMechanics(doc('Dein Stock trifft mit 1W8 Wuchtschaden.', 'Zaubertrick-Aufwertung: Der Schadenswürfel ändert sich, wenn du die 5. (W10), die 11. (W12) und die 17. (2W6) Stufe erreichst.'));
     expect(swap.effect?.cantripStep).toBeUndefined();
-    expect(swap.upcastNote).toBeUndefined();
+    // Der Bogen kann den Wechsel nicht rechnen: Hinweis auf den Text.
+    expect(swap.upcastNote).toBe(true);
   });
 });
 

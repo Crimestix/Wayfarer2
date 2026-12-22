@@ -581,7 +581,12 @@
      "rule": {
       "variant": "feat",
       "choices": [],
-      "effects": [],
+      "effects": [
+       {
+        "t": "damageFloor",
+        "min": 3
+       }
+      ],
       "category": "fighting-style",
       "prerequisite": "Kampfstil-Merkmal",
       "repeatable": false
@@ -936,7 +941,8 @@
          "from": "spells",
          "minLevel": 0,
          "maxLevel": 0,
-         "mode": "known"
+         "mode": "known",
+         "abilityChoice": "ability"
         }
        },
        {
@@ -948,7 +954,8 @@
          "minLevel": 1,
          "maxLevel": 1,
          "mode": "prepared",
-         "uses": "magic-initiate"
+         "uses": "magic-initiate",
+         "abilityChoice": "ability"
         }
        },
        {

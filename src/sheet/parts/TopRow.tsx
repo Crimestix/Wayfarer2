@@ -6,22 +6,24 @@
 import './TopRow.css';
 import { useState } from 'react';
 import { inspirationChanges, type AbilityRow } from '../../domain/sheet';
-import { d20Expr, rollLabel, speedLines } from '../../domain/sheetTop';
+import { splitHpHints } from '../../domain/levelUpButton';
+import { abilityRollMode } from '../../domain/sheetRolls';
+import { d20Expr, hpToRuleChanges, speedLines } from '../../domain/sheetTop';
 import { HpBox } from '../HpControl';
 import { SheetInput } from '../SheetInput';
-import { RuleNote, StatTile } from './common';
+import { RuleNote, SignMark, StatTile } from './common';
 import type { PartProps } from './types';
 
 export function TopRow({ s }: PartProps) {
   const { m, readOnly } = s;
   const { singles } = m;
-  const pen = s.play.conditions.d20Penalty;
+  const hpHint = splitHpHints(m.derived?.hints ?? []).hp;
   return (
     <div className="cs-top">
       {m.abilities.some((a) => a.score || a.mod) && (
         <section className="cs-abilities" aria-label="Attribute">
           {m.abilities.map((a) => (
-            <AbilityTile key={a.key} row={a} s={s} penalty={pen} />
+            <AbilityTile key={a.key} row={a} s={s} />
           ))}
         </section>
       )}
@@ -45,14 +47,33 @@ export function TopRow({ s }: PartProps) {
 
         {m.hp && <HpBox s={s} />}
       </div>
-      {m.hp?.rule !== undefined && <p className="cs-rule-line">Regel: höchstens {m.hp.rule} TP</p>}
+      {hpHint && (
+        <p className="cs-rule-line cs-hp-missing">
+          {hpHint}
+          {s.onLevelUp && !readOnly && (
+            <button type="button" className="cs-link" onClick={s.onLevelUp}>
+              Jetzt würfeln
+            </button>
+          )}
+        </p>
+      )}
+      {m.hp?.rule !== undefined && (
+        <p className="cs-rule-line">
+          Regel: höchstens {m.hp.rule} TP{' '}
+          {!readOnly && (
+            <button type="button" className="cs-link" title="Die eigene Höchstzahl weicht ab – auf den Regelwert setzen" onClick={() => m.hp && s.commit(hpToRuleChanges(m.hp))}>
+              Übernehmen
+            </button>
+          )}
+        </p>
+      )}
     </div>
   );
 }
 
-function AbilityTile({ row, s, penalty }: { row: AbilityRow; s: PartProps['s']; penalty: number }) {
+function AbilityTile({ row, s }: { row: AbilityRow; s: PartProps['s'] }) {
   const score = row.score;
-  const expr = d20Expr(row.mod?.text, penalty);
+  const mode = abilityRollMode(s.play, row);
   return (
     <div className="cs-ability" title={row.score?.hint ?? row.mod?.hint}>
       <span className="cs-ability-label">
@@ -60,9 +81,10 @@ function AbilityTile({ row, s, penalty }: { row: AbilityRow; s: PartProps['s']; 
         <span className="cs-short" aria-hidden>
           {row.short}
         </span>
+        <SignMark mode={mode} />
       </span>
-      {expr ? (
-        <button type="button" className="cs-ability-mod cs-rollable" title={`${row.label} würfeln`} aria-label={`${row.label} ${row.mod?.text ?? ''} – würfeln`} onClick={() => s.roll(rollLabel(row.label, penalty), expr)}>
+      {d20Expr(row.mod?.text) ? (
+        <button type="button" className="cs-ability-mod cs-rollable" title={`${row.label} würfeln`} aria-label={`${row.label} ${row.mod?.text ?? ''} – würfeln`} onClick={() => s.d20(row.label, row.mod?.text, mode)}>
           {row.mod?.text}
         </button>
       ) : (
@@ -83,7 +105,9 @@ function AbilityTile({ row, s, penalty }: { row: AbilityRow; s: PartProps['s']; 
 function SpeedTile({ s }: PartProps) {
   const cell = s.m.singles.speed;
   const [edit, setEdit] = useState(false);
-  const lines = speedLines(cell?.text ?? '', s.play.speeds, s.play.conditions.speedPenalty);
+  // Gepackt, Festgesetzt …: Bewegungsrate 0, gleich welcher Art.
+  const stuck = s.play.conditions.speedZero ?? [];
+  const lines = speedLines(cell?.text ?? '', s.play.speeds, stuck.length ? Infinity : s.play.conditions.speedPenalty);
   if (!cell && lines.length === 0) return null;
   const main = lines[0];
   const more = lines.slice(1);
@@ -109,7 +133,8 @@ function SpeedTile({ s }: PartProps) {
           ))}
         </span>
       )}
-      {s.play.conditions.speedPenalty > 0 && <span className="cs-speed-pen">Erschöpfung −{String(s.play.conditions.speedPenalty).replace('.', ',')} m</span>}
+      {stuck.length > 0 && <span className="cs-speed-pen">{stuck.join(', ')}</span>}
+      {!stuck.length && s.play.conditions.speedPenalty > 0 && <span className="cs-speed-pen">Erschöpfung −{String(s.play.conditions.speedPenalty).replace('.', ',')} m</span>}
       <RuleNote cell={cell} toRule={s.toRule} />
     </div>
   );

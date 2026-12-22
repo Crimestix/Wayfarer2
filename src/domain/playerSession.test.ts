@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   chooseInvite,
+  chooseOpenedInvite,
   chooseStartInvite,
   codeFallbackOf,
   deviceLabel,
@@ -8,6 +9,7 @@ import {
   inviteImageUrl,
   invitePath,
   inviteSocketUrl,
+  JOIN_ATTEMPT_MS,
   joinBody,
   joinUrl,
   parseInvite,
@@ -17,7 +19,10 @@ import {
   readInvite,
   readInviteLink,
   reconnectDelay,
+  resendDelay,
   reviveInvite,
+  reviveJoinAttempt,
+  rulesRetryDelay,
   sessionOf,
   playerSocketUrl,
   socketUrl,
@@ -179,5 +184,37 @@ describe('codeFallbackOf', () => {
     expect(codeFallbackOf(code, code)).toBeNull();
     expect(codeFallbackOf(code, { ...player, table: 't2' })).toBeNull();
     expect(codeFallbackOf(null, player)).toBeNull();
+  });
+});
+
+describe('Link in der offenen App, Wiederholen', () => {
+  const old: Invite = { kind: 'player', table: 'tisch123', player: 'spieler1', key: 'a'.repeat(40) };
+  const fresh: Invite = { ...old, key: 'b'.repeat(40) };
+  const code: Invite = { kind: 'code', table: 'tisch123', code: 'code4567' };
+
+  it('ein neuer persönlicher Link gilt sofort, der alte bleibt Rückfall', () => {
+    expect(chooseOpenedInvite(fresh, old)).toEqual({ invite: fresh, fallback: old, codeFallback: null });
+    expect(chooseOpenedInvite({ ...fresh, player: 'spieler2' }, old).fallback).toBeNull();
+  });
+
+  it('ein neuer Einladungslink ersetzt den alten, ein bekannter Spieler geht vor', () => {
+    expect(chooseOpenedInvite(code, { ...code, code: 'alt45678' }).invite).toEqual(code);
+    expect(chooseOpenedInvite(code, old)).toEqual({ invite: old, fallback: null, codeFallback: code });
+  });
+
+  it('Kennung des Beitritts: im Rumpf, je Tisch, eine Stunde lang dieselbe', () => {
+    const id = 'c'.repeat(48);
+    expect(JSON.parse(joinBody('code4567', 'Test', id))).toEqual({ code: 'code4567', name: 'Test', versuch: id });
+    expect(JSON.parse(joinBody('code4567', 'Test'))).toEqual({ code: 'code4567', name: 'Test' });
+    expect(reviveJoinAttempt({ table: 'tisch123', id, at: 1000 }, 'tisch123', 2000)).toBe(id);
+    expect(reviveJoinAttempt({ table: 'tisch123', id, at: 1000 }, 'anderer1', 2000)).toBeNull();
+    expect(reviveJoinAttempt({ table: 'tisch123', id, at: 1000 }, 'tisch123', 1000 + JOIN_ATTEMPT_MS)).toBeNull();
+    expect(reviveJoinAttempt({ table: 'tisch123', id: 'kurz', at: 1000 }, 'tisch123', 2000)).toBeNull();
+  });
+
+  it('Pausen wachsen bis zur Grenze', () => {
+    expect([0, 1, 2, 3, 9].map(resendDelay)).toEqual([5000, 10_000, 20_000, 30_000, 30_000]);
+    expect(rulesRetryDelay(0)).toBe(4000);
+    expect(rulesRetryDelay(20)).toBe(120_000);
   });
 });

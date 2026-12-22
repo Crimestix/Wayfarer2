@@ -72,7 +72,7 @@ export const COINS: readonly { key: CoinKey; label: string; name: string }[] = [
 export type CoinKey = 'cp' | 'sp' | 'ep' | 'gp' | 'pp';
 
 /** Schlüssel des Laufenden unter `st/…`. */
-export const STATE = { tempHp: 'tempHp', deathOk: 'deathOk', deathFail: 'deathFail', stable: 'stable', inspiration: 'inspiration', hpMaxMod: 'hpmaxmod' } as const;
+export const STATE = { tempHp: 'tempHp', deathOk: 'deathOk', deathFail: 'deathFail', stable: 'stable', inspiration: 'inspiration', hpMaxMod: 'hpmaxmod', /** TP, die beim Sinken der Höchstzahl unter 1 gefallen wären (HpState.owed). */ hpOwed: 'hpowed', /** Konzentration: Seite des Zaubers bzw. `own:<id>` (eigener Zauber). */ concentration: 'conc' } as const;
 
 /**
  * Freie Texte unter `st/…` wie in den bekannten Online-Bögen: die Kopfzeile (Spezies, Klasse, Hintergrund) und die
@@ -199,34 +199,140 @@ export interface RollMark {
 /** Hat die Liste einen Vorteil ohne Bedingung? (Dann würfelt der Bogen zweimal und nimmt den höheren.) */
 export const plainAdvantage = (marks: readonly RollMark[] | undefined): boolean => (marks ?? []).some((m) => !m.note);
 
-/** Wurfart, für die Zustände Nachteil geben können. */
-export type RollKind = 'check' | 'save' | 'initiative';
+/** Wurfarten des Bogens: Attributswurf (auch Fertigkeit), Rettungswurf, Initiative, Angriff, Todesrettungswurf. */
+export type RollKind = 'check' | 'save' | 'initiative' | 'attack' | 'death';
+
+/** Wie ein W20 geworfen wird; 'fail' = scheitert automatisch, es wird nicht geworfen. */
+export type RollWay = 'normal' | 'advantage' | 'disadvantage' | 'fail';
+
+/** Nachteil durch angelegte Rüstung: 'stealth' = Heimlichkeit, 'strDex' = jeder W20 mit Stärke oder Geschicklichkeit. */
+export interface RollPenalty {
+  on: 'stealth' | 'strDex';
+  /** Titel der Rüstung („Kettenpanzer“). */
+  source: string;
+}
+
+export interface RollModeInput {
+  kind: RollKind;
+  /** Attribut des Wurfs (Rettungswurf, Attributswurf, Angriff); Initiative ist immer Geschicklichkeit. */
+  ability?: AbilityKey;
+  /** Fertigkeit („stealth“). */
+  skill?: string;
+  /** Vorteile aus Merkmalen und Gegenständen (SkillRow.adv, AbilityRow.saveAdv, SheetModel.attackAdv …). */
+  marks?: readonly RollMark[];
+  /** Zustände, die gerade gelten (ConditionsModel.active). */
+  active?: readonly string[];
+  /** Nachteile durch Rüstung (SheetPlay.penalties). */
+  penalties?: readonly RollPenalty[];
+  /** Weitere Nachteile nur dieses Wurfs („Schwer: Stärke unter 13“). */
+  disadvantage?: readonly string[];
+}
+
+/** Ergebnis von rollMode: Wurfart mit Gründen je Seite. */
+export interface RollMode {
+  way: RollWay;
+  /** Gründe für Vorteil, Nachteil und automatisches Scheitern. */
+  advantage: string[];
+  disadvantage: string[];
+  fail: string[];
+  /** Was nur unter einer Bedingung gilt und den Wurf deshalb nicht ändert („Gepackt: Nachteil gegen alle außer dem Packenden“). */
+  notes: string[];
+  /** Zusatz zur Aufschrift: '', „ (Vorteil)“, „ (Nachteil)“, „ (Vorteil und Nachteil heben sich auf)“, „ (scheitert automatisch)“. */
+  suffix: string;
+  /** Ein Satz für den Hinweis („Nachteil: Vergiftet, Kettenpanzer“); '' = nichts. */
+  hint: string;
+}
+
+type ConditionRolls = {
+  label: string;
+  attack?: 'advantage' | 'disadvantage';
+  attackNote?: string;
+  /** Nachteil auf Attributswürfe (auch Initiative). */
+  check?: true;
+  checkNote?: string;
+  dexSave?: true;
+  /** Stärke- und Geschicklichkeitsrettungswürfe scheitern automatisch. */
+  failSaves?: true;
+  initiative?: 'advantage' | 'disadvantage';
+  speedZero?: true;
+};
 
 /**
- * Zustände (2024), die diesem Wurf Nachteil geben: Vergiftet und Verängstigt – Attributswürfe (auch Initiative, ein
- * Geschicklichkeitswurf); Festgesetzt – Geschicklichkeitsrettungswürfe; Kampfunfähig – Initiative. Rein.
+ * Was Zustände an Würfen und Bewegung ändern (SRD 5.2.1, Glossar). Gelähmt, Versteinert, Betäubt und Bewusstlos
+ * schließen Kampfunfähig ein (Nachteil auf Initiative), Bewusstlos auch Liegend. Namen wie CONDITION_TYPES
+ * (domain/ruleBlocks – von dort nicht holbar, die Datei baut auf dieser auf; ein Test vergleicht sie).
  */
-export function conditionDisadvantage(active: readonly string[], kind: RollKind, ability?: AbilityKey): string[] {
-  const out: string[] = [];
-  for (const c of active) {
-    if ((c === 'poisoned' || c === 'frightened') && (kind === 'check' || kind === 'initiative')) out.push(c);
-    else if (c === 'restrained' && kind === 'save' && ability === 'dex') out.push(c);
-    else if (c === 'incapacitated' && kind === 'initiative') out.push(c);
+export const CONDITION_ROLLS: Readonly<Record<string, ConditionRolls>> = {
+  blinded: { label: 'Blind', attack: 'disadvantage', checkNote: 'scheitert, wenn der Wurf Sehen verlangt' },
+  deafened: { label: 'Taub', checkNote: 'scheitert, wenn der Wurf Hören verlangt' },
+  frightened: { label: 'Verängstigt', attack: 'disadvantage', check: true },
+  grappled: { label: 'Gepackt', attackNote: 'Nachteil gegen alle außer dem Packenden', speedZero: true },
+  incapacitated: { label: 'Kampfunfähig', initiative: 'disadvantage' },
+  invisible: { label: 'Unsichtbar', attack: 'advantage', initiative: 'advantage' },
+  paralyzed: { label: 'Gelähmt', failSaves: true, initiative: 'disadvantage', speedZero: true },
+  petrified: { label: 'Versteinert', failSaves: true, initiative: 'disadvantage', speedZero: true },
+  poisoned: { label: 'Vergiftet', attack: 'disadvantage', check: true },
+  prone: { label: 'Liegend', attack: 'disadvantage' },
+  restrained: { label: 'Festgesetzt', attack: 'disadvantage', dexSave: true, speedZero: true },
+  stunned: { label: 'Betäubt', failSaves: true, initiative: 'disadvantage' },
+  unconscious: { label: 'Bewusstlos', attack: 'disadvantage', failSaves: true, initiative: 'disadvantage', speedZero: true },
+};
+
+/** Gibt der Zustand diesem Wurf Nachteil? */
+function conditionHinders(c: ConditionRolls, kind: RollKind, ability?: AbilityKey): boolean {
+  if (kind === 'attack') return c.attack === 'disadvantage';
+  if (kind === 'check') return c.check === true;
+  if (kind === 'initiative') return c.check === true || c.initiative === 'disadvantage';
+  return kind === 'save' && ability === 'dex' && c.dexSave === true;
+}
+
+/**
+ * Die eine Stelle, die sagt, wie ein W20 geworfen wird – für Attributswurf, Fertigkeit, Rettungswurf, Initiative,
+ * Angriff (Waffe und Zauber) und Todesrettungswurf (SRD 5.2.1 „Vorteil/Nachteil“): Vorteil und Nachteil heben sich auf,
+ * gleich wie viele Gründe es je Seite gibt; ein automatisch gescheiterter Rettungswurf wird nicht geworfen. Bedingtes
+ * (`note`) ändert nichts und steht nur in `notes`. Rein.
+ */
+export function rollMode(input: RollModeInput): RollMode {
+  const { kind, skill } = input;
+  const ability = kind === 'initiative' ? 'dex' : input.ability;
+  const advantage = new Set<string>();
+  const disadvantage = new Set<string>(input.disadvantage ?? []);
+  const fail = new Set<string>();
+  const notes = new Set<string>();
+  for (const m of input.marks ?? []) {
+    if (m.note) notes.add(`${m.source}: Vorteil (${m.note})`);
+    else advantage.add(m.source);
   }
-  return out;
+  for (const key of input.active ?? []) {
+    const c = CONDITION_ROLLS[key];
+    if (!c) continue;
+    if (conditionHinders(c, kind, ability)) disadvantage.add(c.label);
+    if ((kind === 'attack' && c.attack === 'advantage') || (kind === 'initiative' && c.initiative === 'advantage')) advantage.add(c.label);
+    if (kind === 'save' && c.failSaves && (ability === 'str' || ability === 'dex')) fail.add(c.label);
+    if (kind === 'attack' && c.attackNote) notes.add(`${c.label}: ${c.attackNote}`);
+    if (kind === 'check' && c.checkNote && (skill === undefined || skill === 'perception')) notes.add(`${c.label}: ${c.checkNote}`);
+  }
+  for (const p of input.penalties ?? []) {
+    if (p.on === 'stealth' ? kind === 'check' && skill === 'stealth' : kind !== 'death' && (ability === 'str' || ability === 'dex')) disadvantage.add(p.on === 'stealth' ? p.source : `${p.source} ohne Übung`);
+  }
+  const adv = [...advantage];
+  const dis = [...disadvantage];
+  const failed = [...fail];
+  const way: RollWay = failed.length ? 'fail' : adv.length && !dis.length ? 'advantage' : dis.length && !adv.length ? 'disadvantage' : 'normal';
+  const even = way === 'normal' && adv.length > 0;
+  const suffix = way === 'fail' ? ' (scheitert automatisch)' : way === 'advantage' ? ' (Vorteil)' : way === 'disadvantage' ? ' (Nachteil)' : even ? ' (Vorteil und Nachteil heben sich auf)' : '';
+  const parts: string[] = [];
+  if (failed.length) parts.push(`Scheitert automatisch: ${failed.join(', ')}`);
+  else {
+    if (adv.length) parts.push(`Vorteil: ${adv.join(', ')}`);
+    if (dis.length) parts.push(`Nachteil: ${dis.join(', ')}`);
+    if (even) parts.push('heben sich auf');
+  }
+  return { way, advantage: adv, disadvantage: dis, fail: failed, notes: [...notes], suffix, hint: [parts.join(' · '), ...notes].filter((x) => x !== '').join('; ') };
 }
 
-/**
- * Wie der Bogen würfelt: Vorteil ohne Bedingung → zwei W20, der höhere; kommt Nachteil durch einen Zustand dazu, heben
- * sich beide auf (ein W20) – mit ruhigem Zusatz für die Aufschrift. Nachteil allein ändert den Wurf nicht (nur Hinweis
- * am Zustand). Rein.
- */
-export function rollAdvantage(marks: readonly RollMark[] | undefined, active: readonly string[], kind: RollKind, ability?: AbilityKey): { adv: boolean; suffix: string } {
-  const adv = plainAdvantage(marks);
-  if (!adv) return { adv: false, suffix: '' };
-  if (conditionDisadvantage(active, kind, ability).length) return { adv: false, suffix: ' (Vorteil und Nachteil heben sich auf)' };
-  return { adv: true, suffix: ' (Vorteil)' };
-}
+/** Zustände, durch die die Bewegungsrate 0 ist (SRD 5.2.1), mit Namen; leer = keiner. */
+export const speedZeroReasons = (active: readonly string[]): string[] => active.flatMap((k) => (CONDITION_ROLLS[k]?.speedZero ? [CONDITION_ROLLS[k]!.label] : []));
 
 /** Kurzer Text eines Vorteils für den Hinweis („Vorteil · Wilder Instinkt“, „Vorteil (im Schnee) · Arktischer Jäger“). */
 export const advantageText = (marks: readonly RollMark[]): string => marks.map((m) => `Vorteil${m.note ? ` (${m.note})` : ''} · ${m.source}`).join('; ');
@@ -245,6 +351,12 @@ export interface HpState {
    * Anpassung ist (Grundwert = `max` − Anpassung). Die gespeicherte Höchstzahl bleibt maßgeblich.
    */
   maxMod?: number;
+  /**
+   * Beim Sinken der Höchstzahl Verschlucktes (`st/hpowed`): wer mit 3 TP 6 verliert, steht noch mit 1 da – die übrigen 4
+   * gehen ab, wenn die Höchstzahl wieder steigt (levelUp.followedHp), sonst heilte das Ab- und Anlegen eines Amuletts.
+   * Verfällt bei 0, bei vollen und bei von Hand gesetzten TP.
+   */
+  owed?: number;
   /** Höchste TP nach Regel (mit Charakterbau), sonst fehlt es. */
   base?: number;
 }
@@ -521,6 +633,8 @@ export function sheetModel(fieldSet: CharacterFieldSet | null, e: CharEntries, d
     // Die gespeicherte Höchstzahl gilt (sie enthält eine Anpassung schon) – so zeigen Bogen, Werte-Block und Spieltisch
     // dieselbe Zahl. Der Hinweis „Regel: …“ nennt Regel + Anpassung, wenn die Höchstzahl davon abweicht.
     if (hp.set && typeof mod === 'number' && Number.isFinite(mod) && Math.trunc(mod) !== 0) hp.maxMod = Math.trunc(mod);
+    const owed = view.state[STATE.hpOwed];
+    if (hp.set && typeof owed === 'number' && owed > 0) hp.owed = Math.trunc(owed);
     const expected = ruleMax === undefined ? undefined : Math.max(1, ruleMax + (hp.maxMod ?? 0));
     if (own !== undefined && expected !== undefined && expected !== hp.max) hp.rule = expected;
   }
@@ -607,14 +721,23 @@ export function profChanges(p: ProfCell, to?: number): CharChanges {
   return { [P.value(p.field.id)]: next === dflt ? null : next };
 }
 
-/** Eine Menge wie „7“ lesen: ganze Zahl ab 0, sonst null. */
-export function parseAmount(raw: string): number | null {
-  const t = raw.trim();
-  if (!/^\d{1,6}$/.test(t)) return null;
-  return Number(t);
+/**
+ * Eine Menge wie „7“ oder „1.000“ lesen: ganze Zahl ab 0, sonst null. Mit `current` (heutiger Stand) auch „+5“, „−3“
+ * (dazu bzw. weg, nie unter 0) und kurze Rechnungen „12+5“, „12−3“.
+ */
+export function parseAmount(raw: string, current?: number): number | null {
+  const t = raw.replace(/[−–]/g, '-').replace(/\s+/g, '');
+  const num = '(?:\\d{1,3}(?:\\.\\d{3})+|\\d{1,6})';
+  if (!new RegExp(current === undefined ? `^${num}$` : `^[+-]?${num}(?:[+-]${num})*$`).test(t)) return null;
+  const parts = [...t.matchAll(/([+-]?)([\d.]+)/g)].map((m) => (m[1] === '-' ? -1 : 1) * Number(m[2]!.replaceAll('.', '')));
+  const sum = parts.reduce((n, x) => n + x, /^[+-]/.test(t) ? current ?? 0 : 0);
+  return Math.min(999999, Math.max(0, sum));
 }
 
 const poolJson = (p: Pool): Json => ({ cur: p.cur, max: p.max });
+
+/** Bei 0 und bei vollen TP verfällt, was beim Sinken der Höchstzahl offen blieb (HpState.owed). */
+const owedOver = (hp: HpState, next: Pool): CharChanges => (hp.owed && (next.cur <= 0 || next.cur >= next.max) ? { [P.state(STATE.hpOwed)]: null } : {});
 
 /** Stand der Todesrettungswürfe (aus dem Modell: deathOk, deathFail, stable). */
 export interface DeathState {
@@ -637,7 +760,7 @@ export function damageChanges(hp: HpState, amount: number, death?: DeathState, c
   const rest = amount - absorbed;
   if (rest > 0) {
     const next = clampPool(hp.field, { cur: hp.cur - rest, max: hp.max });
-    if (next.cur !== hp.cur) out[P.value(hp.field.id)] = poolJson(next);
+    if (next.cur !== hp.cur) Object.assign(out, { [P.value(hp.field.id)]: poolJson(next) }, owedOver(hp, next));
     if (death) {
       const over = hp.cur > 0 ? rest - hp.cur : rest;
       if (hp.cur <= 0 || over >= 0) {
@@ -656,13 +779,18 @@ export function healChanges(hp: HpState, amount: number, death: DeathState = { o
   if (!hp.set || amount <= 0) return {};
   const next = clampPool(hp.field, { cur: hp.cur + amount, max: hp.max });
   const out: CharChanges = {};
-  if (next.cur !== hp.cur) out[P.value(hp.field.id)] = poolJson(next);
-  if (hp.cur <= 0 && next.cur > 0) {
-    if (death.ok > 0) out[P.state(STATE.deathOk)] = null;
-    if (death.fail > 0) out[P.state(STATE.deathFail)] = null;
-    if (death.stable) out[P.state(STATE.stable)] = null;
-  }
+  if (next.cur !== hp.cur) Object.assign(out, { [P.value(hp.field.id)]: poolJson(next) }, owedOver(hp, next));
+  if (hp.cur <= 0 && next.cur > 0) Object.assign(out, deathOverChanges(death));
   return out;
+}
+
+/** Wieder über 0 TP: Todesrettungswürfe und „stabil“ sind vorbei (nur, was gesetzt ist). */
+function deathOverChanges(death: DeathState): CharChanges {
+  return {
+    ...(death.ok > 0 ? { [P.state(STATE.deathOk)]: null } : {}),
+    ...(death.fail > 0 ? { [P.state(STATE.deathFail)]: null } : {}),
+    ...(death.stable ? { [P.state(STATE.stable)]: null } : {}),
+  };
 }
 
 /**
@@ -705,9 +833,10 @@ export function tempHpChanges(amount: number): CharChanges {
 
 /**
  * Aktuelle und/oder höchste TP setzen. Ohne bisherigen Wert setzt eine Zahl beides (volle TP). Höhere höchste TP
- * heilen nicht; niedrigere kürzen die aktuellen.
+ * heilen nicht; niedrigere kürzen die aktuellen. Mit `death`: wer dadurch von 0 TP wieder darüber kommt, verliert seine
+ * Todesrettungswürfe und „stabil“ (wie bei der Heilung).
  */
-export function hpSetChanges(hp: HpState, change: { cur?: number; max?: number }): CharChanges {
+export function hpSetChanges(hp: HpState, change: { cur?: number; max?: number }, death?: DeathState): CharChanges {
   if (change.cur === undefined && change.max === undefined) return {};
   let next: Pool;
   if (!hp.set) {
@@ -718,7 +847,7 @@ export function hpSetChanges(hp: HpState, change: { cur?: number; max?: number }
     next = clampPool(hp.field, { cur: change.cur ?? Math.min(hp.cur, max), max });
     if (next.cur === hp.cur && next.max === hp.max) return {};
   }
-  return { [P.value(hp.field.id)]: poolJson(next) };
+  return { [P.value(hp.field.id)]: poolJson(next), ...(hp.owed && change.cur !== undefined ? { [P.state(STATE.hpOwed)]: null } : owedOver(hp, next)), ...(death && hp.cur <= 0 && next.cur > 0 ? deathOverChanges(death) : {}) };
 }
 
 /** Todesrettungswürfe (0–3 Erfolge bzw. Fehlschläge); 0 löscht. Der dritte Erfolg macht stabil (beide Zähler auf 0). */
@@ -729,9 +858,9 @@ export function deathChanges(kind: 'ok' | 'fail', n: number): CharChanges {
   return { [P.state(k)]: v > 0 ? v : null };
 }
 
-/** „Stabil“ von Hand setzen bzw. aufheben. */
+/** „Stabil“ von Hand setzen (beide Zähler zurück, wie beim dritten Erfolg) bzw. aufheben. */
 export function stableChanges(on: boolean): CharChanges {
-  return { [P.state(STATE.stable)]: on ? true : null };
+  return on ? { [P.state(STATE.deathOk)]: null, [P.state(STATE.deathFail)]: null, [P.state(STATE.stable)]: true } : { [P.state(STATE.stable)]: null };
 }
 
 /** Inspiration an oder aus. */
@@ -739,9 +868,9 @@ export function inspirationChanges(on: boolean): CharChanges {
   return { [P.state(STATE.inspiration)]: on ? true : null };
 }
 
-/** Münzen einer Sorte setzen; unlesbar = keine Änderung, 0 löscht. */
-export function coinChanges(key: CoinKey, raw: string): CharChanges {
-  const n = parseAmount(raw);
+/** Münzen einer Sorte setzen; unlesbar = keine Änderung, 0 löscht. Mit `current` auch „+5“ und „−3“ (parseAmount). */
+export function coinChanges(key: CoinKey, raw: string, current?: number): CharChanges {
+  const n = parseAmount(raw, current);
   if (n === null && raw.trim() !== '') return {};
   return { [P.state(key)]: n ? n : null };
 }
@@ -766,6 +895,8 @@ export function itemChanges(id: string, change: { name?: string; qty?: number; e
   if (change.name !== undefined && change.name.trim() !== '') out[P.item(id, 'name')] = change.name.trim();
   if (change.qty !== undefined && Number.isFinite(change.qty)) out[P.item(id, 'qty')] = Math.max(0, Math.floor(change.qty));
   if (change.equipped !== undefined) out[P.item(id, 'eq')] = change.equipped ? true : null;
+  // Angelegt liegt nichts mehr im Behälter.
+  if (change.equipped) out[P.item(id, 'in')] = null;
   if (change.note !== undefined) out[P.item(id, 'note')] = change.note === '' ? null : change.note;
   return out;
 }

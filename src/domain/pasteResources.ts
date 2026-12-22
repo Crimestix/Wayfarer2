@@ -27,12 +27,61 @@ const POOLS: readonly [RegExp, string][] = [
   [/^(?:uses? of )?(?:your )?Second Wind\b|^(?:Anwendung(?:en)? (?:deines |von )?)?Durchschnaufen/i, 'second-wind'],
   [/^(?:your )?Superiority Dic?e\b|^Überlegenheitswürfel/i, 'superiority-dice'],
   [/^(?:your )?Sorcery Points?\b|^Zaubereipunkte?/i, 'sorcery-points'],
-  [/^(?:your )?Focus Points?\b|^Fokuspunkte?/i, 'focus'],
+  [/^(?:your )?Focus Points?\b|^Fokuspunkte?|^Fokuspunkt\b/i, 'focus'],
+  [/^(?:uses? of )?(?:your )?(?:the )?Indomitable\b|^(?:Anwendung(?:en)? (?:deiner |von )?)?Unbeugsamkeit/i, 'indomitable'],
+  [/^(?:uses? of )?(?:your )?Favored Enemy\b|^(?:Anwendung(?:en)? (?:deines |von )?)?Erzfeind/i, 'favored-enemy'],
 ];
-/** Kennung eines am Satzanfang genannten Vorrats; null = keiner der bekannten. */
-export function poolIdOf(text: string): string | null {
+
+/** Vorrat, den die gelesene Unterklasse selbst mitbringt („Mercy Dice“, „Rune Points“) – mit der Kennung seiner Nutzungen. */
+export interface OwnPool {
+  id: string;
+  /** Gedruckter Name in der Mehrzahl („Mercy Dice“). */
+  name: string;
+}
+
+/** „Mercy Dice“ → passt auf „Mercy Die“, „Mercy Dice“ (Einzahl und Mehrzahl) am Anfang des Textes. */
+function ownPoolRe(name: string): RegExp {
+  const stem = name.replace(/\s+(?:Dice|Die|Points?)$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`^(?:expended )?(?:uses? of )?(?:your )?${stem} (?:${/Points?$/.test(name) ? 'Points?' : 'Dic?e'})\\b`, 'i');
+}
+
+/** Kennung eines am Satzanfang genannten Vorrats; null = keiner der bekannten. `own` = Vorräte derselben Unterklasse. */
+export function poolIdOf(text: string, own: readonly OwnPool[] = []): string | null {
   const t = text.trim();
-  return POOLS.find(([re]) => re.test(t))?.[1] ?? null;
+  return own.find((p) => ownPoolRe(p.name).test(t))?.id ?? POOLS.find(([re]) => re.test(t))?.[1] ?? null;
+}
+
+/** Vor dem Verb: der Satz verbraucht nichts („without expending …“) oder nennt es nur als Bedingung („When you expend …“). */
+const NOT_SPENT = /\b(?:without|instead of|in place of|rather than|unless you|doesn[’']t|don[’']t|can[’']t|cannot|to avoid|(?:powers|features|options) (?:can )?)\s*$|\b(?:when(?:ever)?|if|each time|once) you\b[^.,;:]*$/i;
+/** Der Verbrauch holt eine Nutzung zurück (Wirkung 'refill'), er ist nicht der Preis der Fähigkeit. */
+const RESTORES_USE = /\b(?:restore|regain)\b[^.]*?\b(?:your|a|an|one|the|its) (?:expended )?uses?\b|\bwiederherzustellen\b|\bwiederherstellen\b|\bzurück(?:zu)?erh/i;
+
+/**
+ * Preis eines Satzes aus einem benannten Vorrat: „you can expend one use of your Channel Divinity“, „by spending 2 Focus
+ * Points“, „expend a Mercy Die“, „1 to 5 Sorcery Points“ (der kleinste Betrag), „eine Anwendung von Tiergestalt
+ * verbrauchen“. Kein Preis ist, was nur Bedingung („When you expend …“), Ausnahme („without expending …“) oder das
+ * Zurückholen einer Nutzung ist. null = keiner genannt.
+ */
+export function foreignCostOf(text: string, own: readonly OwnPool[] = []): PoolCost | null {
+  for (const sentence of text.split(/(?<=[.!?…])\s+/)) {
+    if (RESTORES_USE.test(sentence)) continue;
+    const en = new RegExp(String.raw`\b(expend|spend|expending|spending|use) ${NUM} (?:or more |to \d+ )?((?:uses? of )?(?:your )?[A-Z][\w’'-]*(?: [A-Za-z][\w’'-]*){0,3})`, 'g');
+    for (const m of sentence.matchAll(en)) {
+      if (m[1] === 'use' && !/^uses? of /.test(m[3]!)) continue;
+      if (NOT_SPENT.test(sentence.slice(0, m.index))) continue;
+      const uses = poolIdOf(m[3]!, own);
+      const n = numberOf(m[2]);
+      if (uses && n !== null && n >= 1) return { uses, n };
+    }
+    if (!/verbrauch|ausgeb|ausgib|\bgibst\b|einsetz/i.test(sentence) || /\bohne\b|\bstatt\b|\bes sei denn\b|\b(?:wenn|falls|sobald) du\b[^,;:]*?\b(?:verbrauchst|ausgibst|einsetzt)\b/i.test(sentence)) continue;
+    const de = new RegExp(String.raw`(?<![\p{L}\d])${NUM} (?:oder mehr |bis \d+ )?((?:Anwendung(?:en)? (?:von |deine[rs]? |der |des )?)?[A-ZÄÖÜ][\p{L}-]*(?: [\p{L}-]+){0,3})`, 'gu');
+    for (const m of sentence.matchAll(de)) {
+      const uses = poolIdOf(m[2]!, own);
+      const n = numberOf(m[1]);
+      if (uses && n !== null && n >= 1) return { uses, n };
+    }
+  }
+  return null;
 }
 
 /** Nutzung zurückholen: wogegen („unless you expend …“, „es sei denn, du verbrauchst …“, „indem du … verbrauchst“). */
@@ -43,10 +92,10 @@ export interface RefillFound {
   quote: string;
 }
 
-const RESTORE = /\b(?:unless you (?:expend|spend)|(?:you can|you may) (?:also )?restore (?:your |a |one )?(?:expended )?uses?\b[^.]*?\bby (?:expending|spending)|regain (?:a |one )?(?:expended )?use (?:of [^.]*?)?by (?:expending|spending)|es sei denn,? du verbrauchst|sofern du nicht|außer du verbrauchst|wiederherstellen,? indem du|wiederherzustellen\b|zum Wiederherstellen verbrauchst|Anwendung wiederherstellen)\b/i;
+const RESTORE = /\b(?:unless you (?:expend|spend)|you (?:can |may )?(?:also )?restore (?:your |a |one )?(?:expended )?uses?\b[^.]*?\bby (?:expending|spending)|regain (?:a |one )?(?:expended )?use (?:of [^.]*?)?by (?:expending|spending)|es sei denn,? du verbrauchst|sofern du nicht|außer du verbrauchst|wiederherstellen,? indem du|wiederherzustellen\b|zum Wiederherstellen verbrauchst|Anwendung wiederherstellen)\b/i;
 
 /** Wogegen eine Nutzung zurückkommt. */
-export function parseRefill(sentence: string): RefillFound | null {
+export function parseRefill(sentence: string, own: readonly OwnPool[] = []): RefillFound | null {
   if (!RESTORE.test(sentence)) return null;
   const quote = sentence.length > 140 ? `${sentence.slice(0, 137)}…` : sentence;
   // Platz: „a spell slot of level 5+“, „a level 3+ spell slot“, „einen Zauberplatz des 5. Grades“, „Paktmagie-Zauberplatz“.
@@ -64,13 +113,13 @@ export function parseRefill(sentence: string): RefillFound | null {
   const poolEn = new RegExp(String.raw`\b(?:expend|spend|expending|spending) ${NUM}?\s*(?:uses? of )?(?:your )?([A-Z][\w’'-]*(?: [A-Z][\w’'-]*)*)`, 'i').exec(sentence);
   const poolDe = new RegExp(String.raw`\b(?:verbrauchst|verbrauchen|ausgibst) ${NUM}?\s*(?:Anwendung(?:en)? )?(?:deine[sr]? |von |des )?([A-ZÄÖÜ][\wäöüß-]*(?: [a-zäöü]+)?)`, 'u').exec(sentence)
     ?? new RegExp(String.raw`\b${NUM} (?:Anwendung(?:en)? )?(?:deine[sr]? |von )?([A-ZÄÖÜ][\wäöüß-]*(?: [a-zäöü]+)?) (?:zum Wiederherstellen )?verbrauchst`, 'u').exec(sentence);
-  if (slot && !(poolEn && poolIdOf(poolEn[2]!) && !/slot/i.test(poolEn[2]!))) {
+  if (slot && !(poolEn && poolIdOf(poolEn[2]!, own) && !/slot/i.test(poolEn[2]!))) {
     const min = lvl ? Number(lvl[1]) : 1;
     return { by: pact ? { slotMin: min, pact: true } : { slotMin: Math.min(9, Math.max(1, min)) }, ...(target ? { target } : {}), quote };
   }
   for (const m of [poolEn, poolDe]) {
     if (!m) continue;
-    const id = poolIdOf(m[2]!) ?? poolIdOf(`${m[2]!} ${sentence.slice((m.index ?? 0) + m[0].length).trim()}`);
+    const id = poolIdOf(m[2]!, own) ?? poolIdOf(`${m[2]!} ${sentence.slice((m.index ?? 0) + m[0].length).trim()}`, own);
     const n = numberOf(m[1]);
     if (id && n !== null && n >= 1) return { by: { uses: id, cost: n }, quote };
   }
@@ -95,7 +144,7 @@ export function parseSlotRecovery(text: string): { upTo: LevelAmount | 'halfMax'
 }
 
 /** Auffüllen bei der Initiative: „When you roll Initiative, you regain … until you have two“. */
-export function parseOnInitiative(sentence: string): { target: string | null; refillTo: number | 'all'; quote: string } | null {
+export function parseOnInitiative(sentence: string, own: readonly OwnPool[] = []): { target: string | null; refillTo: number | 'all'; quote: string } | null {
   if (!/\broll Initiative\b|\bdie Initiative auswürfelst\b|\bInitiative würfelst\b/i.test(sentence)) return null;
   if (!/\bregain\b|\berhältst [^.]*?zurück\b/i.test(sentence)) return null;
   const quote = sentence.length > 140 ? `${sentence.slice(0, 137)}…` : sentence;
@@ -104,25 +153,24 @@ export function parseOnInitiative(sentence: string): { target: string | null; re
   const n = until ? numberOf(until[1] ?? until[2]) : null;
   const refillTo: number | 'all' | null = n !== null && n >= 1 ? n : all ? 'all' : null;
   if (refillTo === null) return null;
-  const m = /\b(?:expended |verbrauchte )?((?:uses? of )?(?:your )?[A-Z][\w’'-]*(?: [A-Z][\w’'-]*)*|Anwendungen [A-ZÄÖÜ][\wäöüß]+ [A-ZÄÖÜ][\wäöüß]+|Fokuspunkte|Zaubereipunkte)/u;
+  const m = /\b(?:expended |spent |verbrauchte )?((?:uses? of )?(?:your )?[A-Z][\w’'-]*(?: [A-Z][\w’'-]*)*|Anwendungen [A-ZÄÖÜ][\wäöüß]+ [A-ZÄÖÜ][\wäöüß]+|Fokuspunkte|Zaubereipunkte)/u;
   const tail = /\b(?:regain|erhältst du)\b(.*)$/i.exec(sentence)?.[1] ?? '';
   const hit = m.exec(tail);
-  const target = hit ? poolIdOf(hit[1]!.replace(/^Anwendungen /, '')) : null;
+  const target = hit ? poolIdOf(hit[1]!.replace(/^Anwendungen /, ''), own) : null;
   return { target, refillTo, quote };
 }
 
 /** Preis einer Möglichkeit: „Cost: 2 Sorcery Points“, „Kosten: 1 Zaubereipunkt“, „expend 1 Focus Point to“, „expend a use of Channel Divinity to“. */
-export function parseOptionCost(sentence: string): PoolCost | null {
+export function parseOptionCost(sentence: string, own: readonly OwnPool[] = []): PoolCost | null {
   const cost = new RegExp(String.raw`\b(?:Cost|Kosten)\s*:\s*${NUM}\s+([A-ZÄÖÜ][\wäöüß’'-]*(?: [A-Z][\w’'-]*)*)`, 'iu').exec(sentence);
-  const spend = new RegExp(String.raw`\b(?:expend|spend)\s+${NUM}\s+(?:uses? of (?:your )?)?([A-Z][\w’'-]*(?: [A-Z][\w’'-]*)*)\s+to\b`, 'i').exec(sentence);
   const de = new RegExp(String.raw`\b${NUM}\s+(?:Anwendung (?:von |deiner )?)?([A-ZÄÖÜ][\wäöüß-]*(?: [a-zäöü]+)?)\s+(?:verbrauchen|ausgeben)\b`, 'u').exec(sentence);
-  for (const m of [cost, spend, de]) {
+  for (const m of [cost, de]) {
     if (!m) continue;
-    const uses = poolIdOf(m[2]!);
+    const uses = poolIdOf(m[2]!, own);
     const n = numberOf(m[1]);
     if (uses && n !== null && n >= 0 && n <= 100) return { uses, n };
   }
-  return null;
+  return foreignCostOf(sentence, own);
 }
 
 /** Wirkung 'refill' aus einem Fund: Ziel = eigene Nutzungen bzw. der genannte fremde Vorrat. */

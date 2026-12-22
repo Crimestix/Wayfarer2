@@ -225,13 +225,13 @@ describe('Aufstieg: Klingenwächter 1 → 5', () => {
     expect(finishLevelUpChanges(fields, d, hurt)).toEqual({});
   });
 
-  it('Zurücknehmen nach „Fertig“ (Weltwerk): volle TP folgen dem kleineren Höchstwert, verletzte bleiben', () => {
+  it('Zurücknehmen nach „Fertig“ (Weltwerk): die TP folgen dem kleineren Höchstwert, auch verletzte', () => {
     const fields = [{ id: 'tp', name: 'TP', type: 'pool' as const }];
     let e = up(k1, KLINGENWAECHTER, 5);
     e = apply(e, { [P.value('tp')]: { cur: 19, max: 19 } });
     expect(undoFinishedLevelChanges(rules, fields, e)).toEqual({ [B.level(2)]: null, [P.value('tp')]: { cur: 12, max: 12 } });
     const hurt = apply(e, { [P.value('tp')]: { cur: 7, max: 19 } });
-    expect(undoFinishedLevelChanges(rules, fields, hurt)).toEqual({ [B.level(2)]: null });
+    expect(undoFinishedLevelChanges(rules, fields, hurt)).toEqual({ [B.level(2)]: null, [P.value('tp')]: { cur: 1, max: 12 }, 'st/hpowed': 1 });
     expect(undoFinishedLevelChanges(rules, fields, k1)).toEqual({});
   });
 });
@@ -416,22 +416,36 @@ describe('Prüfer-Funde: Kopf-Hinweise, TP je Klassenstufe, TP-Vorrat folgt dem 
     const full = apply(base, { [P.value('tp')]: { cur: rule, max: rule } });
     expect(withRuleHpFollow(rules, fields, full, up2)).toEqual({ ...up2, [P.value('tp')]: { cur: raised, max: raised } });
     const hurt = apply(base, { [P.value('tp')]: { cur: 3, max: rule } });
-    expect(withRuleHpFollow(rules, fields, hurt, up2)).toEqual({ ...up2, [P.value('tp')]: { cur: 3, max: raised } });
-    // Zurück: verletzt über der neuen Höchstzahl wird gekappt.
+    expect(withRuleHpFollow(rules, fields, hurt, up2)).toEqual({ ...up2, [P.value('tp')]: { cur: 3 + raised - rule, max: raised } });
+    // Zurück: dieselbe Differenz wieder ab.
     const highHurt = apply(apply(base, up2), { [P.value('tp')]: { cur: raised - 1, max: raised } });
-    expect(withRuleHpFollow(rules, fields, highHurt, { [B.abilityBase('con')]: con })).toEqual({ [B.abilityBase('con')]: con, [P.value('tp')]: { cur: Math.min(raised - 1, rule), max: rule } });
+    expect(withRuleHpFollow(rules, fields, highHurt, { [B.abilityBase('con')]: con })).toEqual({ [B.abilityBase('con')]: con, [P.value('tp')]: { cur: rule - 1, max: rule } });
+    // Anpassung am Tisch (st/hpmaxmod) steckt in der gespeicherten Höchstzahl und bleibt.
+    const aided = apply(base, { [P.value('tp')]: { cur: 3, max: rule + 5 }, [P.state('hpmaxmod')]: 5 });
+    expect(withRuleHpFollow(rules, fields, aided, up2)[P.value('tp')]).toEqual({ cur: 3 + raised - rule, max: raised + 5 });
     const own = apply(base, { [P.value('tp')]: { cur: 50, max: 50 } });
     expect(withRuleHpFollow(rules, fields, own, up2)).toEqual(up2);
     expect(withRuleHpFollow(rules, fields, full, { 'use/x/y': 1 })).toEqual({ 'use/x/y': 1 });
   });
 
-  it('withHpFollow: Stufe mit Wurf hebt einen vollen Vorrat gleich mit; verletzt bleibt er', () => {
+  it('withHpFollow: Stufe mit Wurf hebt einen vollen Vorrat gleich mit; verletzt um dieselbe Differenz, 0 bleibt 0', () => {
     const fields = [{ id: 'tp', name: 'TP', type: 'pool' as const }];
     const k1 = apply(hero(KLINGENWAECHTER), { [P.value('tp')]: { cur: 12, max: 12 } });
     const add = { [B.level(2)]: { cls: KLINGENWAECHTER, hp: 5 } };
     expect(withHpFollow(rules, fields, k1, add)).toEqual({ ...add, [P.value('tp')]: { cur: 19, max: 19 } });
     const hurt = apply(k1, { [P.value('tp')]: { cur: 4, max: 12 } });
-    expect(withHpFollow(rules, fields, hurt, add)).toEqual(add);
+    expect(withHpFollow(rules, fields, hurt, add)).toEqual({ ...add, [P.value('tp')]: { cur: 11, max: 19 } });
+    // Hin und zurück ergibt den alten Stand.
+    const gone = apply(hurt, withHpFollow(rules, fields, hurt, add));
+    expect(undoFinishedLevelChanges(rules, fields, gone)[P.value('tp')]).toEqual({ cur: 4, max: 12 });
+    expect(withHpFollow(rules, fields, apply(k1, { [P.value('tp')]: { cur: 0, max: 12 } }), add)[P.value('tp')]).toEqual({ cur: 0, max: 19 });
+    // Selbst gesetzte Höchstzahl und Verletzung: bleibt. Name, Zähler: ändern nichts.
+    expect(withHpFollow(rules, fields, apply(k1, { [P.value('tp')]: { cur: 9, max: 40 } }), add)).toEqual(add);
+    expect(withHpFollow(rules, fields, apply(k1, { [P.value('tp')]: { cur: 40, max: 40 } }), { name: 'Probe' })).toEqual({ name: 'Probe' });
+    // Attribut im Bau (nicht nur Stufen) und erster Vorrat.
+    const con = { [B.abilityBase('con')]: (buildView(k1).base.con ?? 10) + 2 };
+    expect(withHpFollow(rules, fields, hurt, con)[P.value('tp')]).toEqual({ cur: 5, max: 13 });
+    expect(withHpFollow(rules, fields, hero(KLINGENWAECHTER), con)[P.value('tp')]).toEqual({ cur: 13, max: 13 });
     expect(withHpFollow(rules, fields, k1, {})).toEqual({});
     // Wurf in der App: erst ohne, dann mit Wurf – der Vorrat folgt jedem Wurf.
     const open = apply(k1, withHpFollow(rules, fields, k1, addLevelChanges(k1, KLINGENWAECHTER)));

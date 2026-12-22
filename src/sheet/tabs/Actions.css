@@ -9,8 +9,7 @@
 .cs-act-filters {
   display: flex;
   gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
+  flex-wrap: wrap;
   padding: 2px 0 8px;
   margin-bottom: 4px;
 }
@@ -315,7 +314,17 @@ button.cs-act-basic-item:hover {
 
 .cs-act-rollpair {
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.cs-act-crit {
+  align-self: flex-start;
+  min-height: 44px;
+}
+
+.cs-act-why {
+  margin: -4px 0 0;
 }
 
 .cs-act-big {
@@ -339,6 +348,7 @@ span.cs-act-big-value {
 }
 
 .cs-act-big-label {
+  max-width: 200px;
   font-size: 12px;
   color: var(--cs-text-3);
 }

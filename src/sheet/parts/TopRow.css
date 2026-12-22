@@ -10,7 +10,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 8px 4px 6px;
+  padding: 6px 4px;
   border: 1px solid var(--cs-line);
   border-radius: 6px;
   background: var(--cs-surface);
@@ -207,7 +207,7 @@ button.cs-ability-mod:hover {
 
 .cs-hp-quick {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 84px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(56px, 72px) minmax(0, 1fr);
   gap: 6px;
 }
 
@@ -382,6 +382,11 @@ button.cs-ability-mod:hover {
   text-align: center;
 }
 
+.cs-rule-line .cs-link {
+  margin-left: 6px;
+  color: var(--cs-text-2);
+}
+
 .cs-top {
   display: flex;
   flex-direction: column;
@@ -424,7 +429,7 @@ button.cs-ability-mod:hover {
   }
 
   .cs-top-rest {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 4fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 
   .cs-rule-line {
@@ -436,6 +441,7 @@ button.cs-ability-mod:hover {
 @container cs (min-width: 640px) {
   .cs-ability-label {
     white-space: normal;
+    text-align: center;
     hyphens: auto;
     overflow-wrap: anywhere;
     line-height: 1.2;
@@ -457,4 +463,48 @@ button.cs-ability-mod:hover {
 .cs-hp-open:hover {
   background: var(--cs-hover);
   color: var(--cs-text);
+}
+
+.cs-hp-missing {
+  margin: 0;
+  color: var(--cs-text-2);
+}
+
+.cs-hp-missing .cs-link {
+  min-height: 44px;
+  padding: 0 8px;
+  color: var(--cs-gold);
+}
+
+@container cs (min-width: 1000px) {
+  .cs-ability {
+    justify-content: center;
+    gap: 4px;
+  }
+}
+
+@container cs (max-width: 639.98px) {
+  .cs-hp-quick .cs-btn,
+  .cs-hp-amount,
+  .cs-ability-mod.cs-rollable,
+  .cs-ability-score,
+  .cs-insp {
+    min-height: 44px;
+  }
+
+  .cs-ability {
+    padding: 4px 4px 0;
+  }
+
+  .cs-ability-score {
+    border-color: transparent;
+    width: 64px;
+    margin-top: -10px;
+  }
+
+  .cs-ability-mod {
+    line-height: 44px;
+    min-width: 72px;
+    margin-top: -4px;
+  }
 }

@@ -99,6 +99,13 @@ describe('sheetTop – Bewegung, Übungen, Rettungswürfe', () => {
       { label: 'Schwimmen', text: '6 m' },
     ]);
     expect(speedLines('', [], 0)).toEqual([]);
+    // Das Komma in „13,5 m“ trennt keine Bewegungsarten.
+    expect(speedLines('13,5 m', [], 0)).toEqual([{ label: 'Gehen', text: '13,5 m' }]);
+    expect(speedLines('13,5 m, Klettern 7,5 m', [], 0)).toEqual([
+      { label: 'Gehen', text: '13,5 m' },
+      { label: 'Klettern', text: '7,5 m' },
+    ]);
+    expect(speedLines('13,5 m', [], 3)).toEqual([{ label: 'Gehen', text: '10,5 m' }]);
   });
 
   it('Übungen nach Art, Unbekanntes unter „Weitere“', () => {

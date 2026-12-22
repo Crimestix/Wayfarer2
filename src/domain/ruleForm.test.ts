@@ -41,14 +41,14 @@ describe('Lesemodus', () => {
       [{ t: 'uses', id: 'x', count: { perLevel: 5 }, rest: 'long' }, 'Nutzungen: 5 × Klassenstufe / Lange Rast'],
       [{ t: 'action', activation: 'bonus', uses: 'rage' }, 'Bonusaktion (Nutzung Kampfrausch)'],
       [{ t: 'uses', id: 'x', count: { perLevel: 1, plus: 1 }, rest: 'long' }, 'Nutzungen: 1 × Klassenstufe + 1 / Lange Rast'],
-      [{ t: 'action', activation: 'bonus', uses: 'atem', heal: { mode: 'roll', dice: '1W10', bonus: { classLevel: true } } }, 'Bonusaktion (Nutzung atem), heilt 1W10 + Klassenstufe'],
-      [{ t: 'action', activation: 'action', uses: 'v', heal: { mode: 'points', cure: { conditions: ['poisoned'], cost: 5 } } }, 'Aktion (Nutzung v), heilt aus dem TP-Vorrat, Vergiftet entfernen für 5'],
+      [{ t: 'action', activation: 'bonus', uses: 'atem', heal: { mode: 'roll', dice: '1W10', bonus: { classLevel: true } } }, 'Bonusaktion (Nutzung Atem), heilt 1W10 + Klassenstufe'],
+      [{ t: 'action', activation: 'action', uses: 'v', heal: { mode: 'points', cure: { conditions: ['poisoned'], cost: 5 } } }, 'Aktion (Nutzung V), heilt aus dem TP-Vorrat, Vergiftet entfernen für 5'],
       [{ t: 'action', activation: 'bonus', heal: { mode: 'dice', sides: 6, perUse: { ability: 'cha' } } }, 'Bonusaktion, heilt mit W6 aus dem Vorrat, höchstens Cha-Mod je Einsatz'],
       [{ t: 'saveNote', abilities: ['dex'], text: 'Vorteil' }, 'Rettungswürfe Ges: Vorteil'],
       [{ t: 'saveNote', abilities: 'all', text: '+2' }, 'Rettungswürfe: +2'],
       [{ t: 'attack', name: 'Klauen', ability: 'best', damage: '1W6 Hieb', range: '1,5 m' }, 'Angriff Klauen: 1W6 Hieb (Stä oder Ges), 1,5 m'],
       [{ t: 'extraAttack', count: 2 }, '2 Angriffe je Aktion'],
-      [{ t: 'spell', spell: 'tw-funke', mode: 'prepared', uses: 'free' }, 'Funke immer vorbereitet (Nutzung free)'],
+      [{ t: 'spell', spell: 'tw-funke', mode: 'prepared', uses: 'free' }, 'Funke immer vorbereitet (Nutzung Free)'],
     ];
     for (const [e, text] of lines) expect(effectText(e, title)).toBe(text);
   });

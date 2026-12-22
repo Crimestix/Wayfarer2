@@ -916,3 +916,23 @@ keiner, fällt die Wirkung weg (nie verwaist gespeichert).
 - **Geheimnisse** (`??`) liest das Nachlesen nie mit (`docToPasteBlocks`): was dort steht, käme sonst über den
   Regelbaustein zu den Spielern.
 - **Art-Zeile**: die Klammer wird mit bekannten Wörtern übersetzt („Weapon (any sword)“ → „Waffe (beliebiges Schwert)“).
+
+## Zusätzlicher Schaden und verwandte Wirkungen (22. 12. 2026)
+
+`src/domain/pasteDamage.ts` liest je Absatz (und je fettem Vorteil, unter dessen Namen):
+
+- `extraDamage`: „takes/deals an extra NdM“, „extra … damage equal to …“ (Würfel, Attributsmodifikator, Übungsbonus, ganze
+  oder halbe Klassenstufe, „one roll of your X die“ → Spalte), Schadensart auch aus dem Folgesatz, Stufen auch aus dem
+  nächsten Absatz. Jede Bedingung steht als `note` dabei („einmal pro Zug, im Kampfrausch“, „kostet eine Nutzung“,
+  „nur zeitweise“; nicht Erkanntes: „Bedingung siehe Text“) – ohne `note` rechnet der Bogen dauerhaft, das gibt es nur
+  bei einem Satz ganz ohne Bedingung. Schaden von Begleitern und Verbündeten wird nie einer der Figur.
+- `critRange` (gegen ein bestimmtes Ziel oder zeitweise nur Hinweis), `spellBonus` (Schaden, Heilung, SG, Angriff),
+  `attunement`, `damageFloor`, `attackStyle` (waffenlos mit anderem Attribut), `senseAdd`.
+
+**Möglichkeiten** (`optionsOfPart`): ein Teil „… Options“ darf statt Unterüberschriften auch fette Etiketten haben. Jede
+Möglichkeit bringt eine `optionAction` mit ihrem Preis mit (genannter Vorrat, sonst eine Nutzung des gleichnamigen
+Merkmals). „Select one of the following … domains“ wird eine Wahl mit den Zaubern der vorhandenen Domänen-Seiten; die
+Zauber werden dabei kopiert, eine später ergänzte Domäne füllt Nachbessern nicht nach.
+
+**Nachbessern** ergänzt all das nur auf freiem Platz; eine vorhandene Wahl behält ihre Möglichkeiten, nur solche ganz ohne
+Wirkung werden gefüllt. Von Hand bleibt: Schaden in Höhe eines ausgegebenen Würfels („equal to the roll“).

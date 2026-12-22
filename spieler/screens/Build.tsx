@@ -27,13 +27,13 @@ import {
   standardOptions,
   stepCards,
   cardGroups,
-  switchBackgroundChanges,
-  switchClassChanges,
+  switchLossText,
   upcomingCards,
   wizardSteps,
   type OpenEntry,
   type WizardStep,
 } from '../../src/domain/buildWizard';
+import { switchChanges, switchToChanges, type SwitchKind, type SwitchMemory } from '../../src/domain/switchBack';
 import { characterDerived, hasCharacterRules } from '../../src/domain/campaignRules';
 import { hpRollChanges, withHpFollow } from '../../src/domain/levelUp';
 import { buildLevelRange, hpRollAllChanges, hpRows } from '../../src/domain/levelJump';
@@ -61,6 +61,7 @@ import { playerRuleLine } from '../../src/domain/rulesClient';
 import type { RulesLookup } from '../../src/domain/rulesPackage';
 import { ABILITIES, findField, imageChanges, nameChanges, valueChanges, type CharChanges } from '../../src/domain/sheet';
 import { spellGroups } from '../../src/domain/spellPick';
+import { useBackClose } from '../../src/sheet/backClose';
 import { SheetInput } from '../../src/sheet/SheetInput';
 import { SpellPicker } from '../../src/sheet/SpellPicker';
 import type { LocalChar } from '../charStore';
@@ -94,6 +95,7 @@ export interface BuildProps {
 }
 
 export function Build(props: BuildProps) {
+  useBackClose(props.onClose);
   const { rules } = props;
   if (rules.status !== 'ready' || !rules.lookup) return <NoRules {...props} />;
   if (!hasCharacterRules(rules.lookup)) return <NoRules {...props} empty />;
@@ -120,7 +122,12 @@ function NoRules({ rules, onSkip, onClose, empty }: BuildProps & { empty?: boole
         </div>
       )}
       <p className="lead">{text}</p>
-      <button type="button" className="main-btn" onClick={onSkip}>
+      {!empty && rules.status === 'error' && (
+        <button type="button" className="main-btn" onClick={rules.retry}>
+          Noch einmal versuchen
+        </button>
+      )}
+      <button type="button" className={!empty && rules.status === 'error' ? 'text-btn' : 'main-btn'} onClick={onSkip}>
         Ohne Regelwerk weiter
       </button>
       <button type="button" className="text-btn" onClick={onClose}>
@@ -130,8 +137,13 @@ function NoRules({ rules, onSkip, onClose, empty }: BuildProps & { empty?: boole
   );
 }
 
-function Wizard({ invite, char, fieldSet, rules, lookup, onChange, onClose, onNotice }: BuildProps & { lookup: RulesLookup }) {
+function Wizard({ invite, char, fieldSet, rules, lookup, onChange: write, onClose, onNotice }: BuildProps & { lookup: RulesLookup }) {
   const e = char.e;
+  const fields = fieldSet?.fields ?? [];
+  // Jede Änderung im Bau (Klasse, Spezies, Attribut, Talent …) nimmt die TP gleich mit – nicht erst „Zum Bogen“.
+  const onChange = (c: CharChanges) => {
+    if (Object.keys(c).length) write(withHpFollow(lookup, fields, e, c));
+  };
   const d = useMemo(() => deriveCharacter(lookup, e), [lookup, e]);
   const steps = useMemo(() => wizardSteps(d), [d]);
   const open = useMemo(() => openByStep(d, lookup), [d, lookup]);
@@ -139,6 +151,10 @@ function Wizard({ invite, char, fieldSet, rules, lookup, onChange, onClose, onNo
   const [dir, setDir] = useState<'next' | 'back'>('next');
   const [link, setLink] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; n: number; out: boolean } | null>(null);
+  // Klasse oder Hintergrund gewechselt und dabei fiel etwas weg: bleibt stehen, bis man es wegtippt – auch nach weiteren
+  // Wechseln führt „Rückgängig“ zum Stand vor dem ersten. Wer eine Seite wieder wählt, bekommt ihr Weggefallenes zurück.
+  const [undos, setUndos] = useState<Partial<Record<WizardStep, Undo>>>({});
+  const left = useRef<Record<SwitchKind, SwitchMemory>>({ class: {}, background: {} });
   const focusCard = useRef<string | null>(null);
   const view = viewOf(e);
   const picture = view.image ? inviteImageUrl(invite, view.image) : null;
@@ -204,17 +220,31 @@ function Wizard({ invite, char, fieldSet, rules, lookup, onChange, onClose, onNo
   };
   // „Bogen“ oben und „Zum Bogen“ unter „Was nun“ tun dasselbe: TP eintragen, Figur als gebaut merken.
   const finish = () => {
-    onChange(finishBuildChanges(fieldSet?.fields ?? [], d, e));
+    onChange(finishBuildChanges(fields, d, e));
     onClose();
   };
 
-  const stepProps: StepProps = { d, e, rules, lookup, onChange, onLink: setLink, onPicked: picked, onGo: go };
+  const setUndo = (kind: SwitchKind, u: Undo | null) => setUndos(({ [kind]: _, ...rest }) => (u ? { ...rest, [kind]: u } : rest));
+  /** Klasse oder Hintergrund wechseln; `from` = bisherige Seite. */
+  const switchTo = (kind: SwitchKind, from: { page: string; title: string } | null, to: string) => {
+    const lost = switchLossText(e, switchChanges(lookup, e, kind, to));
+    onChange(switchToChanges(lookup, fields, e, kind, to, left.current[kind][to]));
+    if (!from) return;
+    left.current[kind] = { ...left.current[kind], [from.page]: e };
+    const old = undos[kind];
+    if (old) setUndo(kind, old.from.page === to ? null : old);
+    else if (lost) setUndo(kind, { from, lost });
+  };
+  const stepProps: StepProps = { d, e, rules, lookup, onChange, onLink: setLink, onPicked: picked, onSwitch: switchTo, onGo: go };
+  const undoKind: SwitchKind | null = step === 'class' || step === 'background' ? step : null;
+  const undo = undoKind ? undos[undoKind] : undefined;
+  const undoNow = undoKind === 'class' ? d.classes[0] : d.background;
   const body = (() => {
     switch (step) {
       case 'settings':
         return <SettingsStep e={e} onChange={onChange} />;
       case 'class':
-        return <ClassStep {...stepProps} fieldSet={fieldSet} keepKey={char.id} />;
+        return <ClassStep {...stepProps} keepKey={char.id} />;
       case 'background':
         return <OriginStep variant="background" {...stepProps} />;
       case 'species':
@@ -282,6 +312,23 @@ function Wizard({ invite, char, fieldSet, rules, lookup, onChange, onClose, onNo
             <Check size={16} aria-hidden /> {notice.text}
           </p>
         )}
+        {undo && undoKind && (
+          <div className="bw-undo" role="status">
+            <span>{`${undoNow?.title ?? 'Neu'} statt ${undo.from.title}: ${undo.lost}`}</span>
+            <button
+              type="button"
+              className="text-btn"
+              onClick={() => {
+                switchTo(undoKind, undoNow ?? null, undo.from.page);
+              }}
+            >
+              Rückgängig
+            </button>
+            <button type="button" className="text-btn" onClick={() => setUndo(undoKind, null)}>
+              Schließen
+            </button>
+          </div>
+        )}
         <div key={step} className={dir === 'back' ? 'anim-step-back' : 'anim-step'}>
           {body}
         </div>
@@ -306,6 +353,12 @@ function Wizard({ invite, char, fieldSet, rules, lookup, onChange, onClose, onNo
   );
 }
 
+/** Ein Wechsel, der sich zurücknehmen lässt: die Seite vor dem ersten Wechsel und was dabei wegfiel. */
+interface Undo {
+  from: { page: string; title: string };
+  lost: string;
+}
+
 interface StepProps {
   d: Derived;
   e: CharEntries;
@@ -315,6 +368,8 @@ interface StepProps {
   onLink: (id: string) => void;
   /** Nach „… wählen“: an den Anfang, Zeile „Magier gewählt“. */
   onPicked: (text: string) => void;
+  /** Klasse oder Hintergrund wechseln; fällt etwas weg, steht danach der Satz mit „Rückgängig“ da. */
+  onSwitch: (kind: SwitchKind, from: { page: string; title: string } | null, to: string) => void;
   onGo: (step: WizardStep, card?: string | null) => void;
 }
 
@@ -361,16 +416,15 @@ function SettingsStep({ e, onChange }: { e: CharEntries; onChange: (ch: CharChan
 
 // ---------------------------------------------------------------- 1. Klasse
 
-function ClassStep({ d, e, rules, lookup, onChange, onLink, onPicked, onGo, fieldSet, keepKey }: StepProps & { fieldSet: CharacterFieldSet | null; keepKey: string }) {
+function ClassStep({ d, e, rules, lookup, onChange, onLink, onPicked, onSwitch, onGo, keepKey }: StepProps & { keepKey: string }) {
   const first = d.classes[0] ?? null;
   const [picking, setPicking] = useState(false);
   // Klasse ändern bei einer einzigen Klasse (alle Stufen wechseln mit); mit mehreren über die Stufen-Auswahl.
   const canChange = d.classes.length <= 1;
   const range = useMemo(() => buildLevelRange(e), [e]);
   const hp = useMemo(() => (d.level > 1 ? hpRows(lookup, e, 2, d.level) : []), [lookup, e, d.level]);
-  // Jede Stufen-Handlung ist eine Änderung; ein voller TP-Vorrat folgt gleich mit.
   const write = (c: CharChanges) => {
-    if (Object.keys(c).length) onChange(withHpFollow(lookup, fieldSet?.fields ?? [], e, c));
+    if (Object.keys(c).length) onChange(c);
   };
   if (!first || (picking && canChange)) {
     return (
@@ -381,9 +435,10 @@ function ClassStep({ d, e, rules, lookup, onChange, onLink, onPicked, onGo, fiel
         onLink={onLink}
         {...(first ? { onCancel: () => setPicking(false) } : {})}
         onPick={(id) => {
-          if (id !== first?.page) onChange(switchClassChanges(lookup, e, id));
+          const title = lookup.page(id)?.title ?? 'Klasse';
+          if (id !== first?.page) onSwitch('class', first, id);
           setPicking(false);
-          onPicked(`${lookup.page(id)?.title ?? 'Klasse'} gewählt`);
+          onPicked(`${title} gewählt`);
         }}
       />
     );
@@ -478,9 +533,8 @@ function ClassStep({ d, e, rules, lookup, onChange, onLink, onPicked, onGo, fiel
 
 // ---------------------------------------------------------------- 2. Hintergrund, 3. Spezies
 
-function OriginStep({ variant, d, e, rules, lookup, onChange, onLink, onPicked, onGo }: StepProps & { variant: 'background' | 'species' }) {
+function OriginStep({ variant, d, rules, lookup, onChange, onLink, onPicked, onSwitch, onGo }: StepProps & { variant: 'background' | 'species' }) {
   const cur = variant === 'background' ? d.background : d.species;
-  const path = variant === 'background' ? B.background : B.species;
   const [picking, setPicking] = useState(false);
   if (!cur || picking) {
     return (
@@ -491,7 +545,10 @@ function OriginStep({ variant, d, e, rules, lookup, onChange, onLink, onPicked, 
         onLink={onLink}
         {...(cur ? { onCancel: () => setPicking(false) } : {})}
         onPick={(id) => {
-          if (id !== cur?.page) onChange(variant === 'background' ? switchBackgroundChanges(lookup, e, id) : { [path]: id });
+          if (id !== cur?.page) {
+            if (variant === 'background') onSwitch('background', cur, id);
+            else onChange({ [B.species]: id });
+          }
           setPicking(false);
           onPicked(`${lookup.page(id)?.title ?? (variant === 'background' ? 'Hintergrund' : 'Spezies')} gewählt`);
         }}

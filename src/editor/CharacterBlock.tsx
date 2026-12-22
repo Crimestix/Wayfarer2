@@ -14,14 +14,15 @@ import { useMemo, useState } from 'react';
 import { buildView, characterLevel, hpTotalChanges, MAX_LEVEL } from '../domain/build';
 import { characterDerived } from '../domain/campaignRules';
 import { deriveCharacter } from '../domain/character';
-import { sameJson, type CharEntries, type Stamp } from '../domain/charDoc';
+import { type CharEntries, type Stamp } from '../domain/charDoc';
 import { addLevelChanges, hpRollChanges, levelUpClassOptions, rollHitDie, undoFinishedLevelChanges, withHpFollow } from '../domain/levelUp';
 import { addLevelsChanges } from '../domain/levelJump';
 import type { RulesLookup } from '../domain/rulesPackage';
 import type { StatField } from '../domain/stats';
 import type { CharChanges } from '../domain/sheet';
-import { lostBy, ownCharBlock, pathLabel, valueText } from '../domain/charLink';
-import { characterFieldSet, characterSetHint, restoreEntries, sheetFieldSet, type CharacterBlock } from '../domain/charPage';
+import { historyRows, restoreRow } from '../domain/charHistory';
+import { lostBy, ownCharBlock } from '../domain/charLink';
+import { characterFieldSet, characterSetHint, sheetFieldSet, type CharacterBlock } from '../domain/charPage';
 import { plainText } from '../domain/links';
 import { docSection } from '../domain/rulesClient';
 import { charName } from '../domain/playerTable';
@@ -61,7 +62,7 @@ export function CharacterBlockView({ block, pageId, readOnly = false }: { block:
   };
   const level = characterLevel(buildView(e));
 
-  const labelCtx = { history: block.history, pageTitle: (id: string) => ws.get(id)?.title };
+  const labelCtx = { history: block.history, pageTitle: (id: string) => ws.get(id)?.title, rules };
 
   const imageUrl = (hash: string): string | null => {
     const file = state.images[hash];
@@ -94,13 +95,14 @@ export function CharacterBlockView({ block, pageId, readOnly = false }: { block:
       {!own && <p className="char-note">Kopie der Figur „{charName(e) || 'ohne Namen'}“ – sie lebt auf ihrer eigenen Seite in der Gruppe.</p>}
       {historyOpen && (
         <ul className="char-history">
-          {block.history.map((l) => {
-            const current = e[l.path];
-            const same = current !== undefined && sameJson(current.v, l.v);
+          {historyRows(block.history, set?.fields ?? [], e, labelCtx).map((row) => {
+            const l = row.first;
             return (
-              <li key={`${l.path}:${l.s.at}:${l.s.n}:${l.s.by}`}>
-                <span className="char-hist-what">{pathLabel(l.path, set?.fields ?? [], e, labelCtx)}</span>
-                <span className="char-hist-value">{valueText(l.v)}</span>
+              <li key={row.key}>
+                <span className="char-hist-what">{row.what}</span>
+                <span className="char-hist-value" title={row.value}>
+                  {row.value}
+                </span>
                 <span className="char-hist-who">
                   {lostBy(l)}, {when(l.s.at)}
                 </span>
@@ -108,9 +110,9 @@ export function CharacterBlockView({ block, pageId, readOnly = false }: { block:
                   <button
                     type="button"
                     className="ww-ghost"
-                    disabled={same}
-                    title={same ? 'Steht gerade so auf dem Bogen' : 'Diesen Wert wieder eintragen (auch beim Spieler)'}
-                    onClick={() => pageId && link.commitEntries(pageId, restoreEntries(l, link.stamp(), { history: block.history, entries: e }))}
+                    disabled={row.same}
+                    title={row.same ? 'Steht gerade so auf dem Bogen' : row.lost.length > 1 ? 'Den ganzen Gegenstand wieder eintragen (auch beim Spieler)' : 'Diesen Wert wieder eintragen (auch beim Spieler)'}
+                    onClick={() => pageId && link.commitEntries(pageId, restoreRow(row, link.stamp(), { history: block.history, entries: e }))}
                   >
                     <RotateCcw size={12} /> zurückholen
                   </button>

@@ -22,7 +22,9 @@ import { displayTitle, kindsOf } from './pages';
 import { entryPin, formatWindow, pinLabel } from './presence';
 import { answerLabel, getQuestion, QUESTION_NODE, type StoryData } from './questions';
 import { reviveRuleBlock } from './ruleBlocks';
-import { choiceText, effectText, ruleSummary } from './ruleForm';
+import { campaignRulesMemo } from './campaignRules';
+import { choiceText, effectText, ruleSummary, withNames, type TitleOf } from './ruleForm';
+import { ruleNames } from './ruleNames';
 import { stepLabel } from './scale';
 import type { LogEntry, SessionLog } from './sessionLog';
 import { untouchedSinceImport } from './srdImport';
@@ -79,7 +81,7 @@ export const exportPageCount = (counts: readonly SectionCount[], o: Pick<TextExp
 interface Ctx {
   get: (id: string) => Page | undefined;
   /** Titel einer Seite, die es noch gibt. */
-  title: (id: string) => string | null;
+  title: TitleOf;
   sets: readonly FieldSet[];
   story: StoryData;
   calendar: CalendarDef | null;
@@ -472,12 +474,13 @@ function chronicleText(input: TextExportInput, ctx: Ctx): string[] {
 export function buildTextExport(input: TextExportInput, options: TextExportOptions, date: string): string {
   const byId = new Map(input.pages.map((p) => [p.id, p]));
   const get = (id: string) => byId.get(id);
+  const rules = campaignRulesMemo();
   const ctx: Ctx = {
     get,
-    title: (id) => {
+    title: withNames((id) => {
       const p = byId.get(id);
       return p && p.deletedAt === null ? displayTitle(p) : null;
-    },
+    }, () => ruleNames(rules(input.pages))),
     sets: findFieldSets(input.pages),
     story: input.story,
     calendar: input.world.calendar,

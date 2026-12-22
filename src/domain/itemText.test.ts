@@ -16,6 +16,8 @@ describe('itemText: Bewegung, Sinne, Sprachen', () => {
   });
   it('Dunkelsicht, Blindsicht und Telepathie; Sprachen', () => {
     has(fx('While wearing the mask, you have Darkvision out to 60 feet.'), { t: 'sense', sense: 'darkvision', meters: 18 });
+    has(fx('While wearing the lenses, you have Darkvision out to 60 feet.', 'If you already have Darkvision, its range increases by 60 feet.'), { t: 'senseAdd', sense: 'darkvision', meters: 18 });
+    has(fx({ text: 'Hast du bereits Dunkelsicht, erhöht sich ihre Reichweite um 18 Meter.' }), { t: 'senseAdd', sense: 'darkvision', meters: 18 });
     has(fx('Solange du die Brille trägst, verfügst du über Blindsicht mit einer Reichweite von 3 Metern.'), { t: 'sense', sense: 'blindsight', meters: 3 });
     has(fx('While wearing the circlet, you have telepathy with a range of 30 feet.'), { t: 'sense', sense: 'telepathy', meters: 9 });
     has(fx('While wearing the torque, you can speak and understand Draconic.'), { t: 'prof', what: 'language', ids: ['draconic'] });
@@ -41,6 +43,15 @@ describe('itemText: Resistenz, Immunität, RK', () => {
 });
 
 describe('itemText: Aktionen, Morgengrauen, feste SG', () => {
+  it('Bonus auf eine Fertigkeit: ohne Bedingung gerechnet, mit Bedingung nur Hinweis; für andere gar nicht', () => {
+    has(fx('Solange du die Kappe trägst, hast du einen Bonus von +5 auf Geschicklichkeitswürfe (Heimlichkeit).'), { t: 'checkBonus', on: 'skill', ids: ['stealth'], amount: 5 });
+    has(fx('Solange du die Kappe trägst, hast du einen Bonus von +2 auf Stärkewürfe (Athletik), die du ausführst, um zu klettern.'), { t: 'checkBonus', on: 'skill', ids: ['athletics'], amount: 2, hint: true });
+    expect(fx('Der Reif gewährt dem Anwender einen Bonus von +5 auf Charismawürfe (Einschüchtern).').some((e) => e.t === 'checkBonus')).toBe(false);
+  });
+  it('Attributswert steigt auf …; Höchst-TP je Stufe', () => {
+    has(fx('Wenn du die Kette trägst, steigt dein Stärkewert auf 20.'), { t: 'abilitySet', ability: 'str', score: 20 });
+    has(fx('Wenn du eingestimmt bist, wird dein Trefferpunktemaximum für jede Stufe, die du erreicht hast, um 1 erhöht.'), { t: 'hpPerLevel', amount: 1 });
+  });
   it('Magische Aktion / Bonusaktion / Reaktion → je eine Aktion; „einmal bis zum nächsten Morgengrauen“ → Nutzung', () => {
     const e = fx('You can take a Magic action to make the lantern flare.', "Once used, this property can't be used again until the next dawn.");
     has(e, { t: 'uses', id: 'dawn', label: 'Einmal bis zum Morgengrauen', count: 1, rest: 'long' });
@@ -52,11 +63,26 @@ describe('itemText: Aktionen, Morgengrauen, feste SG', () => {
     const r = itemEffectsFromText([{ text: 'This rod has 1d4 + 1 charges.' }, { text: 'As a Magic action, you can expend 1 charge to open a door.' }]);
     expect(r.effects.some((e) => e.t === 'uses')).toBe(false);
   });
+  it('Rückgewinn der Ladungen: gewürfelt, eine feste Anzahl, alle oder keiner', () => {
+    const back = (s: string) => fx('Das Horn hat zunächst zehn Ladungen.', s).find((e) => e.t === 'uses');
+    expect(back('Das Horn erhält täglich im Morgengrauen eine verbrauchte Ladung zurück.')).toMatchObject({ count: 10, regain: '1' });
+    expect(back('Es erhält täglich im Morgengrauen 1W4+1 verbrauchte Ladungen zurück.')).toMatchObject({ regain: '1W4+1' });
+    expect(back('Es erhält täglich im Morgengrauen alle verbrauchten Ladungen zurück.')).toMatchObject({ regain: 'alle' });
+    expect(back('Ohne Ladungen ist es ein gewöhnliches Horn.')).not.toHaveProperty('regain');
+  });
   it('Zauber mit fester SG: eigene Wirkung neben dem Zauber, mit Nutzung bis zum Morgengrauen', () => {
     const e = fx({ text: 'While holding the staff, you can cast Frostlicht (save DC 15) from it. Once used, this property can’t be used again until the next dawn.', refs: ['frostlicht'] });
     has(e, { t: 'spellDc', spell: 'frostlicht', dc: 15 });
     expect(e.find((x) => x.t === 'spell')).toMatchObject({ t: 'spell', spell: 'frostlicht', mode: 'known' });
     has(fx({ text: 'Du kannst den Zauber Glutpfeil damit wirken (Zauberangriffsbonus von +7).', refs: ['glutpfeil'] }), { t: 'spellDc', spell: 'glutpfeil', attack: 7 });
+  });
+});
+
+describe('itemText: Vorteil, Zauber-SG, Schaden, Ladungskosten', () => {
+  it('Vorteil, Bonus auf Zauber und zusätzlicher Schaden der Waffe', () => {
+    has(fx('While wearing this cloak, you have Advantage on Dexterity (Stealth) checks.'), { t: 'advantage', on: 'skill', ids: ['stealth'] });
+    const all = itemEffectsFromText([{ text: 'Wenn du mit dieser Waffe triffst, erleidet das Ziel zusätzlich 1W6 Kälteschaden.' }], { weaponLike: true }).effects;
+    expect(all).toContainEqual(expect.objectContaining({ t: 'extraDamage', damage: ['cold'] }));
   });
 });
 

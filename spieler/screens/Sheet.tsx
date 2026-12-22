@@ -6,6 +6,7 @@
 import { useState } from 'react';
 import { imageChanges, type CharChanges } from '../../src/domain/sheet';
 import type { SheetDerived } from '../../src/domain/character';
+import type { LevelUpButton } from '../../src/domain/levelUpButton';
 import type { CharacterFieldSet } from '../../src/domain/playerProtocol';
 import { inviteImageUrl } from '../../src/domain/playerSession';
 import { CharacterSheet } from '../../src/sheet/CharacterSheet';
@@ -23,7 +24,7 @@ export async function chooseImage(invite: PlayerInvite): Promise<{ hash: string 
   return uploadImage(invite, file);
 }
 
-export function CreateChar({ invite, onCreate }: { invite: PlayerInvite; onCreate: (name: string, image: string | null) => void }) {
+export function CreateChar({ invite, onCreate, onCancel }: { invite: PlayerInvite; onCreate: (name: string, image: string | null) => void; /** Zurück zur bisherigen Figur (weitere Figur anlegen). */ onCancel?: () => void }) {
   const [name, setName] = useState('');
   const [image, setImage] = useState<{ hash: string; file: File } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -87,6 +88,11 @@ export function CreateChar({ invite, onCreate }: { invite: PlayerInvite; onCreat
         <button type="submit" className="main-btn" disabled={!name.trim() || busy}>
           Anlegen
         </button>
+        {onCancel && (
+          <button type="button" className="text-btn" onClick={onCancel}>
+            Abbrechen
+          </button>
+        )}
       </form>
     </section>
   );
@@ -102,7 +108,7 @@ export function Sheet({
   rules,
   onBuild,
   onLevelUp,
-  levelUpTo,
+  levelUp,
 }: {
   invite: PlayerInvite;
   char: LocalChar;
@@ -115,9 +121,9 @@ export function Sheet({
   rules: RulesView;
   /** Bauassistent öffnen. */
   onBuild: () => void;
-  /** „Aufstieg auf Stufe N“ (nächste Stufe, Zielstufe im Assistenten frei bis 20); fehlt = kein Knopf. */
+  /** Knopf für den Aufstieg (domain/levelUpButton); fehlt = kein Knopf. */
   onLevelUp?: () => void;
-  levelUpTo?: number | null;
+  levelUp?: LevelUpButton | null;
 }) {
   return (
     <section className="sheet-pane">
@@ -139,7 +145,7 @@ export function Sheet({
         rules={rules.lookup}
         ruleText={(page, section) => (rules.lookup?.page(page) ? <PageText rules={rules} page={page} section={section ?? null} clamp={false} /> : null)}
         onBuild={onBuild}
-        {...(onLevelUp && levelUpTo != null ? { onLevelUp, levelUpTo } : {})}
+        {...(onLevelUp && levelUp ? { onLevelUp, levelUpTo: levelUp.to, levelUpLabel: levelUp } : {})}
       />
     </section>
   );

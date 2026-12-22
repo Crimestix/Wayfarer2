@@ -1,44 +1,129 @@
 /**
- * „Eingefügte Regeln nachbessern …“: Talente, Hintergründe, Klassen, Unterklassen, Merkmale und Gegenstände, die früher per „Aus Text
- * übernehmen“ kamen, bekommen, was die Erkennung heute aus ihrem eigenen Text liest (Talent-Wahlen, Talent und
- * Startausrüstung der Hintergründe, Stufen-Block, Zaubertabelle und Zauberwahl …). Vorschau nach Gruppen mit einem
- * Häkchen je Seite; erst „Übernehmen“ schreibt, danach lässt es sich mit einer Meldung in einem Schritt zurücknehmen.
- * Rechnen tut domain/pasteRepair.
+ * „Regeln auffrischen …“: ältere Regelseiten bekommen, was Weltwerk heute aus ihnen lesen kann – fehlende Bausteine
+ * des SRD und was die Erkennung heute aus dem Text eingefügter Seiten liest (Talent-Wahlen, Startausrüstung der
+ * Hintergründe, Stufen-Block, Zaubertabelle und Zauberwahl …). Vorschau nach Gruppen mit einem Häkchen je Seite; erst
+ * ein Klick schreibt, danach lässt es sich mit einer Meldung in einem Schritt zurücknehmen. Derselbe Schritt steckt
+ * hinter „Auffrischen“ im Hinweis (ui/RulesHint). Rechnen tut domain/rulesRefresh.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { refreshSiblings, type PasteRefreshItem } from '../domain/pasteRefresh';
-import { pickRepairItems, planRulesRepair, planTemporaryNotes, REPAIR_GROUPS, repairGroupOf, undoRulesRepair } from '../domain/pasteRepair';
-import { choiceText, effectText } from '../domain/ruleForm';
+import { pickRepairItems, planTemporaryNotes, REPAIR_GROUPS, repairGroupOf } from '../domain/pasteRepair';
+import { campaignRulesMemo } from '../domain/campaignRules';
+import { choiceText, effectText, withNames, type TitleOf } from '../domain/ruleForm';
+import { ruleNames } from '../domain/ruleNames';
+import { needsSrdData, planRulesRefresh, undoRulesRefresh, type RefreshOptions, type RulesRefreshItem, type SrdData } from '../domain/rulesRefresh';
 import { flushEditors, reloadEditors } from '../editor/flush';
+import { loadSrdSnapshot } from '../import/srdSnapshot';
 import type { Page } from '../domain/types';
-import { useApp, useWorkspace } from './context';
+import type { Workspace } from '../storage/workspace';
+import { useApp, useWorkspace, type AppApi } from './context';
 import { Dialog } from './Menu';
-import { usePlayerLink } from './playerLink';
 
-function itemLines(it: PasteRefreshItem, title: (id: string) => string | null): string[] {
+function repairLines(it: PasteRefreshItem, title: TitleOf): string[] {
   const siblings = refreshSiblings(it);
   return [
+    ...(it.removed ?? []).map((e) => `Entfällt (früher falsch gelesen): ${effectText(e, title, siblings)}`),
     ...it.added.choices.map((c) => `Wahl: ${choiceText(c, title, [], siblings)}`),
     ...it.added.effects.map((e) => effectText(e, title, siblings)),
-    ...it.added.extended.map((x) => (/^(Talent|Startausrüstung|Stufen-Block|ohne Gegenstandsseite|schon anders gesetzt|Neuer Gegenstand-Baustein|Grundgegenstand)\b/.test(x) ? x : `ergänzt: ${x}`)),
+    ...it.added.extended.map((x) => (/^(Talent|Startausrüstung|Stufen-Block|ohne Gegenstandsseite|schon anders gesetzt|Neuer Gegenstand-Baustein|Grundgegenstand|Werkzeug)\b/.test(x) ? x : `ergänzt: ${x}`)),
+  ];
+}
+
+function itemLines(it: RulesRefreshItem, title: TitleOf): string[] {
+  const added = it.backfill?.added.length ?? 0;
+  const patched = it.backfill?.patched.length ?? 0;
+  return [
+    ...(added ? [added === 1 ? 'Neuer Regelbaustein aus dem SRD' : `${added} neue Regelbausteine aus dem SRD`] : []),
+    ...(patched ? ['Älterer Regelbaustein aus dem SRD ergänzt'] : []),
+    ...(it.repair ? repairLines(it.repair, title) : []),
   ];
 }
 
 const pagesWord = (n: number): string => `${n.toLocaleString('de-DE')} ${n === 1 ? 'Seite' : 'Seiten'}`;
 
-export function PasteRefreshDialog({ onClose, onOpenPlayers }: { onClose: () => void; onOpenPlayers?: () => void }) {
+/** Datenstand des SRD laden, wenn die Kampagne übernommene Seiten hat (sonst wird nur Eingefügtes geprüft). */
+export async function srdDataFor(ws: Workspace): Promise<SrdData | null> {
+  return needsSrdData(ws.all()) ? loadSrdSnapshot() : null;
+}
+
+/** Auffrischen: auf dem jetzigen Stand neu planen, in einem Schritt schreiben, „Zurücknehmen“ anbieten. Liefert die Zahl der Seiten. */
+export function applyRulesRefresh(app: AppApi, ws: Workspace, srd: SrdData | null, opts: RefreshOptions = {}): number {
+  flushEditors();
+  const items = planRulesRefresh(ws.all(), srd, Date.now(), opts).filter((i) => i.changes);
+  if (!items.length) return 0;
+  const before = items.map((i) => ws.get(i.pageId)).filter((p): p is Page => p !== undefined);
+  const applied = items.map((i) => i.page);
+  const write = (pages: Page[]) => {
+    ws.put(pages, { immediate: true });
+    // Offene Editoren zeigen sofort den neuen Stand – sonst schriebe ihr nächstes Speichern den alten zurück.
+    for (const p of pages) reloadEditors(p.id, { history: false });
+  };
+  write(applied);
+  let kept = 0;
+  app.notify({
+    text: `Regeln aufgefrischt: ${pagesWord(items.length)}. Dein Text ist unverändert.`,
+    undo: () => {
+      flushEditors();
+      // Nur Seiten, die seitdem unverändert sind, kommen zurück – nichts Späteres geht verloren.
+      const back = undoRulesRefresh(before, applied, (id) => ws.get(id), Date.now());
+      kept = back.kept;
+      if (back.pages.length) write(back.pages);
+    },
+    undone: () => (kept ? `Zurückgenommen – ${pagesWord(kept)} seither geändert, ${kept === 1 ? 'sie bleibt' : 'sie bleiben'}, wie ${kept === 1 ? 'sie ist' : 'sie sind'}.` : 'Zurückgenommen.'),
+  });
+  return items.length;
+}
+
+type Loaded = { srd: SrdData | null; problem: string | null };
+
+export function PasteRefreshDialog({ onClose }: { onClose: () => void }) {
+  const ws = useWorkspace();
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  useEffect(() => {
+    let alive = true;
+    srdDataFor(ws).then(
+      (srd) => alive && setLoaded({ srd, problem: null }),
+      (e: unknown) => alive && setLoaded({ srd: null, problem: e instanceof Error ? e.message : String(e) }),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [ws]);
+  if (loaded) return <RefreshList loaded={loaded} onClose={onClose} />;
+  return (
+    <Dialog title="Regeln auffrischen" onClose={onClose} width={640}>
+      <p className="dialog-text muted">Prüfe die Regelseiten …</p>
+    </Dialog>
+  );
+}
+
+function RefreshList({ loaded, onClose }: { loaded: Loaded; onClose: () => void }) {
   const app = useApp();
   const ws = useWorkspace();
-  const { state: link } = usePlayerLink(ws);
   const [removeJunk, setRemoveJunk] = useState(false);
   const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
-  const plan = useMemo(() => planRulesRepair(ws.all(), 0, { removeSuspicious: removeJunk }), [ws, removeJunk]);
+  const full = useMemo(() => planRulesRefresh(ws.all(), loaded.srd, 0, { removeSuspicious: removeJunk }), [ws, loaded, removeJunk]);
+  // Zum Ankreuzen steht nur, was sich wirklich ändert; der Rest sind Hinweise.
+  const plan = useMemo(() => full.filter((it) => it.changes), [full]);
+  const changing = plan.length;
+  const unchanged = full.filter((it) => !it.changes);
   const notes = useMemo(() => planTemporaryNotes(ws.all()), [ws]);
-  const noteOf = new Map(notes.map((n) => [n.pageId, n]));
+  // Namen der Vorräte und Spalten nach dem Auffrischen – neue Zeilen nennen auch neue Vorräte.
+  const names = useMemo(() => {
+    const next = new Map(full.map((it) => [it.pageId, it.page]));
+    return ruleNames(campaignRulesMemo()(ws.all().map((p) => next.get(p.id) ?? p)));
+  }, [ws, full]);
+  const title = withNames((id) => ws.get(id)?.title ?? null, () => names);
+  // Was das Auffrischen selbst zurücknimmt, braucht keinen Hinweis mehr.
+  const gone = new Map(plan.map((it) => [it.pageId, new Set((it.repair?.removed ?? []).map((e) => effectText(e, title)))]));
+  const noteOf = new Map(notes.map((n) => [n.pageId, { ...n, effects: n.effects.filter((e) => !gone.get(n.pageId)?.has(effectText(e, title))) }]));
   const looseNotes = notes.filter((n) => !plan.some((it) => it.pageId === n.pageId));
-  const title = (id: string) => ws.get(id)?.title ?? null;
-  const junk = plan.flatMap((it) => it.suspicious.map((s) => `${it.title}: „${s}“`));
-  const picked = new Set(pickRepairItems(plan, skipped).map((i) => i.pageId));
+  const looseLines = unchanged.map((it) => ({ it, lines: itemLines(it, title) })).filter((x) => x.lines.length);
+  const junk = full.flatMap((it) => (it.repair?.suspicious ?? []).map((s) => `${it.title}: „${s}“`));
+  // Was auf einer abgewählten Seite aufbaut, fällt mit weg.
+  const repairs = plan.flatMap((it) => (it.repair ? [it.repair] : []));
+  const kept = new Set(pickRepairItems(repairs, skipped).map((i) => i.pageId));
+  const picked = new Set(plan.filter((it) => !skipped.has(it.pageId) && (!it.repair || kept.has(it.pageId) || it.backfill)).map((it) => it.pageId));
   const groups = REPAIR_GROUPS.map((g) => ({ name: g, items: plan.filter((it) => repairGroupOf(it.page) === g) })).filter((g) => g.items.length);
 
   const toggle = (ids: readonly string[], on: boolean) =>
@@ -52,49 +137,22 @@ export function PasteRefreshDialog({ onClose, onOpenPlayers }: { onClose: () => 
     });
 
   const run = () => {
-    flushEditors();
-    // Vorschläge, die nur einen Satzrest nennen, ändern die Seite nicht – sie werden nicht geschrieben.
-    const items = pickRepairItems(planRulesRepair(ws.all(), Date.now(), { removeSuspicious: removeJunk }), skipped).filter((i) => {
-      const cur = ws.get(i.pageId);
-      return !cur || JSON.stringify([cur.content, cur.tabs]) !== JSON.stringify([i.page.content, i.page.tabs]);
-    });
-    if (!items.length) return;
-    const before = items.map((i) => ws.get(i.pageId)).filter((p): p is Page => p !== undefined);
-    const applied = items.map((i) => i.page);
-    ws.put(applied, { immediate: true });
-    for (const i of items) reloadEditors(i.page.id, { history: false });
-    onClose();
-    const released = link.savedRules !== null || Boolean(link.rules);
-    let kept = 0;
-    app.notify({
-      text: `Regeln nachgebessert: ${pagesWord(items.length)}. Dein Text ist unverändert.${released ? ' Regelwerk neu freigeben, damit die Spieler den neuen Stand bekommen.' : ''}`,
-      undo: () => {
-        flushEditors();
-        // Nur Seiten, die seitdem unverändert sind, kommen zurück – nichts Späteres geht verloren.
-        const back = undoRulesRepair(before, applied, (id) => ws.get(id), Date.now());
-        kept = back.kept;
-        if (back.pages.length) {
-          ws.put(back.pages, { immediate: true });
-          for (const p of back.pages) reloadEditors(p.id, { history: false });
-        }
-      },
-      undone: () => (kept ? `Zurückgenommen – ${pagesWord(kept)} seither geändert, ${kept === 1 ? 'sie bleibt' : 'sie bleiben'}, wie ${kept === 1 ? 'sie ist' : 'sie sind'}.` : 'Zurückgenommen.'),
-      ...(released && onOpenPlayers ? { action: { label: 'Spieler am Tisch …', run: onOpenPlayers } } : {}),
-    });
+    if (applyRulesRefresh(app, ws, loaded.srd, { removeSuspicious: removeJunk, skipped }) > 0) onClose();
   };
 
   return (
-    <Dialog title="Eingefügte Regeln nachbessern" onClose={onClose} width={640}>
+    <Dialog title="Regeln auffrischen" onClose={onClose} width={640}>
       <div className="srd-import">
-        {plan.length === 0 && looseNotes.length === 0 ? (
-          <p className="dialog-text">Alles auf dem neuesten Stand – alle eingefügten Regelseiten haben, was Weltwerk heute aus ihrem Text liest.</p>
+        {loaded.problem && <p className="dialog-text danger-text">Die SRD-Seiten ließen sich nicht prüfen: {loaded.problem}</p>}
+        {plan.length === 0 && looseNotes.length === 0 && looseLines.length === 0 && junk.length === 0 ? (
+          <p className="dialog-text">Alles auf dem neuesten Stand. SRD-Regelbausteine, die du selbst geändert oder gelöscht hast, bleiben, wie sie sind.</p>
         ) : (
           <>
-            {plan.length === 0 && <p className="dialog-text">Nichts zu ergänzen – nur Hinweise zum selbst Prüfen. Es wird nichts geändert.</p>}
-            {plan.length > 0 && <p className="dialog-text">
-              {plan.length === 1 ? 'Eine eingefügte Seite bekommt' : `${plan.length.toLocaleString('de-DE')} eingefügte Seiten bekommen`}, was Weltwerk heute aus ihrem Text
-              liest. Es kommt nur Fehlendes dazu – vorhandene Wahlen, Wirkungen und deine eigenen Änderungen bleiben, wie sie sind, gespeicherte Wahlen der Figuren
-              bleiben gültig. Neue Wahlen erscheinen bei den Figuren als offen. Abgewählte Seiten bleiben unverändert.
+            {changing === 0 && <p className="dialog-text">Nichts zu ergänzen – nur Hinweise zum selbst Prüfen. Es wird nichts geändert.</p>}
+            {changing > 0 && <p className="dialog-text">
+              {changing === 1 ? 'Eine Seite bekommt' : `${changing.toLocaleString('de-DE')} Seiten bekommen`}, was Weltwerk heute aus {changing === 1 ? 'ihr' : 'ihnen'} lesen kann. Fehlendes kommt
+              dazu, früher falsch Gelesenes entfällt – dein Text und deine eigenen Änderungen bleiben, wie sie sind, gespeicherte Wahlen der Figuren bleiben gültig. Neue Wahlen erscheinen bei
+              den Figuren als offen. Abgewählte Seiten bleiben unverändert.
             </p>}
             {groups.map((g) => {
               const ids = g.items.map((i) => i.pageId);
@@ -124,17 +182,27 @@ export function PasteRefreshDialog({ onClose, onOpenPlayers }: { onClose: () => 
                             Wirkt vermutlich nur zeitweise (bleibt, bitte selbst prüfen): {effectText(e, title)}
                           </div>
                         ))}
-                        {it.needs && !picked.has(it.needs) && <div className="muted">Braucht die Ergänzung von „{title(it.needs) ?? '?'}“ – bleibt deshalb aus.</div>}
+                        {it.repair?.needs && !kept.has(it.pageId) && !skipped.has(it.pageId) && <div className="muted">Braucht die Ergänzung von „{title(it.repair.needs) ?? '?'}“ – bleibt deshalb aus.</div>}
                       </li>
                     ))}
                   </ul>
                 </div>
               );
             })}
-            {looseNotes.length > 0 && (
+            {looseNotes.length + looseLines.length > 0 && (
               <div>
-                <strong>Nur Hinweise ({looseNotes.length.toLocaleString('de-DE')})</strong>
+                <strong>Nur Hinweise – hier wird nichts geändert ({(looseNotes.length + looseLines.length).toLocaleString('de-DE')})</strong>
                 <ul className="srd-import-list">
+                  {looseLines.map(({ it, lines }) => (
+                    <li key={`u-${it.pageId}`}>
+                      <strong>{it.title}</strong>
+                      {lines.map((l) => (
+                        <div key={l} className="muted">
+                          {l.replace(/^ergänzt: /, '')}
+                        </div>
+                      ))}
+                    </li>
+                  ))}
                   {looseNotes.map((n) => (
                     <li key={n.pageId}>
                       <strong>{n.title}</strong>
@@ -159,11 +227,11 @@ export function PasteRefreshDialog({ onClose, onOpenPlayers }: { onClose: () => 
       </div>
       <div className="dialog-actions">
         <button type="button" className="btn" onClick={onClose}>
-          {plan.length ? 'Abbrechen' : 'Schließen'}
+          {changing ? 'Abbrechen' : 'Schließen'}
         </button>
-        {plan.length > 0 && (
+        {changing > 0 && (
           <button type="button" className="btn primary" onClick={run} disabled={picked.size === 0}>
-            {picked.size === plan.length ? 'Übernehmen' : `${pagesWord(picked.size)} übernehmen`}
+            {picked.size === plan.length ? 'Auffrischen' : `${pagesWord(picked.size)} auffrischen`}
           </button>
         )}
       </div>

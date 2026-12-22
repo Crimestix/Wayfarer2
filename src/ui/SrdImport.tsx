@@ -9,10 +9,11 @@ import {
   knownSrdIds, planSrdImport, srdComingLines, srdHasWork, srdIsReimport, srdResultText, SRD_IMPORTED_SETTING,
   type SrdImportReport, type SrdPlanArea, type SrdSnapshot,
 } from '../domain/srdImport';
+import { refreshText } from '../domain/rulesRefresh';
 import { planRuleBackfill } from '../domain/srdRules';
 import { flushEditors, reloadEditors } from '../editor/flush';
 import { loadSrdSnapshot } from '../import/srdSnapshot';
-import { useWorkspace } from './context';
+import { useApp, useWorkspace } from './context';
 import { Dialog } from './Menu';
 
 type Phase =
@@ -48,6 +49,7 @@ const frame = () =>
   });
 
 export function SrdImportDialog({ onClose }: { onClose: () => void }) {
+  const app = useApp();
   const ws = useWorkspace();
   const [phase, setPhase] = useState<Phase>({ k: 'loading' });
   const [restoreMissing, setRestoreMissing] = useState(false);
@@ -81,32 +83,8 @@ export function SrdImportDialog({ onClose }: { onClose: () => void }) {
     [phase, ws, restoreMissing, addLayout],
   );
 
-  // Regelbausteine für den Charakterbau in früher übernommene Seiten nachtragen (Text bleibt, wie er ist).
+  // Früher übernommene Seiten, denen heutige Regelbausteine fehlen – das erledigt „Regeln auffrischen …“.
   const backfill = useMemo(() => (phase.k === 'ready' ? planRuleBackfill(ws.all(), phase.snapshot, phase.structure, 0) : []), [phase, ws]);
-
-  const runBackfill = async () => {
-    if (phase.k !== 'ready') return;
-    const { snapshot, structure } = phase;
-    flushEditors();
-    setPhase({ k: 'working', text: 'Regelbausteine werden nachgetragen …' });
-    await frame();
-    try {
-      const items = planRuleBackfill(ws.all(), snapshot, structure, Date.now());
-      ws.put(items.map((i) => i.page), { immediate: true });
-      // Offene Editoren zeigen sofort den Stand mit den Bausteinen – sonst schriebe ihr nächstes Speichern den alten
-      // Text (ohne Bausteine) zurück.
-      for (const i of items) reloadEditors(i.page.id, { history: false });
-      await ws.flush();
-      const saved = ws.saveState !== 'error';
-      setPhase({
-        k: 'done',
-        text: `Regelbausteine nachgetragen: ${items.length.toLocaleString('de-DE')} Seiten. Dein Text ist unverändert.`,
-        warn: saved ? null : 'Noch nicht alles gespeichert – Weltwerk versucht es gleich weiter. Bitte das Programm noch nicht schließen.',
-      });
-    } catch (e) {
-      setPhase({ k: 'done', text: 'Das Nachtragen ist nicht ganz durchgelaufen.', warn: e instanceof Error ? e.message : String(e) });
-    }
-  };
 
   const run = async () => {
     if (phase.k !== 'ready') return;
@@ -186,9 +164,7 @@ export function SrdImportDialog({ onClose }: { onClose: () => void }) {
             ) : null}
             {backfill.length > 0 && (
               <p className="dialog-text">
-                {backfill.length === 1 ? 'Eine Seite hat' : `${backfill.length.toLocaleString('de-DE')} Seiten haben`} noch keine oder unbearbeitete ältere Regelbausteine für den
-                Charakterbau (Klasse, Spezies, Hintergrund, Talent, Fähigkeit – etwa Wachsam, Bogenschießen, Einfallsreich, Durchschnaufen und Handauflegen, die jetzt
-                rechnen). „Regelbausteine nachtragen“ fügt sie ein bzw. ergänzt sie – dein Text und selbst geänderte Bausteine bleiben, wie sie sind.
+                {refreshText(backfill.length)} – dafür gibt es „Regeln auffrischen …“. Dein Text bleibt dabei, wie er ist.
               </p>
             )}
             {!again && <p className="dialog-text muted">Die leeren Vorlagen sind für Eigenes: eine eigene Klasse oder ein eigenes Wesen sieht dann aus wie die übernommenen.</p>}
@@ -212,8 +188,15 @@ export function SrdImportDialog({ onClose }: { onClose: () => void }) {
               Abbrechen
             </button>
             {backfill.length > 0 && (
-              <button type="button" className={work ? 'btn' : 'btn primary'} onClick={() => void runBackfill()}>
-                Regelbausteine nachtragen
+              <button
+                type="button"
+                className={work ? 'btn' : 'btn primary'}
+                onClick={() => {
+                  onClose();
+                  app.openPasteRefresh?.();
+                }}
+              >
+                Regeln auffrischen …
               </button>
             )}
             {work && (

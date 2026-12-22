@@ -10,7 +10,7 @@ import { formatNumber } from './formula';
 import { reviveLevels } from './levels';
 import { ABILITY_KEYS, DAMAGE_TYPES, isHeadVariant, reviveRuleBlock, SENSES, SIZES, type AbilityKey, type DamageType, type RuleBlock } from './ruleBlocks';
 import { ABILITIES, SKILLS } from './sheet';
-import { RULES_AREAS, RULES_FORMAT, type ItemInfo, type RulesChunk, type RulesIndex, type RulesPage, type RulesRelease, type RulesText, type SpellEffect, type SpellInfo } from './rulesPackage';
+import { RULES_AREAS, RULES_FORMAT, type ItemInfo, type RulesChunk, type RulesIndex, type RulesPage, type RulesRelease, type RulesText, type SpellEffect, type SpellEffectPart, type SpellInfo } from './rulesPackage';
 import type { DocNode, ShelfArea } from './types';
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -27,6 +27,8 @@ function reviveItem(raw: unknown): ItemInfo | undefined {
   if (isNum(raw['weight']) && raw['weight'] >= 0) out.weight = raw['weight'];
   if (typeof raw['cost'] === 'string' && raw['cost'] !== '') out.cost = raw['cost'];
   if (typeof raw['attunement'] === 'boolean') out.attunement = raw['attunement'];
+  if (typeof raw['category'] === 'string' && raw['category'] !== '') out.category = raw['category'];
+  if (raw['fixedWeight'] === true) out.fixedWeight = true;
   const w = raw['weapon'];
   if (isObj(w) && typeof w['category'] === 'string') {
     out.weapon = {
@@ -62,16 +64,35 @@ function reviveSpell(raw: unknown): SpellInfo | undefined {
   }
   if (typeof raw['concentration'] === 'boolean') out.concentration = raw['concentration'];
   if (typeof raw['ritual'] === 'boolean') out.ritual = raw['ritual'];
+  if (isNum(raw['concentrationTo'])) out.concentrationTo = raw['concentrationTo'];
   if (raw['attack'] === 'melee' || raw['attack'] === 'ranged') out.attack = raw['attack'];
   if (isAbilityKey(raw['save'])) out.save = raw['save'];
   const e = raw['effect'];
-  if (isObj(e) && (e['kind'] === 'damage' || e['kind'] === 'heal') && typeof e['dice'] === 'string' && e['dice'] !== '') {
+  if (isObj(e) && (e['kind'] === 'damage' || e['kind'] === 'heal' || e['kind'] === 'temp') && typeof e['dice'] === 'string' && e['dice'] !== '') {
     const effect: SpellEffect = { kind: e['kind'], dice: e['dice'] };
     if (isDamageType(e['damage'])) effect.damage = e['damage'];
     if (e['addMod'] === true) effect.addMod = true;
     if (isNum(e['cantripStep']) && e['cantripStep'] > 0) effect.cantripStep = e['cantripStep'];
     if (isNum(e['slotStep']) && Number.isInteger(e['slotStep']) && e['slotStep'] > 0) effect.slotStep = e['slotStep'];
     if (isNum(e['slotFrom']) && Number.isInteger(e['slotFrom']) && e['slotFrom'] >= 0 && e['slotFrom'] <= 9) effect.slotFrom = e['slotFrom'];
+    if (isNum(e['slotBonus']) && e['slotBonus'] > 0) effect.slotBonus = e['slotBonus'];
+    if (typeof e['label'] === 'string' && e['label'] !== '') effect.label = e['label'];
+    if (strs(e['tiers']).length === 4) effect.tiers = strs(e['tiers']);
+    const sh = e['shots'];
+    if (isObj(sh) && isNum(sh['count']) && sh['count'] >= 1 && (sh['word'] === 'ray' || sh['word'] === 'dart')) {
+      effect.shots = { count: Math.floor(sh['count']), word: sh['word'], ...(sh['cantrip'] === true ? { cantrip: true as const } : {}), ...(isNum(sh['slot']) && sh['slot'] > 0 ? { slot: sh['slot'] } : {}) };
+    }
+    const also = (Array.isArray(e['also']) ? e['also'] : []).flatMap((x): SpellEffectPart[] => {
+      if (!isObj(x) || typeof x['dice'] !== 'string' || x['dice'] === '') return [];
+      const part: SpellEffectPart = { dice: x['dice'] };
+      if (isDamageType(x['damage'])) part.damage = x['damage'];
+      if (x['addMod'] === true) part.addMod = true;
+      if (isNum(x['slotStep']) && x['slotStep'] > 0) part.slotStep = x['slotStep'];
+      if (isNum(x['slotFrom']) && x['slotFrom'] >= 0) part.slotFrom = x['slotFrom'];
+      if (typeof x['note'] === 'string' && x['note'] !== '') part.note = x['note'];
+      return [part];
+    });
+    if (also.length) effect.also = also;
     out.effect = effect;
   }
   if (raw['upcastNote'] === true) out.upcastNote = true;

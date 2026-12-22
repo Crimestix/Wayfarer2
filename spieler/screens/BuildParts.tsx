@@ -8,11 +8,12 @@
  * was zu tun ist. Bewegung nach F0 (spieler/styles.css): Karten klappen über `.anim-fold` auf, das „!“ blendet aus.
  */
 import { ChevronDown, ChevronRight, Search } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
-  abilitySpread,
   changeSpread,
   choicesText,
+  classLines,
+  fillSpread,
   isChoiceOpen,
   levelText,
   optionText,
@@ -20,6 +21,7 @@ import {
   slotCount,
   SPELLS_ELSEWHERE,
   spreadChanges,
+  spreadStart,
   type Spread,
   type WizardCard,
 } from '../../src/domain/buildWizard';
@@ -30,6 +32,7 @@ import { playerRuleLine } from '../../src/domain/rulesClient';
 import type { RulesLookup } from '../../src/domain/rulesPackage';
 import { ABILITIES, type CharChanges } from '../../src/domain/sheet';
 import { PulseCount } from '../../src/sheet/SpellPicker';
+import { useBackClose } from '../../src/sheet/backClose';
 import type { RulesView } from '../rulesCache';
 import { PageText } from './RuleText';
 
@@ -90,6 +93,8 @@ export function RulePicker({
   const [query, setQuery] = useState('');
   const [preview, setPreview] = useState<string | null>(null);
   const words = VARIANT_WORDS[variant];
+  useBackClose(() => onCancel?.(), onCancel !== undefined);
+  useBackClose(() => setPreview(null), preview !== null);
   useEffect(() => {
     window.scrollTo({ top: 0 });
   }, [preview]);
@@ -189,7 +194,7 @@ export function RulePicker({
  * Je Stück ein Auswahlfeld; unter dem Gewählten sein Zusatz und Hinweis, „Ansehen“ bei einer Seite. Mit `d` sind Doppel
  * (domain/duplicates.slotOptions) deaktiviert und gewählte Doppel markiert; `rules` macht den Abgleich der Waffen genauer.
  */
-export function ChoiceField({ c, d, rules, onChange, onLink }: { c: ChoiceState; d?: Derived; rules?: RulesLookup | null; onChange: (ch: CharChanges) => void; onLink: (id: string) => void }) {
+export function ChoiceField({ c, d, rules, text, onChange, onLink }: { c: ChoiceState; d?: Derived; rules?: RulesLookup | null; /** Regeltext der gewählten Möglichkeit (Abschnitt mit ihrem Namen). */ text?: (label: string) => ReactNode; onChange: (ch: CharChanges) => void; onLink: (id: string) => void }) {
   if (c.choice.from.from === 'abilities' && c.choice.id === 'abilities' && c.count === 3 && c.choice.from.maxPer === 2) return <SpreadField c={c} onChange={onChange} />;
   const lookup = rules ?? undefined;
   const n = slotCount(c);
@@ -254,6 +259,7 @@ export function ChoiceField({ c, d, rules, onChange, onLink }: { c: ChoiceState;
                 )}
               </p>
             )}
+            {opt && !opt.page && text && <div className="bw-slot-text">{text(opt.label)}</div>}
           </div>
         );
       })}
@@ -265,11 +271,11 @@ export function ChoiceField({ c, d, rules, onChange, onLink }: { c: ChoiceState;
 /** „+2 / +1“ oder „+1 / +1 / +1“ aus den drei Attributen des Hintergrunds. */
 function SpreadField({ c, onChange }: { c: ChoiceState; onChange: (ch: CharChanges) => void }) {
   const [hint, setHint] = useState<Spread | null>(null);
-  const cur = abilitySpread(c.picked, hint);
   const only = c.choice.from.from === 'abilities' && c.choice.from.only?.length ? c.choice.from.only : [...ABILITY_KEYS];
+  const cur = spreadStart(c.picked, hint, only);
   const set = (spread: Spread, slots: (AbilityKey | null)[]) => {
     setHint(spread);
-    onChange(spreadChanges(c.path, spread, slots));
+    onChange(spreadChanges(c.path, spread, fillSpread(spread, slots, only)));
   };
   const labels = cur.spread === '2-1' ? ['+2', '+1'] : ['+1', '+1', '+1'];
   return (
@@ -325,6 +331,7 @@ export function BuildCard({
   onChange,
   onLink,
   onSpells,
+  gainsShown,
 }: {
   card: WizardCard;
   rules: RulesView;
@@ -334,6 +341,8 @@ export function BuildCard({
   onLink: (id: string) => void;
   /** Zum Schritt „Zauber“ (Hinweis auf der Karte wird ein Verweis); fehlt = nur Text. */
   onSpells?: () => void;
+  /** Die Übungen der weiteren Klasse stehen schon über den Karten (Aufstieg): auf der Karte nicht noch einmal. */
+  gainsShown?: boolean;
 }) {
   const lookup: RulesLookup | null = rules.lookup;
   const hasDup = !!d && card.choices.some((c) => choiceDuplicates(d, c, lookup ?? undefined).length > 0);
@@ -366,7 +375,8 @@ export function BuildCard({
               {classHead &&
                 head &&
                 lookup &&
-                profLines(lookup, head.rule).map((l) => (
+                !gainsShown &&
+                (d && card.page ? classLines(d, lookup, card.page, head.rule) : profLines(lookup, head.rule)).map((l) => (
                   <p key={l} className="bw-line">
                     {l}
                   </p>
@@ -388,7 +398,7 @@ export function BuildCard({
                 ),
               )}
               {card.choices.map((c) => (
-                <ChoiceField key={c.path} c={c} {...(d ? { d } : {})} rules={lookup} onChange={onChange} onLink={onLink} />
+                <ChoiceField key={c.path} c={c} {...(d ? { d } : {})} rules={lookup} {...(card.page && c.choice.from.from === 'list' ? { text: (label: string) => <PageText rules={rules} page={card.page!} section={label} onLink={onLink} facts={false} /> } : {})} onChange={onChange} onLink={onLink} />
               ))}
             </div>
           )}

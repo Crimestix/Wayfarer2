@@ -68,33 +68,67 @@
   padding: 4px;
 }
 
-/* ---------------------------------------------------------------- Suche und Filter */
-
-.cs-inv-tools {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 8px;
+.cs-inv-coin-open {
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: 12px;
+  border-color: var(--cs-line);
+  color: var(--cs-text-2);
 }
 
+.cs-inv-coin-acts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.cs-inv-coin-acts .cs-btn {
+  min-height: 44px;
+}
+
+.cs-inv-coin-after {
+  margin: 10px 0 0;
+  font-size: 14px;
+}
+
+/* ---------------------------------------------------------------- Suche und Filter */
+
 .cs-inv-search {
+  position: relative;
+  margin-bottom: 12px;
   display: flex;
   align-items: center;
-  gap: 4px;
+}
+
+.cs-inv-search-icon {
+  position: absolute;
+  left: 10px;
+  color: var(--cs-text-3);
+  pointer-events: none;
 }
 
 .cs-inv-search .cs-field {
-  border-color: var(--cs-line);
+  border-color: var(--cs-line-strong);
+  padding: 6px 44px 6px 32px;
+  min-height: 44px;
+}
+
+.cs-inv-search .cs-icon {
+  position: absolute;
+  right: 0;
+  width: 44px;
+  height: 44px;
 }
 
 .cs-inv-filters {
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
+  margin-bottom: 10px;
 }
 
 .cs-inv-filters .cs-seg-btn {
-  flex: none;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 6px;
+  font-size: 13px;
 }
 
 .cs-inv-attune {
@@ -128,11 +162,18 @@
 
 .cs-inv-tr {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) 64px auto;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
   align-items: center;
   column-gap: 6px;
   min-height: 48px;
   border-bottom: 1px solid var(--cs-line);
+}
+
+.cs-inv-head > span.cs-inv-c-wt,
+.cs-inv-head > span.cs-inv-c-cost,
+.cs-inv-head > span.cs-inv-c-note {
+  font-size: 11px;
+  color: var(--cs-text-3);
 }
 
 .cs-inv-head {
@@ -162,10 +203,14 @@
 }
 
 .cs-inv-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-align: left;
+  overflow-wrap: anywhere;
   min-height: 32px;
+}
+
+.cs-inv-drink {
+  align-self: flex-start;
+  min-height: 44px;
 }
 
 .cs-inv-sub {
@@ -178,6 +223,7 @@
 }
 
 .cs-inv-c-wt {
+  display: none;
   text-align: right;
   font-size: 13px;
   color: var(--cs-text-2);
@@ -195,7 +241,7 @@
   justify-content: center;
 }
 
-/* Kosten und Hinweise: schmal unter dem Namen, breit eigene Spalten. */
+/* Gewicht, Kosten und Hinweise: schmal unter dem Namen, breit eigene Spalten. */
 .cs-inv-c-cost,
 .cs-inv-c-note {
   display: none;
@@ -217,7 +263,7 @@
   border-color: var(--cs-gold-line);
 }
 
-/* Menge: schmal nur die Zahl (± im Fenster), breit mit − und +. */
+/* Menge mit − und +; schmal nur bei dem, was man zählt (Pfeile, Rationen) – sonst steht die Zahl allein. */
 .cs-inv-qty {
   display: flex;
   align-items: center;
@@ -233,21 +279,15 @@
   font-variant-numeric: tabular-nums;
 }
 
-.cs-inv-tr .cs-inv-qty .cs-icon {
+.cs-inv-qty .cs-icon {
+  height: 44px;
+}
+
+.cs-inv-single .cs-inv-qty .cs-icon {
   display: none;
 }
 
 @container cs-inv (min-width: 520px) {
-  .cs-inv-tools {
-    flex-direction: row;
-    align-items: center;
-  }
-
-  .cs-inv-search {
-    flex: 1;
-    min-width: 0;
-  }
-
   .cs-inv-tr {
     grid-template-columns: 36px minmax(0, 1fr) 64px auto 64px minmax(0, 0.8fr);
   }
@@ -270,41 +310,20 @@
     display: none;
   }
 
-  .cs-inv-tr .cs-inv-qty .cs-icon {
+  .cs-inv-c-wt {
+    display: block;
+  }
+
+  .cs-inv-qty .cs-icon {
     display: inline-flex;
-    width: 28px;
-    height: 32px;
+    width: 32px;
   }
 }
 
-/* ---------------------------------------------------------------- Dazu */
+/* ---------------------------------------------------------------- Dazulegen */
 
 .cs-inv-add {
-  margin-top: 12px;
-}
-
-.cs-inv-add-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  position: relative;
-}
-
-.cs-inv-add-icon {
-  position: absolute;
-  left: 10px;
-  color: var(--cs-text-3);
-  pointer-events: none;
-}
-
-.cs-inv-add-row .cs-field {
-  border-color: var(--cs-line-strong);
-  padding-left: 32px;
-  min-height: 44px;
-}
-
-.cs-inv-add-row .cs-btn {
-  min-height: 44px;
+  margin: 12px 0;
 }
 
 .cs-inv-hits {
@@ -321,7 +340,7 @@
 
 .cs-inv-hit {
   display: flex;
-  justify-content: space-between;
+  align-items: center;
   gap: 8px;
   width: 100%;
   min-height: 44px;
@@ -335,7 +354,13 @@
   background: var(--cs-hover);
 }
 
+.cs-inv-hit > svg {
+  flex: none;
+  color: var(--cs-text-3);
+}
+
 .cs-inv-hit-meta {
+  margin-left: auto;
   color: var(--cs-text-3);
   font-size: 13px;
   white-space: nowrap;

@@ -3,6 +3,7 @@
  * Der Knopf erscheint erst, wenn ein Tisch eingerichtet ist – vorher ändert sich an Weltwerk nichts.
  */
 import './levelRelease.css';
+import './rulesHint.css';
 import { BookOpen, Cast, Copy, UserRound, X } from 'lucide-react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { buildView, characterLevel } from '../domain/build';
@@ -384,7 +385,7 @@ function levelText(e: Parameters<typeof buildView>[0]): string {
 const RELEASE_TEXT: Record<ReleaseState, string> = {
   none: 'Noch nicht freigegeben.',
   released: '',
-  changed: 'Regelwerk geändert – neu freigeben, damit die Spieler den neuen Stand bekommen.',
+  changed: 'Regelwerk geändert – die Spieler haben noch den alten Stand.',
   lost: 'Der Dienst kennt die Freigabe nicht mehr – bitte neu freigeben.',
   other: 'Beim Dienst liegt eine Freigabe von einem anderen Rechner. Gib hier neu frei, um sicher den Stand dieser Kampagne zu schicken.',
 };
@@ -442,8 +443,30 @@ function RulesSection() {
       </p>
       <p className="dialog-text pl-rules-state">
         {released && status !== 'none' && status !== 'lost' && <span>{releaseLine(released)}</span>}
-        {RELEASE_TEXT[status] && <span className={status === 'changed' || status === 'lost' ? 'pl-rules-changed' : undefined}>{RELEASE_TEXT[status]}</span>}
+        {RELEASE_TEXT[status] && (
+          <span className={status === 'changed' || status === 'lost' ? 'pl-rules-changed' : undefined}>
+            {status === 'changed' && state.rulesAuto && !state.rulesProblem ? 'Regelwerk geändert – es geht etwa eine Minute nach deiner letzten Änderung von selbst hinaus.' : RELEASE_TEXT[status]}
+          </span>
+        )}
+        {state.rulesProblem && <span className="danger-text">{state.rulesProblem}</span>}
       </p>
+      <label className="pl-auto">
+        <input
+          type="checkbox"
+          checked={state.rulesAuto}
+          onChange={(e) => {
+            const on = e.target.checked;
+            link.setRulesAuto(on).catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
+          }}
+        />
+        <span>
+          Änderungen am Regelwerk von selbst an die Spieler geben
+          <small>
+            Etwa eine Minute nach deiner letzten Änderung und beim Verbinden, nach der ersten Freigabe. Damit sehen die Spieler auch neue Seiten – zum Beispiel
+            einen Gegenstand, den du gerade erst anlegst. Was sie nicht sehen sollen, blendest du für sie aus.
+          </small>
+        </span>
+      </label>
       <p className="dialog-text pl-meta">{build ? `Jetzt: ${scopeText(build.index.pages)}` : 'Prüfe das Regelwerk …'}</p>
       {hints.length > 0 && (
         <div className="pl-rules-hints">
@@ -491,7 +514,7 @@ function RulesSection() {
             title={online ? undefined : 'Erst, wenn der Dienst verbunden ist'}
             onClick={release}
           >
-            <BookOpen size={14} /> {state.releasing ?? (status === 'none' ? 'Regelwerk für Spieler freigeben' : 'Neu freigeben')}
+            <BookOpen size={14} /> {state.releasing ?? (status === 'none' ? 'Regelwerk für Spieler freigeben' : status === 'changed' ? 'An Spieler geben' : 'Neu freigeben')}
           </button>
         </div>
       )}

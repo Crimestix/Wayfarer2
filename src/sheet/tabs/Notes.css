@@ -12,3 +12,7 @@
 .cs-nt-long {
   min-height: 140px;
 }
+
+.cs-pane-notes > div {
+  margin-top: 16px;
+}

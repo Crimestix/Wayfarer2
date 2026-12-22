@@ -10,6 +10,7 @@
  * n × Klassen- bzw. Charakterstufe, Übungsbonus, Zahl, „mindestens n“). Regeneration zu Beginn jedes Zuges und
  * Beschworenes bleiben außen vor (Hinweis bzw. Text). Rein; gelesen werden nur kurze Regelformeln.
  */
+import { foreignCostOf, type OwnPool } from './pasteResources';
 import type { AbilityKey, Effect, GainSpec, HealTerm } from './ruleBlocks';
 
 const ABILITY_WORDS: readonly [RegExp, AbilityKey][] = [
@@ -29,17 +30,17 @@ const NUMBER_WORDS: Record<string, number> = {
 const numberOf = (w: string): number | null => (/^\d+$/.test(w) ? Number(w) : NUMBER_WORDS[w.toLocaleLowerCase('de')] ?? null);
 const MULTIPLE_DE: Record<string, number> = { doppelte: 2, zweifache: 2, dreifache: 3, vierfache: 4, fünffache: 5, sechsfache: 6, zehnfache: 10 };
 
-/** Vorräte anderer Merkmale, die ein Merkmal verbraucht (Kennungen wie im SRD-Baustein). */
-const FOREIGN_POOLS: readonly [RegExp, string][] = [
-  [/\b(?:expend|spend|use) (?:one|a|1) uses? of (?:your )?Channel Divinity\b|\bAnwendung (?:von|deiner) Göttliche(?:n)? Macht fokussieren\b/i, 'channel-divinity'],
-  [/\b(?:expend|spend|use) (?:one|a|1) uses? of (?:your )?Wild Shape\b|\bAnwendung (?:von|deiner) Tiergestalt\b/i, 'wild-shape'],
-  [/\b(?:expend|spend|use) (?:one|a|1) uses? of (?:your )?Bardic Inspiration\b|\bAnwendung (?:von|deiner) Bardischen? Inspiration\b/i, 'bardic-inspiration'],
-  [/\b(?:expend|spend) (?:one|a|1) Focus Point\b|\b(?:einen|1) Fokuspunkt (?:verbrauch|ausgeb)/i, 'focus'],
+/** Deutsche Kurzformen, in denen das Verb weit entfernt steht (der Rest läuft über foreignCostOf). */
+const FOREIGN_POOLS_DE: readonly [RegExp, string][] = [
+  [/\bAnwendung (?:von|deiner) Göttliche(?:n)? Macht fokussieren\b/i, 'channel-divinity'],
+  [/\bAnwendung (?:von|deiner) Tiergestalt\b/i, 'wild-shape'],
+  [/\bAnwendung (?:von|deiner) Bardischen? Inspiration\b/i, 'bardic-inspiration'],
+  [/\b(?:einen|1) Fokuspunkt (?:verbrauch|ausgeb)/i, 'focus'],
 ];
 
-/** Verbrauchter fremder Vorrat im Satz; null = keiner genannt. */
-export function foreignPoolOf(text: string): string | null {
-  return FOREIGN_POOLS.find(([re]) => re.test(text))?.[1] ?? null;
+/** Verbrauchter fremder Vorrat im Satz; null = keiner genannt. `own` = Vorräte derselben Unterklasse. */
+export function foreignPoolOf(text: string, own: readonly OwnPool[] = []): string | null {
+  return foreignCostOf(text, own)?.uses ?? FOREIGN_POOLS_DE.find(([re]) => re.test(text))?.[1] ?? null;
 }
 
 /** Betrag einer Wirkung: Würfel, Würfel aus einer Spalte (Name wie gedruckt), Summanden, Untergrenze. */

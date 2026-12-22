@@ -1,5 +1,5 @@
 import {
-  ArrowUpRight, ChevronRight, ClipboardPaste, Columns2, ChevronsDownUp, ChevronsUpDown, Copy, Ellipsis, EyeOff, Eye, FolderInput, House, LayoutTemplate, ListChecks, Pencil, Pin, PinOff, Plus, Shapes, Tags, Trash, Unlink, UserRound, UserRoundX, X,
+  ArrowUpRight, ChevronRight, ClipboardPaste, Columns2, ChevronsDownUp, ChevronsUpDown, Copy, Ellipsis, EyeOff, Eye, FolderInput, House, LayoutTemplate, ListChecks, Pencil, Pin, PinOff, Plus, RefreshCw, Shapes, Tags, Trash, Unlink, UserRound, UserRoundX, X,
 } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { AREA_INFO } from '../domain/areas';
@@ -270,7 +270,7 @@ export function Tree({ section, expanded, setExpanded, rootId = null, showCurren
       ...(section === 'story' ? [...storyMenuEntries(app, page, tree.children(page.id, section).length > 0), 'separator' as const] : []),
       { label: section === 'story' ? 'Unterseite anlegen …' : 'Unterseite anlegen', icon: <Plus size={15} />, onSelect: () => newChild(page, at) },
       ...(near && app.openPasteImport ? [{ label: 'Aus Text übernehmen …', icon: <ClipboardPaste size={15} />, onSelect: () => app.openPasteImport?.({ near }) }] : []),
-      ...(section === 'rules' && app.openPasteRefresh ? [{ label: 'Eingefügte Regeln nachbessern …', icon: <ClipboardPaste size={15} />, onSelect: () => app.openPasteRefresh?.() }] : []),
+      ...(section === 'rules' && app.openPasteRefresh ? [{ label: 'Regeln auffrischen …', icon: <RefreshCw size={15} />, onSelect: () => app.openPasteRefresh?.() }] : []),
       ...(section === 'story'
         ? [{ label: 'Art …', icon: <Shapes size={15} />, hint: kind ? kindName(ws.story.kindNames, kind) : 'keine', onSelect: () => setSubMenu({ at, entries: kindChoiceEntries(app, page) }) }]
         : []),

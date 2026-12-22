@@ -41,7 +41,7 @@ import {
 import { fitWithin, normalizeServiceUrl, personalLink, revivePlayerLink, reviveShownFor, type PlayerLinkConfig, type ShownFor } from '../domain/playerShare';
 import { reconnectDelay, SILENCE_MS } from '../domain/playerSession';
 import { buildRulesPackage, RULES_BLOB_LIMIT, RULES_BLOB_TYPE, withChunkHashes, type RulesBuild, type RulesLookup } from '../domain/rulesPackage';
-import { makeRelease, reviveSavedRules, type SavedRules } from '../domain/rulesRelease';
+import { autoReleaseIn, makeRelease, releaseState, reviveSavedRules, rulesPagesOf, samePages, type ReleaseState, type SavedRules } from '../domain/rulesRelease';
 import { stampChanges, type CharChanges } from '../domain/sheet';
 import type { Page } from '../domain/types';
 import { fieldSetsOf } from '../editor/fieldSets';
@@ -58,6 +58,10 @@ const KEYS_SETTING = 'playersKeys';
 const IMAGES_SETTING = 'playersImages';
 /** Letzte Freigabe des Regelwerks (Fingerabdruck + Freigabe) – für „Regelwerk geändert – neu freigeben“. */
 const RULES_SETTING = 'playersRules';
+/** „Änderungen am Regelwerk von selbst an die Spieler geben“ (Vorgabe aus). */
+const RULES_AUTO_SETTING = 'playersRulesAuto';
+/** So lange nach der letzten Änderung wird geprüft, ob das Regelwerk noch das freigegebene ist (nie beim Tippen). */
+const RULES_CHECK_MS = 2500;
 
 export type LinkStatus = 'off' | 'connecting' | 'online' | 'offline' | 'refused';
 
@@ -85,9 +89,18 @@ export interface LinkState {
   savedRules: SavedRules | null;
   /** Freigabe läuft: was gerade geschieht („Packe …“, „Lade 2 von 3 …“); null = nichts. */
   releasing: string | null;
+  /** Fingerabdruck des Regelwerks, wie es jetzt auf den Seiten steht; null = noch nicht geprüft oder nie freigegeben. */
+  rulesNow: string | null;
+  /** Änderungen am Regelwerk von selbst an die Spieler geben? */
+  rulesAuto: boolean;
+  /** Warum die selbsttätige Freigabe nicht gelang; null = alles gut. */
+  rulesProblem: string | null;
 }
 
-const EMPTY: LinkState = { config: null, status: 'off', players: [], accounts: [], shown: null, history: [], shownFor: null, busy: false, keys: {}, images: {}, problem: null, savedRules: null, releasing: null };
+/** Stand der Freigabe gegenüber den Seiten, wie er jetzt ist (auch außerhalb des Fensters „Spieler am Tisch“). */
+export const rulesStateOf = (s: LinkState): ReleaseState => releaseState(s.savedRules, s.rules, s.rulesNow);
+
+const EMPTY: LinkState = { config: null, status: 'off', players: [], accounts: [], shown: null, history: [], shownFor: null, busy: false, keys: {}, images: {}, problem: null, savedRules: null, releasing: null, rulesNow: null, rulesAuto: false, rulesProblem: null };
 
 const UNREACHABLE = 'Der Dienst ist gerade nicht erreichbar. Ist das Internet da?';
 const NOT_SECURED =
@@ -237,6 +250,11 @@ export class PlayerLink {
   private goneImages = new Set<string>();
   /** Eine Figur kam nur zum Teil an: nach dem Abarbeiten den ganzen Stand holen. */
   private needsResync = false;
+  /** Regelseiten bei der letzten Prüfung (gleiche Objekte = nichts geändert), wann sich zuletzt etwas geändert hat. */
+  private rulesPages: Page[] | null = null;
+  private rulesChangedAt = 0;
+  private rulesTimer = 0;
+  private autoTimer = 0;
 
   constructor(private ws: Workspace) {}
 
@@ -268,6 +286,8 @@ export class PlayerLink {
     this.unsubscribe = null;
     window.clearTimeout(this.captureTimer);
     window.clearTimeout(this.mirrorTimer);
+    window.clearTimeout(this.rulesTimer);
+    window.clearTimeout(this.autoTimer);
     // Was der Spielleiter gerade noch an einer Figur geändert hat, kommt jetzt in den Ausgang (geht beim nächsten Öffnen hinaus).
     try {
       this.captureLocal();
@@ -284,11 +304,13 @@ export class PlayerLink {
       const keys = stringMap(readJson(await this.ws.store.loadSetting(KEYS_SETTING)));
       const images = stringMap(readJson(await this.ws.store.loadSetting(IMAGES_SETTING)));
       const savedRules = reviveSavedRules(readJson(await this.ws.store.loadSetting(RULES_SETTING)));
+      const rulesAuto = readJson(await this.ws.store.loadSetting(RULES_AUTO_SETTING)) === true;
       this.loaded = true;
-      this.set({ keys, images, savedRules });
+      this.set({ keys, images, savedRules, rulesAuto });
       if (config) {
         this.set({ config, shownFor });
         this.connect();
+        this.scheduleRulesCheck();
       }
     } catch {
       // Ohne lesbare Angaben bleibt die Verbindung einfach aus.
@@ -389,6 +411,7 @@ export class PlayerLink {
     await this.saveKeys({});
     await this.saveShownFor(null);
     await this.saveRules(null);
+    await this.saveRulesAuto(false);
     this.connect();
   }
 
@@ -403,6 +426,7 @@ export class PlayerLink {
     await this.saveKeys({});
     await this.saveShownFor(null);
     await this.saveRules(null);
+    await this.saveRulesAuto(false);
   }
 
   /** Alles sichern, dann den Tisch löschen – gelingt eins davon nicht, ein Fehler, und Weltwerk bleibt beim Tisch. */
@@ -559,6 +583,7 @@ export class PlayerLink {
         case 'hello':
           this.set({ shown: m.shown, history: m.history, ...(m.rules !== undefined ? { rules: m.rules } : {}) });
           this.onHello(m.serverTime, m.chars);
+          this.autoRelease();
           break;
         case 'shown':
           this.set({ shown: m.shown, history: m.history });
@@ -745,10 +770,76 @@ export class PlayerLink {
         throw new Error('Der Dienst hat die Freigabe nicht angenommen – ein Teil fehlt dort. Versuche es gleich noch einmal.');
       }
       await this.saveRules({ fingerprint: build.fingerprint, release });
-      this.set({ rules: release });
+      this.set({ rules: release, rulesProblem: null });
+      // Was sich während des Hochladens geändert hat, fällt bei der nächsten Prüfung auf.
+      this.scheduleRulesCheck();
     } finally {
       this.set({ releasing: null });
     }
+  }
+
+  /** Das Regelwerk der Seiten, wie es jetzt ist, an die Spieler geben (Hinweis im Hauptfenster, selbsttätige Freigabe). */
+  async releaseCurrentRules(): Promise<void> {
+    if (this.state.releasing) return;
+    if (!this.hello) throw new Error('Gerade keine Verbindung zum Dienst. Versuche es gleich noch einmal.');
+    const build = this.readRules();
+    await this.releaseRules(build);
+    this.set({ rulesProblem: null });
+  }
+
+  /** Fingerabdruck der Seiten neu lesen und merken. */
+  private readRules(): RulesBuild {
+    this.rulesPages = rulesPagesOf(this.ws.all());
+    const build = buildRulesPackage(this.ws.all(), { now: 0 });
+    if (this.state.rulesNow !== build.fingerprint) this.set({ rulesNow: build.fingerprint });
+    return build;
+  }
+
+  /** Kurz nach der letzten Änderung prüfen, ob die Spieler noch den Stand der Seiten haben. */
+  private scheduleRulesCheck(): void {
+    window.clearTimeout(this.rulesTimer);
+    if (!this.running || !this.state.config || !this.state.savedRules) return;
+    this.rulesTimer = window.setTimeout(() => this.checkRules(), RULES_CHECK_MS);
+  }
+
+  private checkRules(): void {
+    if (!this.running || !this.state.savedRules) return;
+    const seen = this.rulesPages;
+    if (seen && this.state.rulesNow !== null && samePages(seen, rulesPagesOf(this.ws.all()))) {
+      // Nach einem Fehlschlag nicht bei jeder beliebigen Änderung wieder versuchen – erst beim Verbinden oder nach
+      // der nächsten Änderung am Regelwerk.
+      if (!this.state.rulesProblem) this.autoRelease();
+      return;
+    }
+    const before = this.state.rulesNow;
+    this.readRules();
+    if (seen && before !== this.state.rulesNow) this.rulesChangedAt = Date.now();
+    this.autoRelease();
+  }
+
+  private async saveRulesAuto(rulesAuto: boolean): Promise<void> {
+    this.set({ rulesAuto, rulesProblem: null });
+    await this.ws.store.saveSetting(RULES_AUTO_SETTING, JSON.stringify(rulesAuto));
+  }
+
+  /** „Änderungen am Regelwerk von selbst an die Spieler geben“ ein- oder ausschalten. */
+  async setRulesAuto(on: boolean): Promise<void> {
+    await this.saveRulesAuto(on);
+    this.autoRelease();
+  }
+
+  /** Ist es eingeschaltet und das Regelwerk geändert: etwa 60 s nach der letzten Änderung hinausgeben. */
+  private autoRelease(): void {
+    window.clearTimeout(this.autoTimer);
+    if (!this.running || !this.hello || this.state.releasing) return;
+    const wait = autoReleaseIn(this.state.rulesAuto, rulesStateOf(this.state), this.rulesChangedAt, Date.now());
+    if (wait === null) return;
+    if (wait > 0) {
+      this.autoTimer = window.setTimeout(() => this.autoRelease(), wait);
+      return;
+    }
+    // Scheitert es, sagt es der Hinweis im Hauptfenster (mit Knopf); beim nächsten Verbinden geht es von selbst weiter.
+    this.releaseCurrentRules().catch((e: unknown) => this.set({ rulesProblem: e instanceof Error ? e.message : String(e) }));
   }
 
   private rulesReply: ((rules: RulesRelease | null) => void) | null = null;
@@ -786,6 +877,7 @@ export class PlayerLink {
       for (const entry of Object.values(ownCharBlock(page)?.char.e ?? {})) this.clock.observe(entry.s);
     }
     this.unsubscribe = this.ws.subscribe(() => {
+      this.scheduleRulesCheck();
       window.clearTimeout(this.captureTimer);
       this.captureTimer = window.setTimeout(() => {
         this.captureLocal();

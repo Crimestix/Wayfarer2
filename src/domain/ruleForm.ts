@@ -5,14 +5,35 @@
  */
 import type { Levels } from './levels';
 import {
-  ABILITY_KEYS, ACTIVATIONS, ITEM_BASE_KINDS, ITEM_NEEDS, ARMOR_TRAINING, CHOICE_SOURCE_NAMES, CONDITION_TYPES, DAMAGE_TYPES, RESTS, REST_GAINS, WEAPON_GROUPS, EFFECT_NAMES, FEAT_CATEGORIES, LANGUAGES, RULE_VARIANT_NAMES, SENSES, SIZES, SPEED_MODES, TOOLS, WEAPON_CATEGORIES,
+  ABILITY_KEYS, ACTIVATIONS, ATTACK_GROUPS, SPELL_BONUS_TARGETS, STYLE_WEAPONS, ITEM_BASE_KINDS, ITEM_NEEDS, ARMOR_TRAINING, CHOICE_SOURCE_NAMES, CONDITION_TYPES, DAMAGE_TYPES, RESTS, REST_GAINS, WEAPON_GROUPS, EFFECT_NAMES, FEAT_CATEGORIES, LANGUAGES, RULE_VARIANT_NAMES, SENSES, SIZES, SPEED_MODES, TOOLS, WEAPON_CATEGORIES,
   duplicateChoiceIds, isHeadVariant,
-  type AbilityKey, type BonusAmount, type CheckAmount, type RollTarget, type HealTerm, type Choice, type ChoiceFrom, type ChoiceSource, type Effect, type EffectType, type EquipOption, type HealSpec, type LevelAmount, type MulticlassRule, type ProfKind, type RuleBlock, type UsesCount,
+  type AbilityKey, type BonusAmount, type CheckAmount, type RollTarget, type HealTerm, type Choice, type ChoiceFrom, type ChoiceSource, type CountScale, type Effect, type EffectType, type EquipOption, type HealSpec, type LevelAmount, type MulticlassRule, type ProfKind, type RuleBlock, type UsesCount,
 } from './ruleBlocks';
 import { ABILITIES, SKILLS } from './sheet';
 
 /** Titel einer Seite zur Kennung (Weltwerk: aktueller Titel; fehlt die Seite: null). */
-export type TitleOf = (pageId: string) => string | null;
+export interface TitleOf {
+  (pageId: string): string | null;
+  /** Namen der Vorräte und Spalten anderer Seiten (domain/ruleNames); fehlt = nur, was der Baustein selbst weiß. */
+  names?: () => RuleNames;
+}
+
+/** Kennung → Name: Vorräte („psi-wuerfel“ → „Psi-Würfel“) und Spalten der Stufen-Blöcke. */
+export interface RuleNames {
+  uses: ReadonlyMap<string, string>;
+  columns: ReadonlyMap<string, string>;
+}
+
+/** Titel samt Namen der Vorräte und Spalten. `names` erst bei Bedarf gerechnet. */
+export const withNames = (title: (id: string) => string | null, names: () => RuleNames): TitleOf => Object.assign((id: string) => title(id), { names });
+
+const NO_TITLE: TitleOf = () => null;
+
+/** Eine Kennung ohne bekannten Namen lesbar: ohne Vorsilben, mit Leerzeichen („paste-c-vorbereitete-zauber“ → „Vorbereitete zauber“). */
+function plainId(id: string): string {
+  const t = id.replace(/^(?:srd521|paste)-(?:c-)?/, '').replace(/^\?/, '').replace(/[-_]+/g, ' ').trim() || id;
+  return t.charAt(0).toLocaleUpperCase('de') + t.slice(1);
+}
 
 // ---------------------------------------------------------------- Namen
 
@@ -50,7 +71,7 @@ export function profOptions(what: ProfKind): { key: string; label: string }[] {
 }
 
 /** Name einer Kennung dieser Art; eine Seite (Waffe) mit Titel, Unbekanntes so, wie es geschrieben ist. */
-export function profLabel(what: ProfKind, id: string, title: TitleOf = () => null): string {
+export function profLabel(what: ProfKind, id: string, title: TitleOf = NO_TITLE): string {
   if (what === 'save') return abilityShort(id);
   const known = profOptions(what).find((o) => o.key === id);
   return known ? known.label : (title(id) ?? id);
@@ -66,7 +87,7 @@ const meters = (m: number): string => `${String(m).replace('.', ',')} m`;
  * Vorräte anderer Merkmale (`channel-divinity` …) heißen deutsch; ein Zähler `u3` ohne Namen in der Nähe wird
  * „Nutzung dieses Merkmals“. Nur eine selbst vergebene Kennung ohne Zähler bleibt als „Nutzung <Kennung>“ stehen.
  */
-export function usesRefText(id: string, siblings: readonly Effect[] = []): string {
+export function usesRefText(id: string, siblings: readonly Effect[] = [], title: TitleOf = NO_TITLE): string {
   const u = siblings.find((x): x is Extract<Effect, { t: 'uses' }> => x.t === 'uses' && x.id === id);
   const label = u?.label?.trim();
   if (label) return /^(?:einmal|zweimal|dreimal|bis|\d)/i.test(label) ? label.charAt(0).toLocaleLowerCase('de') + label.slice(1) : `Nutzung ${label}`;
@@ -78,7 +99,7 @@ export function usesRefText(id: string, siblings: readonly Effect[] = []): strin
   if (id === 'short') return 'bis zur Kurzen Rast';
   if (id === 'long') return 'bis zur Langen Rast';
   if (id === 'charges') return 'Ladungen';
-  return `Nutzung ${foreignUsesName(id)}`;
+  return `Nutzung ${foreignUsesName(id, title)}`;
 }
 
 /** Vorräte anderer Merkmale (Kennungen wie in den SRD-Bausteinen und beim Einfügen) → deutscher Name. */
@@ -95,21 +116,24 @@ const FOREIGN_USES: Readonly<Record<string, string>> = {
 };
 
 /** Name einer Kennung ohne Zähler in der Nähe: bekannter Vorrat deutsch, innere Kennung `u3` neutral, sonst die Kennung. */
-function foreignUsesName(id: string): string {
-  return FOREIGN_USES[id] ?? (/^u\d+$/.test(id) ? 'dieses Merkmals' : id);
+function foreignUsesName(id: string, title: TitleOf): string {
+  if (/^u\d+$/.test(id)) return 'dieses Merkmals';
+  return title.names?.().uses.get(id) ?? FOREIGN_USES[id] ?? plainId(id);
 }
 
 /** Kurzer Name eines Zählers für „kostet 2 × …“: sein Name im Baustein, sonst wie usesRefText ohne „Nutzung“. */
-export function usesName(id: string, siblings: readonly Effect[] = []): string {
+export function usesName(id: string, siblings: readonly Effect[] = [], title: TitleOf = NO_TITLE): string {
   const u = siblings.find((x): x is Extract<Effect, { t: 'uses' }> => x.t === 'uses' && x.id === id);
   const label = u?.label?.trim();
   if (label) return label;
-  return /^u\d+$/.test(id) ? 'Nutzung dieses Merkmals' : foreignUsesName(id);
+  return /^u\d+$/.test(id) ? 'Nutzung dieses Merkmals' : foreignUsesName(id, title);
 }
 
+const columnName = (c: string, title: TitleOf): string => title.names?.().columns.get(c) ?? plainId(c);
+
 /** Eine Wirkung in einer Zeile („Übung: Athletik, Heimlichkeit“, „Dunkelsicht 18 m“). `siblings` siehe usesRefText. */
-export function effectText(e: Effect, title: TitleOf = () => null, siblings: readonly Effect[] = []): string {
-  const ref = (id: string): string => usesRefText(id, siblings);
+export function effectText(e: Effect, title: TitleOf = NO_TITLE, siblings: readonly Effect[] = []): string {
+  const ref = (id: string): string => usesRefText(id, siblings, title);
   const from = e.level ? ` (ab Stufe ${e.level})` : '';
   const body = ((): string => {
     switch (e.t) {
@@ -136,11 +160,11 @@ export function effectText(e: Effect, title: TitleOf = () => null, siblings: rea
       case 'conditionImmune':
         return `Immun gegen: ${e.conditions.length ? join(e.conditions.map((c) => listLabel(CONDITION_TYPES, c))) : '–'}`;
       case 'spell':
-        return `${page(e.spell, title)} ${e.mode === 'known' ? 'bekannt' : 'immer vorbereitet'}${e.uses ? ` (${ref(e.uses)})` : ''}${e.abilityChoice ? ` (Attribut aus Wahl ${e.abilityChoice})` : ''}`;
+        return `${page(e.spell, title)} ${e.mode === 'known' ? 'bekannt' : 'immer vorbereitet'}${e.uses ? ` (${ref(e.uses)})` : ''}${e.abilityChoice ? ` (Attribut aus der Wahl)` : ''}`;
       case 'spellDc':
         return `${page(e.spell, title)}: ${[e.dc !== undefined ? `SG ${e.dc}` : '', e.attack !== undefined ? `Angriff ${signedText(e.attack)}` : ''].filter(Boolean).join(', ') || 'Werte der Figur'}`;
       case 'uses':
-        return `${e.label?.trim() || 'Nutzungen'}: ${usesCountText(e.count)} / ${listLabel(RESTS, e.rest)}${e.shortRegain ? ` (Kurze Rast: ${e.shortRegain} zurück)` : ''}${e.regain ? ` (${e.regain} zurück)` : ''}`;
+        return `${e.label?.trim() || 'Nutzungen'}: ${usesCountText(e.count)}${e.id === 'charges' && !e.regain ? ' (kommen nicht zurück)' : ` / ${listLabel(RESTS, e.rest)}`}${e.shortRegain ? ` (Kurze Rast: ${e.shortRegain} zurück)` : ''}${e.regain ? ` (${e.regain} zurück)` : ''}`;
       case 'action':
         return `${listLabel(ACTIVATIONS, e.activation)}${e.uses ? ` (${ref(e.uses)})` : ''}${e.heal ? `, ${healText(e.heal)}` : ''}`;
       case 'saveNote':
@@ -168,13 +192,13 @@ export function effectText(e: Effect, title: TitleOf = () => null, siblings: rea
       case 'itemWeapon':
         return e.attack === e.damage ? `Waffe ${signedText(e.attack)}` : `Waffe: Angriff ${signedText(e.attack)}, Schaden ${signedText(e.damage)}`;
       case 'columnValue':
-        return `${e.label.trim() || 'Wert'}: Spalte ${e.column.replace(/^(?:srd521|paste)-c-/, '')}${e.die ? ` (als W${e.die})` : ''}`;
+        return `${e.label.trim() || 'Wert'}: Spalte ${columnName(e.column, title)}${e.die ? ` (als W${e.die})` : ''}`;
       case 'saveDc':
         return `Rettungswurf-SG: ${saveDcText(e)}`;
       case 'tempHp':
-        return `Temporäre TP${e.label ? ` (${e.label})` : ''}: ${gainText(e, siblings)}`;
+        return `Temporäre TP${e.label ? ` (${e.label})` : ''}: ${gainText(e, siblings, title)}`;
       case 'healFrom':
-        return `${e.hitDie ? 'Trefferwürfel ausgeben' : 'Heilt'}${e.label ? ` (${e.label})` : ''}: ${gainText(e, siblings)}`;
+        return `${e.hitDie ? 'Trefferwürfel ausgeben' : 'Heilt'}${e.label ? ` (${e.label})` : ''}: ${gainText(e, siblings, title)}`;
       case 'checkBonus':
         return `${e.hint ? 'Hinweis: ' : ''}${rollTargetText(e.on, e.ids)} +${checkAmountText(e.amount)}${e.min ? ` (mindestens +${e.min})` : ''}${e.onlyUnproficient ? ', nur ohne Übung' : ''}`;
       case 'advantage':
@@ -186,15 +210,44 @@ export function effectText(e: Effect, title: TitleOf = () => null, siblings: rea
       case 'saveBonusAbility':
         return `Rettungswürfe${e.saves === 'all' ? '' : ` ${e.saves.length ? join(e.saves.map(abilityShort)) : '–'}`} + ${abilityShort(e.ability)}-Mod${e.min ? ` (mindestens +${e.min})` : ''}`;
       case 'refill':
-        return `${ref(e.target)} zurückholen${e.amount && e.amount !== 1 ? ` (${levelAmountText(e.amount)})` : ''} gegen ${'slotMin' in e.by ? (e.by.pact ? 'einen Paktmagie-Platz' : e.by.slotMin > 1 ? `einen Platz ab ${e.by.slotMin}. Grad` : 'einen Zauberplatz') : `${e.by.cost} × ${usesName(e.by.uses, siblings)}`}`;
+        return `${ref(e.target)} zurückholen${e.amount && e.amount !== 1 ? ` (${levelAmountText(e.amount)})` : ''} gegen ${'slotMin' in e.by ? (e.by.pact ? 'einen Paktmagie-Platz' : e.by.slotMin > 1 ? `einen Platz ab ${e.by.slotMin}. Grad` : 'einen Zauberplatz') : `${e.by.cost} × ${usesName(e.by.uses, siblings, title)}`}`;
       case 'slotRecovery':
-        return `${e.label ? `${e.label}: ` : ''}${e.pact ? 'Paktplätze' : 'Zauberplätze'} zurückholen, ${e.upTo === 'all' ? 'alle' : e.upTo === 'halfMax' ? 'bis zur Hälfte der Höchstzahl' : `Grade zusammen bis ${levelAmountText(e.upTo)}`}${e.maxLevel ? `, höchstens ${e.maxLevel}. Grad` : ''}${e.rest === 'short' ? ', nach Kurzer Rast' : ''}${e.uses ? ` (${ref(e.uses)})` : ''}${e.cost ? ` (kostet ${e.cost.n} × ${usesName(e.cost.uses, siblings)})` : ''}`;
+        return `${e.label ? `${e.label}: ` : ''}${e.pact ? 'Paktplätze' : 'Zauberplätze'} zurückholen, ${e.upTo === 'all' ? 'alle' : e.upTo === 'halfMax' ? 'bis zur Hälfte der Höchstzahl' : `Grade zusammen bis ${levelAmountText(e.upTo)}`}${e.maxLevel ? `, höchstens ${e.maxLevel}. Grad` : ''}${e.rest === 'short' ? ', nach Kurzer Rast' : ''}${e.uses ? ` (${ref(e.uses)})` : ''}${e.cost ? ` (kostet ${e.cost.n} × ${usesName(e.cost.uses, siblings, title)})` : ''}`;
       case 'convert':
-        return `${e.label ? `${e.label}: ` : ''}${e.from} ↔ Zauberplätze${e.table.length ? ` (${e.table.map((x) => `${x.level}. Grad ${x.cost}`).join(', ')})` : ''}`;
+        return `${e.label ? `${e.label}: ` : ''}${usesName(e.from, siblings, title)} ↔ Zauberplätze${e.table.length ? ` (${e.table.map((x) => `${x.level}. Grad ${x.cost}`).join(', ')})` : ''}`;
       case 'onInitiative':
-        return `Bei Initiative: ${e.target} auffüllen bis ${e.refillTo === 'all' ? 'voll' : e.refillTo}`;
+        return `Bei Initiative: ${usesName(e.target, siblings, title)} auffüllen bis ${e.refillTo === 'all' ? 'voll' : e.refillTo}`;
       case 'optionAction':
-        return `${e.name.trim() || 'Aktion'} (${listLabel(ACTIVATIONS, e.activation)}${e.cost ? `, kostet ${e.cost.n} × ${usesName(e.cost.uses, siblings)}` : ''})${e.text ? `: ${e.text}` : ''}`;
+        return `${e.name.trim() || 'Aktion'} (${listLabel(ACTIVATIONS, e.activation)}${e.cost ? `, kostet ${e.cost.n} × ${usesName(e.cost.uses, siblings, title)}` : ''}${e.unarmed ? ', waffenloser Angriff' : ''})${e.text ? `: ${e.text}` : ''}`;
+      case 'attackStyle': {
+        const what = [e.weapons === 'none' ? '' : e.weapons === 'choice' ? `gewählte Waffe${e.choice ? ' (aus der Wahl)' : ''}` : listLabel(STYLE_WEAPONS, e.weapons), e.unarmed ? 'waffenlos' : ''].filter(Boolean).join(' und ') || '–';
+        const how = [e.abilities.length ? `auch mit ${join(e.abilities.map(abilityShort))}` : '', e.dice ?? '', e.column ? `Würfel aus Spalte ${columnName(e.column, title)}` : ''].filter(Boolean).join(', ') || '–';
+        return `Angriff mit ${what}: ${how}${e.unarmored ? ' (ohne Rüstung und Schild)' : ''}`;
+      }
+      case 'extraDamage': {
+        const amount = [e.dice ?? '', e.column ? `Spalte ${columnName(e.column, title)}${e.die ? ` (als W${e.die})` : ''}` : '', e.amount !== undefined ? checkAmountText(e.amount) : ''].filter(Boolean).join(' + ') || '–';
+        return `${e.label ? `${e.label}: ` : ''}+${amount}${e.damage?.length ? ` ${e.damage.map((d) => listLabel(DAMAGE_TYPES, d)).join(' oder ')}` : ''} Schaden, ${e.weapons?.length ? join(e.weapons.map((w) => page(w, title))) : listLabel(ATTACK_GROUPS, e.on)}${e.note ? ` (${e.note})` : ''}`;
+      }
+      case 'critRange':
+        return `Kritischer Treffer ab ${e.from}`;
+      case 'damageFloor':
+        return `Schadenswürfel zweihändig geführter Nahkampfwaffen mindestens ${e.min}`;
+      case 'spellBonus': {
+        const which = [e.cantrips ? 'nur Zaubertricks' : '', e.classOnly ? 'nur dieser Klasse' : '', e.school ?? '', e.damage?.length ? e.damage.map((d) => listLabel(DAMAGE_TYPES, d)).join(', ') : '', e.choice ? 'nur gewählte' : ''].filter(Boolean).join(', ');
+        const amount = [e.amount !== undefined ? `+${checkAmountText(e.amount)}` : '', e.perGrade ? '+ Grad' : '', e.max ? 'Würfel zählen ihr Höchstes' : ''].filter(Boolean).join(' ') || '–';
+        return `${listLabel(SPELL_BONUS_TARGETS, e.to)} ${amount}${which ? ` (${which})` : ''}${e.note ? ` – ${e.note}` : ''}`;
+      }
+      case 'spellCast':
+        if (!e.spell && !e.choice) return 'Zauber ohne Zauberplatz: noch kein Zauber gewählt';
+        return `${e.spell ? page(e.spell, title) : 'Gewählte Zauber'} ohne Zauberplatz${e.uses ? `${e.cost !== undefined && e.cost !== 1 ? `, kostet ${e.cost}` : ''} (${ref(e.uses)})` : ', beliebig oft'}${e.grade ? `, ${e.grade}. Grad` : ''}${e.note ? ` – ${e.note}` : ''}`;
+      case 'speedUnarmored':
+        return `Gehen +${meters(e.meters)} ${e.armor === 'none' ? 'ohne Rüstung und Schild' : 'ohne schwere Rüstung'}`;
+      case 'senseAdd':
+        return `${listLabel(SENSES, e.sense)} +${meters(e.meters)}, wenn schon vorhanden`;
+      case 'attunement':
+        return `Einstimmung auf bis zu ${e.max} Gegenstände`;
+      case 'weaponTraits':
+        return `Waffe: ${[e.properties ?? '', e.damage ? `Schaden ${listLabel(DAMAGE_TYPES, e.damage)}` : ''].filter(Boolean).join(', ') || '–'}`;
       case 'note':
         return `Hinweis: ${e.text.trim() || '–'}`;
     }
@@ -209,7 +262,7 @@ export function levelAmountText(a: LevelAmount): string {
 
 /** Formel des SG einer Wirkung 'saveDc' („8 + Ges + ÜB, Ziel: Kon“, „Zauber-SG“). */
 export function saveDcText(e: Extract<Effect, { t: 'saveDc' }>): string {
-  const by = e.abilityChoice ? `Attribut aus Wahl ${e.abilityChoice}` : e.ability === 'spell' ? 'Zauber-SG' : e.ability ? `8 + ${abilityShort(e.ability)} + ÜB` : 'Attribut fehlt';
+  const by = e.abilityChoice ? 'Attribut aus der Wahl' : e.ability === 'spell' ? 'Zauber-SG' : e.ability ? `8 + ${abilityShort(e.ability)} + ÜB` : 'Attribut fehlt';
   return `${by}${e.save ? `, Ziel: ${abilityShort(e.save)}-RW` : ''}`;
 }
 
@@ -217,24 +270,25 @@ export function saveDcText(e: Extract<Effect, { t: 'saveDc' }>): string {
 export function healTermText(t: HealTerm): string {
   if (typeof t === 'number') return String(t);
   if ('ability' in t) return `${abilityShort(t.ability)}-Mod`;
-  if ('abilityChoice' in t) return `Mod. aus Wahl ${t.abilityChoice}`;
+  if ('abilityChoice' in t) return 'Mod. des gewählten Attributs';
   if ('classLevel' in t) return t.classLevel === 1 ? 'Klassenstufe' : `${t.classLevel} × Klassenstufe`;
   if ('characterLevel' in t) return t.characterLevel === 1 ? 'Charakterstufe' : `${t.characterLevel} × Charakterstufe`;
   return 'ÜB';
 }
 
 /** Menge, Zähler und Aktionsart von 'tempHp'/'healFrom' („1W8 + Wei-Mod, Aktion, Nutzung tireless“). */
-export function gainText(e: Extract<Effect, { t: 'tempHp' | 'healFrom' }>, siblings: readonly Effect[] = []): string {
+export function gainText(e: Extract<Effect, { t: 'tempHp' | 'healFrom' }>, siblings: readonly Effect[] = [], title: TitleOf = NO_TITLE): string {
   const parts: string[] = [];
   if (e.t === 'healFrom' && e.hitDie) parts.push('Trefferwürfel');
   if (e.dice) parts.push(e.dice);
-  if (e.column) parts.push(`${e.rolls && e.rolls > 1 ? `${e.rolls} × ` : ''}Würfel aus Spalte ${e.column.replace(/^(?:srd521|paste)-c-/, '')}`);
+  if (e.column) parts.push(`${e.rolls && e.rolls > 1 ? `${e.rolls} × ` : ''}Würfel aus Spalte ${columnName(e.column, title)}`);
   for (const t of e.bonus ?? []) parts.push(healTermText(t));
   const amount = parts.length ? parts.join(' + ') : '–';
   const more = [
     e.min ? `mindestens ${e.min}` : '',
+    e.half ? 'bis zur halben Höchst-TP' : '',
     e.activation ? listLabel(ACTIVATIONS, e.activation) : '',
-    e.uses ? `${usesRefText(e.uses, siblings)}${e.cost && e.cost > 1 ? ` × ${e.cost}` : ''}` : '',
+    e.uses ? `${usesRefText(e.uses, siblings, title)}${e.cost && e.cost > 1 ? ` × ${e.cost}` : ''}` : '',
   ].filter((x) => x !== '');
   return `${amount}${more.length ? ` (${more.join(', ')})` : ''}`;
 }
@@ -255,6 +309,7 @@ export function checkAmountText(a: CheckAmount): string {
   if ('ability' in a) return `${abilityShort(a.ability)}-Mod`;
   if ('halfPb' in a) return a.up ? 'halber ÜB (aufgerundet)' : 'halber ÜB';
   if ('classLevel' in a) return 'Klassenstufe';
+  if ('halfClassLevel' in a) return 'halbe Klassenstufe';
   return 'ÜB';
 }
 
@@ -299,13 +354,17 @@ export function healText(h: HealSpec): string {
 export function usesCountText(c: UsesCount): string {
   if (typeof c === 'number') return String(c);
   if ('column' in c) return 'nach Spalte';
-  if ('ability' in c) return `${abilityShort(c.ability)}-Mod`;
+  if ('ability' in c) return scaleText(`${abilityShort(c.ability)}-Mod`, c);
   if ('perLevel' in c) return `${c.perLevel} × Klassenstufe${c.plus ? ` ${c.plus > 0 ? '+' : '−'} ${Math.abs(c.plus)}` : ''}`;
-  return 'ÜB';
+  return scaleText('ÜB', c);
 }
 
+/** „2 × ÜB“, „halber ÜB“, „Wei-Mod + 1“. */
+const scaleText = (name: string, s: CountScale): string =>
+  `${s.times === 0.5 ? 'halber ' : s.times ? `${s.times} × ` : ''}${name}${s.plus ? ` ${s.plus > 0 ? '+' : '−'} ${Math.abs(s.plus)}` : ''}`;
+
 /** Woraus eine Wahl schöpft, kurz („aus 4 Fertigkeiten“, „Zauber Grad 0“, „Seiten: Kampfstil“). */
-export function fromText(f: ChoiceFrom, title: TitleOf = () => null, siblings: readonly Effect[] = []): string {
+export function fromText(f: ChoiceFrom, title: TitleOf = NO_TITLE, siblings: readonly Effect[] = []): string {
   switch (f.from) {
     case 'list':
       return f.options.length ? join(f.options.map((o) => o.label.trim() || 'ohne Namen')) : 'noch keine Möglichkeit';
@@ -329,24 +388,24 @@ export function fromText(f: ChoiceFrom, title: TitleOf = () => null, siblings: r
     }
     case 'spells': {
       const grade = f.minLevel === f.maxLevel ? (f.minLevel === 0 ? 'Zaubertricks' : `Grad ${f.minLevel}`) : `Grad ${f.minLevel}–${f.maxLevel}`;
-      const extra = [f.anyClass ? 'alle Klassen' : '', f.schools?.length ? join(f.schools) : '', f.ritual ? 'nur Rituale' : ''].filter(Boolean);
-      return `${grade}${f.classPage && !f.anyClass ? ` (${page(f.classPage, title)})` : ''}${extra.length ? ` (${join(extra)})` : ''}, ${f.mode === 'known' ? 'bekannt' : 'vorbereitet'}${f.uses ? ` (${usesRefText(f.uses, siblings)})` : ''}`;
+      const extra = [f.anyClass ? 'alle Klassen' : '', f.schools?.length ? join(f.schools) : '', f.ritual ? 'nur Rituale' : '', f.alsoClasses?.length ? `auch ${join(f.alsoClasses.map((x) => page(x, title)))}${f.alsoFrom ? ` ab Stufe ${f.alsoFrom}` : ''}` : '', f.always ? 'immer vorbereitet' : '', f.owned ? 'nur schon bekannte' : ''].filter(Boolean);
+      return `${grade}${f.classPage && !f.anyClass ? ` (${page(f.classPage, title)})` : ''}${extra.length ? ` (${join(extra)})` : ''}, ${f.mode === 'known' ? 'bekannt' : 'vorbereitet'}${f.uses ? ` (${usesRefText(f.uses, siblings, title)})` : ''}`;
     }
   }
 }
 
 /** Anzahl einer Wahl als Text („2“, „nach Spalte Zaubertricks“). */
-export function countText(c: Choice, columns: readonly { id: string; name: string }[] = []): string {
+export function countText(c: Choice, columns: readonly { id: string; name: string }[] = [], title: TitleOf = NO_TITLE): string {
   if (typeof c.count === 'number') return String(c.count);
   if ('pb' in c.count) return 'so viele wie ÜB';
   const col = c.count.column;
-  return `nach Spalte ${columns.find((x) => x.id === col)?.name || col}`;
+  return `nach Spalte ${columns.find((x) => x.id === col)?.name || columnName(col, title)}`;
 }
 
 /** Eine Wahl in einer Zeile („Fertigkeiten: wähle 2 aus Athletik, …“). */
-export function choiceText(c: Choice, title: TitleOf = () => null, columns: readonly { id: string; name: string }[] = [], siblings: readonly Effect[] = []): string {
+export function choiceText(c: Choice, title: TitleOf = NO_TITLE, columns: readonly { id: string; name: string }[] = [], siblings: readonly Effect[] = []): string {
   const at = c.at?.length ? ` · Stufe ${join(c.at.map(String))}` : '';
-  return `${c.label.trim() || CHOICE_SOURCE_NAMES[c.from.from]}: wähle ${countText(c, columns)} aus ${fromText(c.from, title, siblings)}${c.optional ? ' (freiwillig)' : ''}${at}`;
+  return `${c.label.trim() || CHOICE_SOURCE_NAMES[c.from.from]}: wähle ${countText(c, columns, title)} aus ${fromText(c.from, title, siblings)}${c.optional ? ' (freiwillig)' : ''}${at}`;
 }
 
 const SKILLS_CHOICE = 'skills';
@@ -362,7 +421,7 @@ export function multiclassText(mc: MulticlassRule, primary: readonly AbilityKey[
  * Lesemodus: eine Zeile („Klasse · W8 · Rettungswürfe Ges, Wei · 2 Fertigkeiten“, „Fähigkeit · Stufe 1 · 2 Wahlen ·
  * Übung: Athletik“).
  */
-export function ruleSummary(rule: RuleBlock, title: TitleOf = () => null): string {
+export function ruleSummary(rule: RuleBlock, title: TitleOf = NO_TITLE): string {
   const parts: string[] = [RULE_VARIANT_NAMES[rule.variant]];
   const profs = (what: ProfKind) => rule.effects.filter((e): e is Extract<Effect, { t: 'prof' }> => e.t === 'prof' && e.what === what && !e.level).flatMap((e) => e.ids);
   switch (rule.variant) {
@@ -505,6 +564,26 @@ export function emptyEffect(t: EffectType): Effect {
       return { t, target: 'uses', refillTo: 1 };
     case 'optionAction':
       return { t, name: '', activation: 'other' };
+    case 'attackStyle':
+      return { t, weapons: 'none', unarmed: true, abilities: [], dice: '1W6' };
+    case 'extraDamage':
+      return { t, on: 'melee', dice: '1W6' };
+    case 'critRange':
+      return { t, from: 19 };
+    case 'damageFloor':
+      return { t, min: 3 };
+    case 'spellBonus':
+      return { t, to: 'damage', amount: { ability: 'cha' } };
+    case 'spellCast':
+      return { t };
+    case 'speedUnarmored':
+      return { t, meters: 3, armor: 'none' };
+    case 'senseAdd':
+      return { t, sense: 'darkvision', meters: 18 };
+    case 'attunement':
+      return { t, max: 4 };
+    case 'weaponTraits':
+      return { t, properties: 'Finesse' };
     case 'note':
       return { t, text: '' };
   }
@@ -690,6 +769,13 @@ export function featureCardTitles(pageTitle: string, rules: readonly { id: strin
   return out;
 }
 
+/** Hinweise, warum ein Baustein (noch) nicht zählt – stehen immer am Baustein, nicht nur im Formular. */
+export const HINT_SECRET =
+  'Dieser Baustein steht in einem Geheimnis – er geht nie zu den Spielern und zählt im Charakterbau nicht.';
+export const HINT_HIDDEN =
+  'Diese Seite geht nicht zu den Spielern: In die Freigabe kommen nur Seiten in Regelwerk, Zauber und Gegenstände, die nicht für Spieler ausgeblendet sind.';
+export const HINT_NO_SOURCE =
+  'Über dieser Fähigkeit steht keine Klasse, Spezies, Hintergrund oder Talent – sie gilt erst, wenn eine Seite sie gewährt.';
 /** Ruhige Hinweise im Formular – nie gesperrt. */
 export function ruleHints(id: string, rule: RuleBlock, ctx: RuleContext): string[] {
   const hints: string[] = [];
@@ -708,11 +794,11 @@ export function ruleHints(id: string, rule: RuleBlock, ctx: RuleContext): string
     if (n !== null && n <= 0) hints.push('Fertigkeiten: Anzahl fehlt („wähle _ aus“) – sonst wählen Spieler keine.');
     else if (n !== null && only.length > 0 && n > only.length) hints.push(`Fertigkeiten: wähle ${n}, aber nur ${only.length} zur Wahl.`);
   }
-  if (rule.variant === 'feature' && !ctx.hasSource) hints.push('Über dieser Fähigkeit steht keine Klasse, Spezies, Hintergrund oder Talent – sie gilt erst, wenn eine Seite sie gewährt.');
+  if (rule.variant === 'feature' && !ctx.hasSource) hints.push(HINT_NO_SOURCE);
   if (rule.variant === 'subclass' && !ctx.underClass) hints.push('Eine Unterklasse gehört als Unterseite unter ihre Klasse.');
   if (rule.variant === 'background' && rule.abilities.length !== 3 && rule.abilities.length !== 0) hints.push('Ein Hintergrund nennt meist drei Attribute.');
-  if (ctx.inSecret) hints.push('Dieser Baustein steht in einem Geheimnis – er geht nie zu den Spielern und zählt im Charakterbau nicht.');
-  else if (ctx.playerVisible === false) hints.push('Diese Seite geht nicht zu den Spielern: In die Freigabe kommen nur Seiten in Regelwerk, Zauber und Gegenstände, die nicht für Spieler ausgeblendet sind.');
+  if (ctx.inSecret) hints.push(HINT_SECRET);
+  else if (ctx.playerVisible === false) hints.push(HINT_HIDDEN);
   if (rule.variant === 'feature' && ctx.cardTitle !== undefined && !ctx.inSecret) {
     hints.push(`Name der Karte im Charakterbau: „${ctx.cardTitle}“.`);
     if (ctx.sameTitle) hints.push('Eine andere Fähigkeit dieser Seite heißt genauso – eine eigene Überschrift (oder ein fetter „Name:“) direkt davor trennt sie.');

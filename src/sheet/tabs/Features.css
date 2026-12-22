@@ -1,14 +1,11 @@
 /* Reiter Merkmale und Merkmalsfenster (Teil C): Filter, Karten mit Herkunft, gekürztem Text, Wahlen und Kästchen. */
 
 .cs-ft-filters {
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
   margin-bottom: 8px;
 }
 
 .cs-ft-filters .cs-seg-btn {
-  flex: none;
+  flex: 1 1 auto;
 }
 
 .cs-ft-list > li {
@@ -148,4 +145,15 @@
 
 .cs-ft-panel:empty {
   display: none;
+}
+
+.cs-ft-all {
+  margin-top: 16px;
+}
+
+.cs-ft-all > summary {
+  min-height: 44px;
+  line-height: 44px;
+  cursor: pointer;
+  color: var(--cs-text-2);
 }

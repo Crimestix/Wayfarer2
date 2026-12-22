@@ -81,10 +81,11 @@ export function Features({ s }: PartProps) {
   );
 }
 
-/** Text eines Merkmals: Kurzfassung der Seite, sonst der Regeltext – nur, wenn das Merkmal eine eigene Seite hat. */
+/** Kurzfassung – nur, wenn das Merkmal eine eigene Seite hat; die einer Speziesseite sagt nichts über ihre Merkmale. */
 export function featureText(s: SheetCtx, f: FeatureCard): { summary: string; own: boolean } {
   const p = s.rules?.page(f.page);
-  return { summary: p?.summary?.trim() ?? '', own: !!p && p.title.trim() === f.title.trim() };
+  const own = !!p && p.title.trim() === f.title.trim();
+  return { summary: own ? p.summary?.trim() ?? '' : '', own };
 }
 
 function FeatureCardView({ s, f }: { s: SheetCtx; f: FeatureCard }) {

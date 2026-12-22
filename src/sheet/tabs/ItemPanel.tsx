@@ -5,9 +5,10 @@
  */
 import { itemChanges, removeItemChanges } from '../../domain/sheet';
 import { choiceChanges, toggleChoiceChanges } from '../../domain/character';
-import { ATTUNE_MAX, containerChoices, formatKg, itemBaseCandidates, itemBaseChanges, itemPlayChanges, parseWeight } from '../../domain/sheetPlay';
+import { pickedBonus } from '../../domain/itemBase';
+import { containerChoices, formatKg, itemBaseCandidates, itemBaseChanges, itemPlayChanges, ownItemChanges, parseWeight } from '../../domain/sheetPlay';
 import { Panel } from '../parts/Panel';
-import type { PanelProps } from '../parts/types';
+import type { PanelProps, SheetCtx } from '../parts/types';
 import { SheetInput } from '../SheetInput';
 import { Qty, RemoveButton } from '../Inventory';
 
@@ -28,11 +29,17 @@ export function ItemPanel({ s, req }: PanelProps<'item'>) {
   const pageWeight = info?.weight ?? null;
   const choices = containerChoices(s.play.inventory.rows, item.id);
   const fx = row.effect;
+  const drink = s.play.combat.actions.find((a) => a.consume?.id === item.id && a.heal);
   const sub = [row.kindLabel, row.armorText, info?.weapon?.properties, row.needsAttunement ? 'braucht Einstimmung' : ''].filter(Boolean).join(' · ');
 
   return (
-    <Panel title={item.name || 'Gegenstand'} sub={sub || undefined} onClose={s.close}>
+    <Panel title={row.name || 'Gegenstand'} sub={sub || undefined} onClose={s.close}>
       <div className="cs-inv-form">
+        {drink?.page && !ro && (
+          <button type="button" className="cs-btn cs-inv-drink" onClick={() => s.open({ kind: 'heal', page: drink.page!, title: drink.title })}>
+            Trinken …
+          </button>
+        )}
         <label className="cs-inv-form-row">
           <span>Name</span>
           <SheetInput className="cs-field" value={item.name} label="Name" readOnly={ro} accept={(raw) => raw.trim() !== ''} onCommit={(raw) => s.commit(itemChanges(item.id, { name: raw }))} />
@@ -49,28 +56,27 @@ export function ItemPanel({ s, req }: PanelProps<'item'>) {
           <span>Eingestimmt</span>
           <button type="button" className={`cs-check${item.attuned ? ' cs-on' : ''}`} aria-pressed={item.attuned} aria-label="eingestimmt" disabled={ro} onClick={() => s.commit(itemPlayChanges(item.id, { attuned: !item.attuned }))} />
           <span className="cs-muted cs-inv-form-note">
-            {s.play.inventory.attuned} / {ATTUNE_MAX}
+            {s.play.inventory.attuned} / {s.play.inventory.attuneMax}
           </span>
         </div>
         {fx && (
           <p className={`cs-inv-form-note${fx.active ? '' : ' cs-muted'}`}>
-            {fx.summary ? `${fx.active ? 'Wirkt' : 'Wirkt nicht'}: ${fx.summary}` : fx.active ? 'Wirkt' : 'Wirkt nicht'}
+            {fx.summary ? `${fx.double ? 'Wirkt nicht doppelt' : fx.active ? 'Wirkt' : 'Wirkt nicht'}: ${fx.summary}` : fx.active ? 'Wirkt' : 'Wirkt nicht'}
             {fx.hint ? ` – ${fx.hint}` : ''}
           </p>
         )}
-        {fx?.baseKind && (
+        {info?.kind === 'magic' && !fx && !drink && !row.fixedWeight && <p className="cs-inv-form-note cs-muted">Rechnet nicht mit – die Wirkung bitte selbst beachten.</p>}
+        {row.page === null && s.rules && <CountsAs s={s} id={item.id} base={item.base ?? null} bonus={pickedBonus(item.picks)} />}
+        {row.page !== null && fx?.baseKind && (
           <label className="cs-inv-form-row">
             <span>{fx.baseKind === 'weapon' ? 'Grundwaffe' : fx.baseKind === 'shield' ? 'Schild' : 'Grundrüstung'}</span>
             <select className="cs-field cs-inv-select" value={fx.base ?? ''} disabled={ro} onChange={(e) => s.commit(itemBaseChanges(item.id, e.target.value || null))}>
               <option value="">– wählen –</option>
-              {itemBaseCandidates(s.rules, fx.baseKind).map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.title}
-                </option>
-              ))}
+              <BaseOptions list={itemBaseCandidates(s.rules, fx.baseKind, info?.category)} />
             </select>
           </label>
         )}
+        {row.page !== null && fx?.assumedBase && <p className="cs-muted cs-inv-form-note">Bis zur Wahl gilt: {s.rules?.page(fx.assumedBase)?.title}.</p>}
         {fx?.choices.map((c) =>
           c.count === 1 ? (
             <label key={c.path} className="cs-inv-form-row">
@@ -168,5 +174,62 @@ export function ItemPanel({ s, req }: PanelProps<'item'>) {
         </div>
       )}
     </Panel>
+  );
+}
+
+/** Grundgegenstände: was laut Kategorie passt zuerst, der Rest unter „Andere“. */
+function BaseOptions({ list }: { list: readonly { id: string; title: string; fits: boolean }[] }) {
+  const option = (b: { id: string; title: string }) => (
+    <option key={b.id} value={b.id}>
+      {b.title}
+    </option>
+  );
+  const others = list.filter((b) => !b.fits);
+  return (
+    <>
+      {list.filter((b) => b.fits).map(option)}
+      {others.length > 0 && <optgroup label="Andere">{others.map(option)}</optgroup>}
+    </>
+  );
+}
+
+const COUNTS_AS = [
+  { kind: 'weapon', label: 'Waffen' },
+  { kind: 'armor', label: 'Rüstungen' },
+  { kind: 'shield', label: 'Schilde' },
+] as const;
+
+/** Eigener Gegenstand: zählt als eine Waffe, eine Rüstung oder ein Schild des Regelwerks, auf Wunsch magisch +1 bis +3. */
+function CountsAs({ s, id, base, bonus }: { s: SheetCtx; id: string; base: string | null; bonus: number }) {
+  return (
+    <>
+      <label className="cs-inv-form-row">
+        <span>Zählt als</span>
+        <select className="cs-field cs-inv-select" value={base ?? ''} disabled={s.readOnly} onChange={(e) => s.commit(ownItemChanges(id, { base: e.target.value || null }))}>
+          <option value="">nur ein Gegenstand</option>
+          {COUNTS_AS.map((k) => (
+            <optgroup key={k.kind} label={k.label}>
+              {itemBaseCandidates(s.rules, k.kind).map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.title}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+      {base && (
+        <div className="cs-inv-form-row">
+          <span>Magisch</span>
+          <div className="cs-seg" role="group" aria-label="Magischer Bonus">
+            {[0, 1, 2, 3].map((n) => (
+              <button key={n} type="button" className={`cs-seg-btn${bonus === n ? ' cs-on' : ''}`} aria-pressed={bonus === n} disabled={s.readOnly} onClick={() => s.commit(ownItemChanges(id, { bonus: n }))}>
+                {n === 0 ? 'nein' : `+${n}`}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
   );
 }

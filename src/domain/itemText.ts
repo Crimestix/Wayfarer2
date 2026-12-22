@@ -6,6 +6,7 @@
  * keine Rüstung trägst“, Würfel als Anzahl der Ladungen), wird ein Hinweis zum Nachtragen.
  */
 import { CONDITION_TYPES, DAMAGE_TYPES, LANGUAGES, type AbilityKey, type Activation, type Choice, type ConditionKey, type DamageType, type Effect, type ItemBase, type ItemNeeds, type RuleBlock, type SenseKey, type SpeedMode } from './ruleBlocks';
+import { SKILLS } from './sheet';
 
 /** Ein Satz des Textes, mit den Seiten, auf die er verweist (Zauber im SRD). */
 export interface ItemSentence {
@@ -200,7 +201,7 @@ export function itemEffectsFromText(sentences: readonly ItemSentence[], opts: { 
   const byRarity = /Seltenheit|\brarity\b/i.test(whole);
   const timedItem = TIMED_ITEM.test(whole) && ACTIVATED.test(whole);
   /** Aktionen (je Art eine) und ob ihr Satz Ladungen nennt – die Nutzung hängt erst nach dem Lesen aller Sätze daran. */
-  const actions: { activation: Activation; charges: boolean; dawn: string | null }[] = [];
+  const actions: { activation: Activation; charges: boolean; dawn: string | null; heal: { dice: string; bonus: number } | null }[] = [];
   /** Nutzungen „einmal bis zum Morgengrauen“ ohne Ladungen: Kennung, Anzahl, Zauber des Satzes. */
   const dawns: { id: string; count: number; spells: string[] | 'all' | null }[] = [];
   /** Feste SG bzw. fester Angriffsbonus je Zauber; `'*'` = für alle Zauber des Gegenstands. */
@@ -209,6 +210,8 @@ export function itemEffectsFromText(sentences: readonly ItemSentence[], opts: { 
   const charged = new Set<string>();
   /** Was der vorige Satz gewährt hat (Zauber oder Aktion) – „Wurde diese Eigenschaft verwendet …“ bezieht sich darauf. */
   let last: { spells: string[] } | { action: Activation } | null = null;
+  /** Zauber, dessen Grad mit den Ladungen steigt (Zauberstab der Feuerbälle). */
+  let steps: { spell: string; most: number | null; grade: number | null; more: boolean } | null = null;
   const push = (e: Effect) => {
     if (!effects.some((x) => JSON.stringify(x) === JSON.stringify(e))) effects.push(e);
   };
@@ -254,12 +257,73 @@ export function itemEffectsFromText(sentences: readonly ItemSentence[], opts: { 
     if (opts.armorLike && !ac && byRarity && /Bonus auf (?:deine )?Rüstungsklasse|weiteren Bonus auf deine Rüstungsklasse|bonus to (?:your )?(?:Armor Class|AC)\b/i.test(s) && !choices.some((c) => c.id === 'bonus')) choices.push(bonusChoice((n) => ({ t: 'acBonus', amount: n })));
 
     // Attribut auf Wert: „beträgt dein Konstitutionswert 19“ / „Your Constitution score is 19“.
-    const setDe = /beträgt dein (\p{L}+?)wert (\d{1,2})\b/iu.exec(s) ?? /dein (\p{L}+?)wert (?:beträgt|ist|wird|ändert sich auf) (\d{1,2})\b/iu.exec(s);
-    const setEn = /your (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) score (?:is|becomes|changes to) (\d{1,2})\b/i.exec(s);
+    const setDe = /beträgt dein (\p{L}+?)wert (\d{1,2})\b/iu.exec(s) ?? /dein (\p{L}+?)wert (?:beträgt|ist|wird|ändert sich auf|steigt auf) (\d{1,2})\b/iu.exec(s) ?? /\bsteigt dein (\p{L}+?)wert auf (\d{1,2})\b/iu.exec(s);
+    const setEn = /your (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) score (?:is|becomes|changes to|increases to) (\d{1,2})\b/i.exec(s);
     const set = setDe ?? setEn;
     if (set) {
       const k = abilityOf(set[1]!);
       if (k && !effects.some((e) => e.t === 'abilitySet' && e.ability === k)) effects.push({ t: 'abilitySet', ability: k, score: Number(set[2]) });
+    }
+
+    // Attribut höher: „Dein Konstitutionswert wird um 2 erhöht (auf höchstens 20)“.
+    // „wird dein Stärkewert um 2 erhöht“ (Handbücher) ist eine einmalige Steigerung durch Lesen, keine Wirkung des Tragens.
+    const upDe = /\bdein (\p{L}+?)wert (?:wird|ist) um (\d) erhöht,? \(?(?:auf|bis) höchstens (\d+)/iu.exec(s) ?? /\bist dein (\p{L}+?)wert um (\d) erhöht,? \(?(?:auf|bis) höchstens (\d+)/iu.exec(s);
+    const upEn = /\byour (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)(?: score)? increases by (\d),? (?:to|up to) a maximum of (\d+)/i.exec(s);
+    const up = upDe ?? upEn;
+    const upKey = up ? abilityOf(up[1]!) : null;
+    if (up && upKey && !temporary) push({ t: 'ability', ability: upKey, amount: Number(up[2]), max: Number(up[3]) });
+
+    // TP-Höchstwert je Stufe: „wird dein Trefferpunktemaximum außerdem für jede Stufe, die du erreicht hast, um 1 erhöht“.
+    const hpUp = /\bdein Trefferpunktemaximum (?:außerdem )?für jede (?:deiner Stufen|Stufe, die du erreicht hast), um (\d) erhöht/i.exec(s) ?? /\byour Hit Point maximum increases by (\d) for each level you have attained/i.exec(s);
+    if (hpUp && !temporary && !has('hpPerLevel')) push({ t: 'hpPerLevel', amount: Number(hpUp[1]) });
+
+    // Bonus auf eine Fertigkeit: „Bonus von +5 auf Geschicklichkeitswürfe (Fingerfertigkeit)“; mit einer Bedingung dahinter
+    // („…, die du ausführst, um zu klettern“) nur ein Hinweis.
+    const skill = /\bBonus von \+(\d+) auf \p{L}+würfe \(([^)]+)\)(,? (?:die|wenn|falls|um) [^.]+)?/iu.exec(s) ?? /\+(\d+) bonus to \w+ \(([^)]+)\) checks( (?:that|made|to|while) [^.]+)?/i.exec(s);
+    const skillIds = skill ? skill[2]!.split(/\s*(?:,|\bund\b|\boder\b|\band\b|\bor\b)\s*/i).map(skillOf).filter((x): x is string => x !== null) : [];
+    if (skill && skillIds.length && aboutYou && !temporary && !ACTIVATED.test(s)) push({ t: 'checkBonus', on: 'skill', ids: skillIds, amount: Number(skill[1]), ...(skill[3] || conditional ? { hint: true as const } : {}) });
+
+    // Attributs- und Rettungswürfe zusammen (Glücksstein); Zauberangriffe und Zauber-SG.
+    const luck = /Bonus von \+(\d+) auf Attributs-? und Rettungswürfe/i.exec(s) ?? /\+(\d+) bonus to ability checks and saving throws/i.exec(s);
+    if (luck && !conditional && !temporary) {
+      push({ t: 'checkBonus', on: 'ability', amount: Number(luck[1]) });
+      if (!has('saveBonus')) push({ t: 'saveBonus', abilities: 'all', amount: Number(luck[1]) });
+    }
+    if (aboutYou && !temporary && !ACTIVATED.test(s)) {
+      const both = /Zauberrettungswurf-SG und dein Zauberangriffsbonus (?:werden|sind) (?:jeweils )?um (\d+) erhöht/i.exec(s) ?? /spell save DC and spell attack (?:bonus|modifier) each increase by (\d+)/i.exec(s);
+      const atkOnly = /Bonus von \+(\d+) auf (?:[^.]*? und )?(?:deine )?Zauberangriffswürfe/i.exec(s) ?? /\+(\d+) bonus to (?:[^.]*?\b)?spell attack rolls/i.exec(s);
+      const dcToo = both ?? (atkOnly && /Zauberrettungswurf-SG|sav(?:e|ing throw) DCs?\b/i.test(s) ? atkOnly : null);
+      const n = both ?? atkOnly;
+      if (n) push({ t: 'spellBonus', to: 'attack', amount: Number(n[1]) });
+      if (dcToo) push({ t: 'spellBonus', to: 'dc', amount: Number(dcToo[1]) });
+      if (!n && byRarity && /Bonus auf Zauberangriffswürfe|bonus to spell attack rolls/i.test(s) && !choices.some((c) => c.id === 'bonus')) choices.push(bonusChoice((k) => ({ t: 'spellBonus', to: 'attack', amount: k })));
+      if (!/\((?:nur|only) /i.test(s)) for (const e of advantagesIn(s)) push(e);
+    }
+
+    // Waffe: zusätzlicher Schaden bei einem Treffer, weitere Eigenschaften, andere Schadensart.
+    if (opts.weaponLike) {
+      const ex = /zusätzlich (\d+)\s*W\s*(\d+) ([^.,(]*?)Schaden\b/i.exec(s.replace(/(\p{L})schaden\b/giu, '$1 Schaden')) ?? /\bextra (\d+)d(\d+) (\w*) ?damage\b/i.exec(s);
+      const cond = ex ? hitCondition(s) : null;
+      if (ex && cond !== null && !effects.some((e) => e.t === 'extraDamage' && (e.note ?? '') === cond)) {
+        const giants = /\((\d+\s*[Wwd]\s*\d+)[^)]*(?:Riese|Giant)/i.exec(s);
+        const note = [cond, giants ? `gegen Riesen ${diceDe(giants[1]!)}` : ''].filter(Boolean).join('; ');
+        const ds = damagesIn(ex[3] ?? '');
+        push({ t: 'extraDamage', on: 'item', dice: `${Number(ex[1])}W${Number(ex[2])}`, ...(ds.length ? { damage: ds } : {}), ...(note ? { note } : {}) });
+      }
+      const prop = /mit der Eigenschaft (Finesse|Leicht|Weitreichend)\b/i.exec(s) ?? /with the (Finesse|Light|Reach) property/i.exec(s);
+      const thrown = /Wurfwaffe mit einer (?:Grund|Normal)reichweite von (\d+|\p{L}+) Metern und einer Maximalreichweite von (\d+|\p{L}+) Metern/iu.exec(s) ?? /Thrown property with a normal range of (\d+) feet and a long range of (\d+) feet/i.exec(s);
+      const near = thrown ? metersOf(thrown[1]!, /feet/i.test(thrown[0])) : null;
+      const far = thrown ? metersOf(thrown[2]!, /feet/i.test(thrown[0])) : null;
+      const props = [prop ? ({ light: 'Leicht', reach: 'Weitreichend' } as Record<string, string>)[prop[1]!.toLowerCase()] ?? prop[1]! : '', near && far ? `Wurfwaffe (Reichweite ${near}/${far})` : ''].filter(Boolean).join(', ');
+      const other = /\b(\p{L}+) Schaden statt \p{L}+/iu.exec(s) ?? /(?<!\p{L})(\p{L}+)- statt \p{L}+schaden\b/iu.exec(s) ?? /\b(\w+) damage instead of (?:\w+ damage|its normal)/i.exec(s);
+      const kind = other ? damagesIn(other[1]!)[0] : undefined;
+      if (props || kind) {
+        const old = effects.find((e): e is Extract<Effect, { t: 'weaponTraits' }> => e.t === 'weaponTraits');
+        if (old) {
+          if (props) old.properties = [old.properties, props].filter(Boolean).join(', ');
+          if (kind) old.damage = kind;
+        } else effects.push({ t: 'weaponTraits', ...(props ? { properties: props } : {}), ...(kind ? { damage: kind } : {}) });
+      }
     }
 
     // Magische Waffe: fester Bonus oder nach Seltenheit.
@@ -334,18 +398,24 @@ export function itemEffectsFromText(sentences: readonly ItemSentence[], opts: { 
       if (teleMeters && /\bTelepathie\b|\btelepathy\b|\b(?:speak|communicate) telepathically\b/i.test(s) && /\b(?:verfügst du|Du hast|hast du|you have|you can)\b/i.test(s)) push({ t: 'sense', sense: 'telepathy', meters: teleMeters });
     }
 
+    // „Hast du schon Dunkelsicht, erhöht sich ihre Reichweite um 18 Meter“ / „its range increases by 60 feet“.
+    const farther = aboutYou && !temporary ? /(?:erhöht|steigt)(?: \p{L}+)* um (\d+|\p{L}+) (?:Metern?|m)(?!\p{L})/iu.exec(s) ?? /range (?:\w+ )*increases by (\d+) (?:feet|ft)/i.exec(s) : null;
+    const moreMeters = farther && /Reichweite|Sichtweite|\brange\b/i.test(s) ? metersOf(farther[1]!, /feet|ft/i.test(farther[0])) : null;
+    if (moreMeters) for (const [re, sense] of SENSE_WORD) if (re.test(s)) push({ t: 'senseAdd', sense, meters: moreMeters });
+
     // Sprachen: „du kannst Abyssisch verstehen und sprechen“, „you can speak and understand Abyssal“.
     const langDe = /\b(?:du kannst|kannst du) ([\p{L} ,]+?) (?:verstehen und sprechen|sprechen und verstehen|sprechen, lesen und schreiben)\b/iu.exec(s);
     const langEn = /\byou can (?:speak and understand|understand and speak|speak, read, and write|read, write, and speak) ([\w ,]+?)(?:[.,;]|$)/i.exec(s);
-    const lang = langDe ?? langEn;
+    const lang = langDe ?? langEn ?? /^(?:\p{L}+: )?Du sprichst (\p{Lu}\p{L}+)[.]?$/u.exec(s);
     if (lang && !temporary) {
       const ids = languagesIn(lang[1]!);
       if (ids.length) push({ t: 'prof', what: 'language', ids });
     }
 
+    // Ohne Satz zum Rückgewinn bleibt `regain` leer: diese Ladungen kommen nie zurück (domain/character).
     // Ladungen: „hat sieben Ladungen“ / „has 7 charges“; zurück „täglich im Morgengrauen 1W6+1“ / „regains 1d6 + 1 … at dawn“.
-    const chDe = /\bhat (\d+|\p{L}+) Ladungen\b/iu.exec(s) ?? /\bhaben (\d+|\p{L}+) Ladungen\b/iu.exec(s);
-    const chEn = /\bhas (\d+|\w+) charges\b/i.exec(s);
+    const chDe = /\bhat (?:zunächst |anfangs )?(\d+|\p{L}+) Ladungen\b/iu.exec(s) ?? /\bhaben (\d+|\p{L}+) Ladungen\b/iu.exec(s);
+    const chEn = /\b(?:has|starts with) (\d+|\w+) charges\b/i.exec(s);
     const ch = chDe ?? chEn;
     const count = ch ? numberOf(ch[1]!) : null;
     if (ch && count === null && /\d+\s*[WwDd]\s*\d+/.test(s)) unsure.push('Anzahl der Ladungen gewürfelt – bitte selbst eintragen');
@@ -355,9 +425,12 @@ export function itemEffectsFromText(sentences: readonly ItemSentence[], opts: { 
     }
     const rg = /Morgengrauen (\d+\s*[Ww]\s*\d+(?:\s*\+\s*\d+)?) verbrauchte Ladungen/i.exec(s) ?? /regains (\d+\s*d\s*\d+(?:\s*\+\s*\d+)?) expended charges/i.exec(s);
     const all = /Morgengrauen alle verbrauchten Ladungen|regains all expended charges/i.test(s);
-    if (rg || all) {
+    // Feste Anzahl: „erhält täglich im Morgengrauen eine verbrauchte Ladung zurück“, „regains 1 expended charge daily at dawn“.
+    const few = /Morgengrauen (\d+|\p{L}+) verbrauchten? Ladung(?:en)? zurück/iu.exec(s) ?? /regains (\d+|\w+) expended charges? (?:daily|each day)/i.exec(s);
+    const fewCount = !rg && !all && few ? numberOf(few[1]!) : null;
+    if (rg || all || fewCount !== null) {
       const u = effects.find((e): e is Extract<Effect, { t: 'uses' }> => e.t === 'uses' && e.id === chargesId);
-      if (u && !u.regain) u.regain = rg ? diceDe(rg[1]!) : 'alle';
+      if (u && !u.regain) u.regain = rg ? diceDe(rg[1]!) : all ? 'alle' : String(fewCount);
     }
 
     // Aktivierung: „kannst du eine magische Aktion ausführen“, „As a Bonus Action, you can …“ – je Art eine Aktion.
@@ -365,13 +438,15 @@ export function itemEffectsFromText(sentences: readonly ItemSentence[], opts: { 
     if (act) {
       const old = actions.find((a) => a.activation === act);
       const charges = /\bLadung|\bcharges?\b/i.test(s);
-      if (!old) actions.push({ activation: act, charges, dawn: null });
+      const h = /\bum (\d+)\s*W\s*(\d+)(?:\s*\+\s*(\d+))? Trefferpunkte zurückzuerhalten|\bregain (\d+)d(\d+)(?:\s*\+\s*(\d+))? Hit Points/i.exec(s);
+      const heal = h ? { dice: `${h[1] ?? h[4]}W${h[2] ?? h[5]}`, bonus: Number(h[3] ?? h[6] ?? 0) } : null;
+      if (!old) actions.push({ activation: act, charges, dawn: null, heal });
       else if (charges) old.charges = true;
     }
 
     // Feste SG bzw. fester Angriffsbonus: „(Rettungswurf-SG 15)“, „(save DC 15)“, „+7 to hit“, „Zauberangriffsbonus von +7“.
     const dc = /Rettungswurf-SG (\d+)|\bsave DC (\d+)|\bspell save DC (?:is |of )?(\d+)/i.exec(s);
-    const atk = /Zauberangriffsbonus von \+(\d+)|\+(\d+) (?:to hit|bonus to (?:its |the )?(?:spell )?attack rolls?)|spell attack (?:bonus|modifier) (?:is |of )?\+(\d+)/i.exec(s);
+    const atk = /\(\+(\d+) auf Treffer\)/i.exec(s) ?? /Zauberangriffsbonus von \+(\d+)|\+(\d+) (?:to hit|bonus to (?:its |the )?(?:spell )?attack rolls?)|spell attack (?:bonus|modifier) (?:is |of )?\+(\d+)/i.exec(s);
     if ((dc || atk) && !/\b(?:deinen|dein|your) (?:Zauberrettungswurf-SG|spell save DC)\b/i.test(s)) {
       const v: { dc?: number; attack?: number } = {};
       if (dc) v.dc = Number(dc[1] ?? dc[2] ?? dc[3]);
@@ -389,9 +464,24 @@ export function itemEffectsFromText(sentences: readonly ItemSentence[], opts: { 
         if (chargesId) sp.uses = chargesId;
         else if (/\bLadung|\bcharges?\b/i.test(s)) charged.add(r);
         effects.push(sp);
+        // „drei Ladungen verbrauchen, um den Zauber … zu wirken“ / „expend 3 charges to cast …“ – nur bei einem Zauber im Satz.
+        const m = refs.length === 1 && !/\b(?:bis zu|höchstens|up to|no more than|or more)\b/i.test(s) ? (/\b(\p{L}+|\d+) (?:seiner |ihrer )?Ladungen (?:zu )?verbrauch/iu.exec(s) ?? /\bexpend (\w+) (?:of (?:its|the \w+'s) )?charges\b/i.exec(s)) : null;
+        const cost = m ? numberOf(m[1]!) : null;
+        if (sp.uses && cost !== null && cost !== 1) effects.push({ t: 'spellCast', spell: r, uses: sp.uses, cost });
       }
       last = { spells: [...refs] };
+      // „bis zu drei Ladungen verbrauchen, um den Zauber … zu wirken“, „mindestens eine Ladung“ (null = alle).
+      const most = /\b(?:bis zu|up to|no more than) (\p{L}+|\d+) (?:Ladungen|charges)\b/iu.exec(s);
+      if (refs.length === 1 && (most || /\bmindestens eine Ladung\b|\b(?:1|one) or more charges\b/i.test(s))) steps = { spell: refs[0]!, most: most ? numberOf(most[1]!) : null, grade: null, more: false };
     } else if (act) last = { action: act };
+    // „Mit einer Ladung wirkst du den Zauber auf dem 3. Grad. Du kannst den Zaubergrad mit jeder weiteren Ladung … um eins
+    // erhöhen.“
+    if (steps) {
+      // (Die Sätze enden an jedem Punkt, auch an dem von „3. Grad“.)
+      const g = /\bMit einer Ladung wirkst du den Zauber auf dem (\d)\./i.exec(s) ?? /\bFor (?:1|one) charge, you cast the level (\d) version\b/i.exec(s);
+      if (g) steps.grade = Number(g[1]);
+      if (/\bZaubergrad mit jeder weiteren? Ladung\b[^.]*\bum eins erhöhen\b/i.test(s) || /\b(?:spell'?s? )?level by (?:1|one) for each additional charge\b/i.test(s)) steps.more = true;
+    }
 
     // Einmal bis zum nächsten Morgengrauen (ohne Ladungen): eigene Nutzung – für die Zauber des Satzes („einer der
     // Zauber“: alle), sonst für die Aktion dieses Satzes bzw. die Eigenschaft davor (Zauber oder Aktion).
@@ -407,6 +497,13 @@ export function itemEffectsFromText(sentences: readonly ItemSentence[], opts: { 
   }
 
   if (chargesId) for (const e of effects) if (e.t === 'spell' && !e.uses && charged.has(e.spell)) e.uses = chargesId;
+  // Mehr Ladungen, höherer Grad: je Anzahl eine Möglichkeit.
+  const rise = steps as { spell: string; most: number | null; grade: number | null; more: boolean } | null;
+  const pool = effects.find((e): e is Extract<Effect, { t: 'uses' }> => e.t === 'uses' && e.id === chargesId);
+  if (rise && rise.more && rise.grade && chargesId && !effects.some((e) => e.t === 'spellCast' && e.spell === rise.spell)) {
+    const most = Math.min(rise.most ?? (typeof pool?.count === 'number' ? pool.count : 1), 10 - rise.grade);
+    for (let n = 1; n <= most; n++) effects.push({ t: 'spellCast', spell: rise.spell, uses: chargesId, ...(n > 1 ? { cost: n } : {}), grade: rise.grade + n - 1 });
+  }
   // Nutzungen bis zum Morgengrauen: Zauber ohne Ladungen bekommen je eine eigene, sonst eine für die Eigenschaft.
   const spellsNoUses = effects.filter((e): e is Extract<Effect, { t: 'spell' }> => e.t === 'spell' && !e.uses);
   for (const d of dawns) {
@@ -425,7 +522,7 @@ export function itemEffectsFromText(sentences: readonly ItemSentence[], opts: { 
   }
   const firstDawn = effects.find((e): e is Extract<Effect, { t: 'uses' }> => e.t === 'uses' && e.id.startsWith('dawn') && !effects.some((x) => x.t === 'spell' && x.uses === e.id));
   for (const a of actions) {
-    const e: Effect = { t: 'action', activation: a.activation };
+    const e: Effect = a.heal ? { t: 'healFrom', dice: a.heal.dice, ...(a.heal.bonus ? { bonus: [a.heal.bonus] } : {}), activation: a.activation } : { t: 'action', activation: a.activation };
     const uses = a.dawn && effects.some((x) => x.t === 'uses' && x.id === a.dawn) ? a.dawn : a.charges && chargesId ? chargesId : !chargesId && firstDawn ? firstDawn.id : chargesId;
     if (uses) e.uses = uses;
     effects.push(e);
@@ -441,6 +538,52 @@ export function itemEffectsFromText(sentences: readonly ItemSentence[], opts: { 
     effects.push(e);
   }
   return { effects, choices, unsure };
+}
+
+/** Fertigkeit aus ihrem Namen (deutsch wie im SRD, englisch wie in den Kennungen). */
+function skillOf(name: string): string | null {
+  const t = name.trim().toLocaleLowerCase('de');
+  const slug = t.replace(/\s+/g, '-');
+  return SKILLS.find((k) => k.name.toLocaleLowerCase('de') === t || k.key === slug)?.key ?? null;
+}
+
+/** Vorteil, den der Träger hat: „bist du bei Geschicklichkeitswürfen (Heimlichkeit) im Vorteil“, „Advantage on …“. */
+function advantagesIn(s: string): Extract<Effect, { t: 'advantage' }>[] {
+  const m = /\b(?:bist du|du bist) (?:immer )?bei ([^.]*?) im Vorteil(?:, ((?:die|sofern|solange|wenn) [^.]+))?/iu.exec(s) ?? /\byou have Advantage on ([^.]*?)(?: (that [^.]+|while [^.]+|made to [^.]+))?(?:[.;]|$)/i.exec(s);
+  if (!m) return [];
+  const what = m[1]!;
+  const note = m[2]?.trim();
+  const out: Extract<Effect, { t: 'advantage' }>[] = [];
+  const add = (on: Extract<Effect, { t: 'advantage' }>['on'], ids?: string[], n = note) => out.push({ t: 'advantage', on, ...(ids ? { ids } : {}), ...(n ? { note: n } : {}) });
+  if (/\bInitiative/i.test(what)) add('initiative');
+  const skills = [...what.matchAll(/\p{L}+(?:würfen| ) ?\(([^)]+)\)/giu)].flatMap((x) => x[1]!.split(/\s*(?:,|\bund\b|\boder\b|\band\b|\bor\b)\s*/i)).map(skillOf).filter((x): x is string => x !== null);
+  if (skills.length) add('skill', [...new Set(skills)]);
+  // Rettungswürfe: „gegen Zauber …“, „zum Vermeiden …“ ist die Bedingung; ohne sie gilt der Vorteil immer.
+  const save = /\b(?:(\p{L}+?)rettungswürfen|Rettungswürfen|(\w+)? ?saving throws)\b ?(.*)$/iu.exec(what);
+  if (save && !skills.length) {
+    const ab = abilityOf(save[1] ?? save[2] ?? '');
+    const cond = [save[3]?.trim(), note].filter(Boolean).join(', ');
+    add('save', ab ? [ab] : undefined, cond || undefined);
+  }
+  return out;
+}
+
+/** Bedingung für zusätzlichen Schaden einer Waffe; '' = bei jedem Treffer, null = unklar (dann nur Text). */
+function hitCondition(s: string): string | null {
+  const foes: [RegExp, string][] = [
+    [/Unhold[^.]*Untot|Fiend[^.]*Undead|Undead[^.]*Fiend/i, 'gegen Unholde und Untote'], [/\bUntote|\bUndead/i, 'gegen Untote'], [/\bUnhold|\bFiend/i, 'gegen Unholde'],
+    [/\bDrache|\bDragon/i, 'gegen Drachen'], [/\bErzfeind|\bsworn enemy/i, 'gegen deinen Erzfeind'],
+  ];
+  const plain = s.replace(/\([^)]*\)/g, '');
+  if (/misslingt|Fehlschlag|\bfail|Ladung|\bcharge|\broll a 20|\b20 (?:auf|on)\b|Reaktion|Reaction/i.test(plain)) return null;
+  const foe = foes.find(([re]) => re.test(plain));
+  if (foe) return foe[1];
+  if (/\bRiesen?\b|\bGiants?\b/i.test(plain)) return 'gegen Riesen';
+  if (/\bFlammen\b|\bbrenn|\bablaze|\bflames?\b|\bburning/i.test(plain)) return 'solange die Waffe brennt';
+  if (/Fernkampfangriff|ranged attack/i.test(plain)) return 'bei Fernkampfangriffen (geworfen)';
+  const cond = /\b(?:Wenn|falls|sofern|When(?:ever)?|if)\b[^,]*/i.exec(plain)?.[0];
+  if (!cond || /^(?:Wenn du|When(?:ever)? you)\b[^,]*\b(?:Waffe|weapon)\b/i.test(cond)) return '';
+  return null;
 }
 
 /** Teilsätze mit Resistenz bzw. Immunität: der Text zwischen „gegen“ und „resistent/immun“ bzw. nach „Resistance to“. */

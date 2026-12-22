@@ -1,5 +1,5 @@
 import { keyLabel } from '../domain/keys';
-import { BookOpen, Cast, ChevronRight, Download, Ellipsis, FileInput, FileText, History, LayoutGrid, Library, Moon, Plus, Search, Sun, Swords, Trash, X } from 'lucide-react';
+import { BookOpen, Cast, ChevronRight, Download, Ellipsis, FileInput, FileText, History, LayoutGrid, Library, Moon, Plus, RefreshCw, Search, Sun, Swords, Trash, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { flushEditors } from '../editor/flush';
 import { clampLeftWidth, LEFT_WIDTH } from '../domain/layout';
@@ -28,6 +28,7 @@ import { LkTimelineCatchUp } from './LkTimelineCatchUp';
 import { WayfarerImportDialog } from './WayfarerImport';
 import { SrdImportDialog } from './SrdImport';
 import { PasteRefreshDialog } from './PasteRefresh';
+import { RulesHint } from './RulesHint';
 import { PlayersDialog } from './Players';
 import { useKeepPlayerLink } from './playerLink';
 import { lacksLkMaps, lacksLkTimelines } from '../import/legendkeeper';
@@ -380,7 +381,7 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
           onOpenPlayers={() => setPastePlayers(true)}
         />
       )}
-      {pasteRefresh && <PasteRefreshDialog onClose={() => setPasteRefresh(false)} onOpenPlayers={() => setPastePlayers(true)} />}
+      {pasteRefresh && <PasteRefreshDialog onClose={() => setPasteRefresh(false)} />}
       {pastePlayers && <PlayersDialog onClose={() => setPastePlayers(false)} />}
     </AppContext.Provider>
   );
@@ -632,6 +633,7 @@ ${ws.store.location}`} onClick={props.onLeave}>
           </div>
           {props.templatesOpen && <Tree section="templates" expanded={props.expanded} setExpanded={props.setExpanded} showCurrent={showCurrent} />}
         </div>
+        <RulesHint preparing={props.mode === 'prep'} />
         <div className="left-foot">
           <button type="button" className="foot-btn" onClick={props.onTrash}>
             <Trash size={14} /> Papierkorb{trashCount > 0 ? ` (${trashCount})` : ''}
@@ -683,7 +685,7 @@ ${ws.store.location}`} onClick={props.onLeave}>
           at={moreAt}
           onClose={() => setMoreAt(null)}
           entries={[
-            { label: 'Spieler einladen …', note: 'Handys und Tablets am Tisch', icon: <Cast size={15} />, onSelect: () => setPlayersOpen(true) },
+            { label: 'Spieler am Tisch …', note: 'Einladen, Regelwerk an die Spieler geben', icon: <Cast size={15} />, onSelect: () => setPlayersOpen(true) },
             'separator',
             { label: 'Karten aus LegendKeeper nachholen …', icon: <MapIcon size={15} />, onSelect: () => setMapCatchUp('menu') },
             { label: 'Zeitleisten aus LegendKeeper nachholen …', icon: <GanttChart size={15} />, onSelect: () => setTimelineCatchUp('menu') },
@@ -691,7 +693,7 @@ ${ws.store.location}`} onClick={props.onLeave}>
             { label: 'Mitschrift aus Wayfarer übernehmen …', icon: <History size={15} />, onSelect: () => setW1Import(true) },
             { label: 'Regelwerk übernehmen … (SRD 5.2.1, 5E-kompatibel)', icon: <Library size={15} />, onSelect: () => setSrdImport(true) },
             { label: 'Aus Text übernehmen …', note: 'Kopierten Regeltext als neue Seiten anlegen', icon: <ClipboardPaste size={15} />, onSelect: () => app.openPasteImport?.() },
-            { label: 'Eingefügte Regeln nachbessern …', note: 'Talente, Hintergründe, Klassen, Unterklassen, Merkmale: was der Seitentext heute ergibt, nur ergänzen', icon: <ClipboardPaste size={15} />, onSelect: () => app.openPasteRefresh?.() },
+            { label: 'Regeln auffrischen …', note: 'Ältere Regelseiten rechnen lassen, was Weltwerk heute kann – dein Text bleibt', icon: <RefreshCw size={15} />, onSelect: () => app.openPasteRefresh?.() },
             { label: 'Dateien importieren …', note: 'Artikel (Markdown) und Statblocks (JSON) als neue Seiten', icon: <FileInput size={15} />, onSelect: () => setArticleImport(true) },
             { label: 'Projekt exportieren …', note: 'Sicherung mit allem, auch Bildern – zum Wiederöffnen', icon: <Download size={15} />, onSelect: () => void exportNow() },
             { label: 'Als Text exportieren …', note: 'Eine lesbare Datei, zum Beispiel für Claude', icon: <FileText size={15} />, onSelect: () => setTextExport(true) },

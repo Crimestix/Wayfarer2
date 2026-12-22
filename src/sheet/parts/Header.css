@@ -146,38 +146,38 @@
   }
 }
 
-.cs-rests {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  flex: none;
-  align-self: flex-start;
-}
-
-.cs-rests .cs-btn {
-  padding: 4px 10px;
-  font-size: 13px;
-}
-
 .cs-identity {
   align-items: center;
   flex-wrap: wrap;
 }
 
-/* Handy: Rasten als eigene Zeile unter dem Kopf (Daumen), damit Name und Zeile die ganze Breite haben. */
+/* Handy: Bearbeiten, Aufstieg und Rasten in einer Zeile unter dem Kopf (Daumen); breit rechts als Block. */
 .cs-head {
   flex-wrap: wrap;
 }
 
 .cs-rests {
-  flex-direction: row;
+  display: flex;
   flex-basis: 100%;
+  gap: 6px;
 }
 
 .cs-rests .cs-btn {
-  flex: 1;
-  justify-content: center;
-  min-height: 40px;
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 48px;
+  padding: 4px 2px;
+  font-size: 12px;
+  border-color: var(--cs-line);
+}
+
+.cs-open-n {
+  color: var(--cs-gold);
+  font-size: 11px;
+  line-height: 1.2;
 }
 
 .cs-gender {
@@ -186,27 +186,28 @@
   color: var(--cs-text-2);
 }
 
-.cs-rests .cs-btn {
-  justify-content: flex-start;
-}
-
 @container cs (min-width: 640px) {
   .cs-head {
     flex-wrap: nowrap;
   }
 
   .cs-rests {
-    flex-basis: auto;
-    align-self: center;
-  }
-
-  .cs-rests .cs-btn {
+    display: grid;
+    grid-template-columns: auto auto;
     flex: none;
   }
 
   .cs-rests .cs-btn {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 6px;
+    min-height: 44px;
     padding: 6px 12px;
     font-size: 14px;
+  }
+
+  .cs-open-n {
+    font-size: 13px;
   }
 }
 
@@ -249,37 +250,30 @@
   color: var(--cs-text-2);
 }
 
-.cs-level-own {
-  background: none;
-  border: 0;
-  padding: 2px 4px;
-  font-size: 12px;
-  color: var(--cs-text-3);
-}
-
-.cs-level-own:hover {
-  color: var(--cs-text-2);
-}
-
 .cs-level-hint {
   flex-basis: 100%;
   font-size: 12px;
   color: var(--cs-text-2);
 }
 
-/* „Aufstieg auf Stufe N“: ruhig, nur ein goldener Rand. */
-.cs-chip.cs-levelup {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--cs-text);
-  border-color: var(--cs-gold-line);
-}
-
-.cs-chip.cs-levelup svg {
+/* „Aufstieg auf Stufe N“: ruhig, nur ein goldenes Zeichen. */
+.cs-btn.cs-levelup svg {
   color: var(--cs-gold);
 }
 
-.cs-chip.cs-levelup:hover {
-  background: var(--cs-gold-soft);
+/* Schmal: die Zeilen des Kopfs rücken zusammen (die Felder selbst bleiben daumengroß). */
+@container cs (max-width: 639.98px) {
+  .cs-head-main {
+    gap: 0;
+  }
+
+  .cs-identity {
+    margin: -10px 0 -12px -6px;
+  }
+}
+
+@container cs (min-width: 640px) {
+  .cs-identity {
+    margin: -4px 0 -6px -6px;
+  }
 }

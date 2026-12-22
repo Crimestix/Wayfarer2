@@ -597,6 +597,8 @@ function sig(e: Effect): string | null {
       return `uses:${k}:${e.rest}`;
     }
     case 'action': return `action:${e.activation}`;
+    // Aktion mit Preis aus einem Vorrat: im SRD-Baustein steht dafür die schlichte Aktion.
+    case 'optionAction': return e.cost && e.activation !== 'other' ? `action:${e.activation}` : e.t;
     case 'prof': return `prof:${e.what}:${[...e.ids].sort().join(',')}`;
     case 'sense': return `sense:${e.sense}:${e.meters}`;
     case 'speed': return `speed:${e.mode}:${e.op}:${e.meters}`;
@@ -621,9 +623,9 @@ const sigs = (r: RuleBlock | undefined): string[] => (r ? [...r.effects.map(sig)
 
 /**
  * Was der Text allein nicht hergeben kann (Verweise auf Seiten, Zauber, Optionslisten, Waffenwahl, Tabellenspalten,
- * Stufen-Pools, „andere“ Aktionsart) – zählt als „nicht erkennbar“, nicht als Fehlgriff.
+ * Stufen-Pools, „andere“ Aktionsart) oder der Import bewusst nicht rät (zusätzlicher Schaden, Boni auf Zauber …) – zählt als „nicht erkennbar“, nicht als Fehlgriff.
  */
-const NOT_FROM_TEXT = /^(?:choice:(?:pages|spells|list|weapons)|uses:(?:column|perLevel)|action:other|spell)\b/;
+const NOT_FROM_TEXT = /^(?:choice:(?:pages|spells|list|weapons)|uses:(?:column|perLevel)|action:other|spell|attackStyle|extraDamage|critRange|damageFloor|spellBonus|spellCast|speedUnarmored|attunement)\b/;
 interface Tally { srd: number; srdAll: number; mine: number; hit: number; pages: number; samePages: number; misses: string[]; extras: string[] }
 const tally = (): Tally => ({ srd: 0, srdAll: 0, mine: 0, hit: 0, pages: 0, samePages: 0, misses: [], extras: [] });
 function compare(t: Tally, at: string, wantAll: string[], got: string[]): void {
@@ -837,6 +839,12 @@ describe('Zeitaufwand auf Deutsch', () => {
 });
 
 describe('Funde der Prüfung', () => {
+  it('Dunkelsicht, sonst größere Reichweite: beide Teile', () => {
+    const en = inferRules(entry({ kind: 'species', title: 'Dusk Kin', lang: 'en', intro: [P(B('Size:'), ' Small'), P(B('Speed:'), ' 30 feet')], parts: [part('Night Gaze', null, [P('You have Darkvision with a range of 60 feet. If you already have Darkvision, its range increases by 60 feet.')], 'lead')] }));
+    const de = inferRules(entry({ kind: 'species', title: 'Dämmervolk', lang: 'de', intro: [P(B('Größe:'), ' Klein'), P(B('Bewegungsrate:'), ' 9 Meter')], parts: [part('Nachtblick', null, [P('Du verfügst über Dunkelsicht mit einer Reichweite von 18 Metern. Hast du bereits Dunkelsicht, erhöht sich ihre Reichweite um 18 Meter.')], 'lead')] }));
+    for (const inf of [en, de]) expect(effectsOf(inf, 0)).toEqual([{ t: 'sense', sense: 'darkvision', meters: 18 }, { t: 'senseAdd', sense: 'darkvision', meters: 18 }]);
+  });
+
   it('„einem“ ist keine Länge („eine“ + „m“): Dunkelsicht mit einem Radius von 18 Metern', () => {
     const inf = inferRules(entry({
       kind: 'species', title: 'Nebelkind', lang: 'de',

@@ -3,8 +3,9 @@
  * Schritte Klasse (Zielstufe frei bis 20, Verteilung auf Klassen, „Klasse hinzufügen“) · Trefferpunkte (alle
  * Stufen in einer Liste, „Alle würfeln“, echter Wurf) · Merkmale (je Stufe eine aufklappbare Gruppe mit den Karten,
  * Unterklasse, Attributswerterhöhung/Talent) · Zauber (src/sheet/SpellPicker je Klasse) · Zusammenfassung. „Abbrechen“
- * nimmt nach einer Rückfrage den ganzen Sprung zurück. Rechnet nicht (domain/levelJump, domain/levelUp), schreibt jede
- * Eingabe sofort; eine Stufe allein ist einfach ein Sprung um eins.
+ * nimmt nach einer Rückfrage den ganzen Sprung zurück. Rechnet nicht (domain/levelJump, domain/levelUp). Die neuen Stufen
+ * des ersten Schritts sind ein Entwurf und werden erst beim Weitergehen geschrieben; danach gilt jede Eingabe sofort. Eine
+ * Stufe allein ist einfach ein Sprung um eins.
  *
  * Bewegung nach F0 (docs/charakterbau.md, „Feinschliff“): Schrittwechsel `.anim-step`/`.anim-step-back` (nur der Inhalt),
  * Zähler `.anim-pop`, „!“ verschwindet mit `.anim-out`, Gruppen klappen mit `.anim-fold`, Würfel rollen etwa 400 ms.
@@ -19,11 +20,13 @@ import { choiceChanges, deriveCharacter, type ChoiceState, type Derived } from '
 import type { CharEntries } from '../../src/domain/charDoc';
 import { finishLevelUpChanges, hpRollChanges, LEVEL_UP_STEPS, withHpFollow, type LevelUpStep } from '../../src/domain/levelUp';
 import { hpRollAllChanges, hpRows, levelJumpPlan, openingJumpChanges, undoJumpChanges, type JumpLevel, type LevelJumpPlan, type LevelRange } from '../../src/domain/levelJump';
+import { mergeDraft, withChanges } from '../../src/domain/entryDraft';
 import type { CharacterFieldSet } from '../../src/domain/playerProtocol';
 import { playerRuleLine } from '../../src/domain/rulesClient';
 import type { RulesLookup } from '../../src/domain/rulesPackage';
 import type { CharChanges } from '../../src/domain/sheet';
 import { spellGroups } from '../../src/domain/spellPick';
+import { useBackClose } from '../../src/sheet/backClose';
 import { PulseCount, SpellPicker } from '../../src/sheet/SpellPicker';
 import type { LocalChar } from '../charStore';
 import type { RulesView } from '../rulesCache';
@@ -39,6 +42,10 @@ export interface LevelUpProps {
   onChange: (changes: CharChanges) => void;
   /** Fertig bzw. abgebrochen (nach undoJumpChanges) – zurück zum Bogen. */
   onClose: () => void;
+  /** Die ersten neuen Stufen werden jetzt geschrieben (der Gastgeber merkt sich die Ausgangsstufe). */
+  onStart: () => void;
+  /** Zurück-Taste: zum Bogen, der Aufstieg bleibt zum Fortsetzen. */
+  onLeave: () => void;
   /** Feldliste „Spielerfigur“ – für „Fertig“ (volle TP folgen dem neuen Höchstwert). */
   fieldSet?: CharacterFieldSet | null;
 }
@@ -46,6 +53,7 @@ export interface LevelUpProps {
 const reducedMotion = (): boolean => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 
 export function LevelUp(props: LevelUpProps) {
+  useBackClose(props.onLeave);
   const lookup = props.rules.lookup;
   if (!lookup) {
     return (
@@ -63,30 +71,25 @@ export function LevelUp(props: LevelUpProps) {
 
 const levelsText = (from: number, to: number): string => (from === to ? `Stufe ${to}` : `Stufen ${from}–${to}`);
 
-function Wizard({ char, rules, range, onChange, onClose, fieldSet, lookup }: LevelUpProps & { lookup: RulesLookup }) {
-  const e = char.e;
+function Wizard({ char, rules, range, onChange, onClose, onStart, fieldSet, lookup }: LevelUpProps & { lookup: RulesLookup }) {
+  // Vorgabe beim Öffnen: eine neue Stufe in der Klasse von `lvl/<base>` (nicht, wenn eine vorhandene Stufe nur ihren
+  // TP-Wurf nachträgt); die Zielstufe stellt der Spieler im Schritt Klasse frei bis 20 ein (wie D&D Beyond).
+  const [draft, setDraft] = useState<CharChanges>(() => openingJumpChanges(char.e, range));
+  const e = useMemo(() => withChanges(char.e, draft), [char.e, draft]);
   const fields = fieldSet?.fields ?? [];
   const { base, max } = range;
   const now = buildView(e).levels.length;
-  const started = now > base;
+  const started = buildView(char.e).levels.length > base;
   const from = Math.min(range.from, base + 1);
   const hasPlan = now >= from;
   const canClass = max > base;
   const d = useMemo(() => deriveCharacter(lookup, e), [lookup, e]);
   const jump = useMemo<LevelJumpPlan | null>(() => (hasPlan ? levelJumpPlan(lookup, e, from, now) : null), [hasPlan, lookup, e, from, now]);
   const write = (c: CharChanges) => {
-    if (Object.keys(c).length) onChange(withHpFollow(lookup, fields, e, c));
+    if (Object.keys(c).length) onChange(withHpFollow(lookup, fields, char.e, c));
   };
-
-  // Vorgabe beim Öffnen: eine neue Stufe in der Klasse von `lvl/<base>` (nicht, wenn eine vorhandene Stufe nur ihren
-  // TP-Wurf nachträgt); die Zielstufe stellt der Spieler im Schritt Klasse frei bis 20 ein (wie D&D Beyond).
-  const opened = useRef(false);
-  useEffect(() => {
-    if (opened.current) return;
-    opened.current = true;
-    write(openingJumpChanges(e, range));
-    // Nur einmal beim Öffnen.
-  }, []);
+  // Schritt Klasse: noch nichts geschrieben → Entwurf; ein schon angefangener Aufstieg ändert sich sofort.
+  const writeLevels = (c: CharChanges) => (started ? write(c) : setDraft((old) => mergeDraft(char.e, old, c)));
 
   const [step, setStep] = useState<LevelUpStep>(canClass && range.from > base ? 'class' : 'hp');
   const [dir, setDir] = useState<'next' | 'back'>('next');
@@ -112,6 +115,11 @@ function Wizard({ char, rules, range, onChange, onClose, fieldSet, lookup }: Lev
   const go = (key: LevelUpStep) => {
     const i = steps.findIndex((s) => s.key === key);
     if (i < 0 || key === current) return;
+    if (Object.keys(draft).length) {
+      onStart();
+      write(draft);
+      setDraft({});
+    }
     setDir(i > index ? 'next' : 'back');
     setStep(key);
   };
@@ -132,13 +140,13 @@ function Wizard({ char, rules, range, onChange, onClose, fieldSet, lookup }: Lev
   const body = (() => {
     switch (current) {
       case 'class':
-        return <ClassStep lookup={lookup} e={e} range={range} keepKey={char.id} onWrite={write} onLink={setLink} />;
+        return <ClassStep lookup={lookup} e={e} range={range} keepKey={char.id} onWrite={writeLevels} onLink={setLink} />;
       case 'hp':
         return <HpStep lookup={lookup} e={e} from={from} to={now} jump={jump} onWrite={write} />;
       case 'features':
-        return jump ? <FeatureStep jump={jump} d={d} rules={rules} onChange={onChange} onLink={setLink} /> : null;
+        return jump ? <FeatureStep jump={jump} d={d} rules={rules} onChange={write} onLink={setLink} /> : null;
       case 'spells':
-        return jump ? <SpellStep jump={jump} d={d} rules={rules} lookup={lookup} onChange={onChange} onLink={setLink} /> : null;
+        return jump ? <SpellStep jump={jump} d={d} rules={rules} lookup={lookup} onChange={write} onLink={setLink} /> : null;
       case 'summary':
         return jump ? <SummaryStep jump={jump} steps={steps} classes={d.classes.map((c) => `${c.title} ${c.level}`).join(' · ')} onGo={go} /> : null;
     }
@@ -360,7 +368,7 @@ function LevelGroup({ l, d, rules, onChange, onLink, single }: { l: JumpLevel; d
           {empty && <p className="quiet">Auf dieser Stufe kommt kein neues Merkmal dazu – nur Trefferpunkte{plan.summary.some((s) => s.startsWith('Übungsbonus') && s.includes('→')) ? ' und Übungsbonus' : ''}.</p>}
           <div className="lu-cards">
             {cards.map((card) => (
-              <BuildCard key={card.key} card={card} rules={rules} d={d} onChange={onChange} onLink={onLink} />
+              <BuildCard key={card.key} card={card} rules={rules} d={d} onChange={onChange} onLink={onLink} gainsShown={plan.multiclass !== null} />
             ))}
           </div>
         </div>
@@ -391,8 +399,8 @@ function FeatureStep({ jump, d, rules, onChange, onLink }: { jump: LevelJumpPlan
 
 function SpellStep({ jump, d, rules, lookup, onChange, onLink }: { jump: LevelJumpPlan; d: Derived; rules: RulesView; lookup: RulesLookup; onChange: (c: CharChanges) => void; onLink: (id: string) => void }) {
   const groups = useMemo(() => spellGroups(d, lookup), [d, lookup]);
-  const total = jump.spells.reduce((n, c) => n + c.count, 0);
-  const picked = jump.spells.reduce((n, c) => n + Math.min(c.count, c.picked.length), 0);
+  const total = jump.newSpells.reduce((n, c) => n + c.count, 0);
+  const picked = jump.newSpells.reduce((n, c) => n + Math.max(0, c.count - c.missing), 0);
   return (
     <div className="bw-step lu-step">
       <div className="lu-step-head">
@@ -450,7 +458,7 @@ function SummaryStep({ jump, steps, classes, onGo }: { jump: LevelJumpPlan; step
                 </li>
               ))}
           </ul>
-          <p className="bw-line">Du kannst trotzdem fertig werden – Offenes bleibt im Bogen unter „Charakterbau“ stehen.</p>
+          <p className="bw-line">Du kannst trotzdem fertig werden – Offenes findest du im Bogen unter „Charakter bearbeiten“, fehlende TP-Würfe am Knopf „TP würfeln“.</p>
         </>
       )}
       {hints.length > 0 && (

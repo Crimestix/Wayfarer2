@@ -13,6 +13,8 @@ export function Join({ table, code, onJoined }: { table: string; code: string; o
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const name = value.trim();
+  // Ein neuer Link in der offenen App: die alte Meldung gilt nicht mehr, der getippte Name bleibt.
+  useEffect(() => setError(''), [table, code]);
   return (
     <main className="center">
       <form

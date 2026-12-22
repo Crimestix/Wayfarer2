@@ -77,6 +77,12 @@ export function srdPageHash(p: Pick<Page, 'title' | 'aliases' | 'content' | 'tab
   return fnv1a(canonical({ title: p.title, aliases: p.aliases, content: p.content, tabs: p.tabs, blocks: p.blocks }));
 }
 
+/** Kennungen der Regelbausteine in einem Text, beliebig tief. */
+function ruleBlockIds(n: DocNode): string[] {
+  const data = n.type === 'wwBlock' ? (n.attrs?.['data'] as { kind?: unknown; id?: unknown } | undefined) : undefined;
+  return [...(data?.kind === 'rule' && typeof data.id === 'string' ? [data.id] : []), ...(n.content ?? []).flatMap(ruleBlockIds)];
+}
+
 /** Unverändert seit der Übernahme? Nur dann darf eine neue Übernahme die Seite auffrischen. */
 export function untouchedSinceImport(p: Page): boolean {
   return p.origin !== undefined && srdPageHash(p) === p.origin.hash;
@@ -520,7 +526,8 @@ export function planSrdImport(
       content: docOf(input.content),
       kindIds: (input.kinds ?? []).map((t) => srdPageId(t.id)),
     };
-    page.origin = { source: SRD_SOURCE, id: srdId, hash: srdPageHash(page) };
+    const had = ruleBlockIds(page.content);
+    page.origin = { source: SRD_SOURCE, id: srdId, hash: srdPageHash(page), ...(had.length ? { had } : {}) };
     planned.push({ srdId, parent, page });
     if (input.area) areaOf.set(srdId, input.area);
     iconOf.set(srdId, input.icon);

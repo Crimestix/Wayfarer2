@@ -1,0 +1,88 @@
+/* Hinweis zum Regelwerk über dem Fuß der linken Leiste, feste Zeile am Regelbaustein, zugeklappte Buch-Angaben. */
+.rules-hint {
+  margin: 8px;
+  padding: 6px 6px 8px 10px;
+  border-radius: 6px;
+  background: var(--hover);
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-2);
+}
+
+.rules-hint-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.rules-hint-head > span {
+  flex: 1;
+  min-width: 0;
+  padding-top: 2px;
+}
+
+.rules-hint-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.pl-auto {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 4px 0 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.pl-auto input {
+  margin-top: 3px;
+}
+
+.pl-auto small {
+  display: block;
+  color: var(--text-3);
+}
+
+.rb-app {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.rb-app.is-off {
+  color: var(--text-3);
+}
+
+.ww-block button.stats-book {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 2px 0;
+  background: none;
+  font-size: 13px;
+  text-align: left;
+  color: var(--text-3);
+}
+
+.ww-block button.stats-book:hover {
+  color: var(--text-2);
+}
+
+.stats-book svg {
+  transition: transform 160ms ease;
+}
+
+.stats-book[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+
+.stats-book-open > .stats {
+  padding: 4px 0 0;
+  background: none;
+}

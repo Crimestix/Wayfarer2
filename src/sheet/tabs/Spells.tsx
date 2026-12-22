@@ -10,11 +10,13 @@
 import './Spells.css';
 import { ListChecks, Plus, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { castChanges, castTimeShort, damageRollExpr, effectParts, hitRollExpr, levelShort, ownEntries, playCtx, quickCast, spellCandidates, spellMeta, spellNotes, spellPages, spellsView, type SpellItem } from '../../domain/sheetActions';
+import type { AbilityKey } from '../../domain/ruleBlocks';
+import { castTimeShort, hitRollExpr, levelShort, lineCast, ownEntries, playCtx, spellCandidates, spellMeta, spellNotes, spellPages, spellsView, type SpellItem } from '../../domain/sheetActions';
 import { deriveCharacter } from '../../domain/character';
-import { ownSpellChanges } from '../../domain/sheetPlay';
+import { ownSpellChanges, playRollMode } from '../../domain/sheetPlay';
+import { effectRolls } from '../../domain/sheetRolls';
 import { isSpellChoice } from '../../domain/spellPick';
-import { Boxes, restLabel } from '../parts/common';
+import { Boxes, restLabel, SignMark } from '../parts/common';
 import type { PartProps, SheetCtx } from '../parts/types';
 import { OwnPanel, type OwnOpen } from './AttackPanel';
 
@@ -26,11 +28,11 @@ export function Spells({ s }: PartProps) {
   const ctx = useMemo(() => playCtx(s.m), [s.m]);
   const owns = useMemo(() => ownEntries(s.entries), [s.entries]);
   const model = s.play.spells;
-  const first = spellsView(model, owns, ctx, { query, level });
+  const first = spellsView(model, owns, ctx, { query, level, play: s.play });
   // Gibt es den gewählten Grad nicht mehr (Zauber entfernt), gilt wieder „Alle“.
-  const view = level !== 'all' && !first.levels.includes(level) ? spellsView(model, owns, ctx, { query, level: 'all' }) : first;
+  const view = level !== 'all' && !first.levels.includes(level) ? spellsView(model, owns, ctx, { query, level: 'all', play: s.play }) : first;
   const shownLevel = view === first ? level : 'all';
-  const penalty = s.play.conditions.d20Penalty;
+  const attackMode = (ability: AbilityKey) => playRollMode(s.play, { kind: 'attack', ability, marks: s.play.attackAdv ?? [] });
   const nothing = view.total === 0 && model.casting.length === 0 && view.groups.length === 0;
   // Gibt es Zauberwahlen aus den Regelbausteinen? Dann „Zauber wählen“ (Fenster spellbook).
   const canPick = useMemo(() => !!s.rules && deriveCharacter(s.rules, s.entries).choices.some(isSpellChoice), [s.rules, s.entries]);
@@ -58,8 +60,11 @@ export function Spells({ s }: PartProps) {
                   <span className="cs-sp-stat-label">Zaubermod</span>
                 </div>
                 <div className="cs-sp-stat">
-                  <button type="button" className="cs-sp-stat-value cs-sp-roll" aria-label={`Zauberangriff ${c.attack} würfeln`} onClick={() => s.roll('Zauberangriff', hitRollExpr(c.attack, penalty) ?? 'W20')}>
-                    {c.attack}
+                  <button type="button" className="cs-sp-stat-value cs-sp-roll" aria-label={`Zauberangriff ${c.attack} würfeln`} onClick={() => s.attack('Zauber', c.attack, attackMode(c.ability))}>
+                    <span className="cs-hit">
+                      {c.attack}
+                      <SignMark mode={attackMode(c.ability)} />
+                    </span>
                   </button>
                   <span className="cs-sp-stat-label">Zauberangriff</span>
                 </div>
@@ -136,7 +141,7 @@ export function Spells({ s }: PartProps) {
                 <span role="columnheader" className="cs-sp-c-notes">Hinweise</span>
               </div>
               {g.spells.map((it) => (
-                <SpellLine key={it.key} s={s} it={it} penalty={penalty} onOpen={() => openSpell(it)} />
+                <SpellLine key={it.key} s={s} it={it} onOpen={() => openSpell(it)} />
               ))}
             </div>
           )}
@@ -173,15 +178,18 @@ export function Spells({ s }: PartProps) {
   );
 }
 
-function SpellLine({ s, it, penalty, onOpen }: { s: SheetCtx; it: SpellItem; penalty: number; onOpen: () => void }) {
+function SpellLine({ s, it, onOpen }: { s: SheetCtx; it: SpellItem; onOpen: () => void }) {
   const r = it.row;
-  const hitExpr = hitRollExpr(r.toHit, penalty);
-  const eff = effectParts(r.effect);
-  const effExpr = eff.dice ? damageRollExpr(eff.dice) : null;
+  // Wirkung und Knopf gelten für denselben Platz: „Wirken · 3.“ zeigt und würfelt den 3. Grad.
+  const line = lineCast(s.play.spells, r);
+  const quick = line.cast;
+  const canHit = hitRollExpr(r.toHit) !== null;
+  const rolls = effectRolls(line.row, line.level);
+  const main = rolls[0]?.note === '' ? rolls[0] : undefined;
+  const critExpr = canHit && main?.expr ? main.expr : null;
   const notes = spellNotes(r);
   const time = castTimeShort(r);
   const meta = spellMeta(r);
-  const quick = quickCast(s.play.spells, r);
   const tags: string[] = [];
   if (r.concentration) tags.push('K');
   if (r.ritual) tags.push('R');
@@ -194,9 +202,9 @@ function SpellLine({ s, it, penalty, onOpen }: { s: SheetCtx; it: SpellItem; pen
             className="cs-btn cs-sp-cast-quick"
             title={quick ? `Wirken mit ${quick.label} (verbraucht einen)` : 'Nichts frei – Fenster öffnen'}
             aria-label={quick ? `${r.title} wirken mit ${quick.label}` : `${r.title}: nichts frei, Fenster öffnen`}
-            onClick={() => (quick ? s.commit(castChanges(quick)) : onOpen())}
+            onClick={() => (quick ? s.cast(quick, it) : onOpen())}
           >
-            Wirken
+            {line.label}
           </button>
         )}
         <button type="button" className="cs-link cs-sp-name" onClick={onOpen}>
@@ -225,22 +233,31 @@ function SpellLine({ s, it, penalty, onOpen }: { s: SheetCtx; it: SpellItem; pen
         {r.range || '–'}
       </span>
       <span className="cs-sp-c-hit" role="cell">
-        {hitExpr ? (
-          <button type="button" className="cs-sp-roll" aria-label={`${r.title}: Angriff ${r.toHit} würfeln`} onClick={() => s.roll(`${r.title} – Angriff`, hitExpr)}>
-            {r.toHit}
+        {canHit ? (
+          <button type="button" className="cs-sp-roll" aria-label={`${r.title}: Angriff ${r.toHit} würfeln`} onClick={() => s.attack(r.title, r.toHit, r.roll, { damage: critExpr })}>
+            <span className="cs-hit">
+              {r.toHit}
+              <SignMark mode={r.roll} />
+            </span>
           </button>
         ) : (
           <span className="cs-sp-val">{r.save ?? r.toHit ?? '–'}</span>
         )}
       </span>
       <span className="cs-sp-c-eff" role="cell">
-        {effExpr ? (
-          <button type="button" className="cs-sp-roll cs-sp-eff" aria-label={`${r.title}: Wirkung ${r.effect} würfeln`} onClick={() => s.roll(`${r.title} – ${eff.type || 'Wirkung'}`, effExpr)}>
-            {eff.dice}
-            {eff.type && <span className="cs-sp-type">{eff.type}</span>}
-          </button>
-        ) : (
-          <span className="cs-sp-val cs-sp-eff">{r.effect || '–'}</span>
+        {rolls.length === 0 && <span className="cs-sp-val cs-sp-eff">–</span>}
+        {rolls.map((x, i) =>
+          x.expr ? (
+            <button key={i} type="button" className="cs-sp-roll cs-sp-eff" title={x.note || undefined} aria-label={`${r.title}: ${x.text} ${x.type} würfeln${x.note ? ` (${x.note})` : ''}`} onClick={() => (x === main && critExpr ? s.attackDamage(r.title, critExpr) : s.roll(`${r.title} – ${x.type || 'Wirkung'}${x.note ? ` (${x.note})` : ''}`, x.expr!))}>
+              {i > 0 ? `+ ${x.text}` : x.text}
+              {x.type && <span className="cs-sp-type">{x.type}</span>}
+            </button>
+          ) : (
+            <span key={i} className="cs-sp-val cs-sp-eff">
+              {x.text}
+              {x.type && <span className="cs-sp-type">{x.type}</span>}
+            </span>
+          ),
         )}
       </span>
       <span className="cs-sp-c-notes" role="cell">

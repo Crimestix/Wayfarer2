@@ -11,13 +11,16 @@ import type { CharEntries } from '../../domain/charDoc';
 import type { SheetDerived } from '../../domain/character';
 import type { CharacterFieldSet } from '../../domain/playerProtocol';
 import type { RulesLookup } from '../../domain/rulesPackage';
-import type { CharChanges, SheetModel } from '../../domain/sheet';
-import type { RollResult, SheetPlay } from '../../domain/sheetPlay';
+import type { CharChanges, RollMode, SheetModel } from '../../domain/sheet';
+import type { CastOption, SpellItem } from '../../domain/sheetActions';
+import type { D20Roll, RollResult, SheetPlay } from '../../domain/sheetPlay';
 import type { StatField } from '../../domain/stats';
 
 /** Seitenfenster (breit: rechts; Handy: Blatt von unten). Eins zur Zeit. */
 export type PanelRequest =
   | { kind: 'hp' }
+  /** Münzen einnehmen oder ausgeben (tabs/CoinsPanel). */
+  | { kind: 'coins' }
   | { kind: 'rest'; rest: 'short' | 'long' }
   | { kind: 'conditions' }
   | { kind: 'attack'; index: number }
@@ -54,6 +57,8 @@ export interface SheetCtx {
   /** „Aufstieg auf Stufe N“ öffnen (Gastgeber); fehlt = kein Knopf. `levelUpTo` = N. */
   onLevelUp?: () => void;
   levelUpTo?: number;
+  /** Text des Knopfs (domain/levelUpButton), breit und kurz fürs Handy; fehlt = „Aufstieg auf Stufe N“. */
+  levelUpLabel?: { text: string; short: string };
   missingHint?: string;
   /** Seitenfenster öffnen bzw. schließen. */
   open: (panel: PanelRequest) => void;
@@ -62,9 +67,19 @@ export interface SheetCtx {
   /** `section`: nur der Abschnitt mit dieser Überschrift (Merkmal einer Spezies ohne eigene Seite). */
   ruleText?: (pageId: string, section?: string) => ReactNode;
   /** Würfeln: zeigt ein kleines Ergebnis im Bogen (kein Protokoll). `expr` wie „W20+5“ oder „1W8+3“. */
-  /** `adv`: mit Vorteil (zwei W20, der höhere zählt). */
-  roll: (label: string, expr: string, adv?: boolean) => RollResult | null;
-  /** Zufall für Würfe, die selbst rechnen (Todesrettungswurf, Trefferwürfel); Vorgabe Math.random. */
+  /** `dieMin`: jeder Würfel zählt mindestens so viel. */
+  roll: (label: string, expr: string, dieMin?: number) => RollResult | null;
+  /** W20 + gezeigter Bonus („+5“), wie die Wurfart es sagt (Vorteil, Nachteil, scheitert); Erschöpfung zieht ab. */
+  d20: (name: string, bonus: string | null | undefined, mode?: RollMode) => D20Roll | null;
+  /** Angriffswurf: wie `d20`, dazu „Kritisch“ mit dem Knopf für den Schaden mit doppelten Würfeln. */
+  attack: (name: string, bonus: string | null, mode?: RollMode, more?: { critFrom?: number; damage?: string | null; dieMin?: number }) => D20Roll | null;
+  /** Schaden eines Angriffs: war der letzte Angriffswurf kritisch (oder `crit`), zählen die Würfel doppelt. */
+  attackDamage: (name: string, expr: string, more?: { dieMin?: number; crit?: boolean }) => RollResult | null;
+  /** Zauber wirken: Platz bzw. Nutzung verbrauchen, Konzentration merken, kurz melden (mit „Rückgängig“). */
+  cast: (opt: CastOption, spell: Pick<SpellItem, 'row' | 'ownId'>) => void;
+  /** Schaden nehmen: TP senken und bei Konzentration den Rettungswurf anbieten. */
+  damage: (amount: number, crit?: boolean) => void;
+  /** Zufall für Würfe, die selbst rechnen (Todesrettungswurf, Trefferwürfel, Ladungen); Vorgabe Math.random. */
   rand: () => number;
 }
 

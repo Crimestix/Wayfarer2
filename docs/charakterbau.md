@@ -409,7 +409,8 @@ Karten lesen.
 - `species`: `size` (eine oder mehrere zur Wahl), `speed` (m), `creatureType`.
 - `background`: `abilities` (drei für +2/+1 oder +1/+1/+1), `feat` ({page, param?}), `equipment`.
 - `feat`: `category` (origin/general/fighting-style/epic-boon), `prerequisite` (Text, nur Hinweis), `minLevel?`,
-  `repeatable`.
+  `repeatable`. Auch eine Möglichkeit einer Liste (`ChoiceOption.repeatable`, Anrufungen) darf mehrfach gewählt werden;
+  ohne die Angabe meldet `duplicates` die zweite Wahl.
 - `feature`: `levels` (erste = erhalten, weitere = Wahlen kommen wieder, z. B. [4, 8, 12]).
 
 **Wo Bausteine liegen** (keine neuen Seitentypen, der Baum bleibt frei):
@@ -485,8 +486,9 @@ Stand der Seiten). 5E-Regeln (fest):
 - **Fertigkeiten**: Übung 1 aus `prof skill`/Wahlen, 2 bei Expertise. **Sprachen**, **Übungen** (Rüstung, Waffen,
   Werkzeuge) als Text für die Felder `languages`/`proficiencies`.
 - **RK**: angelegte Rüstung aus dem Inventar (`inv/*/ref` → `RulesPage.item.armor`: base + Ges-Mod bis `dexMax`) –
-  sonst das Höchste aus 10 + Ges-Mod und allen `acBase`; Schild +2 (nicht bei `acBase.shield = false`); `acBonus` dazu
-  (`armored` nur mit Rüstung). Rüstung ohne Übung oder ohne genug Stärke: Hinweis.
+  sonst das Höchste aus 10 + Ges-Mod und allen `acBase`; Schild +2; `acBase` mit `shield = false` (Mönch) gilt mit
+  Schild gar nicht (Hinweis); `acBonus` dazu (`armored` nur mit Rüstung). Rüstung ohne Übung oder ohne genug Stärke:
+  Hinweis. Was in einem Behälter liegt (`inv/<id>/in`), gilt nicht als angelegt (Hinweis); Anlegen nimmt es heraus.
 - **Bewegung** zu Fuß aus der Spezies, `speed set` (höchstes) und `add`; Text „9 m“ (deutsch, „10,5 m“). **Größe** aus
   Spezies (bzw. Wahl `size`).
 - **Fähigkeiten** sammeln wie in 2; jede wird eine `GrantedFeature` mit Stufe und den Pfaden ihrer Wahlen.
@@ -1059,8 +1061,11 @@ Ableitung ohne `lvl/<n>`). `plan.steps[i].open` zählt Offenes je Schritt („!�
   gewählt – 1 zu viel“. Liste = Vereinigung der Möglichkeiten der Wahlen (`spellCandidates`: `spell.classes` ∋ Klasse,
   Grad im Bereich), nach Grad und Titel; Hinweise „Grad noch nicht erreicht“ (über `maxGrade`), immer Vorbereitetes
   (`always`) nur lesend oben.
-- **Antippen** (`spellToggleChanges(q, id)`): gewählt → aus seiner Wahl entfernen; sonst in die erste Wahl mit
-  `missing > 0` (niedrigste Stufe zuerst), sind alle voll, in die letzte (zu viele = Hinweis, nie gesperrt).
+- **Antippen** (`spellToggleChanges(q, id)`): gewählt → aus seiner Wahl entfernen; sonst in die engste freie passende
+  Wahl (wenigste Möglichkeiten, dann niedrigste Stufe), sonst in die letzte passende (zu viele = Hinweis, nie gesperrt).
+  Danach – auch beim Abwählen – rückt Überzähliges in offene Wahlen, die es anbieten (`balancePicks`, spellBalance.ts):
+  Tauschen lässt nichts offen und nichts zu viel. Anders gespeicherte Figuren zählen genauso (`missing`, `open`). `open` zählt je Wahl, danach richten sich
+  `quotaFull` und `openSpellCount`. Wahlen mit `anyClass` einer Klasse (Pakt des Buches) sind eine eigene Gruppe.
 - **Liste einer Klasse erkennen**: `RulesPage.spell.classes` (Zeile „Klassen: @Klasse“ auf der Zauberseite oder Seite unter
   „Zauberliste …“ der Klasse – rulesPackage, steht). KERN-B prüft am SRD-Schnappschuss, dass jede Zauberklasse eine
   nichtleere Liste hat, und erweitert `rulesPackage` nur, wenn nicht (z. B. Zweitnamen der Klasse in „Klassen:“).
@@ -1565,8 +1570,8 @@ Weltwerk (TP-Vorrat folgt). Behoben:
 - `levelUpPlan`: die Karte einer wiederkehrenden Fähigkeit nennt die Stufe ihrer neuen Wahl („8. Stufe“ statt „4.“).
 - `cardGroups`: bei Klassenkombination Gruppen je Klasse und Klassenstufe („Stufe 7 · Kämpfer 3“) statt zweimal
   „Unterklasse“ unter „3. Stufe“.
-- `levelUpButtonTo`: der Knopf im Kopf des Bogens nennt die Stufe, bis zu der der Assistent springt („Aufstieg auf
-  Stufe 5“ statt „… 2“).
+- `levelUpButton` (`levelUpButton.ts`): der Knopf im Kopf des Bogens nennt, was ansteht (aufsteigen, fortsetzen oder
+  einen TP-Wurf nachholen).
 - Bogen: Wahlen gleichen Namens über mehrere Stufen (Zauberbuch, Talent) stehen als eine Zeile (vorher doppelte
   Schlüssel in React).
 - Weltwerk „Spieler am Tisch“: Stufe und Freigabe je Figur werden bei offenem Fenster mit jedem Abgleich neu gezeichnet
@@ -1605,7 +1610,14 @@ Aktionsart, Name des Knopfes):
   „Anderes Ziel“ verbraucht nur.
 - **Heilung** (`healFrom`): ohne Würfel (5 × Klerikerstufe) steht die Menge schon da; Würfel aus einer Spalte nach
   Klassenstufe; `uses` darf ein fremder benannter Vorrat sein (`channel-divinity`, `wild-shape`); `hitDie` gibt einen
-  eigenen Trefferwürfel aus (Knopf „Trefferwürfel …“, Wahl der Klasse bei mehreren, zählt `hd/<Klasse>`).
+  eigenen Trefferwürfel aus (Knopf „Trefferwürfel …“, Wahl der Klasse bei mehreren, zählt `hd/<Klasse>`). `half: true`:
+  höchstens bis zur halben Höchst-TP (Leben erhalten) – begrenzt beim Anwenden auf sich, sonst ein Satz.
+- **Mehrere `spellCast` für denselben Zauber** (Zauberstab der Feuerbälle: 1/2/3 Ladungen, 3./4./5. Grad): je Preis und
+  Grad eine Möglichkeit unter „Wirken“.
+- **Zauber aus zwei Klassen**: es rechnet die mit dem höheren Zauberbonus, die andere steht als Hinweis im Zauberfenster
+  (`SpellRow.otherSources`).
+- **`st/hpowed`**: TP, die beim Sinken des Höchstwerts nicht mehr abziehbar waren (mindestens 1 TP bleibt); steigt er
+  wieder, werden sie zuerst verrechnet. 0 TP, volle TP und Eingabe von Hand löschen den Rest.
 
 Eigene Arten statt neuer Felder an `action.heal`, weil ältere Spieler-Apps unbekannte Felder dort verwerfen würden; so
 heben sie die Wirkung unverändert in `rest` auf. Ableitung: `character.ts` (`gainOf` → `GainResolved`; höhere Stufe
@@ -1627,7 +1639,7 @@ Neue Wirkungen im Regelbaustein (Formular: Wurf, Fertigkeiten bzw. Attribute –
   Übungsbonus (ab- oder aufgerundet), Übungsbonus oder Klassenstufe; „nur ohne Übung“ (Alleskönner); „nur als Hinweis“
   (Unbeugsamkeit: Wiederholung mit + Kämpferstufe).
 - `advantage`: Vorteil-Zeichen „V“ an Fertigkeit, Rettungswurf, Initiative, Todesrettungswurf; mit Bedingung „V*“.
-  Ohne Bedingung würfelt der Bogen zwei W20 und nimmt den höheren (`rollAdvantage` in `sheetPlay.ts`).
+  Ohne Bedingung würfelt der Bogen zwei W20 und nimmt den höheren (`rollMode` in `sheet.ts`, `rollD20` in `sheetPlay.ts`).
 - `rollFloor`: „W20 mindestens 10“ an geübten Fertigkeiten (Verlässliches Talent) bzw. „Ergebnis mindestens
   Attributswert“ (Unbändige Stärke) – als Hinweis an der Zeile, der Wert bleibt.
 - `saveBonusAbility`: Attributsmod. auf Rettungswürfe (Aura des Schutzes, mindestens +1).
@@ -1657,6 +1669,9 @@ aus diesem Gegenstand nutzt SG bzw. Angriffsbonus des Gegenstands statt der Wert
 zeigen sie in der Zauberliste). Eingefügte Gegenstände bekommen ihren Baustein beim Einfügen; Einzelheiten in
 `docs/einfuege-import.md`.
 
+Ioun-Stein: Wahl der Art je Exemplar; Meisterschaft (Übungsbonus +1), Regeneration, Reserve und Ernährung stehen nur
+als Hinweis da. Zwei Exemplare derselben Seite mit verschiedener Art wirken beide (nur wenn der Baustein außer der Wahl
+keine eigenen Wirkungen hat).
 
 ## Vorräte zurückholen, Plätze, Umwandeln, Preise (17. 12. 2026)
 
@@ -1685,7 +1700,7 @@ selbst ein (z. B. 1 → 12), ganz ohne Freigabe durch den Spielleiter.
   Stufe zuerst). `releaseText` und `releaseAllChanges` entfallen; `releaseChanges`/`releasedLevel` bleiben für alte
   Stände. Ein gespeichertes `gm/lvl` bleibt in der Figur (nie Daten verlieren), begrenzt aber nichts.
 - **Spieler-App:** im Bau (Schritt Klasse) steht immer „Stufe [1 … 20]“; der Aufstieg öffnet mit **einer** neuen Stufe
-  (Knopf „Aufstieg auf Stufe N“ nennt die nächste, `levelUpButtonTo`), die Zielstufe ist im Schritt Klasse frei bis 20.
+  (Knopf „Aufstieg auf Stufe N“ nennt die nächste, `levelUpButton`), die Zielstufe ist im Schritt Klasse frei bis 20.
   Kein Hinweis „Aufstieg freigegeben“ mehr. Ein gemerkter Sprung gilt als erledigt, sobald kein TP-Wurf mehr fehlt.
 - **Dienst:** `levelGuard(push)` nimmt aus dem push eines Spielers nur noch `gm/*` heraus (Grund `'level'`); `lvl/<n>`
   wird nie mehr wegen der Freigabe abgelehnt. Ältere Spieler-Apps schicken dieselben Pfade – verträglich. Wirksam erst
@@ -1796,3 +1811,19 @@ echte Sonderfälle mit Hinweis (mehrere Zauberlisten zur Wahl wie beim Zirkel de
 - Prüfung: die 66 eingefügten 2024-Unterklassen der Kampagne werden genauso erkannt wie vorher (Art, Klasse, Teile,
   Stufen, Hinweise); drei davon („Circle Spells“, „Ranger Level | Spell“) bekommen jetzt zusätzlich ihre immer
   vorbereiteten Zauber. Tests: `src/domain/pasteOlderSubclass.test.ts`.
+
+## Halbe Klassenstufe als Betrag (22. 12. 2026)
+
+`CheckAmount` kennt zusätzlich `{ halfClassLevel: true }` (abgerundet, nur die Klasse der Quelle), im Regelbaustein
+„halbe Klassenstufe“. Gebraucht für Zusatzschaden wie „1W6 plus halbe Stufe“. Welche Sätze der Einfüge-Import in solche
+Wirkungen übersetzt, steht in `einfuege-import.md` („Zusätzlicher Schaden und verwandte Wirkungen“).
+
+## Nachtrag 22. 12. 2026: Entferntes, Vielfache, waffenlose Bonusaktion
+
+- `RuleBlock.gone` (domain/ruleGone): was der Spielleiter im Formular entfernt, merkt sich der Baustein; „Regeln
+  auffrischen“ bringt es nicht zurück. Wieder hinzugefügt gilt es wieder. Geht nicht an die Spieler. Ohne Merker
+  (vor dieser Fassung Entferntes) kann das Auffrischen es noch einmal vorschlagen.
+- `UsesCount` `{ pb: true }` und `{ ability }` tragen `times` (0,5 = halb, abgerundet, sonst 2 bis 20) und `plus`.
+- `optionAction.unarmed`: die Zeile steht als Angriff da, mit Wurf und Schaden des waffenlosen Angriffs (Mönch,
+  „Waffenloser Bonusangriff“).
+- Kurztexte nennen Vorräte und Spalten beim Namen (domain/ruleNames, `TitleOf.names`).

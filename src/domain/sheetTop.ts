@@ -84,6 +84,12 @@ export function hpMaxOverrideChanges(hp: HpState, max: number): CharChanges {
   return { ...hpSetChanges(hp, { max }), ...(hp.maxMod !== undefined ? { [`st/${STATE.hpMaxMod}`]: null } : {}) };
 }
 
+/** Die abweichende Höchstzahl wieder auf den Regelwert setzen (`hp.rule`); wer voll war, bleibt voll. */
+export function hpToRuleChanges(hp: HpState): CharChanges {
+  if (hp.rule === undefined) return {};
+  return hpSetChanges(hp, { max: hp.rule, cur: hp.cur >= hp.max ? hp.rule : Math.min(hp.cur, hp.rule) });
+}
+
 /** Ganze Zahl mit Vorzeichen lesen („+5“, „−3“, „4“, leer = 0); null = unlesbar. */
 export function parseSigned(raw: string): number | null {
   const t = raw.trim().replace(/−/g, '-').replace(/\s+/g, '');
@@ -122,7 +128,8 @@ export function speedLines(speedText: string, extra: SheetPlay['speeds'], penalt
     const v = Math.max(0, Number(m[1]!.replace(',', '.')) - penalty);
     return seg.replace(m[0], fmtM(v));
   };
-  for (const raw of speedText.split(/[,;]/)) {
+  // Ein Komma vor einer Ziffer ist das Dezimalkomma („13,5 m“), kein Trenner.
+  for (const raw of speedText.split(/;|,(?!\d)/)) {
     const seg = raw.trim();
     if (!seg) continue;
     const label = SPEED_LABELS.find((l) => seg.startsWith(l));
@@ -277,7 +284,7 @@ export function shortRestPreview(play: SheetPlay, inspired = false): string[] {
   if (insp.length) out.push(`Heldische Inspiration (${insp.join(', ')})`);
   for (const t of play.trackers) {
     if (t.used <= 0 || t.path.startsWith('hd/')) continue;
-    if (t.rest === 'short') out.push(`${restOf(t)}: alle zurück`);
+    if (t.rest === 'short') out.push(`${restOf(t)}: ${t.regain ?? 'alle'} zurück`);
     else if (t.rest === 'long' && t.shortRegain) out.push(`${restOf(t)}: ${Math.min(t.used, t.shortRegain)} zurück`);
   }
   return out;
@@ -296,8 +303,10 @@ export function longRestPreview(changes: CharChanges, hp: HpState | null, play: 
   if (hd.length) out.push(`Trefferwürfel zurück: ${hd.map((h) => `${h.used} × W${h.die}`).join(', ')}`);
   const slots = play.trackers.filter((t) => t.path.startsWith('slot/') && back(t));
   if (slots.length) out.push(`Zauberplätze zurück: ${slots.map((t) => `${t.label} (${t.used})`).join(', ')}`);
-  for (const t of play.trackers) if (t.path.startsWith('use/') && back(t)) out.push(`${t.label}: ${t.used} zurück`);
-  const known = new Set(play.trackers.map((t) => t.path));
+  const trackers = [...play.trackers, ...(play.idleTrackers ?? [])];
+  // Teilweise zurück (Ladungen 1W6+1): in der Änderung steht, wie viele verbraucht bleiben.
+  for (const t of trackers) if (t.path.startsWith('use/') && back(t)) out.push(`${t.owner ? `${t.owner} – ` : ''}${t.label}: ${t.used - Number(changes[t.path] ?? 0)} zurück`);
+  const known = new Set(trackers.map((t) => t.path));
   const orphans = Object.keys(changes).filter((p) => /^(use|slot|hd)\//.test(p) && !known.has(p));
   if (orphans.length) out.push(orphans.length === 1 ? '1 weiterer Zähler zurück' : `${orphans.length} weitere Zähler zurück`);
   const ex = play.conditions.exhaustion;

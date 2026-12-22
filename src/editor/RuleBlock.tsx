@@ -1,6 +1,6 @@
 /**
  * Regelbaustein im Text (Klasse, Unterklasse, Spezies, Hintergrund, Talent, Fähigkeit): was die Seite für den
- * Charakterbau in der Spieler-App bedeutet. Lesemodus = eine Zeile; das Zahnrad öffnet das Formular – nur
+ * Charakterbau in der Spieler-App bedeutet. Lesemodus = Kopfangaben und eine Zeile, was er in der App bewirkt; das Zahnrad öffnet das Formular – nur
  * Auswahllisten, Zahlen und Seitenwahl, nie Code. Der Seitentext darum bleibt der Regeltext, den die Spieler lesen.
  *
  * Gerechnet, benannt und geprüft wird in domain/ruleForm (und domain/ruleBlocks) – hier wird nur gezeigt und
@@ -11,20 +11,23 @@ import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { blockSources } from '../domain/blocks';
 import type { Levels } from '../domain/levels';
 import { displayTitle, makeId } from '../domain/pages';
+import { ruleAppView } from '../domain/rulesRelease';
 import {
-  ABILITY_OPTIONS, CHOICE_SOURCES, choiceText, valueColumns, EFFECT_TYPES, effectText, emptyChoiceFrom, featureCardTitles, headProf, levelListText, listedChoices, listedEffects, metersInput, newChoice, newOptionId,
-  nextEquipId, parseLevelList, parseMeters, parseWhole, PROF_KIND_NAMES, profOptions, retypeEffect, ruleHints, ruleSummary, setHeadProf, setSkillsChoice, skillsChoice, type TitleOf,
+  ABILITY_OPTIONS, CHOICE_SOURCES, valueColumns, EFFECT_TYPES, emptyChoiceFrom, featureCardTitles, headProf, levelListText, listedChoices, listedEffects, metersInput, newChoice, newOptionId,
+  nextEquipId, parseLevelList, parseMeters, parseWhole, PROF_KIND_NAMES, profOptions, retypeEffect, ruleHints, setHeadProf, setSkillsChoice, skillsChoice, withNames, type TitleOf,
 } from '../domain/ruleForm';
 import {
-  ACTIVATIONS, ARMOR_TRAINING, HEAL_MODES, ITEM_BASE_KINDS, ITEM_NEEDS, CHOICE_SOURCE_NAMES, CONDITION_TYPES, DAMAGE_TYPES, RESTS, REST_GAINS, WEAPON_GROUPS, EFFECT_NAMES, emptyMulticlass, FEAT_CATEGORIES, LANGUAGES, RULE_VARIANT_NAMES, reviveRuleBlockData, SENSES, SIZES, SPEED_EQUAL_MODES, SPEED_MODES, SPELL_SCHOOLS, TOOLS, WEAPON_CATEGORIES,
+  ACTIVATIONS, ARMOR_TRAINING, ATTACK_GROUPS, SPELL_BONUS_TARGETS, STYLE_WEAPONS, HEAL_MODES, ITEM_BASE_KINDS, ITEM_NEEDS, CHOICE_SOURCE_NAMES, CONDITION_TYPES, DAMAGE_TYPES, RESTS, REST_GAINS, WEAPON_GROUPS, EFFECT_NAMES, emptyMulticlass, FEAT_CATEGORIES, LANGUAGES, RULE_VARIANT_NAMES, reviveRuleBlockData, SENSES, SIZES, SPEED_EQUAL_MODES, SPEED_MODES, SPELL_SCHOOLS, TOOLS, WEAPON_CATEGORIES,
   isHeadVariant, CHECK_TARGETS, ROLL_TARGETS,
-  type AbilityKey, type BonusAmount, type CheckAmount, type CheckTarget, type RollTarget, type Choice, type ChoiceFrom, type ChoiceOption, type ChoiceSource, type Effect, type EffectType, type EquipOption, type FeatCategory, type ProfKind, type RuleBlock, type RuleBlockData,
+  type AbilityKey, type BonusAmount, type DamageType, type CheckAmount, type CheckTarget, type CountScale, type RollTarget, type Choice, type ChoiceFrom, type ChoiceOption, type ChoiceSource, type Effect, type EffectType, type EquipOption, type FeatCategory, type ProfKind, type RuleBlock, type RuleBlockData,
   type Activation, type GainSpec, type HealSpec, type HealTerm, type ItemBaseKind, type ItemNeeds, type MulticlassRule, type RuleVariant, type SizeKey, type UsesCount,
 } from '../domain/ruleBlocks';
 import { isPlayerVisible, pageRules as playerPageRules, textCompletion } from '../domain/rulesPackage';
 import { equipLabel } from '../domain/character';
 import { bonusChoice } from '../domain/itemText';
 import { campaignRulesOf } from '../ui/campaignRulesOf';
+import { withGone } from '../domain/ruleGone';
+import { ruleNames } from '../domain/ruleNames';
 import { searchPages } from '../domain/search';
 import { SKILLS } from '../domain/sheet';
 import { ancestors, type TreeIndex } from '../domain/tree';
@@ -43,30 +46,37 @@ export function RuleBlockView({ data, set, pageId = null }: { data: RuleBlockDat
   const ws = useWorkspace();
   const [open, setOpen] = useState(false);
   const rule = data.rule;
-  const title: TitleOf = (id) => {
+  const title = withNames((id) => {
     const p = ws.get(id);
     return p && p.deletedAt === null ? displayTitle(p) : null;
-  };
+  }, () => ruleNames(campaignRulesOf(ws)));
   const page = pageId ? ws.get(pageId) : undefined;
   const ctx = page ? ruleContext(ws.tree(), page, data.id, (id) => ws.get(id)) : null;
   const hints = ctx ? ruleHints(data.id, rule, ctx) : [];
-  const summary = ruleSummary(rule, title).split(' · ').slice(1).join(' · ');
-  const change = (next: RuleBlock) => set?.({ ...data, rule: { ...next, ...(rule.rest ? { rest: rule.rest } : {}) } });
+  const view = ruleAppView(rule, ctx, { title, columns: ctx?.columns ?? [], template: page?.isTemplate === true });
+  const change = (next: RuleBlock) => set?.({ ...data, rule: { ...withGone(rule, next), ...(rule.rest ? { rest: rule.rest } : {}) } });
   return (
     <div className="stats rb">
       <div className="stats-head">
         <span className="rb-kind">{RULE_VARIANT_NAMES[rule.variant]}</span>
-        <span className="rb-summary">{summary || (set ? 'Noch leer – das Zahnrad öffnet das Formular.' : '')}</span>
+        <span className="rb-summary">{view.head}</span>
         {set && (
           <button type="button" className="stats-gear" aria-expanded={open} title="Regelbaustein bearbeiten" aria-label="Regelbaustein bearbeiten" onClick={() => setOpen(!open)}>
             <Settings size={13} />
           </button>
         )}
       </div>
-      {!open && <ReadLines rule={rule} title={title} columns={ctx?.columns ?? []} />}
+      <small className={`rb-app${view.counts ? '' : ' is-off'}`}>{view.line}</small>
+      {!open && view.list.length > 0 && (
+        <ul className="rb-lines">
+          {view.list.map((l, i) => (
+            <li key={i}>{l}</li>
+          ))}
+        </ul>
+      )}
       {open && set && pageId && (rule.variant === 'background' || rule.variant === 'class') && <FromText rule={rule} blockId={data.id} pageId={pageId} title={title} set={change} />}
       {open && set && <RuleForm rule={rule} set={change} title={title} columns={ctx?.columns ?? []} />}
-      {open && hints.map((h) => (
+      {open && hints.filter((h) => h !== view.line).map((h) => (
         <small key={h} className="stats-hint">
           {h}
         </small>
@@ -100,23 +110,6 @@ function FromText({ rule, blockId, pageId, title, set }: { rule: Rule; blockId: 
         Übernehmen
       </button>
     </div>
-  );
-}
-
-/** Lesemodus: Wahlen und Wirkungen als kurze Zeilen (Kopfzeilen der Klasse stehen schon oben). */
-function ReadLines({ rule, title, columns }: { rule: Rule; title: TitleOf; columns: { id: string; name: string }[] }) {
-  const choices = listedChoices(rule).map((i) => rule.choices[i]!);
-  const effects = listedEffects(rule).map((i) => rule.effects[i]!);
-  if (choices.length + effects.length <= 1) return null;
-  return (
-    <ul className="rb-lines">
-      {choices.map((c) => (
-        <li key={c.id}>{choiceText(c, title, columns, rule.effects)}</li>
-      ))}
-      {effects.map((e, i) => (
-        <li key={i}>{effectText(e, title, rule.effects)}</li>
-      ))}
-    </ul>
   );
 }
 
@@ -1084,6 +1077,11 @@ function GainFields({ effect: e, set, columns }: { effect: Extract<Effect, { t: 
           Trefferwürfel ausgeben
         </label>
       )}
+      {e.t === 'healFrom' && (
+        <label className="rb-check" title="Heilt ein Ziel höchstens bis zur Hälfte seiner Höchst-TP">
+          <input type="checkbox" checked={e.half === true} onChange={(x) => put('half', x.target.checked || undefined)} /> nur bis zur halben Höchst-TP
+        </label>
+      )}
       <TextIn label="Name des Knopfes" value={e.label ?? ''} placeholder="(Titel des Merkmals)" width={120} onCommit={(v) => put('label', v.trim() || undefined)} />
       <Select<string> label="Wann" value={e.activation ?? ''} options={[{ key: '', label: 'Andere' }, ...ACTIVATIONS.filter((a) => a.key !== 'other')]} onChange={(k) => put('activation', k ? (k as Activation) : undefined)} />
       <span className="rb-label">Würfel</span>
@@ -1146,6 +1144,22 @@ function GainFields({ effect: e, set, columns }: { effect: Extract<Effect, { t: 
 /** Art der Anzahl begrenzter Nutzungen (Auswahl im Formular). */
 type UsesCountKind = 'number' | 'column' | 'ability' | 'pb' | 'perLevel';
 const usesCountKind = (c: UsesCount): UsesCountKind => (typeof c === 'number' ? 'number' : 'column' in c ? 'column' : 'ability' in c ? 'ability' : 'perLevel' in c ? 'perLevel' : 'pb');
+
+/** Vielfaches und fester Zuschlag einer Anzahl nach Attribut oder Übungsbonus. */
+function ScaleIn<T extends CountScale>({ count, set }: { count: T; set: (c: T) => void }) {
+  const put = (key: keyof CountScale, n: number | null) => {
+    const { [key]: _old, ...rest } = count;
+    set((n ? { ...rest, [key]: n } : rest) as T);
+  };
+  const times = [0.5, 1, 2, 3, 4, 5];
+  return (
+    <>
+      <Select label="Wie oft" value={String(count.times ?? 1)} options={[...new Set([...times, count.times ?? 1])].map((n) => ({ key: String(n), label: n === 0.5 ? 'halb' : `× ${n}` }))} onChange={(v) => put('times', Number(v) === 1 ? null : Number(v))} />
+      <span className="rb-label">dazu</span>
+      <NumIn label="Dazu (fest)" value={count.plus} min={0} max={50} empty width={36} onCommit={(n) => put('plus', n)} />
+    </>
+  );
+}
 
 function EffectFields({ effect: e, set, columns }: { effect: Effect; set: (e: Effect) => void; columns: Columns }) {
   const keep = (x: Effect): Effect => (e.level ? ({ ...x, level: e.level } as Effect) : x);
@@ -1281,7 +1295,8 @@ function EffectFields({ effect: e, set, columns }: { effect: Effect; set: (e: Ef
               <NumIn label="Dazu (fest)" value={e.count.plus} min={0} max={50} empty width={36} onCommit={(n) => typeof e.count !== 'number' && 'perLevel' in e.count && set({ ...e, count: n ? { perLevel: e.count.perLevel, plus: n } : { perLevel: e.count.perLevel } })} />
             </>
           )}
-          {typeof e.count !== 'number' && 'ability' in e.count && <Select<AbilityKey> label="Attribut" value={e.count.ability} options={ABILITY_OPTIONS} onChange={(ability) => set({ ...e, count: { ability } })} />}
+          {typeof e.count !== 'number' && 'ability' in e.count && <Select<AbilityKey> label="Attribut" value={e.count.ability} options={ABILITY_OPTIONS} onChange={(ability) => set({ ...e, count: { ...e.count as CountScale, ability } })} />}
+          {typeof e.count !== 'number' && ('ability' in e.count || 'pb' in e.count) && <ScaleIn count={e.count} set={(count) => set({ ...e, count })} />}
           <span className="rb-label">/</span>
           <Select label="Zurück nach" value={e.rest} options={RESTS} onChange={(rest) => set({ ...e, rest })} />
           {e.rest === 'long' && (
@@ -1525,11 +1540,105 @@ function EffectFields({ effect: e, set, columns }: { effect: Effect; set: (e: Ef
     case 'tempHp':
     case 'healFrom':
       return <GainFields effect={e} set={set} columns={columns} />;
+    case 'attackStyle':
+      return (
+        <>
+          <Select label="Waffen" value={e.weapons} options={STYLE_WEAPONS} onChange={(weapons) => set({ ...e, weapons })} />
+          {e.weapons === 'choice' && <TextIn label="Kennung der Waffenwahl" value={e.choice ?? ''} placeholder="Waffenwahl (Kennung)" width={130} onCommit={(v) => set(isId(v) ? { ...e, choice: v.trim() } : dropKey(e, 'choice'))} />}
+          <Check label="waffenlos" on={e.unarmed === true} set={(on) => set(on ? { ...e, unarmed: true } : dropKey(e, 'unarmed'))} />
+          <span className="rb-label">auch mit</span>
+          <Chips label="Attribute" options={ABILITY_OPTIONS} value={e.abilities} onChange={(v) => set({ ...e, abilities: v as AbilityKey[] })} />
+          <DiceFields value={e} set={(x) => set({ ...dropKey(dropKey(e, 'dice'), 'column'), ...x })} columns={columns} />
+          <Check label="nur ohne Rüstung und Schild" on={e.unarmored === true} set={(on) => set(on ? { ...e, unarmored: true } : dropKey(e, 'unarmored'))} />
+        </>
+      );
+    case 'extraDamage':
+      return (
+        <>
+          <TextIn label="Name" value={e.label ?? ''} placeholder="Name (sonst Titel)" width={130} onCommit={(v) => set(v.trim() ? { ...e, label: v.trim() } : dropKey(e, 'label'))} />
+          <DiceFields value={e} set={(x) => set({ ...dropKey(dropKey(e, 'dice'), 'column'), ...x })} columns={columns} />
+          {e.column && <NumIn label="Würfelseiten (Zahl der Spalte = Anzahl Würfel)" value={e.die} min={2} max={100} empty width={36} onCommit={(n) => set(n ? { ...e, die: n } : dropKey(e, 'die'))} />}
+          <AmountFields value={e.amount} set={(a) => set(a === null ? dropKey(e, 'amount') : { ...e, amount: a })} />
+          <span className="rb-label">Schadensart (keine gewählt = wie der Angriff)</span>
+          <Chips label="Schadensarten (keine = wie der Angriff)" options={DAMAGE_TYPES} value={e.damage ?? []} onChange={(v) => set(v.length ? { ...e, damage: v as DamageType[] } : dropKey(e, 'damage'))} />
+          <Select label="Bei welchen Angriffen" value={e.on} options={ATTACK_GROUPS} onChange={(on) => set({ ...e, on })} />
+          <PageList label="Nur diese Waffen" values={e.weapons ?? []} filter={inArea('items')} onChange={(v) => set(v.length ? { ...e, weapons: v } : dropKey(e, 'weapons'))} />
+          <TextIn label="Bedingung" value={e.note ?? ''} placeholder="leer = immer; z. B. „einmal pro Zug“" width={220} onCommit={(v) => set(v.trim() ? { ...e, note: v.trim() } : dropKey(e, 'note'))} />
+        </>
+      );
+    case 'critRange':
+      return (
+        <>
+          <NumIn label="Kritisch ab" value={e.from} min={2} max={20} width={36} onCommit={(n) => set({ ...e, from: n ?? 19 })} /> auf dem W20 (Waffen und waffenlos)
+        </>
+      );
+    case 'damageFloor':
+      return (
+        <>
+          <NumIn label="Mindestwurf" value={e.min} min={2} max={12} width={36} onCommit={(n) => set({ ...e, min: n ?? 3 })} /> je Schadenswürfel einer zweihändig geführten Nahkampfwaffe
+        </>
+      );
+    case 'spellBonus':
+      return (
+        <>
+          <Select label="Worauf" value={e.to} options={SPELL_BONUS_TARGETS} onChange={(to) => set({ ...e, to })} />
+          <AmountFields value={e.amount} set={(a) => set(a === null ? dropKey(e, 'amount') : { ...e, amount: a })} />
+          {e.to === 'heal' && <Check label="+ Grad des Platzes" on={e.perGrade === true} set={(on) => set(on ? { ...e, perGrade: true } : dropKey(e, 'perGrade'))} />}
+          {e.to === 'heal' && <Check label="Würfel zählen ihr Höchstes" on={e.max === true} set={(on) => set(on ? { ...e, max: true } : dropKey(e, 'max'))} />}
+          <Check label="nur Zaubertricks" on={e.cantrips === true} set={(on) => set(on ? { ...e, cantrips: true } : dropKey(e, 'cantrips'))} />
+          <Check label="nur Zauber dieser Klasse" on={e.classOnly === true} set={(on) => set(on ? { ...e, classOnly: true } : dropKey(e, 'classOnly'))} />
+          <Select label="Schule" value={e.school ?? ''} options={[{ key: '', label: 'alle Schulen' }, ...SPELL_SCHOOLS]} onChange={(v) => set(v ? { ...e, school: v } : dropKey(e, 'school'))} />
+          {e.to === 'damage' && <span className="rb-label">Nur bei Schadensart (keine gewählt = jede)</span>}
+          {e.to === 'damage' && <Chips label="Nur diese Schadensarten" options={DAMAGE_TYPES} value={e.damage ?? []} onChange={(v) => set(v.length ? { ...e, damage: v as DamageType[] } : dropKey(e, 'damage'))} />}
+          <TextIn label="Nur Gewählte aus Zauberwahl (Kennung)" value={e.choice ?? ''} placeholder="Zauberwahl (Kennung)" width={120} onCommit={(v) => set(isId(v) ? { ...e, choice: v.trim() } : dropKey(e, 'choice'))} />
+          <TextIn label="Bedingung" value={e.note ?? ''} placeholder="leer = immer, sonst nur Hinweis" width={200} onCommit={(v) => set(v.trim() ? { ...e, note: v.trim() } : dropKey(e, 'note'))} />
+        </>
+      );
+    case 'spellCast':
+      return (
+        <>
+          <PagePick label="Zauber" value={e.spell || undefined} filter={inArea('spells')} placeholder="Zauber suchen …" onChange={(id) => set(id ? { ...e, spell: id } : dropKey(e, 'spell'))} />
+          <TextIn label="oder Zauberwahl (Kennung)" value={e.choice ?? ''} placeholder="oder Wahl (Kennung)" width={120} onCommit={(v) => set(isId(v) ? { ...e, choice: v.trim() } : dropKey(e, 'choice'))} />
+          <span className="rb-label">Nutzung</span>
+          <TextIn label="Kennung der Nutzung" value={e.uses ?? ''} placeholder="leer = beliebig oft" width={110} onCommit={(v) => set(isId(v) ? { ...e, uses: v.trim() } : dropKey(e, 'uses'))} />
+          {e.uses && <NumIn label="Kostet so viele Nutzungen" value={e.cost ?? 1} min={0} max={100} width={36} onCommit={(n) => set(n === null || n === 1 ? dropKey(e, 'cost') : { ...e, cost: n })} />}
+          <span className="rb-label">Grad</span>
+          <NumIn label="Grad, mit dem er wirkt" value={e.grade} min={1} max={9} empty width={36} onCommit={(n) => set(n ? { ...e, grade: n } : dropKey(e, 'grade'))} />
+          <TextIn label="Zusatz" value={e.note ?? ''} placeholder="z. B. nur auf dich" width={120} onCommit={(v) => set(v.trim() ? { ...e, note: v.trim() } : dropKey(e, 'note'))} />
+        </>
+      );
+    case 'speedUnarmored':
+      return (
+        <>
+          +<NumIn label="Meter" value={e.meters} meters onCommit={(n) => n !== null && set({ ...e, meters: n })} /> m
+          <Select label="Wann" value={e.armor} options={[{ key: 'none', label: 'ohne Rüstung und Schild' }, { key: 'light', label: 'ohne schwere Rüstung' }]} onChange={(armor) => set({ ...e, armor })} />
+        </>
+      );
+    case 'senseAdd':
+      return (
+        <>
+          <Select label="Sinn" value={e.sense} options={SENSES} onChange={(sense) => set({ ...e, sense })} />
+          +<NumIn label="Meter weiter" value={e.meters} meters onCommit={(n) => n !== null && set({ ...e, meters: n })} /> m, wenn schon vorhanden
+        </>
+      );
+    case 'attunement':
+      return (
+        <>
+          bis zu <NumIn label="Einstimmungen" value={e.max} min={1} max={20} width={36} onCommit={(n) => set({ ...e, max: n ?? 4 })} /> Gegenstände
+        </>
+      );
+    case 'weaponTraits':
+      return (
+        <>
+          <TextIn label="Weitere Eigenschaften" value={e.properties ?? ''} placeholder="z. B. Finesse" width={200} onCommit={(v) => set(v.trim() ? { ...e, properties: v.trim() } : dropKey(e, 'properties'))} />
+          <Select label="Schadensart" value={e.damage ?? ''} options={[{ key: '', label: 'Schaden wie die Grundwaffe' }, ...DAMAGE_TYPES]} onChange={(v) => set(v ? { ...e, damage: v as DamageType } : dropKey(e, 'damage'))} />
+        </>
+      );
     case 'note':
       return <TextIn label="Hinweis" value={e.text} placeholder="zum Selbsteintragen, z. B. „+1W6 Schaden einmal pro Zug“" width={300} onCommit={(text) => set({ ...e, text: text.trim() })} />;
     case 'checkBonus': {
       const a = e.amount;
-      const kind: AmountKind = typeof a === 'number' ? 'number' : 'ability' in a ? 'ability' : 'halfPb' in a ? 'halfPb' : 'pb' in a ? 'pb' : 'classLevel';
+      const kind: AmountKind = typeof a === 'number' ? 'number' : 'ability' in a ? 'ability' : 'halfPb' in a ? 'halfPb' : 'pb' in a ? 'pb' : 'halfClassLevel' in a ? 'halfClassLevel' : 'classLevel';
       const to = (x: CheckAmount): void => set({ ...e, amount: x });
       return (
         <>
@@ -1540,7 +1649,7 @@ function EffectFields({ effect: e, set, columns }: { effect: Effect; set: (e: Ef
             label="Bonus nach"
             value={kind}
             options={AMOUNT_KINDS}
-            onChange={(k) => to(k === 'number' ? 1 : k === 'ability' ? { ability: 'wis' } : k === 'halfPb' ? { halfPb: true } : k === 'pb' ? { pb: true } : { classLevel: true })}
+            onChange={(k) => to(k === 'number' ? 1 : k === 'ability' ? { ability: 'wis' } : k === 'halfPb' ? { halfPb: true } : k === 'pb' ? { pb: true } : k === 'halfClassLevel' ? { halfClassLevel: true } : { classLevel: true })}
           />
           {typeof a === 'number' && <NumIn label="Bonus" value={a} min={-10} max={20} width={36} onCommit={(n) => to(n ?? 1)} />}
           {typeof a !== 'number' && 'ability' in a && <Select<AbilityKey> label="Attribut" value={a.ability} options={ABILITY_OPTIONS} onChange={(ability) => to({ ability })} />}
@@ -1686,6 +1795,7 @@ function EffectFields({ effect: e, set, columns }: { effect: Effect; set: (e: Ef
           <span className="rb-label">×</span>
           <TextIn label="Kennung des Vorrats" value={e.cost?.uses ?? ''} placeholder="(kein Vorrat)" width={110} onCommit={(v) => set(isId(v) ? { ...e, cost: { uses: v.trim(), n: e.cost?.n ?? 1 } } : dropKey(e, 'cost'))} />
           <TextIn label="Kurzer Hinweis" value={e.text ?? ''} placeholder="z. B. „kostet 1W6 Hinterhältiger Angriff“" width={200} onCommit={(t) => set(t.trim() ? { ...e, text: t.trim() } : dropKey(e, 'text'))} />
+          <Check label="waffenloser Angriff" on={e.unarmed === true} set={(on) => set(on ? { ...e, unarmed: true } : dropKey(e, 'unarmed'))} />
         </>
       );
   }
@@ -1694,14 +1804,53 @@ function EffectFields({ effect: e, set, columns }: { effect: Effect; set: (e: Ef
 /** Kennung einer Nutzung bzw. eines Vorrats (wie Wahl-Kennungen). */
 const isId = (v: string): boolean => /^[A-Za-z0-9_-]{1,40}$/.test(v.trim());
 
-type AmountKind = 'number' | 'ability' | 'halfPb' | 'pb' | 'classLevel';
+type AmountKind = 'number' | 'ability' | 'halfPb' | 'pb' | 'classLevel' | 'halfClassLevel';
 const AMOUNT_KINDS: readonly { key: AmountKind; label: string }[] = [
   { key: 'ability', label: 'Attributsmod.' },
   { key: 'halfPb', label: 'halber Übungsbonus' },
   { key: 'pb', label: 'Übungsbonus' },
   { key: 'classLevel', label: 'Klassenstufe' },
+  { key: 'halfClassLevel', label: 'halbe Klassenstufe' },
   { key: 'number', label: 'Zahl' },
 ];
+
+/** Kästchen mit Beschriftung. */
+function Check({ label, on, set }: { label: string; on: boolean; set: (on: boolean) => void }) {
+  return (
+    <label className="rb-check">
+      <input type="checkbox" checked={on} onChange={(x) => set(x.target.checked)} /> {label}
+    </label>
+  );
+}
+
+/** Würfel: fest („1W6“) oder aus einer Spalte der Klassentabelle. */
+function DiceFields({ value, set, columns }: { value: { dice?: string; column?: string }; set: (x: { dice?: string; column?: string }) => void; columns: Columns }) {
+  const cols = [...columns.map((x) => ({ key: x.id, label: x.name })), ...(value.column && !columns.some((x) => x.id === value.column) ? [{ key: value.column, label: value.column }] : [])];
+  return (
+    <>
+      {!value.column && <TextIn label="Würfel" value={value.dice ?? ''} placeholder="z. B. 1W6" width={60} onCommit={(v) => set(v.trim() ? { dice: v.trim().replace(/[wdD]/g, 'W') } : {})} />}
+      {cols.length > 0 && <Select label="Würfel aus Spalte" value={value.column ?? ''} options={[{ key: '', label: 'fest' }, ...cols]} onChange={(c) => set(c ? { column: c } : {})} />}
+    </>
+  );
+}
+
+/** Fester Betrag: Zahl, Attributsmodifikator, Übungsbonus, Klassenstufe oder keiner. */
+function AmountFields({ value, set }: { value: CheckAmount | undefined; set: (a: CheckAmount | null) => void }) {
+  const kind: AmountKind | 'none' = value === undefined ? 'none' : typeof value === 'number' ? 'number' : 'ability' in value ? 'ability' : 'halfPb' in value ? 'halfPb' : 'pb' in value ? 'pb' : 'halfClassLevel' in value ? 'halfClassLevel' : 'classLevel';
+  return (
+    <>
+      +
+      <Select<AmountKind | 'none'>
+        label="Fester Betrag"
+        value={kind}
+        options={[{ key: 'none', label: 'kein fester Betrag' }, ...AMOUNT_KINDS]}
+        onChange={(k) => set(k === 'none' ? null : k === 'number' ? 1 : k === 'ability' ? { ability: 'wis' } : k === 'halfPb' ? { halfPb: true } : k === 'pb' ? { pb: true } : k === 'halfClassLevel' ? { halfClassLevel: true } : { classLevel: true })}
+      />
+      {typeof value === 'number' && <NumIn label="Betrag" value={value} min={-10} max={20} width={36} onCommit={(n) => set(n ?? 1)} />}
+      {typeof value === 'object' && 'ability' in value && <Select<AbilityKey> label="Attribut" value={value.ability} options={ABILITY_OPTIONS} onChange={(ability) => set({ ability })} />}
+    </>
+  );
+}
 
 /** Ein Feld weglassen (statt `undefined` zu speichern). */
 function dropKey<T extends object, K extends keyof T>(x: T, k: K): T {

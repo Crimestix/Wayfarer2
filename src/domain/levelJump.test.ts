@@ -21,7 +21,6 @@ import {
   keepRolls,
   levelJumpChanges,
   levelJumpPlan,
-  levelUpButtonTo,
   levelUpRange,
   missingHpLevels,
   resumeLevelUpRange,
@@ -29,6 +28,7 @@ import {
   setJumpTotal,
   undoJumpChanges,
 } from './levelJump';
+import { levelUpButton } from './levelUpButton';
 import { levelGuard } from './playerTable';
 import { rulesLookup, type RulesLookup } from './rulesPackage';
 import { stampChanges, type CharChanges } from './sheet';
@@ -140,16 +140,15 @@ describe('Rahmen (levelUpRange): Stufe frei bis 20, ohne Freigabe', () => {
   it('Knopf im Kopf des Bogens nennt die nächste Stufe (nie „Stufe 20“), auch ohne Freigabe', () => {
     let e = up(up(hero(K), K, 6), K, 6);
     expect(levelUpTarget(e)).toBe(4);
-    expect(levelUpButtonTo(e, levelUpTarget(e))).toBe(4);
+    expect(levelUpButton(e, null)?.to).toBe(4);
     e = apply(e, releaseChanges(2));
-    expect(levelUpButtonTo(e, levelUpTarget(e))).toBe(4);
-    expect(levelUpButtonTo(e, null)).toBeNull();
+    expect(levelUpButton(e, null)).toMatchObject({ to: 4, text: 'Aufstieg auf Stufe 4' });
   });
 
   it('vorhandene Stufe ohne Wurf (vom Spielleiter angelegt): from = diese Stufe', () => {
     const e = apply(up(hero(K), K, 6), { [B.level(3)]: { cls: K, hp: null } });
     expect(levelUpRange(e)).toEqual({ base: 3, from: 3, max: 20 });
-    expect(levelUpButtonTo(e, levelUpTarget(e))).toBe(3);
+    expect(levelUpButton(e, null)).toMatchObject({ to: 3, text: 'TP für Stufe 3 würfeln' });
   });
 
   it('Verteilung: setAllocCount kürzt auf room, Summe nie über max', () => {

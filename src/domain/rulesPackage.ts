@@ -23,7 +23,8 @@ import { DAMAGE_TYPES, duplicateChoiceIds, isHeadVariant, reviveRuleBlockData, R
 import { normalize } from './search';
 import { equipKey, equipOptionsFromText } from './pasteEquip';
 import { playerRuleLine } from './rulesClient';
-import { cantripStepOf, germanDice, slotStepOf, SPELL_UPGRADE_HEAD } from './spellUpgrade';
+import { fixedSpell } from './spellFixes';
+import { cantripStepOf, germanDice, slotBonusOf, slotStepOf, spellShotsOf, SPELL_UPGRADE_HEAD, type SpellShots } from './spellUpgrade';
 import { srdFieldId } from './srdFormat';
 import type { StatField, Stats, StatValue } from './stats';
 import type { DocNode, Page, ShelfArea } from './types';
@@ -54,6 +55,10 @@ export interface ItemInfo {
   cost?: string;
   /** Braucht Einstimmung (Feld „Einstimmung“ beginnt mit „Ja“). */
   attunement?: boolean;
+  /** Kategorie eines magischen Gegenstands wie gedruckt – sagt, welche Grundgegenstände passen (domain/itemBase). */
+  category?: string;
+  /** Behälter mit festem Gewicht (`weight`): der Inhalt zählt nicht mit. */
+  fixedWeight?: true;
   weapon?: {
     category: WeaponCategory;
     ranged: boolean;
@@ -82,6 +87,8 @@ export interface SpellInfo {
   components?: string;
   duration?: string;
   concentration?: boolean;
+  /** Konzentration nur bis zu diesem Platzgrad, darüber keine („ab dem 5. Grad keine Konzentration“ → 4). */
+  concentrationTo?: number;
   ritual?: boolean;
   /** „Nahkampf-Zauberangriff“ / „Fernkampf-Zauberangriff“ im Text. */
   attack?: 'melee' | 'ranged';
@@ -89,13 +96,25 @@ export interface SpellInfo {
   save?: AbilityKey;
   /** Erste Würfelangabe für Schaden bzw. Heilung im Text (ohne „Verwenden von Zauberplätzen höheren Grades“). */
   effect?: SpellEffect;
-  /** Höhergrad-Absatz da, aber keine Würfel je Grad lesbar (mehr Ziele, Geschosse, Dauer …) – der Bogen weist auf den Text hin. */
+  /** Höhergrad- oder Aufwertungs-Absatz da, aber nichts daraus lesbar (mehr Ziele, Dauer …) – der Bogen weist auf den Text hin. */
   upcastNote?: true;
 }
 
+/** Weiterer Teil der Wirkung („… und 5W6 gleißenden Schaden“). Ohne `note` zur selben Zeit wie der erste Teil. */
+export interface SpellEffectPart {
+  dice: string;
+  damage?: DamageType;
+  addMod?: boolean;
+  slotStep?: number;
+  slotFrom?: number;
+  /** Eigener Wurf zu anderer Zeit oder unter anderer Bedingung („am Ende des nächsten Zugs“, „Ges-Rettungswurf“). */
+  note?: string;
+}
+
 export interface SpellEffect {
-  kind: 'damage' | 'heal';
-  /** „1W10“, „8W6“, „1W4+1“. */
+  /** 'temp' = temporäre TP. */
+  kind: 'damage' | 'heal' | 'temp';
+  /** „1W10“, „8W6“, „1W4+1“; fester Betrag „70“. */
   dice: string;
   /** Schadensart (nur bei Schaden, wenn genannt). */
   damage?: DamageType;
@@ -107,6 +126,16 @@ export interface SpellEffect {
   slotStep?: number;
   /** Grad, ab dem `slotStep` zählt („über dem N.“); fehlt = Grad des Zaubers. */
   slotFrom?: number;
+  /** Höherer Grad: fester Betrag je Grad dazu („5 zusätzliche temporäre TP“). */
+  slotBonus?: number;
+  /** Mehrere Strahlen bzw. Geschosse, jedes mit diesen Würfeln. */
+  shots?: SpellShots;
+  /** Zaubertrick mit wechselndem Würfel: Würfel ab Stufe 1, 5, 11, 17 ('' = noch keine). Geht vor `dice`. */
+  tiers?: string[];
+  /** Beschriftung statt der Schadensart („Waffenschaden“). */
+  label?: string;
+  /** Weitere Teile der Wirkung. */
+  also?: SpellEffectPart[];
 }
 
 /** Eine Seite im Verzeichnis. Kein Text (der steht im Stück `chunk`). */
@@ -311,7 +340,7 @@ export function buildRulesPackage(pages: readonly Page[], opts: { now: number; t
       const level = numberOf(statValue(stats, 'spell-level', ['Grad']));
       if (level === null) hints.push(`Zauber „${titleOf(p)}“: Grad fehlt – er erscheint in keiner Auswahl.`);
       else {
-        rp.spell = { level, classes: [...(spellClasses.get(p.id) ?? [])].sort(cmp), ...spellFacts(stats), ...spellMechanics(pageDocs(openPage(p))) };
+        rp.spell = { level, classes: [...(spellClasses.get(p.id) ?? [])].sort(cmp), ...spellFacts(stats), ...spellMechanics(pageDocs(openPage(p)), p.origin?.id ?? p.id) };
         if (!rp.spell.classes.length) hints.push(`Zauber „${titleOf(p)}“ gehört zu keiner Klasse (Zeile „Klassen: @Klasse“ auf der Seite oder eine Unterseite „Zauberliste …“ der Klasse) – er erscheint nur in Wahlen ohne Klasse.`);
       }
     } else if (p.area === 'spells' && !kids.has(p.id) && pageRules(p).length === 0) {
@@ -511,8 +540,9 @@ export function pageRules(p: Page): RulesPage['rules'] {
     if (n.type === 'wwBlock') {
       const data = reviveRuleBlockData(n.attrs?.['data']);
       if (data) {
-        const { rest, ...rule } = data.rule;
+        const { rest, gone, ...rule } = data.rule;
         void rest;
+        void gone;
         const entry: RulesPage['rules'][number] = { id: data.id, rule };
         if (heading !== '') entry.title = heading;
         out.push(entry);
@@ -724,7 +754,24 @@ function itemInfo(stats: Stats, docs: readonly DocNode[]): ItemInfo {
   const cost = textValue(statValue(stats, 'price', ['Preis', 'Kosten']));
   if (cost !== '') info.cost = cost;
   if (/^ja\b/i.test(textValue(statValue(stats, 'attunement', ['Einstimmung'])))) info.attunement = true;
+  if (info.kind === 'magic') {
+    const category = textValue(statValue(stats, 'item-category', ['Kategorie'])).trim();
+    if (category !== '') info.category = category;
+    const fixed = fixedWeightKg(docs.map(plain).join(' '));
+    if (fixed !== null) {
+      info.weight = weight ?? fixed;
+      info.fixedWeight = true;
+    }
+  }
   return info;
+}
+
+/** „wiegt unabhängig von seinem Inhalt 2,5 Kilogramm“, „ohne jemals mehr als ein Kilogramm zu wiegen“, „weighs 5 pounds, regardless of its contents“ → kg; sonst null. */
+export function fixedWeightKg(text: string): number | null {
+  const de = /wiegt unabhängig von seinem Inhalt (?:immer |stets )?(\d+(?:,\d+)?|ein(?:en)?) ?(?:Kilogramm|kg)\b/i.exec(text) ?? /ohne jemals mehr als (\d+(?:,\d+)?|ein) ?(?:Kilogramm|kg) zu wiegen/i.exec(text);
+  if (de) return /^ein/i.test(de[1]!) ? 1 : Number(de[1]!.replace(',', '.'));
+  const en = /weighs (\d+(?:\.\d+)?) (?:pounds?|lb\.?),? (?:regardless of|no matter) (?:its|the|what)/i.exec(text) ?? /never weighs more than (\d+(?:\.\d+)?) (?:pounds?|lb)/i.exec(text);
+  return en ? Number(en[1]) / 2 : null;
 }
 
 /** „0,5 kg“ → 0.5, „125 g“ → 0.125, „2 kg“ → 2; „Variiert“, leer → null. */
@@ -830,15 +877,16 @@ const DAMAGE_STEMS: readonly [string, DamageType][] = DAMAGE_TYPES.map((d) => [n
 
 function damageTypeOf(word: string): DamageType | undefined {
   const w = normalize(word);
-  return DAMAGE_STEMS.find(([stem]) => w.startsWith(stem))?.[1];
+  return DAMAGE_STEMS.find(([stem, key]) => w.startsWith(stem) || w === key)?.[1];
 }
 
 /**
  * Angriff, Rettungswurf und Wirkung eines Zaubers aus seinem Text – nur aus dem Teil vor „Verwenden von Zauberplätzen
  * höheren Grades“ bzw. „Zaubertrick-Aufwertung“; was sich nicht eindeutig lesen lässt, bleibt leer (Hinweis-Modus:
- * dann zeigt der Bogen keine Zahl, der Text gilt).
+ * dann zeigt der Bogen keine Zahl, der Text gilt). `id` = Kennung der Seite bzw. ihrer Herkunft: SRD-Zauber, die sich
+ * nicht aus dem Satzbau lesen lassen, stehen in domain/spellFixes.
  */
-export function spellMechanics(docs: readonly DocNode[]): Pick<SpellInfo, 'attack' | 'save' | 'effect' | 'upcastNote'> {
+export function spellMechanics(docs: readonly DocNode[], id = ''): Pick<SpellInfo, 'attack' | 'save' | 'effect' | 'upcastNote' | 'concentrationTo'> {
   const paras: string[] = [];
   const visit = (n: DocNode) => {
     if (n.type === 'paragraph' || n.type === 'heading') {
@@ -852,7 +900,7 @@ export function spellMechanics(docs: readonly DocNode[]): Pick<SpellInfo, 'attac
   // Englische Würfel („4d6“) lesen sich wie deutsche („4W6“).
   const main = germanDice((upgradeAt >= 0 ? paras.slice(0, upgradeAt) : paras).join(' '));
   const upgrade = upgradeAt >= 0 ? paras.slice(upgradeAt).join(' ') : '';
-  const out: Pick<SpellInfo, 'attack' | 'save' | 'effect' | 'upcastNote'> = {};
+  const out: ReturnType<typeof spellMechanics> = {};
   if (/nahkampf-zauberangriff|melee spell attack/i.test(main)) out.attack = 'melee';
   else if (/fernkampf-zauberangriff|ranged spell attack/i.test(main)) out.attack = 'ranged';
   let firstSave = Infinity;
@@ -869,15 +917,20 @@ export function spellMechanics(docs: readonly DocNode[]): Pick<SpellInfo, 'attac
   }
   const dmgDe = /(\d+W\d+(?:\s*\+\s*\d+)?)\s+([A-Za-zÄÖÜäöüß]+?)(?:schaden|en schaden|e[nr]? schaden)\b/i.exec(main) ?? /(\d+W\d+(?:\s*\+\s*\d+)?)\s+([A-Za-zÄÖÜäöüß]+)\s+schaden/i.exec(main);
   const dmgEn = DAMAGE_EN.exec(main);
-  // Nur wenn sonst nichts passt: „Feuerschaden in Höhe von 3W6 plus …“ bzw. „3W8 Schaden der gewählten Art“ (ohne Art).
-  const amount = dmgDe || dmgEn ? null : /([A-Za-zÄÖÜäöüß]+?)schaden\s+in\s+höhe\s+von\s+(\d+W\d+(?:\s*\+\s*\d+)?)(\s+plus\s+deinem\s+zauberwirken-attributsmodifikator)?/i.exec(main);
+  // Nur wenn sonst nichts passt: „Feuerschaden (psychischer Schaden) in Höhe von 3W6 plus …“ bzw. „3W8 Schaden der gewählten Art“ (ohne Art).
+  const amount = dmgDe || dmgEn ? null : /([A-Za-zÄÖÜäöüß]+?)\s?schaden\s+in\s+höhe\s+von\s+(\d+W\d+(?:\s*\+\s*\d+)?)(\s+plus\s+deinem\s+zauberwirken-attributsmodifikator)?/i.exec(main) ?? AMOUNT_EN.exec(main);
   const bare = dmgDe || dmgEn || amount ? null : /(\d+W\d+(?:\s*\+\s*\d+)?)\s+schaden\b/i.exec(main);
   const dmg = dmgDe && (!dmgEn || dmgDe.index <= dmgEn.index) ? dmgDe : dmgEn ?? amount ?? bare;
   const heal =
     /(\d+W\d+(?:\s*\+\s*\d+)?)(\s+plus\s+deinem\s+zauberwirken-attributsmodifikator)?[^.]{0,60}?trefferpunkt|trefferpunkt[^.]{0,80}?(\d+W\d+(?:\s*\+\s*\d+)?)(\s+plus\s+deinem\s+zauberwirken-attributsmodifikator)?/i.exec(main) ??
     /regains?[^.]{0,60}?hit points?[^.]{0,40}?(\d+W\d+(?:\s*\+\s*\d+)?)(\s*(?:plus|\+)\s*your\s+spellcasting\s+ability\s+modifier)?/i.exec(main);
+  const temp = dmg ? null : /(\d+W\d+(?:\s*\+\s*\d+)?)\s+(?:temporäre\s+trefferpunkte|temporary\s+hit\s+points)/i.exec(main);
   const healFirst = heal && !/trefferpunktemaximum|hit point maximum/i.test(heal[0]) && (!dmg || heal.index < dmg.index) && /zurück|erhält|wiederher|regain/i.test(main.slice(heal.index, heal.index + 200));
-  if (healFirst && heal) {
+  // Feste Heilung („das 70 Trefferpunkte zurückerhält“), nur ohne jede Würfelangabe.
+  const flat = dmg || heal || temp ? null : /\b(\d{2,3})\s+trefferpunkte\s+zurück/i.exec(main) ?? /\bregains?\s+(\d{2,3})\s+hit\s+points/i.exec(main);
+  if (temp) out.effect = { kind: 'temp', dice: temp[1]!.replace(/\s+/g, '') };
+  else if (flat) out.effect = { kind: 'heal', dice: flat[1]! };
+  else if (healFirst && heal) {
     const dice = (heal[1] ?? heal[3] ?? '').replace(/\s+/g, '');
     if (dice) out.effect = { kind: 'heal', dice, ...(heal[2] || heal[4] ? { addMod: true } : {}) };
   } else if (dmg) {
@@ -887,18 +940,68 @@ export function spellMechanics(docs: readonly DocNode[]): Pick<SpellInfo, 'attac
     out.effect = { kind: 'damage', dice, ...(type ? { damage: type } : {}), ...(dmg === amount && dmg[3] ? { addMod: true } : {}) };
     const step = cantripStepOf(upgrade, dice);
     if (step !== null) out.effect.cantripStep = step;
+    const second = dmg === dmgDe || dmg === dmgEn ? secondPart(main.slice(dmg.index + dmg[0].length), upgrade) : null;
+    if (second) out.effect.also = [second];
+    const shots = spellShotsOf(main, upgrade);
+    if (shots) out.effect.shots = shots;
   }
   // Höherer Grad: Würfel je Grad nur bei derselben Würfelart, sonst gilt der Text (Hinweis am Bogen).
   if (out.effect && out.effect.cantripStep === undefined) {
-    const slot = slotStepOf(upgrade, out.effect.dice);
+    const type = out.effect.damage;
+    const slot = slotStepOf(upgrade, out.effect.dice, (seg) => namesDamage(seg, type) ?? true);
     if (slot) {
       out.effect.slotStep = slot.step;
       out.effect.slotFrom = slot.from;
     }
+    const bonus = out.effect.kind === 'damage' ? null : slotBonusOf(upgrade);
+    if (bonus !== null) out.effect.slotBonus = bonus;
   }
-  if (upgrade !== '' && out.effect?.slotStep === undefined && out.effect?.cantripStep === undefined && !/^(?:zaubertrick-aufwertung|cantrip upgrade)/i.test(upgrade)) out.upcastNote = true;
+  const fix = id === '' ? null : fixedSpell(id, paras.join(' '));
+  if (fix) {
+    if (fix.save === null) delete out.save;
+    else if (fix.save) out.save = fix.save;
+    if (fix.effect === null) delete out.effect;
+    else if (fix.effect) out.effect = structuredClone(fix.effect);
+    if (fix.concentrationTo !== undefined) out.concentrationTo = fix.concentrationTo;
+  }
+  if (upgrade !== '' && !spellScales(out.effect)) out.upcastNote = true;
   return out;
 }
+
+/** Wächst die Wirkung lesbar mit Grad bzw. Stufe? */
+function spellScales(e: SpellEffect | undefined): boolean {
+  return e !== undefined && (e.cantripStep !== undefined || e.slotStep !== undefined || e.slotBonus !== undefined || e.shots !== undefined || e.tiers !== undefined || (e.also ?? []).some((x) => x.slotStep !== undefined));
+}
+
+/** Nennt ein Satz diese Schadensart? null = er nennt gar keine („der Schaden“). */
+function namesDamage(sentence: string, type: DamageType | undefined): boolean | null {
+  const words = normalize(sentence).split(/[^a-z]+/);
+  const named = DAMAGE_TYPES.filter((d) => words.some((w) => w.startsWith(normalize(d.label)) || w === d.key));
+  return named.length === 0 ? null : named.some((d) => d.key === type);
+}
+
+/**
+ * Der zweite Teil gleich hinter dem ersten: „… und 5W6 gleißenden Schaden“ (derselbe Wurf) bzw. „… sowie 2W4
+ * Säureschaden am Ende seines nächsten Zugs“ (später, eigener Wurf).
+ */
+function secondPart(rest: string, upgrade: string): SpellEffectPart | null {
+  const m = /^\s*(?:und|sowie|and|plus)\s+(?:(?:weitere|zusätzliche|another|an additional)\s+)?(\d+W\d+(?:\s*\+\s*\d+)?)\s+([A-Za-zÄÖÜäöüß]+?)\s?(?:schaden|damage)\b(\s+(?:am\s+Ende|at\s+the\s+end))?/i.exec(rest);
+  if (!m) return null;
+  const type = damageTypeOf(m[2]!) ?? DAMAGE_TYPES.find((d) => d.key === m[2]!.toLowerCase())?.key;
+  if (!type) return null;
+  const later = m[3] !== undefined;
+  const out: SpellEffectPart = { dice: m[1]!.replace(/\s+/g, ''), damage: type };
+  if (later) out.note = 'am Ende des nächsten Zugs';
+  const slot = slotStepOf(upgrade, out.dice, (seg) => (later ? /später|both|beide|jede/i.test(seg) : namesDamage(seg, type) === true));
+  if (slot) {
+    out.slotStep = slot.step;
+    out.slotFrom = slot.from;
+  }
+  return out;
+}
+
+/** „Force damage equal to 1d8 plus your spellcasting ability modifier“. */
+const AMOUNT_EN = new RegExp(String.raw`\b(${DAMAGE_TYPES.map((d) => d.key).join('|')})\s+damage\s+equal\s+to\s+(\d+W\d+(?:\s*\+\s*\d+)?)(\s+plus\s+your\s+spellcasting\s+ability\s+modifier)?`, 'i');
 
 /** Englische Schadensangabe („taking 4d6 Fire damage“, nach germanDice: „4W6 Fire damage“). */
 const DAMAGE_EN = new RegExp(String.raw`(\d+W\d+(?:\s*\+\s*\d+)?)\s+(${DAMAGE_TYPES.map((d) => d.key).join('|')})\s+damage\b`, 'i');

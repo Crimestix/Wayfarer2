@@ -282,6 +282,9 @@ export function isToken(value: string | null | undefined, min = 6, max = 64): va
   return typeof value === 'string' && value.length >= min && value.length <= max && /^[A-Za-z0-9_-]+$/.test(value);
 }
 
+/** Geheimnis eines Beitritts (`versuch`): lang genug, dass es niemand errät – der Dienst leitet den Schlüssel daraus ab. */
+export const isJoinAttempt = (value: string | null | undefined): value is string => isToken(value, 32, 64);
+
 /** Prüfsumme eines Bildes (SHA-256, klein geschrieben, hexadezimal). */
 export function isImageHash(value: string | null | undefined): value is string {
   return typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);

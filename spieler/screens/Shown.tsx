@@ -27,7 +27,7 @@ function Picture({ invite, item, onClose }: { invite: PlayerInvite; item: ShownI
   );
 }
 
-export function Shown({ invite, shown, past }: { invite: PlayerInvite; shown: ShownItem | null; past: ShownItem[] }) {
+export function Shown({ invite, shown, past, offline }: { invite: PlayerInvite; shown: ShownItem | null; past: ShownItem[]; offline?: boolean }) {
   const [looking, setLooking] = useState<ShownItem | null>(null);
   const lastShown = useRef<string | null>(null);
 
@@ -46,7 +46,7 @@ export function Shown({ invite, shown, past }: { invite: PlayerInvite; shown: Sh
         ) : shown ? (
           <Picture invite={invite} item={shown} />
         ) : (
-          <p className="quiet">Gerade wird nichts gezeigt.</p>
+          <p className="quiet">{offline ? 'Ohne Verbindung zum Tisch. Was der Spielleiter zeigt, erscheint hier, sobald sie wieder steht.' : 'Gerade wird nichts gezeigt.'}</p>
         )}
       </section>
       {others.length > 0 && (

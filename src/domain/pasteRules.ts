@@ -14,23 +14,24 @@ import { looseSpellLevel } from './pastePlain';
 import { SPELL_UPGRADE_HEAD } from './spellUpgrade';
 import { slotGradeOfName } from './multiclass';
 import { blockSources } from './blocks';
+import { reviveLevels } from './levels';
+import { damageEffectsOf, type DamageReaders } from './pasteDamage';
 import { PROF_OR_EXPERTISE, rollEffectsOf } from './pasteRolls';
 import { columnRefs, parseSaveDc, pastedColumn, resolveColumn, type KnownColumn } from './pasteValues';
 import { CHOICE_PLACEHOLDER, foreignPoolOf, gainEffect, parseGain, type GainFound } from './pasteGain';
-import { convertTable, DESCRIBED_BELOW, labelCost, parseOnInitiative, parseOptionCost, parsePoolRestore, parsePoolToSlot, parseRefill, parseSlotRecovery, refillEffect } from './pasteResources';
+import { convertTable, DESCRIBED_BELOW, foreignCostOf, labelCost, parseOnInitiative, parseOptionCost, parsePoolRestore, parsePoolToSlot, parseRefill, parseSlotRecovery, poolIdOf, refillEffect, type OwnPool } from './pasteResources';
 import { effectText } from './ruleForm';
 import { equipOptionsFromText } from './pasteEquip';
 import { itemBaseOf, itemEffectsFromText, itemNeedsOf, itemRule, telepathyMetersOf, type ItemSentence } from './itemText';
 import {
-  CONDITION_TYPES, DAMAGE_TYPES, EFFECT_NAMES, emptyRule, LANGUAGES, TOOLS,
-  type AbilityKey, type Activation, type ArmorKey, type BackgroundRule, type Choice, type ChoiceOption, type ClassRule, type ConditionKey, type DamageType, type Effect, type HealSpec,
+  CONDITION_TYPES, DAMAGE_TYPES, EFFECT_NAMES, emptyRule, LANGUAGES, reviveRuleBlockData, TOOLS,
+  type AbilityKey, type Activation, type ArmorKey, type BackgroundRule, type Choice, type ChoiceOption, type ClassRule, type ConditionKey, type DamageType, type Effect, type HealSpec, type PoolCost,
   type FeatCategory, type FeatRule, type FeatureRule, type RestKind, type RuleBlock, type SenseKey, type SizeKey, type SpeciesRule,
-  type SpeedMode, type SubclassRule, type UsesCount, type WeaponCategory,
+  type SpeedMode, type SubclassRule, type CountScale, type UsesCount, type WeaponCategory,
 } from './ruleBlocks';
 import type {
   Confidence, InferredField, InferredPart, InferredRule, PasteBlock, PasteEntry, PasteHint, PasteInference, PasteInline, PasteLang,
-  PastePart, PasteSpellExtra, PasteValue, PasteValueKey,
-} from './pasteTypes';
+  PastePart, PasteSpellExtra, PasteValue, PasteValueKey, Outdated } from './pasteTypes';
 import type { Page, ShelfArea } from './types';
 
 // ---------------------------------------------------------------- Text
@@ -400,9 +401,10 @@ function consumedBy(hs: readonly Header[]): number[] {
  * Nutzungen aus einem Satz: „once per Long Rest“ → {count: 1, rest: 'long'}; „a number of times equal to your
  * Proficiency Bonus … Long Rest“ → {count: {pb: true}, rest: 'long'}; „equal to your Wisdom modifier (minimum of
  * once)“ → {count: {ability: 'wis'}}; „Short or Long Rest“ → rest 'short'; „einmal pro Langer Rast“, „Anzahl gleich
- * deinem Übungsbonus“, „Kurze oder Lange Rast“ ebenso. null = kein Muster.
+ * deinem Übungsbonus“, „Kurze oder Lange Rast“ ebenso. null = kein Muster. `duration`: der Satz nennt nur „… bis zur
+ * nächsten Rast“ – das ist fast immer die Wirkungsdauer; Merkmale (partRule) zählen das nicht als Nutzung.
  */
-export function parseUses(sentence: string, lang: PasteLang): { count: UsesCount; rest: RestKind; sure: Confidence; quote: string } | null {
+export function parseUses(sentence: string, lang: PasteLang): { count: UsesCount; rest: RestKind; sure: Confidence; quote: string; duration?: true; was?: UsesCount } | null {
   const s = sentence.replace(/\s+/g, ' ').trim();
   const t = s.toLocaleLowerCase('de');
   const quote = quoteOf(s);
@@ -428,16 +430,27 @@ export function parseUses(sentence: string, lang: PasteLang): { count: UsesCount
   if (rest === null) return null;
   // Anzahl
   let count: UsesCount | null = null;
-  const abilityWord = /(strength|dexterity|constitution|intelligence|wisdom|charisma) modifier/.exec(t)
-    ?? /(stärke|geschicklichkeits?|konstitutions?|intelligenz|weisheits?|charisma)[-\s]?modifikator/.exec(t);
-  if (/proficiency bonus/.test(t) && /(number of times|times equal|equal to your proficiency bonus|uses? equal)/.test(t)) count = { pb: true };
-  else if (/übungsbonus/.test(t) && /(so oft|anzahl|häufigkeit|entspricht|gleich|in höhe)/.test(t)) count = { pb: true };
-  else if (abilityWord?.[1] && /(number of times|equal to|so oft|anzahl|häufigkeit|entspricht|gleich|in höhe|minimum of once|mindestens einmal)/.test(t)) {
-    const a = abilityOf(abilityWord[1].replace(/s$/, '').replace(/-$/, ''));
-    if (a) count = { ability: a };
+  let vague = false;
+  // Der Ausdruck, der die Anzahl nennt; Vielfaches und Zuschlag gelten nur, wenn sie direkt an ihm stehen („zweimal dein
+  // Übungsbonus“, „1 + Weisheitsmodifikator“) – nicht die eines anderen Satzteils („half your Speed“).
+  const exprs = countExprs(t);
+  const exact = exprs.find((e) => e.exact && !e.joined);
+  const ability = exprs.find((e) => 'ability' in e.of && !e.measure);
+  if (exact) count = exact.of;
+  else if (/proficiency bonus/.test(t) && /(number of times|times equal|equal to your proficiency bonus|uses? equal)/.test(t) && exprs.some((e) => 'pb' in e.of && !e.measure)) count = { pb: true };
+  else if (/übungsbonus/.test(t) && /(so oft|anzahl|häufigkeit|entspricht|gleich|in höhe)/.test(t) && exprs.some((e) => 'pb' in e.of && !e.measure)) count = { pb: true };
+  else if (ability && /(number of times|equal to|so oft|anzahl|häufigkeit|entspricht|gleich|in höhe|minimum of once|mindestens einmal)/.test(t)) count = ability.of;
+  const plain = count;
+  // „a number of these dice equal to twice your Proficiency Bonus“: nur mit Vielfachem oder Zuschlag als Anzahl gelesen.
+  const scaled = count === null ? exprs.find((e) => e.by && e.dice && !e.measure) : (exact ?? exprOf(exprs, count, t));
+  if (count === null && scaled) count = scaled.of;
+  if (count !== null && scaled) {
+    if (scaled.by) count = { ...scaled.of, ...scaled.by };
+    // Zwei Werte zusammen oder aufgerundet kann der Baustein nicht rechnen.
+    vague = scaled.joined || (scaled.by?.times === 0.5 && /round(?:ed)? up|aufgerundet/.test(t));
   }
   if (count === null) {
-    const n = /\b(once|twice|three times|four times|five times|(\d+) times)\b/.exec(t) ?? /\b(einmal|zweimal|dreimal|viermal|fünfmal|(\d+)[- ]?mal)\b/.exec(t);
+    const n = /\b(once|twice|three times|four times|five times|(\d+) times)\b(?! your\b)/.exec(t) ?? /\b(einmal|zweimal|dreimal|viermal|fünfmal|(\d+)[- ]?mal)\b(?! (?:dein|den |dem ))/.exec(t);
     if (n?.[2]) count = Number(n[2]);
     else if (n?.[1]) count = parseNumberWord(n[1].replace(/ times$/, '')) ?? 1;
   }
@@ -453,11 +466,80 @@ export function parseUses(sentence: string, lang: PasteLang): { count: UsesCount
       return null;
     } else if (/\buntil (?:you finish|the next)\b|\bbis du (?:eine|deine)[^.]*rast beendest|\bbis zum nächsten (?:morgengrauen|sonnenaufgang)/.test(t)) {
       // Nur „… bis zur Rast“: vermutlich einmal – unsicher.
-      return { count: 1, rest, sure: 'unsure', quote };
+      return { count: 1, rest, sure: 'unsure', quote, duration: true };
     }
   }
   if (count === null) return null;
-  return { count, rest, sure: loose ? 'unsure' : 'sure', quote };
+  const was: UsesCount | null = !scaled?.by || (scaled.word === null && plain === null) ? null : plain ?? scaled.word;
+  return { count, rest, sure: loose || vague ? 'unsure' : 'sure', quote, ...(was !== null && was !== count ? { was } : {}) };
+}
+
+/** Vielfache vor einem Wert: [Wort, Faktor, was frühere Fassungen als Anzahl lasen]. */
+const TIMES: readonly [RegExp, number, number | null][] = [
+  [/^(?:twice|two times|double|zweimal|doppelte|zweifache)/, 2, 2],
+  [/^(?:three times|triple|dreimal|dreifache)/, 3, 3],
+  [/^four times/, 4, 4],
+  [/^five times/, 5, 5],
+  [/^(?:half|halbe|hälfte)/, 0.5, null],
+];
+
+/** Übungsbonus oder Attributsmodifikator im Satz, mit dem, was direkt daran steht. */
+interface CountExpr {
+  of: { pb: true } | { ability: AbilityKey };
+  at: number;
+  /** Vielfaches und Zuschlag direkt am Wert. */
+  by: CountScale | null;
+  /** Vielfaches, wie frühere Fassungen es als Anzahl lasen. */
+  word: number | null;
+  /** „a number of times equal to …“, „so oft …, wie …“: sicher die Anzahl. */
+  exact: boolean;
+  /** „a number of these dice equal to …“, „Die Anzahl entspricht …“. */
+  dice: boolean;
+  /** „damage equal to …“, „Trefferpunkte in Höhe …“: eine andere Größe, nie die Anzahl. */
+  measure: boolean;
+  /** Mit einem zweiten Wert zusammengezählt („Proficiency Bonus plus your Wisdom modifier“). */
+  joined: boolean;
+}
+
+const COUNT_STAT = String.raw`(?:proficiency bonus|(?:strength|dexterity|constitution|intelligence|wisdom|charisma) modifier|übungsbonus|(?:stärke|geschicklichkeits?|konstitutions?|intelligenz|weisheits?|charisma)[-\s]?modifikator)`;
+const COUNT_NUM = String.raw`(\d+|one|two|three|four|five|eins?|zwei|drei|vier|fünf)`;
+const COUNT_TIMES = String.raw`((?:two|three|four|five) times|twice|double|triple|half|zweimal|dreimal|(?:doppelte|zweifache|dreifache|halbe)[nmrs]?|hälfte)`;
+const YOUR = String.raw`(?:(?:your|the|dein(?:e[nmrs]?)?|de[rmns]|das|die) )`;
+const COUNT_EXPR = new RegExp(String.raw`(?<![\p{L}\d.,+-])(?:${COUNT_NUM} (?:plus|\+) )?${YOUR}?(?:${COUNT_TIMES} (?:of )?)?${YOUR}?(${COUNT_STAT})s?(?![\p{L}])(?: ?(?:plus|\+) ?${COUNT_NUM}(?![\p{L}\d]))?`, 'gu');
+const EXACT_BEFORE = /\b(?:number of times|times|uses?)(?: is| that is)? (?:equal to|equals?) $|\bso oft\b[^.;]*?,? wie (?:es )?$|\b(?:häufigkeit|anzahl)(?: der (?:anwendungen|nutzungen|einsätze))? (?:entspricht|ist gleich|gleich|in höhe(?: von)?) $/;
+const DICE_BEFORE = /\bnumber of [^.;,]*?(?:equal to|equals?) $|\banzahl [^.;,]*?(?:entspricht|gleich|in höhe(?: von)?|von) $/;
+const MEASURE_BEFORE = /(?:\b(?:damage|hit points?|speed|feet|distance|bonus|penalty|healing|abzug|heilung)|(?:schaden|schadens|trefferpunkten?|bewegungsrate|metern?))(?: \([^)]*\))?(?: (?:to|on|auf) [^.;,]{1,40}?)? (?:(?:is|that is|which is|ist) )?(?:equal to|equals?|of|gleich|entspricht|in höhe(?: von)?|von) $|\bnumber of [^.;,]*?\b(?:feet|creatures|targets|allies|rounds|minutes|hours)\b[^.;,]*? (?:equal to|equals?) $|\banzahl (?:von |der |an )?(?:\p{L}+ )?(?:kreaturen|zielen?|verbündeten?|runden|minuten|stunden|metern?) [^.;,]*?$/u;
+const PLUS_AFTER = new RegExp(String.raw`^ ?(?:plus|and|und|\+) ?${YOUR}?(?:${COUNT_TIMES} )?${YOUR}?${COUNT_STAT}`, 'u');
+const PLUS_BEFORE = new RegExp(String.raw`${COUNT_STAT}s? ?(?:plus|and|und|\+) ?$`, 'u');
+
+/** Alle Werte des Satzes (`t` klein geschrieben), aus denen eine Anzahl werden kann. */
+function countExprs(t: string): CountExpr[] {
+  return [...t.matchAll(COUNT_EXPR)].flatMap((m): CountExpr[] => {
+    const stat = m[3]!;
+    const key = /bonus$/.test(stat) ? null : abilityOf(stat.replace(/[-\s]?(?:modifier|modifikator)$/, '').replace(/s$/, ''));
+    if (!key && !/bonus$/.test(stat)) return [];
+    const times = m[2] ? TIMES.find(([re]) => re.test(m[2]!)) : undefined;
+    const num = m[1] ?? m[4];
+    const plus = num ? parseNumberWord(num) : null;
+    const before = t.slice(0, m.index);
+    return [{
+      of: key ? { ability: key } : { pb: true },
+      at: m.index,
+      by: times || plus ? { ...(times ? { times: times[1] } : {}), ...(plus ? { plus } : {}) } : null,
+      word: times?.[2] ?? null,
+      exact: EXACT_BEFORE.test(before),
+      dice: DICE_BEFORE.test(before),
+      measure: MEASURE_BEFORE.test(before),
+      joined: PLUS_AFTER.test(t.slice(m.index + m[0].length)) || PLUS_BEFORE.test(before),
+    }];
+  });
+}
+
+/** Der Ausdruck zur gelesenen Anzahl: der erste seiner Art hinter „number of times“, „so oft“, „Anzahl“, sonst der erste. */
+function exprOf(exprs: readonly CountExpr[], count: UsesCount, t: string): CountExpr | undefined {
+  const same = exprs.filter((e) => !e.measure && JSON.stringify(e.of) === JSON.stringify(count));
+  const cue = t.search(/number of times|times equal|uses? equal|so oft|häufigkeit|anzahl/);
+  return same.find((e) => e.at > cue) ?? same[0];
 }
 
 /** Gefundene Heilwirkung eines Merkmals (parseHeal); `count`/`rest` = Größe und Rast des Vorrats, wenn genannt. */
@@ -564,6 +646,14 @@ function conditionOf(raw: string): ConditionKey | null {
   return CONDITION_TYPES.find((c) => c.key === k || c.label.toLocaleLowerCase('de') === k)?.key ?? null;
 }
 
+/** Leser für pasteDamage in der Sprache des Eintrags. */
+const damageReaders = (lang: PasteLang): DamageReaders => ({
+  damageIn: (t) => (damageIn(t, lang).length ? damageIn(t, lang) : damageIn(t, lang === 'de' ? 'en' : 'de')),
+  abilitiesIn,
+  conditionsIn: (t) => splitList(t).flatMap((x) => CONDITION_TYPES.find((c) => c.key === conditionOf(x))?.label ?? []),
+  schoolName,
+});
+
 /** Aktionsart: „As a Bonus Action“ / „als Bonusaktion“ → 'bonus'; „Reaction“/„Reaktion“ → 'reaction'; „Magic action“/„als Aktion“ → 'action'. */
 export function parseActivation(sentence: string, lang: PasteLang): { activation: Activation; sure: Confidence; quote: string } | null {
   const s = sentence.replace(/\s+/g, ' ').trim();
@@ -601,6 +691,10 @@ interface Found {
   hint?: PasteHint;
   /** Werkzeugwahl „aus der Tabelle X“ (featHead schränkt auf deren Werkzeuge ein). */
   table?: string;
+  /** Satzmuster, das frühere Fassungen nicht lasen – das Nachbessern darf es an alten Seiten ergänzen. */
+  recent?: true;
+  /** So schrieb eine frühere Fassung diese Wirkung (falsch) – das Nachbessern nimmt sie zurück. */
+  was?: Effect;
 }
 
 const ARMOR_WORDS: [RegExp, ArmorKey][] = [
@@ -628,6 +722,14 @@ const COUNT_WORD = String.raw`(one|two|three|four|a|an|ein(?:e|er|en)?|zwei|drei
 const ARTISAN_TOOLS = TOOLS.slice(0, TOOLS.findIndex((t) => t.key === 'woodcarvers-tools') + 1).map((t) => t.key);
 const familyOf = (prefix: string): string[] => TOOLS.filter((t) => t.key.startsWith(prefix)).map((t) => t.key);
 
+/** Werkzeuge der genannten Art („one kind of Musical Instrument“, „Handwerkerwerkzeug“); leer = keine Art genannt. */
+export function toolFamilyOf(text: string): string[] {
+  if (/spielset|gaming set/i.test(text)) return familyOf('gaming-set-');
+  if (/musikinstrument|musical instrument/i.test(text)) return familyOf('musical-instrument');
+  if (/artisan[’']?s[’']? tools?|handwerk(?:er|s)?(?:werk)?zeug/i.test(text)) return [...ARTISAN_TOOLS];
+  return [];
+}
+
 /**
  * Werkzeugwahl aus dem Rest eines „proficiency with …“-Satzes: „three different Artisan’s Tools of your choice (from
  * the X table)“, „two Musical Instruments of your choice“, „drei verschiedenen Handwerkerwerkzeugen deiner Wahl“.
@@ -646,8 +748,35 @@ function toolChoiceOf(clause: string): { count: number; only: string[]; table?: 
   return out;
 }
 
+/** Resistenz eines Ziels, die übergangen wird („ignores Resistance …“, „übergeht Resistenz …“). */
+const IGNORES = /\b(?:ignor\p{L}*|bypass\p{L}*|übergeh\p{L}*|umgeh\p{L}*)\b[^.;,]*$/iu;
+const IGNORED_AFTER = /^[^.;,]*\b(?:ignorier\p{L}*|übergeh\p{L}*|umgeh\p{L}*)\b/iu;
+
+/** Erster Treffer, der die eigene Resistenz meint; null = keiner (oder nur übergangene). */
+function ownResistance(re: RegExp, s: string): RegExpExecArray | null {
+  for (const m of s.matchAll(re)) if (!IGNORES.test(s.slice(0, m.index)) && !IGNORED_AFTER.test(s.slice(m.index + m[0].length))) return m;
+  return null;
+}
+
+/** Werkzeuge, auf die sich „… and you have proficiency with them“ im selben Satz bezieht (nur bekannte Namen). */
+function toolsBefore(s: string, at: number): string[] {
+  const names = splitList(s.slice(0, at)).map((x) => toolOf(x.replace(/^.*?\b(?:gain|have|get|receive|erhältst|bekommst|hast)\s+(?:du\s+)?/i, '')));
+  return [...new Set(names.filter((x) => x.known).map((x) => x.id))];
+}
+
+/** Was die Figur selbst trägt; sagt der Satz es nur über Verbündete, gehört es nicht auf ihren Bogen. */
+const SELF_TYPES = new Set<Effect['t']>(['resist', 'conditionImmune', 'acBonus', 'acBonusUnarmored', 'speed', 'speedEqual', 'sense', 'senseAdd', 'saveBonus', 'saveBonusAbility', 'checkBonus', 'advantage', 'initiative', 'prof']);
+const ALLIES_SUBJECT = /^(?:[^,.]*,\s+)?(?:(?:each|every|any|all|your|an|one|other|chosen|friendly|jede[rs]?|alle|deine|ein|andere|befreundete)\s+)*(?:ally|allies|companions?|friendly creatures?|verbündete[rn]?|gefährten?|befreundete kreaturen?)(?![\p{L}])/iu;
+/** Meint der Satz nur Verbündete („Allies within 10 feet of you have …“), nicht auch die Figur selbst? */
+const forAllies = (s: string): boolean => ALLIES_SUBJECT.test(s) && !/(?<!\b(?:of|to|near|with) )\byou (?:and|also|gain|have|get)\b|\band you\b|(?<![\p{L}])(?:du und|und du|(?:erhältst|hast|bekommst) (?:auch )?du)(?![\p{L}])/iu.test(s);
+
 /** Alle erkannten Wirkungen eines Satzes (Reihenfolge des Textes; Nutzungen und Aktionsart macht der Aufrufer). */
 function effectsOfSentence(s: string, lang: PasteLang, next?: string): Found[] {
+  const all = readSentence(s, lang, next);
+  return forAllies(s) ? all.filter((f) => !f.effect || !SELF_TYPES.has(f.effect.t)) : all;
+}
+
+function readSentence(s: string, lang: PasteLang, next?: string): Found[] {
   const out: Found[] = [];
   const quote = quoteOf(s);
   const t = s.toLocaleLowerCase('de');
@@ -665,10 +794,10 @@ function effectsOfSentence(s: string, lang: PasteLang, next?: string): Found[] {
     const abil = abilitiesIn(skillClause);
     if (abil.length) add({ effect: { t: 'prof', what: 'save', ids: abil }, label: 'Übung (Rettungswurf)', sure: 'sure' });
   } else if (skillClause !== null) {
-    const choose = /(?:of your choice|choose|deiner wahl|wähle|einer der|one of the following|einer fertigkeit|zwei fertigkeiten)/i.test(s) ? true : false;
+    const choose = /(?:of your choice|choose|deiner wahl|wähle|einer der|one of the following|einer fertigkeit|zwei fertigkeiten|(?:two|three|four|zwei|drei|vier) (?:of the|der) (?:following|folgenden))/i.test(s) ? true : false;
     const skills = skillsIn(skillClause);
     if (choose) {
-      const n = new RegExp(String.raw`\b${COUNT_WORD}\b(?: (?:skills?|of the following skills|fertigkeit(?:en)?|der fertigkeiten))`, 'i').exec(s)
+      const n = new RegExp(String.raw`\b${COUNT_WORD}\b(?: (?:skills?|of the following skills|fertigkeit(?:en)?|der (?:folgenden )?fertigkeiten))`, 'i').exec(s)
         ?? /\bin (einer|zwei|drei) (?:der )?fertigkeit/i.exec(s);
       const count = n?.[1] ? parseNumberWord(n[1]) ?? 1 : 1;
       const from: Choice['from'] = skills.length ? { from: 'skills', only: skills } : { from: 'skills' };
@@ -706,6 +835,20 @@ function effectsOfSentence(s: string, lang: PasteLang, next?: string): Found[] {
       if (ids.length) add({ effect: { t: 'prof', what: 'tool', ids }, label: 'Übung (Werkzeug)', sure: tools.every((x) => x.known) ? 'sure' : 'unsure' });
     }
   }
+  const withThem = /\b(?:have|gain) proficiency with (?:them|both|it)\b|\b(?:hast|bist) (?:du )?(?:mit ihnen|damit|mit beiden) (?:geübt|Übung)\b/i.exec(s);
+  if (withThem) {
+    const ids = toolsBefore(s, withThem.index);
+    if (ids.length) add({ effect: { t: 'prof', what: 'tool', ids }, label: 'Übung (Werkzeug)', sure: 'sure', recent: true });
+  }
+  // „You gain Expertise with X and Y“ (Werkzeuge): Übung, dazu ein Hinweis – Expertise kennt der Baustein nur für Fertigkeiten.
+  const toolExp = /\b(?:have|gain) Expertise with ([^.;]+?)(?:,? and you[’']?\w*\b.*)?$/i.exec(s.replace(/[.]$/, ''));
+  if (toolExp?.[1]) {
+    const tools = splitList(toolExp[1]).map(toolOf);
+    if (tools.length && tools.every((x) => x.known)) {
+      add({ effect: { t: 'prof', what: 'tool', ids: tools.map((x) => x.id) }, label: 'Übung (Werkzeug)', sure: 'sure', recent: true });
+      add({ effect: { t: 'note', text: `Expertise (doppelter Übungsbonus) mit: ${tools.map((x) => TOOLS.find((y) => y.key === x.id)?.label ?? x.id).join(', ')}.` }, label: 'Expertise (Hinweis)', sure: 'sure', recent: true });
+    }
+  }
   // Sprachen: mit „speak, read, and write“ / „sprechen, lesen und schreiben“ auch eigene Sprachen, sonst nur bekannte.
   const explicitEn = /\bspeak, read,? and write (?:the )?([A-Z][\w'’ -]*?(?:,? (?:and|or) [A-Z][\w'’-]*)?)(?=[.;,]| languages?\b|$)/.exec(s);
   const explicitDe = /(?:^|\s)([A-ZÄÖÜ][\wäöüß-]+(?:,? (?:und|oder) [A-ZÄÖÜ][\wäöüß-]+)?) (?:sprechen, lesen und schreiben|lesen, sprechen und schreiben)/.exec(s);
@@ -741,8 +884,9 @@ function effectsOfSentence(s: string, lang: PasteLang, next?: string): Found[] {
     add({ choice: { idBase: 'resistance', label: 'Resistenz', count: 1, from: { from: 'list', options } }, label: 'Resistenz zur Wahl', sure: 'sure' });
   }
   // Resistenz / Immunität
-  const resEn = except || resPick ? null : /\bResistance to (.+?) damage\b/i.exec(s) ?? /\bresistant to (.+?) damage\b/i.exec(s);
-  const resDe = except || resPick ? null : /\bResistenz gegen (.+?schaden)\b/i.exec(s) ?? /\bgegen (.+?schaden|alle schadensarten[^.]*?) resistent\b/i.exec(s);
+  // „ignores Resistance to Poison damage“ / „ignoriert Resistenz gegen Giftschaden“ meint das Ziel, nicht die Figur.
+  const resEn = except || resPick ? null : ownResistance(/\bResistance to (.+?) damage\b/gi, s) ?? /\bresistant to (.+?) damage\b/i.exec(s);
+  const resDe = except || resPick ? null : ownResistance(/\bResistenz gegen (.+?schaden)\b/gi, s) ?? /\bgegen (.+?schaden|alle schadensarten[^.]*?) resistent\b/i.exec(s);
   const resClause = (lang === 'en' ? resEn?.[1] : (resDe?.[1] ?? resEn?.[1])) ?? null;
   if (resClause !== null) {
     const damage = damageIn(resClause, /schaden|resistent/i.test(resClause) || lang === 'de' ? 'de' : 'en');
@@ -781,8 +925,17 @@ function effectsOfSentence(s: string, lang: PasteLang, next?: string): Found[] {
     const m = re.exec(s);
     if (!m) continue;
     const after = s.slice(m.index, m.index + 90);
-    // „Reichweite deiner Dunkelsicht erhöht sich“ ist eine Erhöhung – das fasst der Baustein nicht.
-    if (/increases? by|erhöht sich um|steigt um/i.test(after) || !/(range|reichweite|radius|out to|within|von \d|of \d|\d+ (?:feet|ft|meter|metern))/i.test(after)) continue;
+    // „… gains Darkvision … or increases the range of its Darkvision by 60 feet“: zusätzlich der Zuwachs.
+    const grow = /\bor increases? the range of (?:its|your) \w+ (by .+)$/i.exec(s);
+    const plus = grow ? lengthIn(grow[1]!) : null;
+    if (plus) add({ effect: { t: 'senseAdd', sense, meters: plus.meters }, label: 'Sinn', sure: 'sure' });
+    // „Hast du schon Dunkelsicht, erhöht sich ihre Reichweite um …“: Zuwachs zum Sinn aus anderer Quelle.
+    if (/increases? by|erhöht sich(?: \p{L}+)* um|steigt(?: \p{L}+)* um/iu.test(after)) {
+      const more = lengthIn(after);
+      if (more) add({ effect: { t: 'senseAdd', sense, meters: more.meters }, label: 'Sinn', sure: 'sure' });
+      continue;
+    }
+    if (!/(range|reichweite|radius|out to|within|von \d|of \d|\d+ (?:feet|ft|meter|metern))/i.test(after)) continue;
     const len = lengthIn(after);
     if (len) add({ effect: { t: 'sense', sense, meters: len.meters }, label: 'Sinn', sure: 'sure' });
   }
@@ -925,9 +1078,16 @@ function effectsOfSentence(s: string, lang: PasteLang, next?: string): Found[] {
   // Bonus auf die RK
   const acb = /\bBonus von \+(\d+) auf (?:die|deine) Rüstungsklasse|\+(\d+) bonus to (?:your )?(?:Armor Class|AC)\b/i.exec(s);
   if (acb) {
-    const e: Effect = { t: 'acBonus', amount: Number(acb[1] ?? acb[2]) };
-    if (/\b(?:Rüstung trägst|wearing (?:light, medium, or heavy )?armor)\b/i.test(s) && e.t === 'acBonus') e.armored = true;
-    add({ effect: e, label: 'RK-Bonus', sure: 'sure' });
+    const amount = Number(acb[1] ?? acb[2]);
+    const e: Extract<Effect, { t: 'acBonus' }> = { t: 'acBonus', amount };
+    const wearing = /\b(?:Rüstung trägst|wearing (?:light, medium, or heavy )?armor)\b/i.test(s);
+    // „Solange du keine schwere Rüstung trägst“: gilt auch ohne Rüstung – früher als „mit Rüstung“ gelesen.
+    const notHeavy = NOT_HEAVY.test(s);
+    if (wearing && !notHeavy) e.armored = true;
+    // „While you aren’t wearing any armor“ / „ohne Rüstung“: nur ohne Körperrüstung; ein Schild stört nur, wenn er genannt ist.
+    if (NO_ARMOR.test(s)) add({ effect: { t: 'acBonusUnarmored', amount, ...(/\bshield\b|\bschild/i.test(s) ? {} : { shieldOk: true as const }) }, label: 'RK-Bonus ohne Rüstung', sure: 'sure', recent: true, was: e });
+    else if (notHeavy) add({ effect: e, label: 'RK-Bonus', sure: 'unsure', hint: { code: 'field-unsure', text: 'Der RK-Bonus gilt nicht in schwerer Rüstung – eingetragen ist er ohne diese Bedingung, bitte prüfen.' }, ...(wearing ? { was: { ...e, armored: true as const } } : {}) });
+    else add({ effect: e, label: 'RK-Bonus', sure: 'sure' });
   }
 
   // RK ohne Rüstung
@@ -1000,6 +1160,13 @@ function effectsOfSentence(s: string, lang: PasteLang, next?: string): Found[] {
   return out;
 }
 
+/** „aren’t wearing (any) armor“, „ohne Rüstung“, „keine Rüstung trägst“. */
+const NO_ARMOR = /\b(?:aren[’']t|are not|not|isn[’']t|without) wearing (?:any )?armor\b|\bwearing no armor\b|\bohne (?:eine )?Rüstung\b|\bkeine Rüstung (?:trägst|angelegt)/i;
+/** „keine schwere Rüstung“, „aren’t wearing Heavy armor“. */
+const NOT_HEAVY = /\b(?:keine|ohne) schwere(?:r|n)? Rüstung\b|\b(?:aren[’']t|are not|not|isn[’']t|without) wearing (?:any )?heavy armor\b|\bwearing no heavy armor\b/i;
+/** Das Merkmal gilt laut Einleitung nicht mit Schild („While you aren’t wearing armor or wielding a Shield …“). */
+const NO_SHIELD = /\b(?:aren[’']t|are not|not|without)\b[^.;]*?\b(?:wielding|using|holding|carrying|or) an? shield\b|\bnor (?:a )?shield\b|\bweder[^.;]*?schild\b|\bnoch (?:einen )?schild\b|\bohne (?:Rüstung (?:und|oder) (?:ohne )?)?(?:einen )?schild\b|\bkeine Rüstung (?:und|oder) keinen schild\b/i;
+
 /** Absatz mit fettem Etikett „**Name:** …“ / „**Name.** …“ (Unterpunkt eines Merkmals). */
 const isLabelled = (b: PasteBlock): boolean => b.type === 'p' && b.c[0]?.b === true && /[:.]\s*$/.test(b.c[0].text);
 
@@ -1009,8 +1176,9 @@ const OPTIONS_LEAD = /\b(?:choose|one of the following|of your choice|wähle|ein
 const CONDITION = /(?:^|[\s,;(])(?:while|whenever|when|if|until|for (?:the duration|\d+|one|ten) (?:minutes?|hours?)?|for the duration|solange|während|wenn|wann immer|sobald|falls|für die wirkungsdauer|in dieser zeit|bis zum ende|(?:\d+|eine|zehn|einer) (?:minuten?|stunden?) lang)\b/i;
 /** Einleitung einer Liste von Vorteilen: „you gain the benefits below“, „the following benefits“, „folgende Vorteile“. */
 const BENEFITS = /\bbenefits?\b[^.]*?\b(?:below|as follows)\b|\bfollowing benefits\b|\b(?:an? |the )?additional benefits?\b|\bbenefits? for each\b|\bzusätzliche[nr]? (?:Vorteile?|Vorzüge?|Vorzug)\b|\bfolgenden? (?:Vorteile|Vorzüge)\b|\bdiese Vorzüge\b/i;
-/** Keine Bedingung, nur ein Zeitpunkt der Regel: „when you reach level 6“, „when you finish a Long Rest“. */
-const NOT_CONDITION = /\bwhen(?:ever)? you (?:reach|gain) (?:[A-Z][\w’'-]* )?levels? \d[^,.;]*|\bwhen(?:ever)? you finish an? (?:Short or Long|Long|Short) Rest\b|\bwenn du (?:eine )?(?:Kurze(?:n)? oder (?:eine )?Lange(?:n)?|Lange(?:n)?|Kurze(?:n)?) Rast (?:beendest|abschließt)\b|\bwenn du (?:die )?(?:[\p{L}-]*?)Stufe \d+ erreichst\b/giu;
+/** Keine Bedingung, nur ein Zeitpunkt der Regel: „when you reach level 6“, „when you finish a Long Rest“; ebenso „If you
+ * already have Darkvision, its range increases by …“ (Wirkung 'senseAdd'). */
+const NOT_CONDITION = /\bwhen(?:ever)? you (?:reach|gain) (?:[A-Z][\w’'-]* )?levels? \d[^,.;]*|\bwhen(?:ever)? you finish an? (?:Short or Long|Long|Short) Rest\b|\bwenn du (?:eine )?(?:Kurze(?:n)? oder (?:eine )?Lange(?:n)?|Lange(?:n)?|Kurze(?:n)?) Rast (?:beendest|abschließt)\b|\bwenn du (?:die )?(?:[\p{L}-]*?)Stufe \d+ erreichst\b|\bif you already have (?:Darkvision|Blindsight|Tremorsense|Truesight)(?: when you gain this (?:feature|trait|benefit))?\b|\b(?:wenn|falls) du (?:bereits|schon) (?:über )?(?:Dunkelsicht|Blindsicht|Erschütterungssinn|Wahrer Blick|Wahre Sicht)\b/giu;
 /** Satz mit echter Bedingung (Zeitpunkte des Aufstiegs zählen nicht). */
 const conditional = (s: string): boolean => CONDITION.test(s.replace(NOT_CONDITION, ' '));
 /** Zeitpunkt einer Wurf-Regel, keine Bedingung: „Whenever you make an ability check …“, „wenn du einen Rettungswurf
@@ -1021,7 +1189,7 @@ const rollConditional = (s: string): boolean => conditional(s.replace(ROLL_TIMIN
 /** RK-Bonus nur für einen Angriff oder bis zu einem Zeitpunkt. */
 const TEMP_AC = /\bagainst (?:that|the triggering|the) attack\b|\buntil the (?:start|end) of\b|gegen diesen Angriff|bis zum (?:Beginn|Ende|Anfang)\b/i;
 /** Ausgenommen: „ohne Rüstung“ gehört zur Regel selbst (RK ohne Rüstung). */
-const PERSISTENT_ALWAYS = new Set<Effect['t']>(['acBase', 'acBonus', 'extraAttack', 'prof', 'expertise', 'hpPerLevel', 'ability', 'initiative', 'restGain']);
+const PERSISTENT_ALWAYS = new Set<Effect['t']>(['acBase', 'acBonus', 'acBonusUnarmored', 'extraAttack', 'prof', 'expertise', 'hpPerLevel', 'ability', 'initiative', 'restGain']);
 
 /** Einleitung einer einmaligen Auswahl mit Anzahl: „one of the following“, „zwei der folgenden“. */
 const OPTION_PICK = /\b(one|two|three|four|eine[nrm]?|zwei|drei|vier) (?:of the following|der folgenden)\b/i;
@@ -1044,7 +1212,7 @@ function perUseLead(lead: string, at: number, lang: PasteLang): boolean {
  * Wirkungen einer Möglichkeit aus ihrem eigenen Absatz: nur dauerhafte (ein Satz mit Bedingung oder Aktionsart fällt
  * weg, ebenso Hinweise). Resistenz gegen „A, B, or C“ wird eine Wahl in der Möglichkeit.
  */
-function optionEffects(sentences: readonly string[], lang: PasteLang): { effects: Effect[]; choices: Choice[] } {
+function optionEffects(sentences: readonly string[], lang: PasteLang, name: string): { effects: Effect[]; choices: Choice[] } {
   const effects: Effect[] = [];
   const choices: Choice[] = [];
   const seen = new Set<string>();
@@ -1067,6 +1235,8 @@ function optionEffects(sentences: readonly string[], lang: PasteLang): { effects
       }
     }
   }
+  // Zusätzlicher Schaden der Möglichkeit steht mit seiner Bedingung als eigene Schadenszeile da.
+  effects.push(...damageEffectsOf({ sentences, name, temporary: false }, damageReaders(lang)).map((f) => f.effect));
   return { effects, choices };
 }
 
@@ -1100,7 +1270,10 @@ function tableOptions(t: Extract<PasteBlock, { type: 'table' }>, lang: PasteLang
 }
 
 /** Wirkungen und Wahlen eines Teils (Fähigkeit) – samt Nutzungen und Aktionsart. */
-function partRule(part: PastePart, index: number, lang: PasteLang, idTaken: Set<string>): { effects: Effect[]; choices: Choice[]; fields: InferredField[]; hints: PasteHint[]; toolTables: Record<string, string>; temporary: Effect[] } {
+function partRule(part: PastePart, index: number, lang: PasteLang, idTaken: Set<string>, own: readonly OwnPool[] = []): { effects: Effect[]; choices: Choice[]; fields: InferredField[]; hints: PasteHint[]; toolTables: Record<string, string>; temporary: Effect[]; outdated: Outdated[]; recent: Effect[] } {
+  /** Was frühere Fassungen aus diesem Text falsch lasen bzw. was sie noch nicht lasen (siehe InferredRule). */
+  const outdated: Outdated[] = [];
+  const recent: Effect[] = [];
   const toolTables: Record<string, string> = {};
   const fields: InferredField[] = [];
   const hints: PasteHint[] = [];
@@ -1108,9 +1281,10 @@ function partRule(part: PastePart, index: number, lang: PasteLang, idTaken: Set<
   const tempEffects: Effect[] = [];
   /** Sätze je Baustein mit Art: frei, Möglichkeit einer Auswahl (nie alle zugleich) oder nur zeitweise; `label` = fettes
    * Etikett eines Unterpunkts („Flight.“), `lead`: Einleitung „… gain the following benefits“ mit Bedingung. */
-  const units: { sentences: string[]; mode: 'plain' | 'option' | 'conditional'; label?: string; lead?: true; group?: number }[] = [];
+  const units: { sentences: string[]; mode: 'plain' | 'option' | 'conditional'; label?: string; lead?: true; group?: number; leadText?: string }[] = [];
   let mode: 'plain' | 'option' | 'conditional' = 'plain';
   let leadMode = false;
+  let leadText = '';
   /** Einleitungen einer Auswahl („You gain one of the following options of your choice.“) – die fetten Unterpunkte
    * danach gehören zur Gruppe; `table`: eine Tabelle direkt nach „Choose one …“ (Gott | Resistenz | Zaubertrick). */
   const groups: { lead: string; table?: Extract<PasteBlock, { type: 'table' }> }[] = [];
@@ -1142,6 +1316,8 @@ function partRule(part: PastePart, index: number, lang: PasteLang, idTaken: Set<
     const unit: (typeof units)[number] = { sentences, mode: labelled ? mode : benefitsLead ? 'conditional' : 'plain' };
     if (labelled && b.type === 'p') unit.label = (b.c[0]?.text ?? '').replace(/[:.]\s*$/, '').trim();
     if (labelled ? leadMode && mode === 'conditional' : benefitsLead) unit.lead = true;
+    if (labelled && mode === 'conditional') unit.leadText = leadText;
+    if (!labelled) leadText = para;
     if (labelled && mode === 'option' && group !== null) unit.group = group;
     units.push(unit);
     const last = texts[texts.length - 1] ?? '';
@@ -1158,37 +1334,40 @@ function partRule(part: PastePart, index: number, lang: PasteLang, idTaken: Set<
     }
   }
   const free = units.filter((u) => u.mode !== 'option');
-  let uses: ReturnType<typeof parseUses> = null;
-  for (const u of free) {
-    const ss = u.sentences;
-    for (let i = 0; i < ss.length && !uses; i++) {
-      const one = ss[i]!;
-      if (/\b(?:per turn|on each of your turns|pro zug|in jedem deiner züge)\b/i.test(one)) continue;
-      uses = parseUses(one, lang);
-      // Anzahl und Rast in zwei Sätzen desselben Absatzes: „You can use this feature twice. You regain … Long Rest.“
-      const next = ss[i + 1];
-      if (!uses && next !== undefined && /\b(?:regain|zurück)\b/i.test(next) && parseUses(next, lang) === null) uses = parseUses(`${one} ${next}`, lang);
-    }
-    if (uses) break;
-  }
+  // Nutzungen: „… bis zur nächsten Rast“ allein ist eine Wirkungsdauer – früher galt es als eine Nutzung (`before`).
+  const found = usesOfUnits(free, lang, false);
+  const before = usesOfUnits(free, lang, true);
+  let uses = found?.uses ?? null;
   // Heilwirkung (Durchschnaufen, Handauflegen, Vorrat aus Würfeln); ein genannter Vorrat gibt die Nutzungen.
   const freeText = free.flatMap((u) => u.sentences).join(' ');
   const healFound = parseHeal(freeText, lang);
   if (healFound?.count !== undefined) uses = { count: healFound.count, rest: healFound.rest ?? uses?.rest ?? 'long', sure: healFound.rest || uses ? healFound.sure : 'unsure', quote: healFound.quote };
   let act: ReturnType<typeof parseActivation> = null;
+  let actUnit: (typeof units)[number] | null = null;
+  let actSentence = '';
   for (const u of free) {
     for (const s of u.sentences) {
       act = parseActivation(s, lang);
-      if (act) break;
+      if (!act) continue;
+      actUnit = u;
+      actSentence = s;
+      break;
     }
     if (act) break;
   }
+  // „Telekinetic Movement. As a Magic action … Once you take this action, you can’t do so again …“: die Nutzung gehört dem
+  // benannten Unterpunkt, nicht der ersten Aktion des Merkmals.
+  const usesAt = found ? free.indexOf(found.unit) : -1;
+  const owner = !found || healFound?.count !== undefined ? null
+    : found.unit.label ? found.unit
+      : /\b(?:take|took) this (?:Magic action|action|Bonus Action|Reaction)\b/i.test(found.sentence) && free[usesAt - 1]?.label ? free[usesAt - 1]! : null;
+  const ownerAct = owner && owner !== actUnit ? owner.sentences.map((x) => parseActivation(x, lang)).find((x) => x !== null) ?? null : null;
   const all = part.blocks.flatMap(blockTexts).join(' ');
   const effects: Effect[] = [];
   const choices: Choice[] = [];
   const usesId = `u${index}`;
   if (uses) {
-    const e: Effect = { t: 'uses', id: usesId, label: part.name, count: uses.count, rest: uses.rest };
+    const e: Effect = { t: 'uses', id: usesId, label: ownerAct && owner?.label ? owner.label : part.name, count: uses.count, rest: uses.rest };
     // „Nach einer Kurzen Rast eine Anwendung zurück, nach einer Langen alle“ → Lange Rast mit einer bei der Kurzen.
     const oneShort = /(?:kurze[nr]? rast[^.]*?\beine (?:verbrauchte )?anwendung|regain one expended use[^.]*short rest|one expended use when you finish a short rest)/i.test(all);
     const allLong = /(?:lange[nrm]? rast[^.]*?\balle\b|\balle\b[^.]*?lange[nrm]? rast|regain all expended uses[^.]*long rest)/i.test(all);
@@ -1199,6 +1378,23 @@ function partRule(part: PastePart, index: number, lang: PasteLang, idTaken: Set<
     effects.push(e);
     fields.push({ path: `effects[${effects.length - 1}]`, label: 'Nutzungen', sure: uses.sure, quote: uses.quote });
     if (uses.sure === 'unsure') hints.push({ code: 'uses-unsure', text: `Nutzungen unsicher: „${uses.quote}“ – bitte prüfen.`, at: part.name });
+    // „… levels 6 (5 dice), 12 (6 dice), and 17 (7 dice)“: die Anzahl steigt mit der Stufe.
+    if (typeof uses.count === 'number' && e.t === 'uses') {
+      for (const step of countSteps(free.flatMap((u) => u.sentences))) {
+        if (step.count <= uses.count || (part.level !== null && step.level <= part.level)) continue;
+        effects.push({ ...e, count: step.count, level: step.level });
+        fields.push({ path: `effects[${effects.length - 1}]`, label: 'Nutzungen (ab Stufe)', sure: 'sure', quote: step.quote });
+      }
+    }
+  }
+  // Frühere Lesung derselben Stelle: andere Anzahl („bis zur Rast“ als einmal) oder unter dem Namen des Merkmals.
+  if (uses?.was !== undefined) {
+    const now = effects.find((e) => e.t === 'uses' && e.id === usesId && !e.level);
+    if (now) outdated.push({ was: { t: 'uses', id: usesId, label: now.t === 'uses' && now.label ? now.label : part.name, count: uses.was, rest: uses.rest }, now });
+  }
+  if (before && healFound?.count === undefined && (!uses || ownerAct || before.uses.count !== uses.count || before.uses.rest !== uses.rest)) {
+    const now = effects.find((e) => e.t === 'uses' && e.id === usesId && !e.level);
+    outdated.push({ was: { t: 'uses', id: usesId, label: part.name, count: before.uses.count, rest: before.uses.rest }, ...(now ? { now } : {}) });
   }
   // Temporäre TP und Heilung aus Spalte, Stufe oder Trefferwürfel (Wirkungen 'tempHp'/'healFrom'): je Satz ein Knopf,
   // Name = Etikett des Unterpunkts. Was parseHeal schon fasst, bleibt dort. Benannte Möglichkeiten („Refreshing Step.“)
@@ -1210,13 +1406,13 @@ function partRule(part: PastePart, index: number, lang: PasteLang, idTaken: Set<
       if (parseHeal(sentence, lang)) continue;
       const found = parseGain(sentence, context);
       if (!found) continue;
-      const own = parseActivation(sentence, lang);
-      const foreign = foreignPoolOf(sentence) ?? foreignPoolOf(context);
+      const ownAct = parseActivation(sentence, lang);
+      const foreign = foreignPoolOf(sentence, own) ?? foreignPoolOf(context, own);
       const label = u.label && u.label !== part.name ? u.label : undefined;
-      const effect = gainEffect(found, { ...(foreign ? { uses: foreign } : uses ? { uses: usesId } : {}), ...(own ? { activation: own.activation } : {}), ...(label ? { label } : {}) });
+      const effect = gainEffect(found, { ...(foreign ? { uses: foreign } : uses ? { uses: usesId } : {}), ...(ownAct ? { activation: ownAct.activation } : {}), ...(label ? { label } : {}) });
       if (found.amount.columnName) effect.column = `?${found.amount.columnName}`;
       if (gains.some((g) => JSON.stringify(g.effect) === JSON.stringify(effect))) continue;
-      gains.push({ found, effect, activationOwn: own !== null });
+      gains.push({ found, effect, activationOwn: ownAct !== null });
     }
   }
   // Eine einzige Wirkung ohne eigene Aktionsart übernimmt die des Merkmals (und ersetzt die schlichte Aktion).
@@ -1229,8 +1425,28 @@ function partRule(part: PastePart, index: number, lang: PasteLang, idTaken: Set<
     effects.push(g.effect);
     fields.push({ path: `effects[${effects.length - 1}]`, label: g.effect.t === 'tempHp' ? 'Temporäre TP' : g.effect.t === 'healFrom' && g.effect.hitDie ? 'Trefferwürfel ausgeben' : 'Heilung', sure: 'sure', quote: g.found.quote });
   }
-  if (act && !actTaken) {
-    const e: Effect = uses ? { t: 'action', activation: act.activation, uses: usesId } : { t: 'action', activation: act.activation };
+  // Preis aus einem fremden Vorrat („expend one use of your Channel Divinity“): benannte Unterpunkte bekommen ihn in
+  // resourceEffects; der Text ohne Etikett gibt dem ganzen Merkmal seinen Preis – als Aktion mit „Einsetzen“.
+  const pricedAt = (u: (typeof units)[number]): PoolCost | null => u.sentences.map((x) => parseOptionCost(x, own)).find((x) => x !== null) ?? null;
+  const paidGain = (uses: string, label?: string): boolean => gains.some((g) => g.effect.uses === uses && (label === undefined || g.effect.label === label));
+  const price = uses || healFound ? null : foreignCostOf(actSentence, own) ?? free.filter((u) => !u.label).map(pricedAt).find((x) => x !== null) ?? null;
+  const partPrice = price && !paidGain(price.uses) && !(actUnit?.label && foreignCostOf(actSentence, own)) ? price : null;
+  const plainAct: Effect | null = act ? { t: 'action', activation: act.activation } : null;
+  // Der Unterpunkt der ersten Aktion hat selbst einen Preis: er steht als eigene Aktion da, die schlichte entfällt.
+  const labelPriced = act !== null && !healFound && (!uses || ownerAct !== null) && actUnit?.label !== undefined && pricedAt(actUnit) !== null;
+  if (plainAct && act && ownerAct && !healFound) outdated.push({ was: { t: 'action', activation: act.activation, uses: usesId } });
+  if (plainAct && !actTaken && (labelPriced || partPrice)) outdated.push({ was: plainAct });
+  if (partPrice) {
+    effects.push({ t: 'optionAction', name: part.name, activation: act && !labelPriced ? act.activation : 'other', cost: partPrice });
+    fields.push({ path: `effects[${effects.length - 1}]`, label: 'Aktion mit Preis', sure: act ? act.sure : 'sure', quote: quoteOf(actSentence || part.name) });
+  }
+  if (ownerAct && owner?.label) {
+    effects.push({ t: 'optionAction', name: owner.label, activation: ownerAct.activation, cost: { uses: usesId, n: 1 } });
+    fields.push({ path: `effects[${effects.length - 1}]`, label: 'Aktion im Kampf', sure: ownerAct.sure, quote: ownerAct.quote });
+  }
+  if (act && !actTaken && !partPrice && !labelPriced) {
+    const foreignHeal = healFound && !uses ? foreignCostOf(actSentence, own)?.uses : undefined;
+    const e: Effect = uses && !ownerAct ? { t: 'action', activation: act.activation, uses: usesId } : { t: 'action', activation: act.activation, ...(foreignHeal ? { uses: foreignHeal } : {}) };
     if (healFound && e.t === 'action') e.heal = healFound.heal;
     effects.push(e);
     fields.push({ path: `effects[${effects.length - 1}]`, label: 'Aktion im Kampf', sure: act.sure, quote: act.quote });
@@ -1242,7 +1458,7 @@ function partRule(part: PastePart, index: number, lang: PasteLang, idTaken: Set<
   } else if (healFound) {
     hints.push({ code: 'heal-unsure', text: `Heilwirkung erkannt („${healFound.quote}“), aber keine Aktionsart – bitte im Baustein eine Aktion mit Heilwirkung anlegen.`, at: part.name });
   }
-  resourceEffects(part, units, freeText, uses ? usesId : null, lang, effects, fields);
+  resourceEffects(part, units, freeText, uses ? usesId : null, lang, effects, fields, own, ownerAct ? owner?.label : undefined);
   // Rettungswurf-SG („DC equals 8 plus your Wisdom modifier and Proficiency Bonus“, „against your spell save DC“):
   // gilt auch, wenn das Merkmal nur zeitweise wirkt – er wird nur angezeigt.
   const dcFound = parseSaveDc(all);
@@ -1298,8 +1514,27 @@ function partRule(part: PastePart, index: number, lang: PasteLang, idTaken: Set<
     for (const [si, s] of u.sentences.entries()) {
       const activated = parseActivation(s, lang) !== null;
       const temporary = u.mode === 'conditional' || conditional(s) || activated;
+      const firm = temporary && u.mode !== 'conditional' && !u.lead && !activated ? firmEffectsOf(s, lang) : null;
+      for (const was of ignoredResistances(s, lang)) outdated.push({ was });
+      // Früher galt für die Figur, was der Satz nur ihren Verbündeten gibt.
+      if (forAllies(s)) for (const f of readSentence(s, lang)) if (f.effect && SELF_TYPES.has(f.effect.t)) outdated.push({ was: f.effect });
       for (const f of effectsOfSentence(s, lang, u.sentences[si + 1])) {
         if (expertise && f.choice?.idBase === 'skills') continue;
+        if (f.was && f.effect) outdated.push({ was: f.was, now: f.effect });
+        else if (f.recent && f.effect) recent.push(f.effect);
+        // Schild: steht oft nur in der Einleitung des Merkmals („While you aren’t wearing armor or wielding a Shield …“).
+        if (f.effect?.t === 'acBase' && f.effect.shield && NO_SHIELD.test(freeText)) {
+          const now: Effect = { ...f.effect, shield: false };
+          outdated.push({ was: f.effect, now });
+          f.effect = now;
+        }
+        // Dauerhafter Teil eines Satzes mit Bedingung („You have Resistance to X, and whenever …“, Aura mit „You and your allies“).
+        if (f.effect && firm?.has(JSON.stringify(f.effect))) {
+          effects.push(f.effect);
+          recent.push(f.effect);
+          fields.push({ path: `effects[${effects.length - 1}]`, label: f.label, sure: f.sure, quote: f.quote });
+          continue;
+        }
         // Wurf-Regeln „wann immer du … würfelst“ (Mindestwurf, Bonus, Aura) gelten dauerhaft – nur nicht unter einer
         // zeitweisen Einleitung oder als Aktion. Ein Vorteil unter Bedingung bleibt, mit der Bedingung als Hinweis.
         if (f.effect && (f.effect.t === 'rollFloor' || f.effect.t === 'checkBonus' || f.effect.t === 'saveBonusAbility') && u.mode !== 'conditional' && !u.lead && !activated && !rollConditional(s)) {
@@ -1322,7 +1557,7 @@ function partRule(part: PastePart, index: number, lang: PasteLang, idTaken: Set<
             // Unter „… gain the following benefits“ mit Bedingung gilt nichts dauerhaft (außer RK ohne Rüstung).
             && !(u.lead && f.effect.t !== 'acBase')
             // RK-Bonus als Reaktion oder nur gegen einen Angriff („Reed Shield“) gilt nicht dauerhaft.
-            && !(f.effect.t === 'acBonus' && (parseActivation(s, lang) !== null || TEMP_AC.test(s)));
+            && !((f.effect.t === 'acBonus' || f.effect.t === 'acBonusUnarmored') && (parseActivation(s, lang) !== null || TEMP_AC.test(s)));
           if (temporary && !keep && f.effect.t !== 'note') {
             tempEffects.push(f.effect);
             if (u.lead && u.label) dropped.push(f.effect);
@@ -1337,16 +1572,29 @@ function partRule(part: PastePart, index: number, lang: PasteLang, idTaken: Set<
           effects.push(f.effect);
           fields.push({ path: `effects[${effects.length - 1}]`, label: f.label, sure: f.sure, quote: f.quote });
         } else if (f.choice && !temporary) addChoice(f.choice, f);
-        if (f.hint && !temporary) hints.push({ ...f.hint, at: part.name });
+        // Eine Wirkung, die trotz Bedingung im Baustein steht, behält ihren Hinweis.
+        if (f.hint && (!temporary || (f.effect && f.effect.t !== 'note'))) hints.push({ ...f.hint, at: part.name });
       }
     }
     if (dropped.length && u.label) {
-      const text = `Nur zeitweise (${u.label}): ${[...new Set(dropped.map((e) => effectText(e)))].join(', ')}.`;
+      const text = `Nur zeitweise (${u.label}): ${[...new Set(dropped.map((e) => effectText(e).replace(/\.+$/, '')))].join(', ')}.`;
       if (!effects.some((e) => e.t === 'note' && e.text === text)) {
         effects.push({ t: 'note', text });
         fields.push({ path: `effects[${effects.length - 1}]`, label: 'Zeitweise (Hinweis)', sure: 'sure', quote: quoteOf(u.sentences.join(' ')) });
       }
     }
+  }
+  // Zusätzlicher Schaden, kritischer Bereich, Boni auf Zauber, Einstimmungen (pasteDamage).
+  let activated = false;
+  for (const [ui, u] of free.entries()) {
+    const end = free.findIndex((x, k) => k > ui && x.label !== undefined);
+    const after = u.label ? [] : free.slice(ui + 1, end < 0 ? undefined : end).flatMap((x) => x.sentences);
+    const starts = u.sentences.some((x) => parseActivation(x, lang) !== null && /\bfor (?:\d+|one|ten) (?:minutes?|hours?)\b|\buntil\b|\blasts\b|\b(?:Minuten?|Stunden?) lang\b|\bbis\b/i.test(x));
+    for (const f of damageEffectsOf({ sentences: u.sentences, name: u.label ?? part.name, temporary: u.mode === 'conditional' || starts || (activated && !u.label), ...(u.leadText ? { lead: u.leadText } : {}), own, after }, damageReaders(lang))) {
+      effects.push(f.effect);
+      fields.push({ path: `effects[${effects.length - 1}]`, label: f.label, sure: f.sure, quote: quoteOf(f.quote) });
+    }
+    if (starts) activated = true;
   }
   // „Expertise in those two skills“ / „Expertise in one of those skills“: aus der Fertigkeitenwahl desselben Teils.
   const thoseExp = /\bExpertise in (one of|both of|both|those|these|the chosen)(?: (?:those|these|the chosen))?(?: (two|three|four))? skills?\b/i.exec(all)
@@ -1364,7 +1612,7 @@ function partRule(part: PastePart, index: number, lang: PasteLang, idTaken: Set<
   for (const [gi, g] of groups.entries()) {
     const pick = OPTION_PICK.exec(g.lead) ?? (g.table ? TABLE_PICK.exec(g.lead) : null);
     if (!pick) continue;
-    const opts = g.table ? tableOptions(g.table, lang) : units.filter((u) => u.group === gi && u.label).map((u) => ({ label: u.label!, ...optionEffects(u.sentences, lang) }));
+    const opts = g.table ? tableOptions(g.table, lang) : units.filter((u) => u.group === gi && u.label).map((u) => ({ label: u.label!, ...optionEffects(u.sentences, lang, u.label!) }));
     if (opts.length < 2 || opts.some((o) => o.label.split(/\s+/).length > 6)) continue;
     if (perUseLead(g.lead, pick.index, lang)) {
       hints.push({ code: 'field-unsure', text: `„${part.name}“: die Möglichkeit wird bei jedem Einsatz gewählt – bleibt Text.`, at: part.name });
@@ -1394,18 +1642,74 @@ function partRule(part: PastePart, index: number, lang: PasteLang, idTaken: Set<
   // Obergrenze im Folgesatz („Kein Attribut kann dadurch einen Wert von 20 überschreiten.“)
   const cap = /\bWert von (\d+) (?:nicht )?überschreiten|\bcan't (?:be increased above|exceed) (\d+)|\bmaximum of (\d+)|\b(?:bis )?maximal (?:auf )?(\d+)/i.exec(all);
   if (cap) for (const c of choices) if (c.from.from === 'abilities' && c.from.max === undefined) c.from.max = Number(cap[1] ?? cap[2] ?? cap[3] ?? cap[4]);
-  return { effects, choices, fields, hints, toolTables, temporary: tempEffects };
+  return { effects, choices, fields, hints, toolTables, temporary: tempEffects, outdated: [...outdated, ...tempEffects.map((was) => ({ was }))], recent };
 }
 
+/** Erste Nutzungen der freien Sätze eines Merkmals; `durations`: auch „… bis zur nächsten Rast“ zählt (frühere Lesung). */
+function usesOfUnits<U extends { sentences: string[] }>(free: readonly U[], lang: PasteLang, durations: boolean): { uses: NonNullable<ReturnType<typeof parseUses>>; unit: U; sentence: string } | null {
+  const read = (s: string): ReturnType<typeof parseUses> => {
+    const r = parseUses(s, lang);
+    return r?.duration && !durations ? null : r;
+  };
+  for (const u of free) {
+    const ss = u.sentences;
+    for (let i = 0; i < ss.length; i++) {
+      const one = ss[i]!;
+      // „only once per turn, you can use it a number of times equal to … Long Rest“ nennt beides: dann zählt die Rast.
+      if (/\b(?:per turn|on each of your turns|pro zug|in jedem deiner züge)\b/i.test(one) && !/\ba number of times equal to\b[^.]*\bRest\b/i.test(one)) continue;
+      let uses = read(one);
+      // Anzahl und Rast in zwei Sätzen desselben Absatzes: „You can use this feature twice. You regain … Long Rest.“
+      const next = ss[i + 1];
+      if (!uses && next !== undefined && /\b(?:regain|zurück)\b/i.test(next) && read(next) === null) uses = read(`${one} ${next}`);
+      if (uses) return { uses, unit: u, sentence: one };
+    }
+  }
+  return null;
+}
+
+/** „levels 7 (five dice total) and 15 (six dice total)“ / „Stufe 7 (insgesamt fünf)“ → Anzahl je Stufe. */
+function countSteps(sentences: readonly string[]): { level: number; count: number; quote: string }[] {
+  const out: { level: number; count: number; quote: string }[] = [];
+  for (const sen of sentences) {
+    if (!/\blevels?\b|stufen?\b/i.test(sen)) continue;
+    for (const m of sen.matchAll(/\b(\d{1,2}) \((?:insgesamt )?(\w+)(?: [\wäöü]+)?(?: (?:total|insgesamt))?\)/gi)) {
+      const level = Number(m[1]);
+      const n = parseNumberWord(m[2]!);
+      if (n && level >= 1 && level <= 20 && !out.some((x) => x.level === level)) out.push({ level, count: n, quote: quoteOf(sen) });
+    }
+  }
+  return out.sort((a, b) => a.level - b.level);
+}
+
+/** Wirkungsarten, die ein dauerhafter Satzteil gibt, auch wenn der Rest des Satzes eine Bedingung hat. */
+const FIRM_TYPES = new Set<Effect['t']>(['resist', 'conditionImmune', 'prof', 'sense', 'speed', 'speedEqual']);
+const OWN_AURA = /\b[Yy]ou and (?:your |any )?(?:allies|ally|friendly creatures)\b[^.;]*?\bwhile (?:you[’']re |they[’']re )?in (?:your|the) (?:Aura|aura)\b|\b[Dd]u und deine Verbündeten\b[^.;]*?\bin deiner Aura\b/;
+
 /**
- * Wirkungen eines Teils, die nur zeitweise gelten (Bedingung, Aktivierung, „… gain the following benefits“). Für das
- * Nachbessern: eine solche Wirkung, die als Dauerwirkung im Baustein steht, gilt vermutlich nur zeitweise. Rein.
+ * Dauerhafte Wirkungen eines Satzes mit Bedingungswort (als JSON): der Hauptsatz vor „, and whenever …“ und eine Aura, in
+ * der die Figur selbst immer steht. Alles andere bleibt zeitweise.
  */
+function firmEffectsOf(s: string, lang: PasteLang): Set<string> {
+  const cut = /(?:,|;) (?:and|und) (?=(?:when(?:ever)?|while|if|wenn|wann immer|solange|falls)\b)/i.exec(s);
+  const head = OWN_AURA.test(s) ? s : cut ? s.slice(0, cut.index) : '';
+  if (!head || (head !== s && (conditional(head) || !/^(?:(?:In addition|Also|Additionally|Moreover|Zudem|Außerdem),? )?(?:You|Your|Du|Dein)\b/i.test(head)))) return new Set();
+  return new Set(effectsOfSentence(head, lang).flatMap((f) => (f.effect && FIRM_TYPES.has(f.effect.t) ? [JSON.stringify(f.effect)] : [])));
+}
+
+/** Resistenzen, die frühere Fassungen aus „ignores Resistance to X damage“ lasen (zum Zurücknehmen). */
+function ignoredResistances(s: string, lang: PasteLang): Effect[] {
+  const re = lang === 'en' ? /\bResistance to (.+?) damage\b/i : /\bResistenz gegen (.+?schaden)\b/i;
+  const m = re.exec(s);
+  if (!m?.[1] || !(IGNORES.test(s.slice(0, m.index)) || IGNORED_AFTER.test(s.slice(m.index + m[0].length)))) return [];
+  const damage = damageIn(m[1], lang);
+  return damage.length ? [{ t: 'resist', damage }] : [];
+}
+
 /**
  * Vorräte (domain/pasteResources): Nutzung gegen Platz bzw. Vorrat zurückholen, Plätze zurückholen, bei der Initiative
  * auffüllen, Möglichkeiten mit Preis als eigene Aktion. Nur feste Satzformeln; jede Wirkung höchstens einmal.
  */
-function resourceEffects(part: PastePart, units: readonly { sentences: string[]; mode: string; label?: string }[], freeText: string, ownUses: string | null, lang: PasteLang, effects: Effect[], fields: InferredField[]): void {
+function resourceEffects(part: PastePart, units: readonly { sentences: string[]; mode: string; label?: string }[], freeText: string, ownUses: string | null, lang: PasteLang, effects: Effect[], fields: InferredField[], own: readonly OwnPool[] = [], done?: string): void {
   const push = (e: Effect, label: string, quote: string) => {
     if (effects.some((x) => JSON.stringify(x) === JSON.stringify(e))) return;
     effects.push(e);
@@ -1413,12 +1717,12 @@ function resourceEffects(part: PastePart, units: readonly { sentences: string[];
   };
   const free = units.filter((u) => u.mode !== 'option' && !u.label).flatMap((u) => u.sentences);
   for (const sentence of units.filter((u) => u.mode !== 'option').flatMap((u) => u.sentences)) {
-    const r = parseRefill(sentence);
+    const r = parseRefill(sentence, own);
     const e = r ? refillEffect(r, ownUses) : null;
     if (e && r) push(e, 'Nutzung zurückholen', r.quote);
     const back = parsePoolRestore(sentence);
     if (back && ownUses) push({ t: 'refill', target: back.target, by: { uses: ownUses, cost: 1 }, amount: back.amount }, 'Vorrat zurück nach Rast', sentence);
-    const init = parseOnInitiative(sentence);
+    const init = parseOnInitiative(sentence, own);
     const target = init ? init.target ?? ownUses : null;
     // Hat das Merkmal eigene Nutzungen („Once you use this feature …“), füllt es den fremden Vorrat nicht bei jeder
     // Initiative auf: der Knopf am Bogen verbraucht keine Nutzung – dann bleibt es Text.
@@ -1450,13 +1754,20 @@ function resourceEffects(part: PastePart, units: readonly { sentences: string[];
       push({ t: 'optionAction', name: dice.name, activation: 'other', text: `kostet ${dice.cost}` }, 'Möglichkeit mit Preis', u.label);
       continue;
     }
-    const cost = u.sentences.map(parseOptionCost).find((x) => x !== null) ?? (below && ownUses ? { uses: ownUses, n: 1 } : null);
+    // Der Unterpunkt steht schon als Aktion mit den eigenen Nutzungen bzw. als Knopf für TP mit diesem Preis da.
+    if (u.label === done) continue;
+    const cost = u.sentences.map((x) => parseOptionCost(x, own)).find((x) => x !== null) ?? (below && ownUses ? { uses: ownUses, n: 1 } : null);
     const act = u.sentences.map((x) => parseActivation(x, lang)).find((x) => x !== null)?.activation ?? null;
-    if (cost && (act || u.sentences.some((x) => parseOptionCost(x) !== null))) push({ t: 'optionAction', name: u.label, activation: act ?? 'other', cost }, 'Möglichkeit mit Preis', text);
+    if (cost && effects.some((e) => (e.t === 'tempHp' || e.t === 'healFrom') && e.label === u.label && e.uses === cost.uses)) continue;
+    if (cost && (act || u.sentences.some((x) => parseOptionCost(x, own) !== null))) push({ t: 'optionAction', name: u.label, activation: act ?? 'other', cost }, 'Möglichkeit mit Preis', text);
   }
   void part;
 }
 
+/**
+ * Wirkungen eines Teils, die nur zeitweise gelten (Bedingung, Aktivierung, „… gain the following benefits“). Für das
+ * Nachbessern: eine solche Wirkung, die als Dauerwirkung im Baustein steht, gilt vermutlich nur zeitweise. Rein.
+ */
 export function temporaryEffectsOfPart(part: PastePart, lang: PasteLang): Effect[] {
   const r = partRule(part, 0, lang, new Set());
   const kept = new Set(r.effects.map((e) => JSON.stringify(e)));
@@ -1694,8 +2005,7 @@ function backgroundHead(entry: PasteEntry, hs: Header[], pages: readonly Page[] 
   if (tool && tool.value) {
     if (/\b(?:choose|of your choice|wähle|deiner wahl)\b/i.test(tool.value)) {
       // „Wähle eine Art von Spielset“ / „one kind of Gaming Set“ → nur Spielsets (ebenso Musikinstrumente).
-      const family = /spielset|gaming set/i.test(tool.value) ? 'gaming-set-' : /musikinstrument|musical instrument/i.test(tool.value) ? 'musical-instrument-' : null;
-      const only = family ? TOOLS.filter((x) => x.key.startsWith(family)).map((x) => x.key) : [];
+      const only = toolFamilyOf(tool.value);
       rule.choices.push({ id: 'tool', label: 'Werkzeug', count: 1, from: only.length ? { from: 'tools', only } : { from: 'tools' } });
       fields.push({ path: `choices[${rule.choices.length - 1}]`, label: 'Werkzeug', sure: 'unsure', quote: quoteOf(tool.value) });
     } else {
@@ -1718,6 +2028,8 @@ const FEAT_CATS: [RegExp, FeatCategory][] = [
 ];
 
 const REPEAT_LEAD = /^(?:Repeatable|Wiederholbar)\s*[.:]/i;
+/** Möglichkeit (Anrufung, Manöver …), die mehrmals gewählt werden darf. */
+const REPEAT_OPTION = /^(?:Repeatable|Wiederholbar)\s*[.:]?$|^(?:Repeatable|Wiederholbar)\s*[.:]\s|\b(?:gain|take|choose|select|learn) this (?:invocation|option|maneuver|[a-z]+) more than once\b|\bdiese[ns]? \p{L}+ (?:mehrmals|mehrfach|mehr als einmal) (?:erhalten|wählen|nehmen|erlernen)\b/iu;
 const REPEAT_SENTENCE = [
   /\b(?:you can|you may)\s+(?:take|select|choose|gain)\s+this feat\s+more than once\b/i,
   /\bthis feat\s+(?:can|may)\s+be\s+(?:taken|selected|chosen|gained)\s+more than once\b/i,
@@ -1753,7 +2065,7 @@ const cleanSpellName = (n: string): string => n.replace(/[*†‡]+$/u, '').repl
  * als Namen (`id` null) – der Aufrufer macht daraus einen Hinweis.
  */
 export function spellNamesOf(chunk: string, pages: readonly Page[] | undefined): { name: string; id: string | null }[] {
-  const find = (n: string): string | null => (pages ? uniquePage(pages, 'spells', cleanSpellName(n)) : null);
+  const find = (n: string): string | null => (pages ? spellPageOf(n, pages) : null);
   const whole = cleanSpellName(chunk);
   const hit = find(whole);
   if (hit) return [{ name: whole, id: hit }];
@@ -1774,6 +2086,44 @@ export function spellNamesOf(chunk: string, pages: readonly Page[] | undefined):
     out.push({ name: a, id });
   }
   return out;
+}
+
+/** „Zauberername’s X“ → „X“ (Regelwerke nennen denselben Zauber mit und ohne Eigennamen); null = kein Name davor. */
+const withoutOwner = (n: string): string | null => /^[A-ZÄÖÜ][\p{L}-]*[’'`]s\s+(.+)$/u.exec(n)?.[1] ?? null;
+
+const OWNERLESS = new WeakMap<readonly Page[], { length: number; index: Map<string, Set<string>> }>();
+
+/** Zauberseiten nach Namen ohne Eigennamen davor („Arcanist's Magic Aura“ → „magic aura“). */
+function ownerlessIndex(pages: readonly Page[]): Map<string, Set<string>> {
+  const hit = OWNERLESS.get(pages);
+  if (hit && hit.length === pages.length) return hit.index;
+  const index = new Map<string, Set<string>>();
+  for (const p of pages) {
+    if (p.deletedAt !== null || p.isTemplate || p.area !== 'spells') continue;
+    for (const n of [p.title, ...p.aliases]) {
+      const bare = withoutOwner(n);
+      if (bare) index.set(nameKey(bare), (index.get(nameKey(bare)) ?? new Set()).add(p.id));
+    }
+  }
+  OWNERLESS.set(pages, { length: pages.length, index });
+  return index;
+}
+
+/**
+ * Zauberseite zu einem gedruckten Namen: genau so; sonst ohne „<Name>’s“ davor (auf beiden Seiten) oder mit „Arcane“ an
+ * dessen Stelle („<Name>’s Hand“ → „Arcane Hand“). Nur eindeutige Treffer; Sternchen und Apostrophe zählen nicht.
+ */
+export function spellPageOf(name: string, pages: readonly Page[]): string | null {
+  const clean = cleanSpellName(name);
+  const exact = uniquePage(pages, 'spells', clean);
+  if (exact || pagesNamed(pages, 'spells', clean).length) return exact;
+  const bare = withoutOwner(clean);
+  if (bare) {
+    const hit = uniquePage(pages, 'spells', bare) ?? uniquePage(pages, 'spells', `Arcane ${bare}`);
+    if (hit) return hit;
+  }
+  const others = ownerlessIndex(pages).get(nameKey(bare ?? clean));
+  return others?.size === 1 ? [...others][0]! : null;
 }
 
 /** „Intelligence is your spellcasting ability for this cantrip“, „your spellcasting ability for it is Intelligence“. */
@@ -1805,7 +2155,7 @@ export function spellsFromNotes(effects: readonly Effect[], pages: readonly Page
     const n = notes[i]!;
     if (/^\d+$/.test(n.name.trim())) continue;
     const next = notes[i + 1];
-    let id = uniquePage(pages, 'spells', cleanSpellName(n.name));
+    let id = spellPageOf(n.name, pages);
     if (!id && next && next.level === n.level && next.mode === n.mode) {
       id = uniquePage(pages, 'spells', `${cleanSpellName(n.name)} and ${cleanSpellName(next.name)}`) ?? uniquePage(pages, 'spells', `${cleanSpellName(n.name)} und ${cleanSpellName(next.name)}`);
       if (id) i++;
@@ -1817,7 +2167,37 @@ export function spellsFromNotes(effects: readonly Effect[], pages: readonly Page
   return out;
 }
 
+/**
+ * Zauber-Hinweise aufräumen: was heute eine Zauberseite hat, wird die echte Wirkung (`added`) und der Hinweis fällt
+ * weg; ebenso Hinweise, die nur eine Zahl oder ein Strich sind (Zaubertabelle als Namensliste gelesen). Unbekannte Namen
+ * bleiben als Hinweis. Rein.
+ */
+export function resolveSpellNotes(effects: readonly Effect[], pages: readonly Page[]): { effects: Effect[]; added: Effect[]; removed: Effect[] } {
+  const added = spellsFromNotes(effects, pages);
+  const have = new Set([...effects, ...added].flatMap((e) => (e.t === 'spell' ? [e.spell] : [])));
+  const notes = effects.map((e) => (e.t === 'note' ? SPELL_NOTE.exec(e.text) : null));
+  const drop = new Set<number>();
+  notes.forEach((m, i) => {
+    if (!m) return;
+    if (/^[\d\s—–-]+$/.test(m[3]!)) {
+      drop.add(i);
+      return;
+    }
+    const id = spellPageOf(m[3]!, pages);
+    if (id && have.has(id)) drop.add(i);
+    // „Protection from Evil“ + „Good“: beide Hälften ergaben zusammen einen Zauber.
+    const next = notes[i + 1];
+    if (id || !next || m[1] !== next[1] || m[2] !== next[2]) return;
+    const [a, b] = [cleanSpellName(m[3]!), cleanSpellName(next[3]!)];
+    const both = uniquePage(pages, 'spells', `${a} and ${b}`) ?? uniquePage(pages, 'spells', `${a} und ${b}`);
+    if (both && have.has(both)) drop.add(i).add(i + 1);
+  });
+  return { effects: [...effects.filter((_e, i) => !drop.has(i)), ...added], added, removed: effects.filter((_e, i) => drop.has(i)) };
+}
+
 const SPELL_LIST = String.raw`([A-ZÄÖÜ][\p{L}'’*-]*(?:(?:\s|,\s*)(?:(?:of|the|to|and|or|from|on|in|der|des|von|zu|vom|zum|und)\s)?[A-ZÄÖÜ][\p{L}'’*-]*)*)`;
+/** Ein einzelner Zaubername (ohne „or“ dazwischen). */
+const SPELL_NAME = String.raw`([A-ZÄÖÜ][\p{L}'’-]*(?: (?:(?:of|the|to|and|from) )?[A-ZÄÖÜ][\p{L}'’-]*)*)`;
 /** Ohne Zauberplatz wirken (einmal je Rast): „cast it once without a spell slot“, „ohne einen Zauberplatz zu verbrauchen“. */
 const WITHOUT_SLOT = /\bwithout (?:expending |using )?a spell slot\b|\bohne (?:dabei )?(?:einen )?Zauberplatz\b/i;
 const ONCE_PER_REST = /\bonce\b|\b(?:Long|Short) Rest\b|\beinmal\b|\b(?:Lange|Kurze)[nr]? Rast\b/i;
@@ -1834,7 +2214,7 @@ const PRONOUN = /\b(?:it|them|the spell|this spell|that spell|these spells|those
  * Namen werden über die Zauberseiten (Titel und Zweitnamen) aufgelöst; Unbekanntes wird ein Hinweis, nie eine erfundene
  * Kennung.
  */
-function featPartSpells(part: PastePart, pages: readonly Page[] | undefined, uses: Extract<Effect, { t: 'uses' }> | null, idTaken: Set<string>, opts: { feature?: true } = {}): { effects: Effect[]; choices: Choice[]; fields: InferredField[]; hints: PasteHint[] } {
+function featPartSpells(part: PastePart, pages: readonly Page[] | undefined, uses: Extract<Effect, { t: 'uses' }> | null, idTaken: Set<string>, opts: { feature?: true; ability?: AbilityKey | null } = {}): { effects: Effect[]; choices: Choice[]; fields: InferredField[]; hints: PasteHint[] } {
   const effects: Effect[] = [];
   const choices: Choice[] = [];
   const fields: InferredField[] = [];
@@ -1913,6 +2293,27 @@ function featPartSpells(part: PastePart, pages: readonly Page[] | undefined, use
       hints.push({ code: 'field-missing', text: `Zauber „${f.name}“ nicht im Bereich Zauber gefunden – als Hinweis eingetragen.`, at: part.name });
     }
   }
+  if (opts.feature && !/^(?:spellcasting|zauberwirken|zauberei)$/i.test(part.name.trim())) {
+    for (const c of featureSpellChoices(part, sentences, pages, ability, opts.ability ?? null, hints)) {
+      if (idTaken.has(c.choice.id)) continue;
+      idTaken.add(c.choice.id);
+      choices.push(c.choice);
+      fields.push({ path: `choices[${choices.length - 1}]`, label: 'Zauberwahl', sure: 'sure', quote: c.quote });
+    }
+    // „You can cast the X and Y spells but only as Rituals“: bekannt, mit Hinweis.
+    for (const sn of sentences) {
+      const m = new RegExp(String.raw`\b[Yy]ou can cast the ${SPELL_LIST} spells? but only as (?:a )?Rituals?\b`, 'u').exec(sn);
+      if (!m?.[1]) continue;
+      const names = spellNamesOf(m[1].trim(), pages);
+      for (const n of names) {
+        if (!n.id) continue;
+        effects.push({ t: 'spell', spell: n.id, mode: 'known', ...(ability ? { ability } : {}) });
+        fields.push({ path: `effects[${effects.length - 1}]`, label: 'Bekannter Zauber', sure: 'sure', quote: quoteOf(sn) });
+      }
+      effects.push({ t: 'note', text: `Nur als Ritual: ${names.map((n) => n.name).join(', ')}.` });
+      fields.push({ path: `effects[${effects.length - 1}]`, label: 'Hinweis', sure: 'sure', quote: quoteOf(sn) });
+    }
+  }
   if (pick) {
     const from: Choice['from'] = { from: 'spells', minLevel: pick.level, maxLevel: pick.level, mode: /\balways have (?:that|those|the chosen) spells?\b[^.]*?\bprepared|\bimmer vorbereitet|\bstets vorbereitet/i.test(text) || pick.ritual ? 'prepared' : 'known', anyClass: true };
     if (pick.schools.length) from.schools = pick.schools;
@@ -1926,6 +2327,98 @@ function featPartSpells(part: PastePart, pages: readonly Page[] | undefined, use
     fields.push({ path: `choices[${choices.length - 1}]`, label: 'Zauberwahl', sure: 'sure', quote: pick.quote });
   }
   return { effects, choices, fields, hints };
+}
+
+/** Seite einer Klasse zu ihrem gedruckten Namen („Wizard“, „Clerics“), eindeutig. */
+function classPageOf(name: string, pages: readonly Page[] | undefined): { id: string; rule: ClassRule } | null {
+  if (!pages) return null;
+  for (const n of [name, name.replace(/s$/, '')]) {
+    const hits = pagesNamed(pages, 'rules', n).flatMap((p) => {
+      const b = blockSources(p).find((x) => x.kind === 'rule' && x.rule.variant === 'class');
+      return b?.kind === 'rule' && b.rule.variant === 'class' ? [{ id: p.id, rule: b.rule }] : [];
+    });
+    if (hits.length === 1) return hits[0]!;
+  }
+  return null;
+}
+
+/** Zauberattribut der Klasse, zu der die eingefügte Unterklasse gehört; null = unbekannt oder keines. */
+const classAbilityOf = (entry: PasteEntry, pages: readonly Page[] | undefined): AbilityKey | null =>
+  (entry.kind === 'subclass' && entry.parentName ? classPageOf(entry.parentName, pages)?.rule.spellcasting : null) ?? null;
+
+/**
+ * Zauberwahlen eines Merkmals: Zaubertricks aus der Liste einer Klasse („You learn two Mage cantrips of your choice“,
+ * „one cantrip from the Druid spell list“), einer von zweien („either the X or the Y cantrip“), je Grad einer („four
+ * Mage spells, one from each of levels 6, 7 …“) und Zauber für das Zauberbuch aus einer Schule. Eine genannte Klasse
+ * ohne Seite: kein Baustein, nur ein Hinweis.
+ */
+function featureSpellChoices(part: PastePart, sentences: readonly string[], pages: readonly Page[] | undefined, printed: AbilityKey | null, own: AbilityKey | null, hints: PasteHint[]): { choice: Choice; quote: string }[] {
+  const out: { choice: Choice; quote: string }[] = [];
+  const text = sentences.join(' ');
+  // Zauber einer fremden Liste wirkt die Figur mit dem Attribut der eigenen Klasse (oder dem genannten).
+  const ability = printed ?? own;
+  const listOf = (name: string): string | null => {
+    const hit = classPageOf(name, pages);
+    if (!hit) hints.push({ code: 'field-missing', text: `Zauberwahl erkannt, aber die Klasse „${name}“ gibt es nicht im Regelwerk – bitte im Baustein ergänzen.`, at: part.name });
+    return hit?.id ?? null;
+  };
+  for (const [i, sn] of sentences.entries()) {
+    const quote = quoteOf(sn);
+    const either = new RegExp(String.raw`\b[Yy]ou (?:learn|know) either (?:the )?${SPELL_NAME} or (?:the )?${SPELL_NAME} cantrip\b`, 'u').exec(sn);
+    if (either) {
+      const found = [either[1]!, either[2]!].map((n) => ({ name: n, id: pages ? spellPageOf(n, pages) : null }));
+      const options: ChoiceOption[] = found.map((f) => ({
+        id: slugOf(f.name), label: f.name,
+        effects: [f.id ? { t: 'spell', spell: f.id, mode: 'known', ...(ability ? { ability } : {}) } : { t: 'note', text: `Bekannt: ${f.name}` }],
+      }));
+      out.push({ quote, choice: { id: 'cantrip', label: 'Zaubertrick', count: 1, from: { from: 'list', options } } });
+      continue;
+    }
+    const trick = conditional(sn) ? null : /\b[Yy]ou (?:learn|know) (?:[A-Z]\w+ and )?(one|two|three) (?:([A-Z][a-z]+) cantrips? of your choice|cantrips?(?: of your choice)? from the ([A-Z][a-z]+) spell list)\b/.exec(sn);
+    if (trick) {
+      const cls = listOf(trick[2] ?? trick[3]!);
+      if (cls) out.push({ quote, choice: { id: 'cantrips', label: 'Zaubertricks', count: parseNumberWord(trick[1]!) ?? 1, from: { from: 'spells', classPage: cls, minLevel: 0, maxLevel: 0, mode: 'known', ...(ability ? { ability } : {}) } } });
+      continue;
+    }
+    const each = /\b[Yy]ou learn \w+ ([A-Z][a-z]+) spells, one from each of levels ((?:\d(?:, and |, | and )?)+)/.exec(sn);
+    if (each) {
+      const cls = listOf(each[1]!);
+      const always = /\balways have (?:those|these) spells prepared\b/i.test(text);
+      if (cls) for (const g of (each[2]!.match(/\d/g) ?? []).map(Number)) {
+        out.push({ quote, choice: { id: `spells-${g}`, label: `Zauber ${g}. Grades`, count: 1, from: { from: 'spells', classPage: cls, minLevel: g, maxLevel: g, mode: always ? 'prepared' : 'known', ...(ability ? { ability } : {}), ...(always ? { always: true } : {}) } } });
+      }
+      continue;
+    }
+    const book = /\bChoose (\w+) ([A-Z][a-z]+) spells? from the (\w+) school, each of which must be no higher than level (\d)\b[^.]*?\bspellbook\b/.exec(sn);
+    const count = book ? parseNumberWord(book[1]!) : null;
+    if (book && count) {
+      const cls = listOf(book[2]!);
+      if (!cls) continue;
+      const first = part.level ?? 3;
+      const from = { from: 'spells' as const, classPage: cls, minLevel: 1, mode: 'known' as const, schools: [schoolName(book[3]!)] };
+      out.push({ quote, choice: { id: 'spellbook', label: `Zauberbuch (${schoolName(book[3]!)})`, count, at: [first], from: { ...from, maxLevel: Number(book[4]) } } });
+      // Mit jedem neuen Platzgrad ein weiterer: Stufen, auf denen ein Vollzauberer einen neuen Grad bekommt.
+      if (/\bwhenever you gain access to a new level of spell slots\b[^.]*?\badd one\b[^.]*?\bspellbook\b/i.test(sentences.slice(i + 1).join(' '))) {
+        out.push({ quote, choice: { id: 'spellbook-2', label: `Zauberbuch (${schoolName(book[3]!)}, neuer Grad)`, count: 1, at: [5, 7, 9, 11, 13, 15, 17].filter((l) => l > first), from: { ...from, maxLevel: 9 } } });
+      }
+    }
+  }
+  return out;
+}
+
+/** „… proficiency in the X skill or one skill of your choice from the skills available to Clerics“: X oder eine der Klasse. */
+function classSkillsChoice(part: PastePart, r: { choices: Choice[]; outdated: Outdated[] }, pages: readonly Page[] | undefined): void {
+  const m = /\bproficiency in the ([A-Z][\w ]*?) skill or one skill of your choice from the skills available to ([A-Z][a-z]+)\b/.exec(part.blocks.flatMap(blockTexts).join(' '));
+  if (!m) return;
+  const at = r.choices.findIndex((c) => c.from.from === 'skills' && !c.from.expertise);
+  const was = r.choices[at];
+  if (!was || was.from.from !== 'skills') return;
+  const of = classPageOf(m[2]!, pages)?.rule.choices.find((c) => c.from.from === 'skills')?.from;
+  const list = of?.from === 'skills' ? of.only : undefined;
+  const from: Choice['from'] = list?.length ? { from: 'skills', only: [...new Set([...skillsIn(m[1]!), ...list])] } : { from: 'skills' };
+  const now: Choice = { ...was, from };
+  r.choices[at] = now;
+  r.outdated.push({ wasChoice: was, nowChoice: now });
 }
 
 function featHead(entry: PasteEntry, hints: PasteHint[], values: PasteValue[], idTaken: Set<string>, pages?: readonly Page[]): InferredRule {
@@ -1963,6 +2456,7 @@ function featHead(entry: PasteEntry, hints: PasteHint[], values: PasteValue[], i
   const introBody = entry.intro.filter((b) => !(b.type === 'p' && catLine !== null && inlineText(b.c) === catLine));
   const own: PastePart[] = introBody.length ? [{ name: entry.title, level: null, style: 'lead', blocks: introBody }] : [];
   const toolTables: Record<string, string> = {};
+  const outdated: Outdated[] = [];
   const merge = (r: { effects: Effect[]; choices: Choice[]; fields: InferredField[]; hints: PasteHint[] }) => {
     const base = rule.effects.length;
     const cbase = rule.choices.length;
@@ -1986,6 +2480,7 @@ function featHead(entry: PasteEntry, hints: PasteHint[], values: PasteValue[], i
       r.fields = r.fields.filter((f) => f.path !== `effects[${hpNew}]`).map((f) => ({ ...f, path: f.path.replace(/^effects\[(\d+)\]/, (m, n: string) => (Number(n) > hpNew ? `effects[${Number(n) - 1}]` : m)) }));
     }
     merge(r);
+    outdated.push(...r.outdated);
     Object.assign(toolTables, r.toolTables);
     const uses = r.effects.find((x): x is Extract<Effect, { t: 'uses' }> => x.t === 'uses') ?? null;
     merge(featPartSpells(p, pages, uses, idTaken));
@@ -2026,7 +2521,7 @@ function featHead(entry: PasteEntry, hints: PasteHint[], values: PasteValue[], i
       }
     }
   }
-  return { rule, fields };
+  return { rule, fields, ...(outdated.length ? { outdated } : {}) };
 }
 
 function classHead(entry: PasteEntry, hs: Header[], hints: PasteHint[], values: PasteValue[], idTaken: Set<string>, pages?: readonly Page[]): InferredRule {
@@ -2523,18 +3018,23 @@ const emptyInference = (): PasteInference => ({ head: null, parts: [], values: [
 /** Teil-Bausteine (Fähigkeiten) von Klasse, Unterklasse und Spezies – nur mit Stufe oder erkannter Wirkung. */
 function inferParts(entry: PasteEntry, idTaken: Set<string>, hints: PasteHint[], withLevel: boolean, pages?: readonly Page[]): InferredPart[] {
   const out: InferredPart[] = [];
+  // Vorräte der Unterklasse zuerst: ihre Merkmale zahlen damit („expend one Mercy Die“).
+  const own: OwnPool[] = namedPools(entry).map((x) => ({ id: x.id, name: x.name }));
+  const ability = classAbilityOf(entry, pages);
   entry.parts.forEach((p, i) => {
-    const r = partRule(p, i, entry.lang, idTaken);
+    const r = partRule(p, i, entry.lang, idTaken, own);
     hints.push(...r.hints);
     // Feste Zauber im Satz („You always have the X and Y spells prepared“, „you learn the X cantrip“).
     const uses = r.effects.find((x): x is Extract<Effect, { t: 'uses' }> => x.t === 'uses') ?? null;
-    const sp = featPartSpells(p, pages, uses, idTaken, { feature: true });
+    const sp = featPartSpells(p, pages, uses, idTaken, { feature: true, ability });
+    r.choices.push(...sp.choices);
+    classSkillsChoice(p, r, pages);
     const base = r.effects.length;
     r.effects.push(...sp.effects);
     r.fields.push(...sp.fields.map((f) => ({ ...f, path: f.path.replace(/^effects\[(\d+)\]/, (_m, n: string) => `effects[${base + Number(n)}]`) })));
     hints.push(...sp.hints);
     // Zauber in Möglichkeiten einer Wahl (Tabelle „… | Zaubertrick“): Hinweis → Zauber, wenn die Seite da ist.
-    const ability = spellAbilityOf(p.blocks.flatMap(blockTexts).join(' '));
+    const listAbility = spellAbilityOf(p.blocks.flatMap(blockTexts).join(' '));
     for (const c of r.choices) {
       if (c.from.from !== 'list') continue;
       for (const o of c.from.options) {
@@ -2544,10 +3044,10 @@ function inferParts(entry: PasteEntry, idTaken: Set<string>, hints: PasteHint[],
         const kept = o.effects.filter((e) => {
           if (e.t !== 'note') return true;
           const m = SPELL_NOTE.exec(e.text);
-          const id = m && pages ? uniquePage(pages, 'spells', cleanSpellName(m[3]!)) : null;
+          const id = m && pages ? spellPageOf(m[3]!, pages) : null;
           return !(id && names.has(id));
         });
-        o.effects = [...kept, ...found.map((e) => (ability && e.t === 'spell' ? { ...e, ability } : e))];
+        o.effects = [...kept, ...found.map((e) => (listAbility && e.t === 'spell' ? { ...e, ability: listAbility } : e))];
       }
     }
     const level = withLevel ? p.level : null;
@@ -2555,7 +3055,7 @@ function inferParts(entry: PasteEntry, idTaken: Set<string>, hints: PasteHint[],
     const rule: FeatureRule = { variant: 'feature', choices: r.choices, effects: r.effects, levels: level !== null ? [level] : [1] };
     const fields = [...r.fields];
     if (level !== null) fields.unshift({ path: 'levels', label: 'Stufe', sure: 'sure', quote: `${p.level}` });
-    out.push({ part: i, rule: { rule, fields } });
+    out.push({ part: i, rule: { rule, fields, ...(r.outdated.length ? { outdated: r.outdated } : {}), ...(r.recent.length ? { recent: r.recent } : {}) } });
   });
   return out;
 }
@@ -2570,14 +3070,34 @@ const partSentences = (p: PastePart): string[] => p.blocks.flatMap(blockTexts).f
 
 /**
  * Teil, der eine Auswahl aufzählt („Maneuver Options“): mindestens drei Unterüberschriften mit je 1–3 Absätzen und
- * kaum Text davor. Liefert die Möglichkeiten (nur Name und eine gedruckte Voraussetzung, kein Buchtext).
+ * kaum Text davor – heißt er „… Options“, auch fette Etiketten am Absatzanfang. Liefert die Möglichkeiten (nur Name und
+ * eine gedruckte Voraussetzung, kein Buchtext) mit den Sätzen ihres Absatzes (`body`, nur zum Lesen).
  */
-export function optionsOfPart(p: PastePart): { id: string; label: string; text?: string }[] | null {
+export function optionsOfPart(p: PastePart): { id: string; label: string; text?: string; body: string[] }[] | null {
+  const byLabel = /\b(?:options|optionen)$/i.test(p.name.trim()) && !p.blocks.some((b) => b.type === 'h');
+  if (byLabel) {
+    const first = p.blocks.findIndex(isLabelled);
+    const own = p.blocks.slice(first);
+    if (first < 0 || first > 2 || own.filter(isLabelled).length < 3) return null;
+    const list: { id: string; label: string; body: string[] }[] = [];
+    for (const b of own) {
+      const text = blockTexts(b).flatMap(splitSentences);
+      if (!isLabelled(b)) {
+        list[list.length - 1]!.body.push(...text);
+        continue;
+      }
+      const label = b.type === 'p' ? b.c[0]!.text.replace(/[:.]\s*$/, '').trim() : '';
+      const id = slugOf(label);
+      if (!id || list.some((x) => x.id === id)) return null;
+      list.push({ id, label, body: b.type === 'p' ? splitSentences(inlineText(b.c.slice(1))) : text });
+    }
+    return list;
+  }
   const heads = p.blocks.map((b, i) => (b.type === 'h' ? i : -1)).filter((i) => i >= 0);
   if (heads.length < 3) return null;
   const before = heads[0]!;
   if (before > 2) return null;
-  const out: { id: string; label: string; text?: string }[] = [];
+  const out: { id: string; label: string; text?: string; body: string[] }[] = [];
   const ids = new Set<string>();
   for (let k = 0; k < heads.length; k++) {
     const at = heads[k]!;
@@ -2589,13 +3109,72 @@ export function optionsOfPart(p: PastePart): { id: string; label: string; text?:
     let id = slugOf(label) || `option-${k}`;
     for (let n = 2; ids.has(id); n++) id = `${slugOf(label) || `option-${k}`}-${n}`;
     ids.add(id);
-    const o: { id: string; label: string; text?: string } = { id, label };
+    const o: { id: string; label: string; text?: string; body: string[] } = { id, label, body: body.flatMap(blockTexts).flatMap(splitSentences) };
     const first = body[0] ? blockTexts(body[0]).join(' ').trim() : '';
     const pre = /^(?:prerequisites?|voraussetzung(?:en)?)\s*:\s*([^.]*)/i.exec(first);
     if (pre) o.text = `${/^v/i.test(first) ? 'Voraussetzung' : 'Prerequisite'}: ${pre[1]!.trim()}`;
     out.push(o);
   }
   return out;
+}
+
+/** Immer vorbereitete Zauber einer Unterklassen-Seite mit ihrer Stufe: ihre festen Zauber, sonst die Spalte „Zauber“
+ * ihres Stufen-Blocks (SRD). */
+function listedSpells(page: Page): Effect[] {
+  const out: Effect[] = [];
+  const blocks = blockSources(page);
+  for (const b of blocks) {
+    if (b.kind !== 'rule') continue;
+    for (const e of (reviveRuleBlockData(b)?.rule.effects ?? [])) if ((e.t === 'spell' && e.mode === 'prepared') || (e.t === 'note' && /^Immer vorbereitet\b/.test(e.text))) out.push(e);
+  }
+  if (out.length) return out;
+  for (const b of blocks) {
+    const levels = b.kind === 'levels' ? reviveLevels(b.levels) : null;
+    const col = levels?.columns.find((c) => c.id === 'srd521-c-spells' && c.type === 'refs');
+    if (!levels || !col) continue;
+    for (const row of levels.rows) {
+      const cell = row.cells[col.id];
+      if (Array.isArray(cell)) for (const ref of cell) out.push({ t: 'spell', spell: ref.id, mode: 'prepared', level: row.level });
+    }
+  }
+  return out;
+}
+
+/**
+ * „Select one of the following Cleric domains: … The Domain Spells of your chosen domain are … spells for you“: eine Wahl,
+ * deren Möglichkeiten die Zauber der genannten Unterklassen-Seiten mitbringen. Ohne die Seite bleibt nur der Name.
+ */
+function domainChoices(entry: PasteEntry, parts: InferredPart[], pages: readonly Page[] | undefined, hints: PasteHint[]): void {
+  if (!pages) return;
+  entry.parts.forEach((p, pi) => {
+    const ss = partSentences(p);
+    const lead = ss.map((s) => /\b(?:select|choose) one of the following [A-Z]\w+ (domain|oath|circle)s?: (.+?)\.?$/i.exec(s)).find((m) => m);
+    if (!lead || !ss.some((s) => /\balways have the listed spells prepared\b/i.test(s))) return;
+    const ip = parts.find((x) => x.part === pi);
+    if (!ip || ip.rule.rule.choices.length) return;
+    const missing: string[] = [];
+    const options = splitList(lead[2]!).map((name): ChoiceOption => {
+      const full = `${name} ${lead[1]!}`.toLowerCase();
+      const page = pages.find((x) => x.deletedAt === null && [x.title, ...x.aliases].some((t) => t.trim().toLowerCase() === full));
+      const effects = page ? listedSpells(page) : [];
+      if (!effects.length) missing.push(name);
+      return { id: slugOf(name), label: page?.title ?? name, effects };
+    });
+    if (options.length < 2) return;
+    ip.rule.rule.choices.push({ id: slugOf(p.name), label: p.name, count: 1, from: { from: 'list', options } });
+    if (missing.length) hints.push({ code: 'field-missing', text: `„${p.name}“: Zu ${missing.join(', ')} gibt es noch keine Seite mit Zaubern – bitte im Baustein ergänzen.`, at: p.name });
+  });
+}
+
+/** Zusatzschaden einer Möglichkeit aus dem Würfel des Merkmals („equal to two rolls of your X Die“): „+2 Würfel Kälte“. */
+function optionDice(body: readonly string[], lang: PasteLang): string | null {
+  for (const s of body) {
+    const m = /\b(?:takes?|plus) (?:extra )?([A-Z]\w+) damage equal to (one|two|three) rolls? of your [A-Z][\w’' -]*? Die\b/.exec(s);
+    const n = m ? parseNumberWord(m[2]!) : null;
+    const type = m ? damageIn(`${m[1]!} damage`, lang)[0] : undefined;
+    if (n && type) return `+${n} Würfel ${DAMAGE_TYPES.find((d) => d.key === type)?.label ?? type}`;
+  }
+  return null;
 }
 
 /** „Maneuver Options“ → „maneuver“ (Vergleich mit „maneuvers“ im Text). */
@@ -2630,6 +3209,7 @@ export function crossPartRules(entry: Pick<PasteEntry, 'parts' | 'lang'>, parts:
     return ip.rule.rule as FeatureRule;
   };
   const taken = (r: FeatureRule, id: string) => r.choices.some((c) => c.id === id);
+  const own: OwnPool[] = namedPools(entry).map((x) => ({ id: x.id, name: x.name }));
 
   // 1. Auswahl aus einem Teil mit Unterüberschriften.
   entry.parts.forEach((op, oi) => {
@@ -2637,8 +3217,22 @@ export function crossPartRules(entry: Pick<PasteEntry, 'parts' | 'lang'>, parts:
     if (!options) return;
     const stem = optionStem(op.name);
     if (!stem) return;
+    /** Möglichkeiten für den Teil, der die Wahl trägt: je eine Aktion mit ihrem Preis. */
+    const priced = (r: FeatureRule, learner: PastePart): ChoiceOption[] => {
+      // Nennt der Absatz keinen Vorrat, zahlt die Möglichkeit eine Nutzung des Merkmals, nach dem sie heißt.
+      const uses = optionStem(learner.name) === stem ? r.effects.find((e): e is Extract<Effect, { t: 'uses' }> => e.t === 'uses' && !e.level) : undefined;
+      return options.map(({ body, ...raw }) => {
+        const o = { ...raw, ...(body.some((x) => REPEAT_OPTION.test(x)) ? { repeatable: true as const } : {}) };
+        const at = body.findIndex((x) => parseOptionCost(x, own) !== null);
+        const cost = at >= 0 ? parseOptionCost(body[at]!, own) : uses ? { uses: uses.id, n: 1 } : null;
+        if (!cost) return { ...o, effects: [] };
+        const activation = (at >= 0 ? parseActivation(body[at]!, entry.lang)?.activation : undefined) ?? 'other';
+        const dice = at >= 0 ? null : optionDice(body, entry.lang);
+        return { ...o, effects: [{ t: 'optionAction', name: o.label, activation, cost, ...(dice ? { text: dice } : {}) }] };
+      });
+    };
     const nounFits = (noun: string) => {
-      const n = nameKey(noun).replace(/(?:e?s|en|n)$/i, '');
+      const n = optionStem(noun);
       return n === stem || n.endsWith(stem) || stem.endsWith(n);
     };
     let found = false;
@@ -2653,8 +3247,8 @@ export function crossPartRules(entry: Pick<PasteEntry, 'parts' | 'lang'>, parts:
           const at = levelListOf(levels);
           if (n && at.length && nounFits(noun)) {
             const r = ruleOf(pi);
-            const id = `${slugOf(noun)}-more`;
-            if (!taken(r, id)) r.choices.push({ id, label: `${noun.trim().replace(/^./, (c) => c.toUpperCase())} (weitere)`, count: n, at, from: { from: 'list', options: options.map((o) => ({ ...o, effects: [] })) } });
+            const id = `${slugOf(noun.replace(/([^s])$/, '$1s'))}-more`;
+            if (!taken(r, id)) r.choices.push({ id, label: `${noun.trim().replace(/^./, (c) => c.toUpperCase())} (weitere)`, count: n, at, from: { from: 'list', options: priced(r, p) } });
             found = true;
           }
           continue;
@@ -2665,77 +3259,189 @@ export function crossPartRules(entry: Pick<PasteEntry, 'parts' | 'lang'>, parts:
         if (!n || n > 20 || !nounFits(m[2]!)) continue;
         const r = ruleOf(pi);
         const id = slugOf(m[2]!);
-        if (!taken(r, id)) r.choices.push({ id, label: m[2]!.trim().replace(/^./, (c) => c.toUpperCase()), count: n, ...(p.level !== null ? { at: [p.level] } : {}), from: { from: 'list', options: options.map((o) => ({ ...o, effects: [] })) } });
+        if (!taken(r, id)) r.choices.push({ id, label: m[2]!.trim().replace(/^./, (c) => c.toUpperCase()), count: n, ...(p.level !== null ? { at: [p.level] } : {}), from: { from: 'list', options: priced(r, p) } });
         found = true;
       }
     });
-    if (!found) {
+    // Fette Etiketten sind hier Möglichkeiten: was einzelne bewirken, gehört nicht fest zum Merkmal.
+    if (found && !op.blocks.some((b) => b.type === 'h')) {
+      const ip = parts.find((x) => x.part === oi);
+      if (ip) {
+        ip.rule.outdated = [...(ip.rule.outdated ?? []), ...ip.rule.rule.effects.map((was) => ({ was }))];
+        ip.rule.rule.effects = [];
+        ip.rule.fields = ip.rule.fields.filter((f) => !f.path.startsWith('effects'));
+      }
+    }
+    if (!found && op.blocks.some((b) => b.type === 'h')) {
       const r = ruleOf(oi);
       const id = slugOf(stem) || 'options';
-      if (!taken(r, id)) r.choices.push({ id, label: op.name, count: 1, from: { from: 'list', options: options.map((o) => ({ ...o, effects: [] })) } });
+      if (!taken(r, id)) r.choices.push({ id, label: op.name, count: 1, from: { from: 'list', options: options.map(({ body: _body, ...o }) => ({ ...o, effects: [] })) } });
       hints.push({ code: 'field-unsure', text: `„${op.name}“ als Auswahl erkannt, Anzahl nicht gefunden – bitte im Regelbaustein prüfen.`, at: 'choices' });
     }
   });
 
-  // 2. Würfelvorrat mit Steigerung nach Stufen und größerem Würfel in späteren Teilen.
+  // Würfel eines Merkmals mit eigener Staffel („Your X Die is a d6 … a d8 at level 10, a d10 at level 15“): eine
+  // Schadenszeile, die mitwächst.
   entry.parts.forEach((p, pi) => {
     const ss = partSentences(p);
-    let pool: { count: number; name: string; die: number | null } | null = null;
-    for (const sen of ss) {
-      const m = POOL_EN.exec(sen) ?? POOL_DE.exec(sen);
-      const n = m ? parseNumberWord(m[1]!) : null;
-      if (m && n && n <= 20) {
-        const d = DIE_SIZE.exec(sen);
-        pool = { count: n, name: m[2]!, die: d ? Number(d[1]) : null };
-        break;
-      }
-    }
-    if (!pool) return;
-    const word = pool.name.split(' ')[0]!.toLowerCase().replace(/würfel$/, '');
-    const about = ss.filter((x) => x.toLowerCase().includes(word));
-    const restText = about.find((x) => /\b(?:regain|zurück)\b/i.test(x)) ?? '';
-    const rest: RestKind = /\bshort\b|\bkurze/i.test(restText) ? 'short' : 'long';
-    if (!restText) hints.push({ code: 'field-unsure', text: `„${pool.name}“: Rast nicht erkannt – Lange Rast angenommen.`, at: 'effects' });
-    if (pool.die === null) {
-      const d = about.map((x) => DIE_SIZE.exec(x)).find((x) => x);
-      if (d) pool.die = Number(d[1]);
-    }
-    // Stufen: „levels 7 (five dice total) and 15 (six dice total)“ / „Stufe 7 (insgesamt fünf) und 15 (insgesamt sechs)“.
-    const steps: { level: number; count: number }[] = [];
-    for (const sen of about) {
-      for (const m of sen.matchAll(/\b(\d{1,2}) \((?:insgesamt )?(\w+)(?: [\wäöü]+)?(?: (?:total|insgesamt))?\)/gi)) {
-        const level = Number(m[1]);
-        const n = parseNumberWord(m[2]!);
-        if (n && level >= 1 && level <= 20 && !steps.some((x) => x.level === level)) steps.push({ level, count: n });
-      }
-    }
-    // Größerer Würfel in einem späteren Teil.
-    const dice: { level: number; die: number }[] = [];
-    entry.parts.forEach((q) => {
-      if (q.level === null) return;
-      for (const sen of partSentences(q)) {
-        const m = /\b[Yy]our [A-Z][\w’'-]*(?: [A-Z][\w’'-]*)* Die becomes an? d(\d+)\b/.exec(sen) ?? /\bdein [A-ZÄÖÜ][\wäöüß-]*würfel wird (?:zu )?(?:einem |einem )?W(\d+)\b/i.exec(sen);
-        if (m) dice.push({ level: q.level, die: Number(m[1]) });
-      }
-    });
-    const id = slugOf(pool.name);
+    const base = ss.map((x) => /\bYour ([A-Z][\w’'-]*(?: [A-Z][\w’'-]*)*) Die is an? d(\d{1,2})\b/.exec(x)).find((x) => x);
+    if (!base || !ss.some((x) => new RegExp(String.raw`\b${base[1]!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\b[^.]*\boptions?\b`, 'i').test(x))) return;
     const r = ruleOf(pi);
-    if (r.effects.some((e) => e.t === 'uses' && e.id === id)) return;
-    const start = p.level ?? 1;
-    const levels = [...new Set([start, ...steps.map((x) => x.level), ...dice.map((x) => x.level)])].filter((l) => l >= start).sort((a, b) => a - b);
-    const singular = pool.name.replace(/ Dice$/, ' Die');
-    for (const l of levels) {
-      const count = [...steps].filter((x) => x.level <= l).sort((a, b) => a.level - b.level).pop()?.count ?? pool.count;
-      const die = [...dice].filter((x) => x.level <= l).sort((a, b) => a.level - b.level).pop()?.die ?? pool.die;
-      const label = die ? `${pool.name} (${entry.lang === 'de' ? 'W' : 'd'}${die})` : pool.name;
-      const eff: Effect = { t: 'uses', id, label, count, rest };
-      if (l !== start) eff.level = l;
-      r.effects.push(eff);
-    }
-    // Eine Aktion des Teils zählt den Vorrat.
-    for (const e of r.effects) if (e.t === 'action' && !e.uses) e.uses = id;
-    void singular;
+    const label = `${base[1]!} Die`;
+    const e: Extract<Effect, { t: 'extraDamage' }> = { t: 'extraDamage', on: 'feature', dice: `1W${base[2]!}`, label, note: 'je Würfel der gewählten Möglichkeit' };
+    r.effects.push(e);
+    const steps = ss.filter((x) => /\bdie (?:becomes|changes to) an? d\d/i.test(x)).join(' ');
+    for (const m of steps.matchAll(/\bd(\d{1,2}) at (?:[A-Z]\w+ )?level (\d{1,2})\b/g)) r.effects.push({ ...e, dice: `1W${m[1]!}`, level: Number(m[2]) });
   });
+
+  // 2. Vorräte der Unterklasse (Würfel, Punkte) mit Steigerung nach Stufen.
+  for (const pool of namedPools(entry, hints)) {
+    const r = ruleOf(pool.part);
+    if (r.effects.some((e) => e.t === 'uses' && e.id === pool.id)) continue;
+    r.effects.push(...pool.effects);
+    // Eine Aktion des Teils zählt den Vorrat (nur, wenn der Text den Vorrat selbst nennt, nicht bei Tabellen).
+    if (pool.kind === 'dice') for (const e of r.effects) if (e.t === 'action' && !e.uses) e.uses = pool.id;
+  }
+
+  // 3. Spätere Merkmale ändern die Nutzungen eines früheren: „You regain all expended uses of your X when you finish a
+  // Short or Long Rest“, „regain one expended use of X when you finish a Short Rest“ → dieselbe Kennung ab der Stufe.
+  entry.parts.forEach((p, pi) => {
+    if (p.level === null) return;
+    for (const sen of partSentences(p)) {
+      const m = /\bregain (all|one)(?: of your)? expended uses? of (?:your |the )?([A-Z][\w’'-]*(?: (?:of |the )*[A-Z][\w’'-]*)*)(?: feature)? when(?:ever)? you finish a (Short(?: or Long)?) Rest\b/.exec(sen)
+        ?? /\bwhen(?:ever)? you finish a (Short(?: or Long)?) Rest, you (?:also )?regain (all|one)(?: of your)? expended uses? of (?:your |the )?([A-Z][\w’'-]*(?: (?:of |the )*[A-Z][\w’'-]*)*)/.exec(sen);
+      if (!m) continue;
+      const [amount, name] = /^Short/.test(m[1]!) ? [m[2]!, m[3]!] : [m[1]!, m[2]!];
+      const ti = entry.parts.findIndex((q, i) => i !== pi && nameKey(q.name) === nameKey(name));
+      const target = ti < 0 ? undefined : parts.find((x) => x.part === ti)?.rule.rule;
+      const base = target?.effects.find((e): e is Extract<Effect, { t: 'uses' }> => e.t === 'uses' && !e.level && /^u\d+$/.test(e.id));
+      if (!target || !base || base.rest !== 'long' || base.shortRegain) continue;
+      const { shortRegain: _s, level: _l, ...rest } = base;
+      void _s;
+      void _l;
+      target.effects.push(amount === 'all' ? { ...rest, rest: 'short', level: p.level } : { ...rest, shortRegain: 1, level: p.level });
+    }
+  });
+}
+
+/** Vorrat, den eine Unterklasse mitbringt: Wirkungen 'uses' (mit Stufen) am Teil `part`. */
+interface NamedPool extends OwnPool {
+  part: number;
+  kind: 'dice' | 'table' | 'points' | 'rolls';
+  effects: Extract<Effect, { t: 'uses' }>[];
+}
+
+const REGAIN_POOL = /\bregain (?:all|one)(?: of)?(?: your)? (?:expended|spent) ([A-Z][\w’'-]*(?: [A-Z][\w’'-]*)* (?:Dice|Points))\b/;
+
+/**
+ * Vorräte einer Klasse oder Unterklasse: „You have four Tide Dice, which are d8s … levels 7 (five dice total)“, eine
+ * Tabelle „<Klasse> Level | Die Size | Number“ (die Kennung trägt die Klasse: zwei Unterklassen mit gleichnamigen
+ * Würfeln zählen getrennt), „You have 4 Ink Points“ und Vorhersage-Würfe („roll two d20s and record …“).
+ */
+function namedPools(entry: Pick<PasteEntry, 'parts' | 'lang'>, hints: PasteHint[] = []): NamedPool[] {
+  const out: NamedPool[] = [];
+  const dieText = (name: string, die: number | null): string => (die ? `${name} (${entry.lang === 'de' ? 'W' : 'd'}${die})` : name);
+  entry.parts.forEach((p, pi) => {
+    const ss = partSentences(p);
+    const start = p.level ?? 1;
+    const regain = ss.find((x) => REGAIN_POOL.test(x));
+    const regained = regain ? REGAIN_POOL.exec(regain)![1]! : null;
+
+    // Tabelle: Größe und Anzahl je Stufe.
+    const table = p.blocks.find((b): b is Extract<PasteBlock, { type: 'table' }> => {
+      const h = b.type === 'table' ? (b.head ?? []).map((c) => inlineText(c).trim()) : [];
+      return h.length === 3 && /^[A-Z]\w+ Level$/.test(h[0]!) && /^Die Size$/i.test(h[1]!) && /^Number$/i.test(h[2]!);
+    });
+    if (table && regain && regained && / Dice$/.test(regained)) {
+      const cls = inlineText(table.head![0]!).trim().replace(/ Level$/, '');
+      const id = slugOf(`${cls} ${regained}`);
+      const all = /\bregain all\b|\ball of them\b/i.test(regain);
+      const oneShort = /\bregain one\b[^.]*?\bShort Rest\b/i.test(regain) && /\bLong Rest\b/i.test(regain);
+      const effects: NamedPool['effects'] = [];
+      for (const r of table.rows) {
+        const [level, die, count] = [0, 1, 2].map((k) => Number(/\d+/.exec(inlineText(r[k] ?? []))?.[0])) as [number, number, number];
+        if (![level, die, count].every((n) => Number.isInteger(n) && n > 0) || level > 20) continue;
+        const e: NamedPool['effects'][number] = { t: 'uses', id, label: dieText(regained, die), count, rest: oneShort || !/\bShort\b/.test(regain) ? 'long' : 'short' };
+        if (oneShort && all) e.shortRegain = 1;
+        if (level > start) e.level = level;
+        effects.push(e);
+      }
+      if (effects.length && !effects[0]!.level) out.push({ id, name: regained, part: pi, kind: 'table', effects });
+      return;
+    }
+
+    // Punkte: „You have 4 Ink Points“ (bekannte Vorräte und Treffer-/Erfahrungspunkte nicht).
+    if (regain && regained && / Points$/.test(regained) && poolIdOf(regained) === null && !/\b(?:Hit|Experience) Points$/.test(regained)) {
+      const have = ss.map((x) => /\b[Yy]ou have (\w+) ((?:[A-Z][\w’'-]* )+Points)\b/.exec(x)).find((m) => m?.[2] === regained);
+      const count = have ? parseNumberWord(have[1]!) : null;
+      if (count) {
+        const id = slugOf(regained);
+        out.push({ id, name: regained, part: pi, kind: 'points', effects: [{ t: 'uses', id, label: regained, count, rest: /\bShort\b/.test(regain) ? 'short' : 'long' }] });
+        return;
+      }
+    }
+
+    // Vorhersage: so viele W20 nach jeder Langen Rast; ein späteres Merkmal nennt eine höhere Anzahl.
+    const rolls = ss.map((x) => /\bfinish a Long Rest, roll (\w+) d20s and record\b/i.exec(x)).find((m) => m);
+    const n = rolls ? parseNumberWord(rolls[1]!) : null;
+    if (n) {
+      const id = slugOf(p.name);
+      const base = { t: 'uses' as const, id, label: p.name, rest: 'long' as const };
+      out.push({ id, name: p.name, part: pi, kind: 'rolls', effects: [{ ...base, count: n }] });
+      entry.parts.forEach((q, qi) => {
+        const more = qi === pi ? null : partSentences(q).map((x) => /\broll (\w+) d20s for your ([A-Z][\w’' -]*?) feature\b/i.exec(x)).find((m) => m && nameKey(m[2]!) === nameKey(p.name));
+        const c = more ? parseNumberWord(more[1]!) : null;
+        if (c) out.push({ id, name: p.name, part: qi, kind: 'rolls', effects: [{ ...base, count: c }] });
+      });
+      return;
+    }
+
+    const pool = dicePool(entry, p, ss, hints);
+    if (pool) out.push({ ...pool, part: pi, kind: 'dice' });
+  });
+  return out;
+}
+
+/** Würfelvorrat im Text mit Steigerung nach Stufen und größerem Würfel in späteren Teilen (Kampfmeister). */
+function dicePool(entry: Pick<PasteEntry, 'parts' | 'lang'>, p: PastePart, ss: readonly string[], hints: PasteHint[]): Pick<NamedPool, 'id' | 'name' | 'effects'> | null {
+  let pool: { count: number; name: string; die: number | null } | null = null;
+  for (const sen of ss) {
+    const m = POOL_EN.exec(sen) ?? POOL_DE.exec(sen);
+    const n = m ? parseNumberWord(m[1]!) : null;
+    if (m && n && n <= 20) {
+      const d = DIE_SIZE.exec(sen);
+      pool = { count: n, name: m[2]!, die: d ? Number(d[1]) : null };
+      break;
+    }
+  }
+  if (!pool) return null;
+  const { count: first, name } = pool;
+  const word = name.split(' ')[0]!.toLowerCase().replace(/würfel$/, '');
+  const about = ss.filter((x) => x.toLowerCase().includes(word));
+  const restText = about.find((x) => /\b(?:regain|zurück)\b/i.test(x)) ?? '';
+  const rest: RestKind = /\bshort\b|\bkurze/i.test(restText) ? 'short' : 'long';
+  if (!restText) hints.push({ code: 'field-unsure', text: `„${name}“: Rast nicht erkannt – Lange Rast angenommen.`, at: 'effects' });
+  const size = pool.die ?? (Number(about.map((x) => DIE_SIZE.exec(x)).find((x) => x)?.[1]) || null);
+  const steps = countSteps(about);
+  // Größerer Würfel in einem späteren Teil.
+  const dice: { level: number; die: number }[] = [];
+  entry.parts.forEach((q) => {
+    if (q.level === null) return;
+    for (const sen of partSentences(q)) {
+      const m = /\b[Yy]our [A-Z][\w’'-]*(?: [A-Z][\w’'-]*)* Die becomes an? d(\d+)\b/.exec(sen) ?? /\bdein [A-ZÄÖÜ][\wäöüß-]*würfel wird (?:zu )?(?:einem |einem )?W(\d+)\b/i.exec(sen);
+      if (m) dice.push({ level: q.level, die: Number(m[1]) });
+    }
+  });
+  const id = slugOf(name);
+  const start = p.level ?? 1;
+  const levels = [...new Set([start, ...steps.map((x) => x.level), ...dice.map((x) => x.level)])].filter((l) => l >= start).sort((a, b) => a - b);
+  const effects = levels.map((l): NamedPool['effects'][number] => {
+    const count = steps.filter((x) => x.level <= l).pop()?.count ?? first;
+    const die = dice.filter((x) => x.level <= l).sort((a, b) => a.level - b.level).pop()?.die ?? size;
+    const label = die ? `${name} (${entry.lang === 'de' ? 'W' : 'd'}${die})` : name;
+    return { t: 'uses', id, label, count, rest, ...(l !== start ? { level: l } : {}) };
+  });
+  return { id, name, effects };
 }
 
 /**
@@ -2770,18 +3476,20 @@ function campaignColumns(pages: readonly Page[] | undefined): KnownColumn[] {
  * Treffer wird ein Hinweis. Spalten, die das Merkmal schon zählt (Nutzungen, Wahlen), bleiben weg.
  */
 /**
- * Würfel aus einer Spalte an 'tempHp'/'healFrom' („a roll of your Martial Arts die“): der gedruckte Name (`?Name`) wird
+ * Würfel aus einer Spalte an 'tempHp', 'healFrom', 'extraDamage' und 'attackStyle' („a roll of your Martial Arts die“): der gedruckte Name (`?Name`) wird
  * zur Kennung der Spalte; ohne Treffer fällt die Spalte weg und ein Hinweis bleibt (der Würfel ist dann selbst zu würfeln).
  */
 export function resolveGainColumns(rule: { effects: Effect[] }, known: readonly KnownColumn[], hints: PasteHint[], at: string): void {
-  for (const e of rule.effects) {
-    if ((e.t !== 'tempHp' && e.t !== 'healFrom') || !e.column?.startsWith('?')) continue;
+  for (const [i, e] of rule.effects.entries()) {
+    if ((e.t !== 'tempHp' && e.t !== 'healFrom' && e.t !== 'extraDamage' && e.t !== 'attackStyle') || !e.column?.startsWith('?')) continue;
     const name = e.column.slice(1);
     const col = resolveColumn(name, known);
     if (col) e.column = col.id;
     else {
       delete e.column;
-      delete e.rolls;
+      if (e.t === 'tempHp' || e.t === 'healFrom') delete e.rolls;
+      // Schaden ganz ohne Würfel rechnete falsch: dann nur ein Hinweis.
+      if (e.t === 'extraDamage') rule.effects[i] = { t: 'note', text: `${e.label ?? at}: zusätzlicher Schaden mit deinem Würfel „${name}“${e.note ? ` (${e.note})` : ''}.` };
       hints.push({ code: 'field-missing', text: `Würfel „${name}“ nicht in einer Klassentabelle gefunden – im Baustein „Würfel aus Spalte“ wählen.`, at });
     }
   }
@@ -2842,6 +3550,7 @@ export function inferRules(entry: PasteEntry, pages?: readonly Page[]): PasteInf
       inf.head = subclassHead(entry, pages, hints);
       inf.parts = inferParts(entry, taken, hints, true, pages);
       crossPartRules(entry, inf.parts, hints);
+      domainChoices(entry, inf.parts, pages, hints);
       columnValuesOfParts(entry, inf.parts, pages, hints);
       return inf;
     }

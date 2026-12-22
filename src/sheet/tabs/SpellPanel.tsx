@@ -5,15 +5,16 @@
  * Von Hand dazugenommene Zauber lassen sich hier wieder vom Bogen nehmen.
  */
 import { useState } from 'react';
-import { type CastOption, castChanges, castOptions, defaultCast, effectAt, effectParts, levelShort, MODE_LABELS, shownCastLevel, upcastHint } from '../../domain/sheetActions';
+import { type CastOption, castOptions, concentrationHint, defaultCast, effectAt, levelShort, MODE_LABELS, rowForCast, shownCastLevel, upcastHint } from '../../domain/sheetActions';
 import { ownSpellChanges, type SpellRow } from '../../domain/sheetPlay';
+import { effectRolls } from '../../domain/sheetRolls';
 import { Panel } from '../parts/Panel';
 import { Boxes, restLabel } from '../parts/common';
 import type { PanelProps, SheetCtx } from '../parts/types';
 import { Fact, RollPair } from './AttackPanel';
 
 export function SpellPanel({ s, req }: PanelProps<'spell'>) {
-  const row = s.play.spells.levels.flatMap((l) => l.spells).find((x) => x.page === req.page) ?? null;
+  const found = s.play.spells.levels.flatMap((l) => l.spells).find((x) => x.page === req.page) ?? null;
   const page = s.rules?.page(req.page);
   const info = page?.spell;
   const [confirm, setConfirm] = useState(false);
@@ -21,24 +22,28 @@ export function SpellPanel({ s, req }: PanelProps<'spell'>) {
   // statt auf den nächsten freien Platz zu springen.
   const [pick, setPick] = useState<string | null>(null);
   const [castLevel, setCastLevel] = useState<number | null>(null);
+  const options = found ? castOptions(s.play.spells, found) : [];
+  // Aus Ladungen oder eigener Nutzung gelten Boni nicht, die einen Zauberplatz verlangen.
+  const row = found && rowForCast(found, options.find((o) => o.key === pick) ?? defaultCast(options));
   const title = row?.title ?? page?.title ?? s.m.derived?.spells.find((x) => x.page === req.page)?.title ?? 'Zauber';
   const level = row?.level ?? info?.level ?? 0;
   const school = row?.school ?? info?.school ?? '';
   const sub = [levelShort(level), school, row ? MODE_LABELS[row.mode] : ''].filter(Boolean).join(' · ');
-  const penalty = s.play.conditions.d20Penalty;
-  const shown = row ? shownCastLevel(castOptions(s.play.spells, row), pick, castLevel, row.level) : level;
+  const shown = row ? shownCastLevel(options, pick, castLevel, row.level) : level;
   const effect = row ? effectAt(row, shown) : '';
-  const eff = effectParts(effect);
   const upLabel = row && shown > row.level ? `Wirkung (${levelShort(shown)})` : 'Wirkung';
   return (
     <Panel title={title} sub={sub} onClose={s.close}>
       <div className="cs-act-panel">
-        {row && <RollPair s={s} name={title} toHit={row.toHit} save={row.save} damage={eff.dice || effect} damageType={eff.dice ? eff.type : ''} damageLabel={upLabel} penalty={penalty} />}
-        {row && upcastHint(row, shown) && <p className="cs-hint">Auf diesem Grad ändert sich mehr – siehe Regeltext.</p>}
+        {row && <RollPair s={s} name={title} toHit={row.toHit} save={row.save} {...(row.roll ? { mode: row.roll } : {})} rolls={effectRolls(row, shown)} damageLabel={upLabel} />}
+        {row && upcastHint(row, shown) && <p className="cs-hint">Auf {row.level === 0 ? 'deiner Stufe' : 'diesem Grad'} ändert sich mehr – siehe Regeltext.</p>}
+        {row?.bonuses && <p className="cs-hint">Eingerechnet: {row.bonuses.join(', ')}</p>}
+        {row?.otherSources && <p className="cs-hint">Gerechnet mit der besseren Klasse. Auch über {row.otherSources.join(' · ')}</p>}
         {row && (
           <CastBox
             s={s}
-            row={row}
+            row={found!}
+            ownId={null}
             pick={pick}
             onPick={(key) => {
               setPick(key);
@@ -106,14 +111,14 @@ export function SpellPanel({ s, req }: PanelProps<'spell'>) {
  * Wirken mit Gradwahl: Möglichkeiten (Plätze ab dem Grad des Zaubers, Paktmagie, eigene Nutzung, Ritual) als Knöpfe mit
  * „n frei“, darunter „Wirken“. Ohne freien Platz bleibt Wirken möglich, mit ruhigem Hinweis.
  */
-export function CastBox({ s, row, pick: outerPick, onPick, onCast }: { s: SheetCtx; row: SpellRow; pick?: string | null; onPick?: (key: string) => void; onCast?: (o: CastOption) => void }) {
+export function CastBox({ s, row, ownId, pick: outerPick, onPick, onCast }: { s: SheetCtx; row: SpellRow; ownId: string | null; pick?: string | null; onPick?: (key: string) => void; onCast?: (o: CastOption) => void }) {
   const options = castOptions(s.play.spells, row);
   const [ownPick, setOwnPick] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
   const pick = outerPick !== undefined ? outerPick : ownPick;
   if (options.length === 0) return <p className="cs-hint cs-sp-cast-none">Keine Zauberplätze für diesen Grad.</p>;
   const chosen = options.find((o) => o.key === pick) ?? defaultCast(options);
   if (!chosen) return null;
+  const ends = concentrationHint(s.play, { row, ownId }, chosen.level);
   const freeText = (n: number) => (n === Infinity ? '' : n === 1 ? '1 frei' : `${n} frei`);
   return (
     <div className="cs-sp-cast">
@@ -121,7 +126,6 @@ export function CastBox({ s, row, pick: outerPick, onPick, onCast }: { s: SheetC
         <div className="cs-seg" role="radiogroup" aria-label="Wirken mit">
           {options.map((o) => (
             <button key={o.key} type="button" role="radio" aria-checked={chosen.key === o.key} className={`cs-seg-btn cs-sp-cast-opt${chosen.key === o.key ? ' cs-on' : ''}`} onClick={() => {
-                setDone(null);
                 setOwnPick(o.key);
                 onPick?.(o.key);
               }}>
@@ -137,22 +141,16 @@ export function CastBox({ s, row, pick: outerPick, onPick, onCast }: { s: SheetC
           className="cs-btn cs-sp-cast-btn"
           disabled={s.readOnly}
           onClick={() => {
-            s.commit(castChanges(chosen));
+            s.cast(chosen, { row, ownId });
             // Die Wahl festschreiben: nach dem Verbrauch springt sie nicht auf den nächsten freien Platz.
             setOwnPick(chosen.key);
             onCast?.(chosen);
-            const left = chosen.tracker ? Math.max(0, chosen.free - 1) : null;
-            setDone(left === null ? `Gewirkt (${chosen.label}).` : `Gewirkt mit ${chosen.label} – noch ${left} frei.`);
           }}
         >
           Wirken{options.length === 1 && chosen.tracker ? ` (${chosen.label})` : ''}
         </button>
         {chosen.tracker && chosen.free === 0 && <span className="cs-hint">Kein Platz mehr frei.</span>}
-        {done && (
-          <span className="cs-hint" role="status">
-            {done}
-          </span>
-        )}
+        {ends && <span className="cs-hint">{ends}.</span>}
       </div>
     </div>
   );

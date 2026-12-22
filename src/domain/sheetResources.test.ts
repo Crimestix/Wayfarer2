@@ -147,7 +147,7 @@ describe('Möglichkeiten mit Preis', () => {
     const cleric = play(hero('cleric', 2));
     const spark = cleric.combat.actions.find((a) => a.title === 'Göttlicher Funke');
     expect(spark?.uses?.label).toBe('Göttliche Macht fokussieren');
-    expect(spark?.cost).toBe(1);
+    expect(spark?.heal).toMatchObject({ mode: 'roll', dice: '1W8', bonus: 2, cost: 1 });
   });
 });
 

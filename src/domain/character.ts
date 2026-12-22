@@ -9,7 +9,7 @@
  * 5E-Regeln (fest, Entscheidung 4) und wo sie stehen: docs/charakterbau.md („Vertrag Charakterbau“, 4).
  */
 import { abilityMethodOf, activeHpTotal, B, entriesUpTo, parseBuildPath, BASE_SOURCE, BUILTIN_CHOICES, buildView, classLevels, instanceTag, equipItemId, equipItemPrefix, POINT_BUY_BUDGET, POINT_BUY_COST, STANDARD_ARRAY, type AbilityMethod, type BuildView, type EquipPick } from './build';
-import { isCharPath, P, viewOf, type CharEntries, type Json } from './charDoc';
+import { isCharPath, P, viewOf, type CharEntries, type InventoryItem, type Json } from './charDoc';
 import { formatNumber } from './formula';
 import { cellOf as levelCell, cellLinks, cellText, type LevelColumn, type Levels } from './levels';
 import { cellNumber, pactColumns, slotColumns } from './multiclass';
@@ -19,6 +19,7 @@ import {
   ARMOR_TRAINING,
   DAMAGE_TYPES,
   isHeadVariant,
+  ITEM_CARRIED_USE,
   LANGUAGES,
   SENSES,
   SIZES,
@@ -29,6 +30,7 @@ import {
   WEAPON_CATEGORIES,
   type AbilityKey,
   type Activation,
+  type AttackGroup,
   type BonusAmount,
   type CheckAmount,
   type CheckTarget,
@@ -43,6 +45,7 @@ import {
   type HealSpec,
   type RestKind,
   type RestGainKind,
+  type CountScale,
   type UsesCount,
   type WeaponGroup,
   type EquipItem,
@@ -55,16 +58,22 @@ import {
   type SenseKey,
   type SkillKey,
   type SpeedMode,
+  type SpellBonusTarget,
+  openOptionText,
   optionPrereq,
   usesKey,
   type ChoiceOption,
+  scaledCount,
 } from './ruleBlocks';
 import type { RulesLookup, RulesPage } from './rulesPackage';
 import { normalize } from './search';
 import { SAME_AS_ABOVE } from './pasteEquip';
-import { effectText } from './ruleForm';
-import { ABILITIES, findField, SKILLS, type CharChanges } from './sheet';
+import { effectText, withNames } from './ruleForm';
+import { ruleNames } from './ruleNames';
+import { assumedBase, isAmmo, itemBaseKindOf, itemShownName, pickedBonus } from './itemBase';
+import { ABILITIES, findField, SKILLS, type CharChanges, type RollPenalty } from './sheet';
 import { derivePlay, type DerivedPlay, type SaveNote } from './sheetPlay';
+import { settleSpellMissing } from './spellBalance';
 import { lifeField, type StatField, type StatValue } from './stats';
 
 /**
@@ -132,7 +141,8 @@ export interface ChoiceState {
   count: number;
   picked: string[];
   options: ChoiceOptionView[];
-  /** Wie viele noch fehlen (0 = beantwortet). „!“ auf der Karte, wenn > 0 und nicht optional. */
+  /** Wie viele noch fehlen (0 = beantwortet; Zauberwahlen: auch durch Überzähliges desselben Kontingents, spellBalance).
+   * „!“ auf der Karte, wenn > 0 und nicht optional. */
   missing: number;
   /** Klasse, in deren Stufen die Wahl zählt (Klasse, Unterklasse und dort Gewährtes); null außerhalb von Klassen. */
   classPage: string | null;
@@ -143,6 +153,17 @@ export interface ChoiceState {
    * ab höherer Stufe“); fehlt = alles angeboten. Schon Gewähltes bleibt immer in `options`.
    */
   hiddenNote?: string;
+}
+
+/**
+ * Zauber ohne Platz wirken (Wirkung 'spellCast'): `atWill` beliebig oft, sonst `cost` Nutzungen seines Zählers (Vorgabe 1);
+ * `grade` = Grad, mit dem er dann wirkt; `note` = kurzer Zusatz.
+ */
+export interface FreeCast {
+  atWill?: true;
+  cost?: number;
+  grade?: number;
+  note?: string;
 }
 
 /**
@@ -159,10 +180,18 @@ export interface DerivedItem {
   active: boolean;
   /** Seite des Grundgegenstands (Waffe/Rüstung); null = keiner bzw. noch nicht gewählt. */
   base: string | null;
+  /** `base` ist nur angenommen (erster passender der Kategorie), bis einer gewählt ist. */
+  assumed?: true;
+  /** Magisches Geschoss: keine eigene Waffe, sein Bonus gilt für die Waffe, die es verschießt. */
+  ammo?: true;
+  /** Weiteres Exemplar: seine Wirkungen gelten nicht doppelt. */
+  double?: true;
   /** Wählbarer Grundgegenstand (`inv/<id>/base`); null = fest oder keiner. */
   baseKind: ItemBaseKind | null;
   /** Bonus auf Angriff und Schaden nur mit diesem Gegenstand (Wirkung 'itemWeapon'); null = keiner. */
   weapon: { attack: number; damage: number } | null;
+  /** Weitere Eigenschaften und andere Schadensart dieser Waffe (Wirkung 'weaponTraits'); fehlt = wie die Grundwaffe. */
+  traits?: { properties: string; damage?: DamageType };
   /** „RK +1 · Rettungswürfe +1“; '' = nichts Rechenbares. */
   summary: string;
   /** „wirkt erst eingestimmt“, „Grundwaffe wählen“ …; null = nichts. */
@@ -237,7 +266,9 @@ export interface Derived {
   /** `always`: immer vorbereitet aus einer Wirkung bzw. Verweis-Spalte (nicht gewählt); `usesId`: eigene Nutzung;
    * `path`: Pfad der Wahl, wenn gewählt (für „schon bekannt“ ohne sich selbst, domain/duplicates). */
   /** `dc`/`attack`: feste SG bzw. fester Angriffsbonus aus der Quelle (Zauberstab „Rettungswurf-SG 15“, Wirkung 'spellDc'). */
-  spells: { page: string; mode: 'prepared' | 'known'; ability: AbilityKey | null; source: string; always?: true; usesId?: string; path?: string; dc?: number; attack?: number }[];
+  spells: { page: string; mode: 'prepared' | 'known'; ability: AbilityKey | null; source: string; always?: true; usesId?: string; path?: string; dc?: number; attack?: number; /** Ohne Zauberplatz wirken (Wirkung 'spellCast'). */ cast?: FreeCast }[];
+  /** Rituale aus gewählten Zauberbüchern (auch nicht vorbereitete). Fehlt = keine. */
+  bookRituals?: { page: string; ability: AbilityKey | null; source: string }[];
   masteries: string[];
   /** Für das Spielen (domain/sheetPlay: derivePlay): Nutzungen, Aktionen, Angriffe, Hinweise, Verteidigung mit Herkunft. */
   play: DerivedExtras;
@@ -261,7 +292,7 @@ export interface Derived {
 
 /** Was die Wirkungen fürs Spielen beitragen (Wirkungen 'uses', 'action', 'saveNote', 'attack', 'extraAttack', Verteidigung). */
 /** Wonach eine Anzahl an Nutzungen geht, wenn der Bogen sie mit eigenen Werten nachrechnen kann (Attribut, ÜB). */
-export type UseCountBy = { ability: AbilityKey } | { pb: true };
+export type UseCountBy = ({ ability: AbilityKey } | { pb: true }) & CountScale;
 /** Wonach ein Wurf-Bonus geht, wenn der Bogen ihn mit eigenen Werten nachrechnet (dazu: halber ÜB). */
 export type CheckBy = UseCountBy | { halfPb: true; up?: true };
 
@@ -316,6 +347,8 @@ export interface GainResolved {
   min: number;
   cost: number;
   hitDie: boolean;
+  /** Heilt höchstens bis zur Hälfte der Höchst-TP. */
+  half?: true;
   missing?: string;
 }
 
@@ -334,12 +367,67 @@ export type ResourceSpec =
   | { kind: 'convert'; page: string; block: string | null; title: string; pool: string; table: ConvertStep[]; classLevel: number }
   | { kind: 'initiative'; page: string; block: string | null; title: string; target: string; refillTo: number | 'all' };
 
+/** Angriffe mit anderem Attribut oder Würfel (Wirkung 'attackStyle'), wirksam in der jetzigen Rüstung. */
+export interface AttackStyle {
+  /** 'monk' = Mönchswaffen, sonst Seiten der gewählten Waffen (leer = nur waffenlos). */
+  weapons: 'monk' | string[];
+  unarmed?: true;
+  abilities: AbilityKey[];
+  /** Würfel („1W8“), schon aus der Spalte gelesen. */
+  dice?: string;
+  source: string;
+}
+
+/**
+ * Zusätzlicher Schaden (Wirkung 'extraDamage'), mit den Stufen gerechnet: Würfel und/oder fester Betrag. `note`: nur
+ * unter dieser Bedingung. `item` = nur die Waffe dieses Exemplars. `type` = Schadensart als Text ('' = wie der Angriff).
+ */
+export interface ExtraDamage {
+  on: AttackGroup;
+  weapons?: string[];
+  item?: string;
+  dice: string;
+  flat: number;
+  /** `by` = ein Teil des Betrags geht nach Attribut/ÜB (`amountRuled`, der Bogen rechnet ihn mit seinen Werten nach). */
+  by?: CheckBy;
+  amountRuled: number;
+  type: string;
+  note?: string;
+  label: string;
+  page: string;
+}
+
+/**
+ * Bonus auf Zauber (Wirkung 'spellBonus'), gerechnet; `by` = nach ÜB/Attribut (der Bogen rechnet nach). `sources` = nur
+ * Zauber dieser Quellen (Klasse und Unterklasse), `spells` = nur diese Seiten.
+ */
+export interface SpellBonus {
+  to: SpellBonusTarget;
+  amount: number;
+  by?: CheckBy;
+  perGrade?: true;
+  max?: true;
+  cantrips?: true;
+  school?: string;
+  damage?: DamageType[];
+  sources?: string[];
+  spells?: string[];
+  note?: string;
+  source: string;
+}
+
 export interface DerivedExtras {
   /** Begrenzte Nutzungen, Anzahl schon gerechnet. `source` = Seite der Fähigkeit (Pfad `use/<source>/<id>`). */
-  uses: { source: string; block: string | null; id: string; label: string; max: number; rest: RestKind; shortRegain?: number; by?: UseCountBy; /** Schlüssel eines Gegenstand-Exemplars (sonst usesKey). */ key?: string }[];
+  uses: { source: string; block: string | null; id: string; label: string; max: number; rest: RestKind; shortRegain?: number; by?: UseCountBy; /** Schlüssel eines Gegenstand-Exemplars (sonst usesKey). */ key?: string; /** Name des Gegenstands. */ owner?: string; /** Was mit der Rast zurückkommt („1W6+1“); fehlt oder „alle“ = alles. */ regain?: string; /** Verbrauchtes kommt nie zurück (Ladungen ohne Rückgewinn). */ never?: true }[];
+  /** Nutzungen nicht angelegter Gegenstände: kein Zähler im Bogen, aber eine Rast behandelt sie genauso. */
+  idleUses?: DerivedExtras['uses'];
+  /** Nachteile durch angelegte Rüstung (Heimlichkeit, fehlende Übung); fehlt = keine. */
+  penalties?: RollPenalty[];
+  /** Kritischer Treffer mit Waffen und waffenlos ab dieser Zahl (Vorgabe 20). */
+  critFrom?: number;
   /** `source` = Seite der Quelle (Klasse, Spezies …), `page` = Seite der Fähigkeit. */
   /** `heal` = Heilwirkung, `classLevel` = Stufe der Klasse dazu (Bonus „+ Klassenstufe“, in der Klassenkombination nur diese). */
-  actions: { source: string; page: string; title: string; activation: Activation; usesId?: string; heal?: HealSpec; classLevel?: number; /** Baustein der Fähigkeit (für Werte desselben Merkmals). */ block?: string | null; /** Temporäre TP bzw. Heilung aus 'tempHp'/'healFrom'. */ gain?: GainResolved; /** Preis je Einsatz aus `usesId` (Wirkung 'optionAction', Vorgabe 1). */ cost?: number; /** Kurzer Hinweis einer Möglichkeit mit Preis. */ text?: string; /** Möglichkeit mit Preis (Wirkung 'optionAction'). */ option?: true }[];
+  actions: { source: string; page: string; title: string; activation: Activation; usesId?: string; heal?: HealSpec; classLevel?: number; /** Baustein der Fähigkeit (für Werte desselben Merkmals). */ block?: string | null; /** Temporäre TP bzw. Heilung aus 'tempHp'/'healFrom'. */ gain?: GainResolved; /** Preis je Einsatz aus `usesId` (Wirkung 'optionAction', Vorgabe 1). */ cost?: number; /** Verbraucht ein Stück dieses Gegenstands im Inventar (Trank). */ consume?: string; /** Kurzer Hinweis einer Möglichkeit mit Preis. */ text?: string; /** Möglichkeit mit Preis (Wirkung 'optionAction'). */ option?: true; /** Ein waffenloser Angriff mit eigener Aktionsart. */ unarmed?: true }[];
   /** Zurückholen, Umwandeln, bei Initiative auffüllen. */
   resources: ResourceSpec[];
   /** Werte eines Merkmals (Wirkungen 'columnValue' und 'saveDc'), schon gerechnet – stehen auf Karte und Aktion. */
@@ -354,6 +442,16 @@ export interface DerivedExtras {
   initiative: { amount: number; source: string; by?: UseCountBy }[];
   /** Waffenboni (Wirkung 'weaponBonus'), `source` = Titel der Fähigkeit. */
   weaponBonuses: { amount: number; to: 'attack' | 'damage'; weapons: WeaponGroup; source: string }[];
+  /** Angriffe mit anderem Attribut oder Würfel (Wirkung 'attackStyle'). */
+  attackStyles: AttackStyle[];
+  /** Zusätzlicher Schaden (Wirkung 'extraDamage'). */
+  extraDamage: ExtraDamage[];
+  /** Boni auf Zauber (Wirkung 'spellBonus'). */
+  spellBonuses: SpellBonus[];
+  /** Schadenswürfel zweihändig geführter Nahkampfwaffen zählen mindestens so viel; fehlt = ohne. */
+  damageFloor?: { min: number; source: string };
+  /** So viele Gegenstände lassen sich einstimmen; fehlt = 3. */
+  attuneMax?: number;
   /** Was eine Rast zusätzlich gewährt (Wirkung 'restGain'). */
   restGains: { rest: RestKind; what: RestGainKind; source: string }[];
   /** Boni auf Rettungswürfe (Wirkung 'saveBonus', Ring des Schutzes …), `source` = Titel der Quelle. */
@@ -449,12 +547,11 @@ interface Ctx {
 }
 
 /**
- * Nutzung aus einem Gegenstand: je Exemplar ein eigener Zähler (zwei Zauberstäbe mit „charges“ teilen nichts). Das erste
+ * Nutzung aus einem Gegenstand (Deriver.useOf für alle anderen): je Exemplar ein eigener Zähler (zwei Zauberstäbe mit „charges“ teilen nichts). Das erste
  * Exemplar einer Seite behält den Pfad `use/<Seite>/<id>` (gespeicherte Stände bleiben), weitere zählen unter
  * `use/<Seite>/<Exemplar>-<id>`.
  */
-const itemUse = (page: string, id: string, ctx: Ctx): { key: string; id: string } =>
-  ctx.item ? { key: `${page}@${ctx.item}#${id}`, id: ctx.itemFirst ? id : `${ctx.item}-${id}` } : { key: usesKey(page, id), id };
+const itemUse = (page: string, id: string, item: string, first: boolean): { key: string; id: string } => ({ key: `${page}@${item}#${id}`, id: first ? id : `${item}-${id}` });
 
 interface ProfSource {
   title: string;
@@ -468,12 +565,16 @@ interface Pending extends Omit<ChoiceState, 'options' | 'missing' | 'classPage'>
 
 type FeatureRule = Extract<RuleBlock, { variant: 'feature' }>;
 
+/** Eine Nutzung beim Sammeln (die Anzahl steht erst mit Attributen und Stufe fest). */
+type UseGather = { id: string; key?: string; owner?: string; source: string; block: string | null; label: string; count: UsesCount; rest: RestKind; shortRegain?: number; regain?: string; never?: true; at: number; tables: (string | null)[]; classLevel: number };
+
 class Acc {
   profs: Record<ProfKind, Map<string, ProfSource[]>> = { skill: new Map(), save: new Map(), armor: new Map(), weapon: new Map(), tool: new Map(), language: new Map() };
   expertise = new Map<string, ProfSource[]>();
-  bonus: Record<AbilityKey, { source: string; title: string; amount: number }[]> = { str: [], dex: [], con: [], int: [], wis: [], cha: [] };
+  /** `upTo` = eigene Obergrenze der Wirkung („bis höchstens 20“): der Bonus hebt den Wert nur bis dahin. */
+  bonus: Record<AbilityKey, { source: string; title: string; amount: number; upTo?: number }[]> = { str: [], dex: [], con: [], int: [], wis: [], cha: [] };
   cap: Partial<Record<AbilityKey, number>> = {};
-  acBase: { base: number; abilities: AbilityKey[]; shield: boolean }[] = [];
+  acBase: { base: number; abilities: AbilityKey[]; shield: boolean; source: string }[] = [];
   /** `item` = Gegenstand im Inventar, aus dessen Baustein der Bonus kommt (magische Rüstung zählt nur, wenn sie gezählt wird). */
   acBonus: { amount: number; armored: boolean; item?: string }[] = [];
   /** RK-Bonus nur ohne Rüstung (Wirkung 'acBonusUnarmored'); `shieldOk`: auch mit Schild. */
@@ -485,6 +586,7 @@ class Acc {
   senses = new Map<SenseKey, number>();
   resist = new Map<DamageType, boolean>();
   spells: Derived['spells'] = [];
+  bookRituals: NonNullable<Derived['bookRituals']> = [];
   masteries: string[] = [];
   /** TP je Charakterstufe (Spezies, Talente …). */
   hpPerLevel = 0;
@@ -496,7 +598,9 @@ class Acc {
   hints: string[] = [];
   /** Gewährte Talente: Seite → wie oft. */
   feats = new Map<string, number>();
-  uses = new Map<string, { id: string; key?: string; source: string; block: string | null; label: string; count: UsesCount; rest: RestKind; shortRegain?: number; at: number; tables: (string | null)[]; classLevel: number }>();
+  uses = new Map<string, UseGather>();
+  /** Nutzungen von Gegenständen, die gerade nicht wirken. */
+  idleUses = new Map<string, UseGather>();
   actions: DerivedExtras['actions'] = [];
   /** Zurückholen, Umwandeln, Auffüllen; `at` = Stufe (dieselbe Nutzung bzw. dasselbe Ziel auf höherer Stufe ersetzt). */
   resources: { spec: ResourceSpec; at: number; key: string }[] = [];
@@ -511,6 +615,23 @@ class Acc {
   /** Initiative-Boni, gerechnet erst in Schritt 9b (ÜB und Modifikatoren stehen dann fest). */
   initiative: { amount: BonusAmount; source: string }[] = [];
   weaponBonuses: DerivedExtras['weaponBonuses'] = [];
+  attackStyles: (AttackStyle & { unarmored: boolean })[] = [];
+  /** Zusätzlicher Schaden je Stelle (höhere Stufe ersetzt); fester Betrag gerechnet in Schritt 9b. */
+  extraDamage = new Map<string, { at: number; amount: CheckAmount; classLevel: number; spec: ExtraDamage }>();
+  critFrom = 20;
+  damageFloor: { min: number; source: string } | null = null;
+  attuneMax = 0;
+  /** Boni auf Zauber, gerechnet in Schritt 9b; `picks` = Wahl, deren Gewählte gemeint sind. */
+  spellBonuses: { eff: Extract<Effect, { t: 'spellBonus' }>; ctx: Ctx; page: string; source: string }[] = [];
+  /** Zauber ohne Platz wirken – zugeordnet, wenn alle Zauber der Quelle gesammelt sind (applyCasts). */
+  casts: { eff: Extract<Effect, { t: 'spellCast' }>; ctx: Ctx; page: string }[] = [];
+  /** Gehbewegung nur ohne Rüstung und Schild bzw. ohne schwere Rüstung. */
+  speedUnarmored: { meters: number; armor: 'none' | 'light'; source: string }[] = [];
+  /** Sinne mit ihrer Seite und „Reichweite steigt um …“ (Wirkung 'senseAdd'). */
+  senseOf: { sense: SenseKey; meters: number; page: string }[] = [];
+  senseAdd: { sense: SenseKey; meters: number; page: string }[] = [];
+  /** Eigenschaften und Schadensart je Gegenstand (Wirkung 'weaponTraits'). */
+  itemTraits = new Map<string, { properties: string; damage?: DamageType }>();
   restGains: DerivedExtras['restGains'] = [];
   saveBonuses: DerivedExtras['saveBonuses'] = [];
   /** Rettungswürfe + Attributsmodifikator (Wirkung 'saveBonusAbility'), gerechnet in Schritt 9b. */
@@ -543,6 +664,8 @@ class Deriver {
   acc = new Acc();
   readonly view: BuildView;
   readonly charLevel: number;
+  /** Fertige Attributswerte (ab Schritt 5) für die Voraussetzungen der Möglichkeiten. */
+  scores: Record<AbilityKey, number | null> = { str: null, dex: null, con: null, int: null, wis: null, cha: null };
   /** Feste SG bzw. fester Angriffsbonus je Zauber einer Quelle (Wirkung 'spellDc'): Schlüssel `<Zauber>|<Quelle>`. */
   readonly fixedSpells = new Map<string, { dc?: number; attack?: number }>();
 
@@ -623,6 +746,44 @@ class Deriver {
     return classPage ? headOf(this.rules.page(classPage), 'class')?.spellcasting ?? null : null;
   }
 
+  /**
+   * Schlüssel und gespeicherte Kennung einer Nutzung. Benannte Vorräte gelten seitenübergreifend (höhere Stufe ersetzt) –
+   * geben aber mehrere Klassen der Figur denselben (Göttliche Macht fokussieren bei Kleriker und Paladin), zählt jede
+   * ihren eigenen; was außerhalb der Klassen darauf verweist, meint den der ersten. Der Pfad `use/<Seite>/<id>` bleibt.
+   */
+  useOf(page: string, id: string, ctx: Ctx): { key: string; id: string } {
+    if (ctx.item) return itemUse(page, id, ctx.item, ctx.itemFirst === true);
+    const key = usesKey(page, id);
+    const owners = this.sharedUses().get(id);
+    if (key !== id || !owners) return { key, id };
+    const cls = ctx.classPage && owners.includes(ctx.classPage) ? ctx.classPage : owners[0]!;
+    return { key: cls === owners[0] ? key : `${key}@${cls}`, id };
+  }
+
+  private shared: Map<string, string[]> | null = null;
+
+  /** Benannte Vorräte, die mehrere Klassen der Figur auf ihrer jetzigen Stufe geben (Kennung → Klassen in Reihenfolge). */
+  private sharedUses(): Map<string, string[]> {
+    if (this.shared) return this.shared;
+    const out = new Map<string, string[]>();
+    const classes = classLevels(this.view);
+    if (classes.length > 1) {
+      for (const cl of classes) {
+        const ids = new Set<string>();
+        for (const src of [cl.cls, this.view.subclasses[cl.cls]]) {
+          const p = src ? this.rules.page(src) : undefined;
+          if (!p) continue;
+          const lists = [headRule(p)?.rule.effects ?? [], ...this.featureBlocks(p).filter((f) => (f.rule.levels.length ? Math.min(...f.rule.levels) : 1) <= cl.level).map((f) => f.rule.effects)];
+          for (const list of lists) for (const x of list) if (x.t === 'uses' && (x.level ?? 1) <= cl.level) ids.add(x.id);
+        }
+        for (const id of ids) out.set(id, [...(out.get(id) ?? []), cl.cls]);
+      }
+      for (const [id, list] of [...out]) if (list.length < 2) out.delete(id);
+    }
+    this.shared = out;
+    return out;
+  }
+
   // ------------------------------------------------ Wirkungen
 
   effects(list: readonly Effect[], ctx: Ctx, start: number, card: GrantedFeature): void {
@@ -645,11 +806,11 @@ class Deriver {
         for (const s of eff.skills) a.expertise.set(s, [...(a.expertise.get(s) ?? []), src]);
         return;
       case 'ability':
-        a.bonus[eff.ability].push({ source: ctx.source, title: card.title, amount: eff.amount });
+        a.bonus[eff.ability].push({ source: ctx.source, title: card.title, amount: eff.amount, ...(eff.max !== undefined ? { upTo: eff.max } : {}) });
         if (eff.max !== undefined) a.cap[eff.ability] = Math.max(a.cap[eff.ability] ?? ABILITY_CAP, eff.max);
         return;
       case 'acBase':
-        a.acBase.push({ base: eff.base, abilities: eff.abilities, shield: eff.shield });
+        a.acBase.push({ base: eff.base, abilities: eff.abilities, shield: eff.shield, source: card.title });
         return;
       case 'acBonus':
         a.acBonus.push({ amount: eff.amount, armored: eff.armored === true, ...(ctx.item ? { item: ctx.item } : {}) });
@@ -673,6 +834,7 @@ class Deriver {
         return;
       case 'sense':
         a.senses.set(eff.sense, Math.max(a.senses.get(eff.sense) ?? 0, eff.meters));
+        a.senseOf.push({ sense: eff.sense, meters: eff.meters, page: card.page });
         return;
       case 'resist':
         for (const d of eff.damage) {
@@ -687,21 +849,23 @@ class Deriver {
         const chosen = eff.abilityChoice ? this.chosenAbility(card.page, eff.abilityChoice, ctx) : null;
         const sp: Derived['spells'][number] = { page: eff.spell, mode: eff.mode, ability: eff.ability ?? chosen ?? this.spellcastingOf(ctx.param ?? ctx.classPage), source: ctx.source };
         if (eff.mode === 'prepared') sp.always = true;
-        if (eff.uses) sp.usesId = itemUse(card.page, eff.uses, ctx).key;
+        if (eff.uses) sp.usesId = this.useOf(card.page, eff.uses, ctx).key;
         a.spells.push(sp);
         return;
       }
       case 'uses': {
-        const { key, id } = itemUse(card.page, eff.id, ctx);
+        const { key, id } = this.useOf(card.page, eff.id, ctx);
         const old = a.uses.get(key);
         if (old && old.at > at) return;
-        const u = { id, ...(ctx.item ? { key } : {}), source: old?.source ?? card.page, block: old ? old.block : card.block, label: eff.label?.trim() || old?.label || card.title, count: eff.count, rest: eff.rest, at, tables: [card.page, ctx.source, ctx.classPage], classLevel: ctx.level };
-        a.uses.set(key, eff.shortRegain ? { ...u, shortRegain: eff.shortRegain } : u);
+        const u = { id, ...(ctx.item ? { key, owner: card.title } : key !== usesKey(card.page, id) ? { key } : {}), source: old?.source ?? card.page, block: old ? old.block : card.block, label: eff.label?.trim() || old?.label || card.title, count: eff.count, rest: eff.rest, at, tables: [card.page, ctx.source, ctx.classPage], classLevel: ctx.level };
+        // Ladungen eines Gegenstands ohne genannten Rückgewinn (Edelstein der Helligkeit) kommen nie zurück.
+        const back = eff.regain ? { regain: eff.regain } : ctx.item && eff.id === 'charges' ? { never: true as const } : {};
+        a.uses.set(key, { ...u, ...back, ...(eff.shortRegain ? { shortRegain: eff.shortRegain } : {}) });
         return;
       }
       case 'action': {
         const act: DerivedExtras['actions'][number] = { source: ctx.source, page: card.page, title: card.title, activation: eff.activation, ...(card.block ? { block: card.block } : {}) };
-        if (eff.uses) act.usesId = itemUse(card.page, eff.uses, ctx).key;
+        if (eff.uses) act.usesId = this.useOf(card.page, eff.uses, ctx).key;
         if (eff.heal) {
           act.heal = eff.heal;
           act.classLevel = ctx.level;
@@ -712,10 +876,13 @@ class Deriver {
       case 'tempHp':
       case 'healFrom': {
         const act: DerivedExtras['actions'][number] = { source: ctx.source, page: card.page, title: eff.label?.trim() || card.title, activation: eff.activation ?? 'other', ...(card.block ? { block: card.block } : {}) };
-        if (eff.uses) act.usesId = itemUse(card.page, eff.uses, ctx).key;
+        if (eff.uses) act.usesId = this.useOf(card.page, eff.uses, ctx).key;
+        // Ein Trank ist danach leer: ein Stück weniger im Inventar.
+        const own = ctx.item ? this.rules.page(ctx.source) : undefined;
+        if (ctx.item && !eff.uses && ITEM_CARRIED_USE.test(own?.title ?? '')) act.consume = ctx.item;
         act.gain = this.gainOf(eff, card.page, ctx);
         // Dieselbe Wirkung auf höherer Stufe (Beistand des Landes 2W6 → 3W6 → 4W6) ersetzt die frühere.
-        const gk = `${card.page}|${card.block ?? ''}|${act.title}|${eff.t}`;
+        const gk = `${card.page}|${card.block ?? ''}|${act.title}|${eff.t}|${ctx.item ?? ''}`;
         const prev = a.gainAt.get(gk);
         if (prev && prev.at > at) return;
         if (act.gain.missing) a.hints.push(`${act.title}: ${act.gain.missing}`);
@@ -730,10 +897,11 @@ class Deriver {
       case 'optionAction': {
         const act: DerivedExtras['actions'][number] = { source: ctx.source, page: card.page, title: eff.name.trim() || card.title, activation: eff.activation, option: true, ...(card.block ? { block: card.block } : {}) };
         if (eff.cost) {
-          act.usesId = itemUse(card.page, eff.cost.uses, ctx).key;
+          act.usesId = this.useOf(card.page, eff.cost.uses, ctx).key;
           act.cost = eff.cost.n;
         }
         if (eff.text) act.text = eff.text;
+        if (eff.unarmed) act.unarmed = true;
         // Dieselbe Möglichkeit noch einmal (Verbesserung auf höherer Stufe): eine Zeile, der spätere Hinweis gilt.
         const same = a.actions.findIndex((x) => x.option && x.title === act.title && x.usesId === act.usesId);
         if (same >= 0) a.actions[same] = { ...a.actions[same]!, ...(act.text ? { text: act.text } : {}) };
@@ -749,13 +917,13 @@ class Deriver {
         let spec: ResourceSpec;
         let key: string;
         if (eff.t === 'refill') {
-          const target = itemUse(card.page, eff.target, ctx).key;
+          const target = this.useOf(card.page, eff.target, ctx).key;
           spec = { kind: 'refill', ...base, target, amount: half(eff.amount ?? 1) };
           if ('slotMin' in eff.by) {
             spec.slotMin = eff.by.slotMin;
             if (eff.by.pact) spec.pact = true;
           } else {
-            spec.pool = itemUse(card.page, eff.by.uses, ctx).key;
+            spec.pool = this.useOf(card.page, eff.by.uses, ctx).key;
             spec.cost = eff.by.cost;
           }
           key = `refill|${target}|${'slotMin' in eff.by ? `s${eff.by.slotMin}${eff.by.pact ? 'p' : ''}` : `u${spec.pool}`}`;
@@ -764,18 +932,18 @@ class Deriver {
           spec = { kind: 'recover', ...base, title: eff.label?.trim() || card.title, budget, maxLevel: eff.maxLevel ?? 9 };
           if (eff.pact) spec.pact = true;
           if (eff.rest) spec.rest = eff.rest;
-          if (eff.uses) spec.usesId = itemUse(card.page, eff.uses, ctx).key;
+          if (eff.uses) spec.usesId = this.useOf(card.page, eff.uses, ctx).key;
           if (eff.cost) {
-            spec.pool = itemUse(card.page, eff.cost.uses, ctx).key;
+            spec.pool = this.useOf(card.page, eff.cost.uses, ctx).key;
             spec.cost = eff.cost.n;
           }
           key = `recover|${spec.usesId ?? `${card.page}|${card.block ?? ''}|${spec.title}`}`;
         } else if (eff.t === 'convert') {
-          const pool = itemUse(card.page, eff.from, ctx).key;
+          const pool = this.useOf(card.page, eff.from, ctx).key;
           spec = { kind: 'convert', ...base, title: eff.label?.trim() || card.title, pool, table: eff.table.map((x) => ({ ...x })), classLevel: ctx.level };
           key = `convert|${pool}`;
         } else {
-          const target = itemUse(card.page, eff.target, ctx).key;
+          const target = this.useOf(card.page, eff.target, ctx).key;
           spec = { kind: 'initiative', ...base, title: eff.label?.trim() || card.title, target, refillTo: eff.refillTo };
           key = `init|${card.page}|${card.block ?? ''}|${target}`;
         }
@@ -835,6 +1003,63 @@ class Deriver {
         a.itemWeapon.set(ctx.item, { attack: old.attack + eff.attack, damage: old.damage + eff.damage });
         return;
       }
+      case 'weaponTraits': {
+        if (!ctx.item) {
+          a.hints.push(`${card.title}: „Eigenschaften dieser Waffe“ wirkt nur im Baustein eines Gegenstands.`);
+          return;
+        }
+        const old = a.itemTraits.get(ctx.item);
+        const next: { properties: string; damage?: DamageType } = { properties: [old?.properties, eff.properties].filter(Boolean).join(', ') };
+        const damage = eff.damage ?? old?.damage;
+        if (damage) next.damage = damage;
+        a.itemTraits.set(ctx.item, next);
+        return;
+      }
+      case 'attackStyle': {
+        const style: AttackStyle & { unarmored: boolean } = { weapons: eff.weapons === 'monk' ? 'monk' : eff.weapons === 'choice' && eff.choice ? this.chosen(card.page, eff.choice, ctx) : [], abilities: [...eff.abilities], source: card.title, unarmored: eff.unarmored === true };
+        if (eff.unarmed) style.unarmed = true;
+        const dice = this.diceFrom(eff.dice, eff.column, undefined, card, ctx).dice;
+        if (dice) style.dice = dice;
+        a.attackStyles.push(style);
+        return;
+      }
+      case 'extraDamage': {
+        const label = eff.label?.trim() || card.title;
+        const key = `${card.page}|${card.block ?? ''}|${label}|${ctx.item ?? ''}`;
+        const old = a.extraDamage.get(key);
+        if (old && old.at > at) return;
+        const { dice, flat } = this.diceFrom(eff.dice, eff.column, eff.die, card, ctx);
+        const spec: ExtraDamage = { on: eff.on, dice, flat, amountRuled: 0, type: (eff.damage ?? []).map((d) => labelOf(DAMAGE_TYPES, d)).join(' oder '), label, page: card.page };
+        if (eff.weapons?.length) spec.weapons = [...eff.weapons];
+        if (eff.on === 'item') {
+          if (!ctx.item) return;
+          spec.item = ctx.item;
+        }
+        if (eff.note) spec.note = eff.note;
+        a.extraDamage.set(key, { at, amount: eff.amount ?? 0, classLevel: ctx.level, spec });
+        return;
+      }
+      case 'critRange':
+        a.critFrom = Math.min(a.critFrom, eff.from);
+        return;
+      case 'damageFloor':
+        if (!a.damageFloor || eff.min > a.damageFloor.min) a.damageFloor = { min: eff.min, source: card.title };
+        return;
+      case 'attunement':
+        a.attuneMax = Math.max(a.attuneMax, eff.max);
+        return;
+      case 'spellBonus':
+        a.spellBonuses.push({ eff, ctx, page: card.page, source: card.title });
+        return;
+      case 'spellCast':
+        a.casts.push({ eff, ctx, page: card.page });
+        return;
+      case 'speedUnarmored':
+        a.speedUnarmored.push({ meters: eff.meters, armor: eff.armor, source: card.title });
+        return;
+      case 'senseAdd':
+        a.senseAdd.push({ sense: eff.sense, meters: eff.meters, page: card.page });
+        return;
       case 'hpPerLevel': {
         // Aus Klasse oder Unterklasse zählt die Klassenstufe (ctx.level), sonst die Charakterstufe (Schritt 6).
         const head = headRule(this.rules.page(ctx.source));
@@ -883,9 +1108,61 @@ class Deriver {
     }
   }
 
+  /** Würfel und fester Betrag aus fester Angabe bzw. Spalte („3W6“, „+2“; mit `die` ist die Zahl eine Anzahl Würfel). */
+  diceFrom(dice: string | undefined, column: string | undefined, die: number | undefined, card: GrantedFeature, ctx: Ctx): { dice: string; flat: number } {
+    if (!column) return { dice: dice ?? '', flat: 0 };
+    const cell = columnCell(this.rules, [card.page, ctx.source, ctx.classPage], column, ctx.level);
+    const m = cell ? /(\d{0,2})\s*[WwDd]\s*(\d{1,3})/.exec(cell.text) : null;
+    if (m) return { dice: `${m[1] ? Number(m[1]) : 1}W${Number(m[2])}`, flat: 0 };
+    const n = cell ? Number(cell.text.replace(/^\+/, '')) : NaN;
+    if (cell && cell.text !== '' && Number.isInteger(n)) return die ? { dice: n > 0 ? `${n}W${die}` : '', flat: 0 } : { dice: '', flat: n };
+    if (!cell) this.acc.hints.push(`${card.title}: Spalte „${column}“ fehlt im Stufen-Block – Würfel selbst nachsehen.`);
+    return { dice: dice ?? '', flat: 0 };
+  }
+
+  /** Alles, was die Figur in einer Wahl derselben Seite gewählt hat (über alle Stufen, auf denen sie fiel). */
+  chosen(page: string, choiceId: string, ctx: Ctx): string[] {
+    const out = new Set<string>();
+    for (let l = 1; l <= Math.max(20, ctx.first); l++) if (l <= Math.max(ctx.level, ctx.first)) for (const x of this.view.choices[B.choice(page, choiceId, l, ctx.inst)] ?? []) out.add(x);
+    return [...out];
+  }
+
+  /** Ordnet „ohne Zauberplatz wirken“ den gesammelten Zaubern derselben Quelle zu (Wirkung 'spellCast'). */
+  applyCasts(): void {
+    const a = this.acc;
+    for (const { eff, ctx, page } of a.casts) {
+      const picks = eff.choice ? this.chosen(page, eff.choice, ctx) : [];
+      const cast: FreeCast = {};
+      if (!eff.uses) cast.atWill = true;
+      else if (eff.cost !== undefined && eff.cost !== 1) cast.cost = eff.cost;
+      if (eff.grade) cast.grade = eff.grade;
+      if (eff.note) cast.note = eff.note;
+      const done = new Set<string>();
+      const more: typeof a.spells = [];
+      const spells = a.spells.map((sp) => {
+        if (sp.source !== ctx.source || !(sp.page === eff.spell || (picks.includes(sp.page) && sp.path?.includes(`/${eff.choice}`)))) return sp;
+        const key = `${sp.page}|${sp.path ?? ''}|${sp.usesId ?? ''}`;
+        // Derselbe Zauber mit einem anderen Preis bzw. Grad (Zauberstab: 2 Ladungen, 4. Grad) ist eine weitere Möglichkeit.
+        const twice = sp.cast !== undefined;
+        const usesId = eff.uses ? this.useOf(page, eff.uses, ctx).key : undefined;
+        const { usesId: _was, ...rest } = sp;
+        void _was;
+        const out = { ...rest, cast, ...(usesId ? { usesId } : {}) };
+        if (!twice) return out;
+        const same = done.has(key) || !usesId || sp.usesId !== usesId || a.spells.some((x) => x.page === sp.page && x.source === sp.source && x.path === sp.path && x.usesId === usesId && x.cast?.cost === cast.cost && x.cast?.grade === cast.grade);
+        done.add(key);
+        if (!same) more.push(out);
+        return sp;
+      });
+      a.spells = [...spells, ...more];
+    }
+    a.casts = [];
+  }
+
   /** Temporäre TP bzw. Heilung mit Klassen- und Charakterstufe, Spalte und Attributs-Wahl gerechnet (GainResolved). */
   gainOf(eff: Extract<Effect, { t: 'tempHp' | 'healFrom' }>, page: string, ctx: Ctx): GainResolved {
     const out: GainResolved = { temp: eff.t === 'tempHp', dice: '', flat: 0, abilities: [], pb: 0, min: eff.min ?? 0, cost: eff.cost ?? 1, hitDie: eff.t === 'healFrom' && eff.hitDie === true };
+    if (eff.half && !out.temp) out.half = true;
     const dice: string[] = eff.dice ? [eff.dice] : [];
     const missing: string[] = [];
     if (eff.column) {
@@ -1052,14 +1329,19 @@ class Deriver {
         return;
       }
       case 'spells': {
-        // Zauberbuch (Wahl `spellbook`, Magier): nur aufgeschrieben, nicht gewirkt – vorbereitet wird aus dem Buch.
-        if (c.id === SPELLBOOK_CHOICE) return;
+        // Zauberbuch (Wahl `spellbook`, Magier): nur aufgeschrieben, vorbereitet wird aus dem Buch. Rituale darin lassen
+        // sich auch unvorbereitet als Ritual wirken.
+        if (c.id === SPELLBOOK_CHOICE || /^spellbook-\d+$/.test(c.id)) {
+          for (const id of new Set(picked)) if (this.rules.page(id)?.spell?.ritual) a.bookRituals.push({ page: id, ability: this.spellcastingOf(ctx.classPage), source: ctx.source });
+          return;
+        }
+        if (from.owned) return; // nur benannt, nichts gewährt
         const chosen = from.abilityChoice ? this.chosenAbility(blockPage, from.abilityChoice, ctx) : null;
-        const ability = from.ability ?? chosen ?? this.spellcastingOf(from.anyClass ? null : (from.classPage ?? ctx.param ?? ctx.classPage));
+        const ability = from.ability ?? chosen ?? this.spellcastingOf(from.anyClass ? null : ((from.always ? ctx.classPage : null) ?? from.classPage ?? ctx.param ?? ctx.classPage));
         for (const id of new Set(picked)) {
           const sp: Derived['spells'][number] = { page: id, mode: from.mode, ability, source: ctx.source, path };
-          if (from.mode === 'prepared' && (from.anyClass || from.abilityChoice)) sp.always = true;
-          if (from.uses) sp.usesId = itemUse(card.page, from.uses, ctx).key;
+          if (from.always || (from.mode === 'prepared' && (from.anyClass || from.abilityChoice))) sp.always = true;
+          if (from.uses) sp.usesId = this.useOf(card.page, from.uses, ctx).key;
           a.spells.push(sp);
         }
         return;
@@ -1219,15 +1501,30 @@ class Deriver {
   items(): Omit<DerivedItem, 'choices'>[] {
     const out: Omit<DerivedItem, 'choices'>[] = [];
     const seen = new Set<string>();
-    /** Seiten, von denen schon ein Exemplar wirkt: gleichnamige Wirkungen gelten nicht doppelt (D&D 2024). */
+    /** Seiten (bei reinen Spielarten samt gewählter Art), von denen schon ein Exemplar wirkt: gleichnamige Wirkungen gelten nicht doppelt (D&D 2024). */
     const working = new Map<string, string>();
-    for (const it of viewOf(this.e).inventory) {
-      if (!it.ref) continue;
-      const p = this.rules.page(it.ref);
+    for (const it of wornInventory(this.e)) {
+      const p = it.ref ? this.rules.page(it.ref) : undefined;
       const head = headRule(p);
-      if (!p || !head || head.rule.variant !== 'item') continue;
+      if (!p || !head || head.rule.variant !== 'item') {
+        const own = this.handmade(it, p);
+        if (own) out.push(own);
+        continue;
+      }
       const rule = head.rule;
-      const title = it.name.trim() || p.title;
+      const category = p.item?.category ?? '';
+      const ammo = isAmmo(category, p.id);
+      // Waffenbonus ohne Grundwaffe (Zepter, eigener Stab): die Grundwaffe ist zu wählen, sonst gäbe es keinen Angriff.
+      const open = rule.base === null && !p.item?.weapon && [...rule.effects, ...rule.choices.flatMap((c) => (c.from.from === 'list' ? c.from.options.flatMap((o) => o.effects) : []))].some((x) => x.t === 'itemWeapon');
+      const baseKind = ammo ? null : rule.base && 'pick' in rule.base ? rule.base.pick : open ? 'weapon' : null;
+      let base = ammo || (rule.base === null && !open) ? null : rule.base && 'page' in rule.base ? rule.base.page : it.base ?? null;
+      const missing = base !== null && !this.rules.page(base);
+      const missingBase = base;
+      if (missing) base = null;
+      // Nennt die Kategorie bestimmte Stücke („Plattenpanzer oder Ritterrüstung“), gilt bis zur Wahl das passende.
+      const assumed = baseKind && !base && !missing ? assumedBase(this.rules, baseKind, category, it.name.trim() || p.title) : null;
+      if (assumed) base = assumed;
+      const title = itemShownName(it.name, p.title, base && !assumed ? this.rules.page(base)?.title ?? null : null, pickedBonus(it.picks));
       const attunedOk = rule.needs !== 'attuned' || it.attuned;
       const active = rule.needs === 'carried' || (it.equipped && attunedOk);
       const ctx: Ctx = { source: p.id, step: 'equipment', level: this.baseLevel, first: 1, classPage: null, chain: [p.id], item: it.id, itemFirst: !seen.has(p.id) };
@@ -1236,13 +1533,18 @@ class Deriver {
       const real = this.acc;
       // Zweites wirkendes Exemplar derselben Seite: seine Wirkungen gelten nicht doppelt – nur, was je Exemplar zählt
       // (Ladungen, Zauber und Aktionen damit, Waffenbonus, Wahlen), wird übernommen; ein Hinweis, nichts wird abgelegt.
-      const twin = active ? working.get(p.id) : undefined;
-      if (active && twin === undefined) working.set(p.id, title);
+      const picked = rule.choices.flatMap((c) => (c.from.from === 'list' ? c.from.options.filter((o) => (it.picks?.[c.id] ?? []).includes(o.id)).flatMap((o) => o.effects) : []));
+      // Zwei Spielarten derselben Seite (Ioun-Steine der Stärke und des Schutzes) sind verschiedene Gegenstände.
+      const same = rule.effects.length ? p.id : `${p.id}|${JSON.stringify(rule.choices.flatMap((c) => (c.id === 'bonus' ? [] : it.picks?.[c.id] ?? [])))}`;
+      const twin = active ? working.get(same) : undefined;
+      if (active && twin === undefined) working.set(same, title);
       const scratch = active && twin === undefined ? real : new Acc();
+      let double = false;
       this.acc = scratch;
       try {
         this.effects(rule.effects, ctx, 1, card);
         this.choices(rule.choices, p.id, head.id, ctx, [1], card);
+        this.applyCasts();
       } finally {
         this.acc = real;
       }
@@ -1253,32 +1555,60 @@ class Deriver {
         real.actions.push(...scratch.actions);
         const w = scratch.itemWeapon.get(it.id);
         if (w) real.itemWeapon.set(it.id, w);
-        if (rule.effects.some((x) => x.t !== 'uses' && x.t !== 'spell' && x.t !== 'action' && x.t !== 'itemWeapon' && x.t !== 'note'))
+        const t = scratch.itemTraits.get(it.id);
+        if (t) real.itemTraits.set(it.id, t);
+        for (const [k, x] of scratch.extraDamage) if (x.spec.item) real.extraDamage.set(k, x);
+        if ([...rule.effects, ...picked].some((x) => x.t !== 'uses' && x.t !== 'spell' && x.t !== 'action' && x.t !== 'spellCast' && x.t !== 'spellDc' && x.t !== 'healFrom' && x.t !== 'itemWeapon' && x.t !== 'weaponTraits' && !(x.t === 'extraDamage' && x.on === 'item') && x.t !== 'note')) {
+          double = true;
           real.hints.push(`${title}: weiteres Exemplar von ${twin} – seine Wirkungen gelten nicht doppelt (gleichnamige Wirkungen zählen nur einmal).`);
+        }
       } else if (!active) {
         real.itemPending.push(...scratch.itemPending);
         // Eine nicht angelegte Waffe zeigt ihren Angriff trotzdem („nicht angelegt“) – mit ihrem Bonus.
         const w = scratch.itemWeapon.get(it.id);
         if (w && attunedOk) real.itemWeapon.set(it.id, w);
+        const t = scratch.itemTraits.get(it.id);
+        if (t && attunedOk) real.itemTraits.set(it.id, t);
+        if (attunedOk) for (const [k, x] of scratch.extraDamage) if (x.spec.item && !x.spec.note) real.extraDamage.set(k, x);
+        for (const [k, u] of scratch.uses) real.idleUses.set(k, u);
       }
-      const baseKind = rule.base && 'pick' in rule.base ? rule.base.pick : null;
-      let base = rule.base === null ? null : 'page' in rule.base ? rule.base.page : it.base ?? null;
       const hints: string[] = [];
-      if (base && !this.rules.page(base)) {
-        hints.push(`Grundgegenstand „${base}“ fehlt im freigegebenen Regelwerk`);
-        base = null;
-      } else if (baseKind && !base) hints.push(baseKind === 'weapon' ? 'Grundwaffe wählen' : baseKind === 'shield' ? 'Schild wählen' : 'Grundrüstung wählen');
+      if (missing) hints.push(`Grundgegenstand „${missingBase}“ fehlt im freigegebenen Regelwerk`);
+      else if (baseKind && (!base || assumed)) hints.push(`${baseKind === 'weapon' ? 'Grundwaffe wählen' : baseKind === 'shield' ? 'Schild wählen' : 'Grundrüstung wählen'}${assumed ? ` – bis dahin gilt ${this.rules.page(assumed)?.title ?? assumed}` : ''}`);
       if (rule.needs === 'attuned' && it.equipped && !it.attuned) hints.push('angelegt, wirkt erst eingestimmt');
       if (rule.needs !== 'carried' && it.attuned && !it.equipped) hints.push('eingestimmt, aber nicht angelegt – wirkt erst angelegt');
       const hint = hints.length ? hints.join(' · ') : null;
       if (hint && it.equipped) this.acc.hints.push(`${title}: ${hint}.`);
-      const picked = rule.choices.flatMap((c) => (c.from.from === 'list' ? c.from.options.filter((o) => (it.picks?.[c.id] ?? []).includes(o.id)).flatMap((o) => o.effects) : []));
-      const titleOf = (id: string): string | null => this.rules.page(id)?.title ?? null;
+      const titleOf = withNames((id) => this.rules.page(id)?.title ?? null, () => ruleNames(this.rules));
       const all = [...rule.effects, ...picked];
       const summary = all.filter((x) => x.t !== 'note').map((x) => effectText(x, titleOf, all)).join(' · ');
-      out.push({ item: it.id, page: p.id, title, needs: rule.needs, active, base, baseKind, weapon: this.acc.itemWeapon.get(it.id) ?? null, summary, hint });
+      out.push({ item: it.id, page: p.id, title, needs: rule.needs, active, base, ...(assumed ? { assumed: true as const } : {}), ...(ammo ? { ammo: true as const } : {}), ...(double ? { double: true as const } : {}), baseKind, weapon: this.acc.itemWeapon.get(it.id) ?? null, ...(this.acc.itemTraits.has(it.id) ? { traits: this.acc.itemTraits.get(it.id)! } : {}), summary, hint });
     }
     return out;
+  }
+
+  /**
+   * Gegenstand ohne Baustein, der als Waffe, Rüstung oder Schild zählt: ein eigener mit Grundgegenstand
+   * (`inv/<id>/base`), dazu der eigene Bonus (`inv/<id>/o-bonus`) – auch an einer gewöhnlichen Waffe des Regelwerks.
+   */
+  private handmade(it: InventoryItem, p: RulesPage | undefined): Omit<DerivedItem, 'choices'> | null {
+    const ownStats = p?.item?.weapon !== undefined || p?.item?.armor !== undefined;
+    const bonus = pickedBonus(it.picks);
+    if (!ownStats && !it.base) return null;
+    if (ownStats && bonus === 0) return null;
+    const baseId = ownStats ? p!.id : it.base!;
+    const b = this.rules.page(baseId);
+    const title = it.name.trim() || p?.title || b?.title || '';
+    const kind = itemBaseKindOf(b);
+    if (!kind) {
+      const hint = b ? null : `Grundgegenstand „${baseId}“ fehlt im freigegebenen Regelwerk`;
+      if (hint && it.equipped) this.acc.hints.push(`${title}: ${hint}.`);
+      return { item: it.id, page: p?.id ?? baseId, title, needs: 'equipped', active: it.equipped, base: null, baseKind: null, weapon: null, summary: '', hint };
+    }
+    if (kind !== 'weapon' && bonus > 0 && it.equipped) this.acc.acBonus.push({ amount: bonus, armored: false, item: it.id });
+    const weapon = kind === 'weapon' && bonus > 0 ? { attack: bonus, damage: bonus } : null;
+    const summary = bonus === 0 ? '' : kind === 'weapon' ? `Angriff und Schaden +${bonus}` : `RK +${bonus}`;
+    return { item: it.id, page: p?.id ?? baseId, title, needs: 'equipped', active: it.equipped, base: baseId, baseKind: kind, weapon, summary, hint: null };
   }
 
   // ------------------------------------------------ Eingebaute Wahlen
@@ -1314,7 +1644,34 @@ function equipGold(options: readonly EquipOption[], pick: EquipPick | null | und
   return options.find((o) => o.id === pick)?.gold ?? 0;
 }
 
+/**
+ * Inventar für die Rechnung: was in einem Behälter liegt, ist nicht angelegt, auch wenn das Häkchen noch steht
+ * (`stowed`; der Eintrag selbst bleibt, wie er ist).
+ */
+function wornInventory(e: CharEntries): (InventoryItem & { stowed?: true })[] {
+  const inv = viewOf(e).inventory;
+  const ids = new Set(inv.map((x) => x.id));
+  return inv.map((x) => (x.equipped && x.container !== null && x.container !== x.id && ids.has(x.container) ? { ...x, equipped: false, stowed: true as const } : x));
+}
+
 const subclassChoice = (classPage: string): Choice => ({ id: BUILTIN_CHOICES.subclass, label: 'Unterklasse', count: 1, from: { from: 'pages', under: classPage, variant: 'subclass' } });
+
+/**
+ * Boni auf einen Attributswert: einer mit eigener Obergrenze („bis höchstens 20“) hebt nur bis dahin – nach allen
+ * anderen, die niedrigste Grenze zuerst. Ohne Grundwert (noch nichts gewählt) stehen sie unverändert.
+ */
+function cappedBonuses(list: readonly { source: string; title: string; amount: number; upTo?: number }[], from: number, known: boolean): { source: string; title: string; amount: number }[] {
+  const plain = ({ source, title, amount }: (typeof list)[number]) => ({ source, title, amount });
+  if (!known) return list.map(plain);
+  let at = list.reduce((s, b) => (b.upTo === undefined ? s + b.amount : s), from);
+  const amounts = new Map<(typeof list)[number], number>();
+  for (const b of list.filter((x) => x.upTo !== undefined).sort((x, y) => x.upTo! - y.upTo!)) {
+    const n = Math.min(b.amount, Math.max(0, b.upTo! - at));
+    amounts.set(b, n);
+    at += n;
+  }
+  return list.map((b) => ({ ...plain(b), amount: amounts.get(b) ?? b.amount })).filter((b) => b.amount !== 0);
+}
 
 /**
  * Die Ableitung. `rules` = Verzeichnis (App: aus dem Regelpaket; Weltwerk: rulesLookup(buildRulesPackage(...).index.pages)).
@@ -1422,13 +1779,15 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
   // 4b. Gegenstände (vor den Attributen: Amulett der Gesundheit zählt auch für TP und RK).
   const itemStates = d.items();
 
+  d.applyCasts();
+
   // 5. Attribute (über der Obergrenze nur ein Hinweis; ein Gegenstand, der einen Wert setzt, gilt, wenn er höher ist).
   const abilities = {} as Record<AbilityKey, AbilityBreakdown>;
   for (const k of ABILITY_KEYS) {
     const base = view.base[k] ?? null;
-    const bonuses = acc.bonus[k];
     const other = view.bonus[k] ?? 0;
     const max = acc.cap[k] ?? ABILITY_CAP;
+    const bonuses = cappedBonuses(acc.bonus[k], (base ?? 0) + other, base !== null);
     const own = base === null ? null : base + bonuses.reduce((s, b) => s + b.amount, 0) + other;
     const set = acc.abilitySet[k];
     const raised = own !== null && set !== undefined && set.score > own;
@@ -1437,6 +1796,7 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
     if (raised) abilities[k].set = { ...set };
     if (own !== null && own > max) acc.hints.push(`${abilityLabel(k)} ${own} liegt über der Obergrenze ${max}.`);
   }
+  d.scores = { str: abilities.str.total, dex: abilities.dex.total, con: abilities.con.total, int: abilities.int.total, wis: abilities.wis.total, cha: abilities.cha.total };
   const mod = (k: AbilityKey): number => abilities[k].mod ?? 0;
   // Voraussetzung der Klassenkombination (nur Hinweis): jede Klasse braucht ihr Attribut mit mindestens 13.
   if (classes.length > 1) acc.hints.push(...multiclassRequirementHints(rules, classes.map((c) => c.page), (k) => abilities[k].total));
@@ -1497,11 +1857,15 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
   // 8. Rüstungsklasse: angelegte Rüstung, sonst das Beste aus 10 + Ges und „RK ohne Rüstung“; Schild; Boni.
   // Magische Rüstung ohne eigene Werte (Rüstung +1 …): die ihres Grundgegenstands.
   const baseOf = new Map(itemStates.map((x) => [x.item, x.base]));
-  const worn = viewOf(e).inventory.flatMap((it) => {
-    const page = it.equipped && it.ref ? rules.page(it.ref) : undefined;
+  for (const it of wornInventory(e)) if (it.stowed) acc.hints.push(`${it.name.trim() || rules.page(it.ref ?? '')?.title || 'Gegenstand'}: angelegt, liegt aber in einem Behälter – zählt erst herausgenommen.`);
+  const worn = wornInventory(e).flatMap((it) => {
+    if (!it.equipped) return [];
+    const page = it.ref ? rules.page(it.ref) : undefined;
     const base = baseOf.get(it.id);
     const info = page?.item?.armor ?? (base ? rules.page(base)?.item?.armor : undefined);
-    return info && page ? [{ armor: info, title: page.title, item: it.id }] : [];
+    if (!info) return [];
+    const names = [it.name, page?.title ?? '', ...(page?.aliases ?? [])];
+    return [{ armor: info, title: page?.title ?? (it.name.trim() || rules.page(base ?? '')?.title || ''), item: it.id, mithral: names.some((n) => /mithral/i.test(n)), taught: names.some((n) => /elfenrüstung|elven chain/i.test(n)) }];
   });
   // Bonus aus dem Baustein des Exemplars selbst (Kettenpanzer +3): zählt bei der Wahl der besten Rüstung mit.
   const ownBonus = (item: string): number => acc.acBonus.filter((b) => b.item === item).reduce((s, b) => s + b.amount, 0);
@@ -1520,24 +1884,47 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
   const uncounted = new Set(worn.filter((w) => w !== body && w !== shield).map((w) => w.item));
   if (bodies.length > 1 && body) acc.hints.push(`Mehrere Rüstungen angelegt (${bodies.map((w) => w.title).join(', ')}) – gezählt wird ${body.title}; getragen werden kann nur eine.`);
   if (shields.length > 1 && shield) acc.hints.push(`Mehrere Schilde angelegt (${shields.map((w) => w.title).join(', ')}) – gezählt wird einer (${shield.title}).`);
-  const shieldBonus = shield ? shield.armor.bonus ?? 2 : 0;
+  // Den RK-Bonus eines Schilds bekommt nur, wer mit Schilden geübt ist (SRD 5.2.1). Ohne Klasse ist die Übung noch
+  // nicht bekannt: dann zählt er.
+  const trained = (w: (typeof worn)[number]): boolean => level === 0 || w.taught || acc.profs.armor.has(w.armor.type);
+  const shieldBonus = shield && trained(shield) ? shield.armor.bonus ?? 2 : 0;
   let ac: number;
   if (body) {
     ac = bodyAc(body) + shieldBonus;
   } else {
-    const candidates = [10 + mod('dex') + shieldBonus, ...acc.acBase.map((b) => b.base + b.abilities.reduce((s, k) => s + mod(k), 0) + (b.shield ? shieldBonus : 0))];
-    ac = Math.max(...candidates);
+    // „RK ohne Rüstung und Schild“ (Mönch) gilt mit Schild gar nicht, auch wenn dessen Bonus mangels Übung nicht zählt.
+    const unarmored = (b: (typeof acc.acBase)[number]): number => b.base + b.abilities.reduce((s, k) => s + mod(k), 0) + (b.shield ? shieldBonus : 0);
+    ac = Math.max(10 + mod('dex') + shieldBonus, ...acc.acBase.filter((b) => b.shield || !shield).map(unarmored));
+    for (const b of acc.acBase) if (shield && !b.shield && unarmored(b) > ac) acc.hints.push(`${b.source}: gilt nicht mit Schild (ohne wäre die RK ${unarmored(b)}).`);
   }
   ac += acc.acBonus.filter((b) => (!b.armored || body) && !(b.item && uncounted.has(b.item))).reduce((s, b) => s + b.amount, 0);
   // Ohne Rüstung (Armschienen der Verteidigung): nur ohne Körperrüstung und – sofern nicht erlaubt – ohne Schild.
   ac += acc.acUnarmored.filter((b) => !body && (b.shieldOk || !shield)).reduce((s, b) => s + b.amount, 0);
+  // Folgen der Rüstung (SRD 5.2.1 „Rüstung“): Heimlichkeit, fehlende Übung, zu wenig Stärke. Mithral hebt Heimlichkeit
+  // und Stärke auf. Nichts sperrt – der Bogen würfelt mit Nachteil und nennt den Grund.
+  const penalties: RollPenalty[] = [];
+  let armorSlow = 0;
   for (const w of [body, shield]) {
     if (!w) continue;
-    if (!acc.profs.armor.has(w.armor.type)) acc.hints.push(`${w.title}: ohne Übung in ${labelOf(ARMOR_TRAINING, w.armor.type)}.`);
-    if (w.armor.strength && (abilities.str.total ?? 0) < w.armor.strength) acc.hints.push(`${w.title}: braucht Stärke ${w.armor.strength}, sonst 3 m weniger Bewegung.`);
+    if (!w.taught && !acc.profs.armor.has(w.armor.type))
+      acc.hints.push(`${w.title}: ohne Übung in ${labelOf(ARMOR_TRAINING, w.armor.type)}${level === 0 ? '' : w === shield ? ' – der RK-Bonus zählt nicht' : ' – Nachteil auf alle Würfe mit Stärke und Geschicklichkeit, keine Zauber'}.`);
+    if (w === body && !trained(w)) penalties.push({ on: 'strDex', source: w.title });
+    if (w.mithral) continue;
+    if (w.armor.stealthDisadvantage) penalties.push({ on: 'stealth', source: w.title });
+    if (w.armor.strength && (abilities.str.total ?? 0) < w.armor.strength) {
+      acc.hints.push(`${w.title}: braucht Stärke ${w.armor.strength}, sonst 3 m weniger Bewegung.`);
+      if (abilities.str.total !== null) armorSlow = 3;
+    }
   }
 
   // 9. Bewegung, Sinne, Verteidigung.
+  // Mehr Bewegung nur ohne Rüstung und Schild (Mönch) bzw. nur ohne schwere Rüstung (Barbar, Waldläufer).
+  const slowed = new Map<string, number>();
+  for (const x of acc.speedUnarmored) {
+    if (x.armor === 'none' ? !body && !shield : body?.armor.type !== 'heavy') acc.speedAdd.set('walk', (acc.speedAdd.get('walk') ?? 0) + x.meters);
+    else slowed.set(`${x.source}|${x.armor}`, (slowed.get(`${x.source}|${x.armor}`) ?? 0) + x.meters);
+  }
+  for (const [k, m] of slowed) acc.hints.push(`${k.split('|')[0]}: +${meters(m)} Bewegung nur ${k.endsWith('|none') ? 'ohne Rüstung und Schild' : 'ohne schwere Rüstung'}.`);
   const speed: Derived['speed'] = {};
   // Gehen zuerst (SPEED_MODES beginnt damit): „gleich deiner Bewegungsrate“ rechnet mit der fertigen Gehbewegung.
   for (const m of SPEED_MODES) {
@@ -1545,19 +1932,25 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
     const set = Math.max(m.key === 'walk' ? walk : 0, acc.speedSet.get(m.key) ?? 0, equal);
     if (set > 0) speed[m.key] = set + (acc.speedAdd.get(m.key) ?? 0);
   }
+  if (armorSlow > 0) for (const m of SPEED_MODES) if (speed[m.key] !== undefined) speed[m.key] = Math.max(0, speed[m.key]! - armorSlow);
+  // „Hast du den Sinn schon, steigt die Reichweite um …“: zum Sinn aus anderer Quelle dazu (Zwerg 36 + 18); ohne eine
+  // andere gilt die Reichweite, die dieselbe Seite nennt, sonst der Zuwachs selbst.
+  for (const x of acc.senseAdd) {
+    const best = Math.max(0, ...acc.senseOf.filter((s) => s.sense === x.sense && s.page !== x.page).map((s) => s.meters));
+    acc.senses.set(x.sense, Math.max(acc.senses.get(x.sense) ?? 0, best + x.meters));
+  }
   const senses = SENSES.filter((s) => acc.senses.has(s.key)).map((s) => ({ sense: s.key, meters: acc.senses.get(s.key)! }));
   const resist = DAMAGE_TYPES.filter((t) => acc.resist.has(t.key)).map((t) => ({ damage: t.key, immune: acc.resist.get(t.key)! }));
 
   // 9b. Begrenzte Nutzungen zählen (jetzt, wo Attribute und Stufe feststehen).
   const pb = 2 + Math.floor((Math.max(1, level) - 1) / 4);
-  const uses: DerivedExtras['uses'] = [];
-  for (const u of acc.uses.values()) {
+  const countUse = (u: UseGather): DerivedExtras['uses'][number] => {
     const useId = u.id;
     let max = 0;
     const c = u.count;
     if (typeof c === 'number') max = c;
-    else if ('ability' in c) max = Math.max(1, mod(c.ability));
-    else if ('pb' in c) max = pb;
+    else if ('ability' in c) max = Math.max(1, scaledCount(mod(c.ability), c));
+    else if ('pb' in c) max = scaledCount(pb, c);
     else if ('perLevel' in c) max = c.perLevel * Math.max(1, u.classLevel) + (c.plus ?? 0);
     else {
       const table = u.tables.map((id) => (id ? rules.page(id)?.levels ?? null : null)).find((l): l is Levels => l !== null && l.columns.some((col) => col.id === c.column));
@@ -1567,11 +1960,15 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
     }
     const out: DerivedExtras['uses'][number] = { source: u.source, block: u.block, id: useId, label: u.label, max: Math.max(0, max), rest: u.rest };
     if (u.key) out.key = u.key;
+    if (u.owner) out.owner = u.owner;
     if (u.shortRegain) out.shortRegain = u.shortRegain;
-    if (typeof c !== 'number' && 'ability' in c) out.by = { ability: c.ability };
-    else if (typeof c !== 'number' && 'pb' in c) out.by = { pb: true };
-    uses.push(out);
-  }
+    if (u.regain) out.regain = u.regain;
+    if (u.never) out.never = true;
+    if (typeof c !== 'number' && ('ability' in c || 'pb' in c)) out.by = c;
+    return out;
+  };
+  const uses = [...acc.uses.values()].map(countUse);
+  const idleUses = [...acc.idleUses.values()].map(countUse);
   // Rettungswurf-SG: 8 + Mod + ÜB; „Zauber-SG“ ohne eigene Zauberklasse (Talent, Spezies) nach der ersten Zauberklasse.
   const firstCaster = classes.find((c) => c.spellcasting !== null)?.spellcasting ?? null;
   const featureValues: FeatureValueSpec[] = [];
@@ -1596,6 +1993,7 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
     if ('ability' in amount) return { amount: mod(amount.ability), by: { ability: amount.ability } };
     if ('halfPb' in amount) return { amount: amount.up ? Math.ceil(pb / 2) : Math.floor(pb / 2), by: amount.up ? { halfPb: true, up: true } : { halfPb: true } };
     if ('pb' in amount) return { amount: pb, by: { pb: true } };
+    if ('halfClassLevel' in amount) return { amount: Math.floor(Math.max(0, classLevel) / 2) };
     return { amount: Math.max(1, classLevel) };
   };
   const checks: CheckMod[] = acc.checks.map(({ eff, classLevel, source }) => {
@@ -1622,11 +2020,43 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
     if (x.min) out.min = x.min;
     acc.saveBonuses.push(out);
   }
+  // Angriffsart (Kampfkünste): nur, was in der jetzigen Rüstung gilt.
+  const attackStyles: AttackStyle[] = [];
+  for (const { unarmored, ...style } of acc.attackStyles) {
+    if (unarmored && (body || shield)) acc.hints.push(`${style.source}: wirkt nur ohne Rüstung und Schild.`);
+    else attackStyles.push(style);
+  }
+  const extraDamage: ExtraDamage[] = [...acc.extraDamage.values()].map(({ amount, classLevel, spec }) => {
+    const v = checkValue(amount, classLevel);
+    return { ...spec, flat: spec.flat + v.amount, ...(v.by ? { by: v.by, amountRuled: v.amount } : {}) };
+  });
+  const spellBonuses: SpellBonus[] = acc.spellBonuses.map(({ eff, ctx, page, source }) => {
+    const v = checkValue(eff.amount ?? 0, ctx.level);
+    const out: SpellBonus = { to: eff.to, amount: v.amount, source };
+    if (v.by) out.by = v.by;
+    if (eff.perGrade) out.perGrade = true;
+    if (eff.max) out.max = true;
+    if (eff.cantrips) out.cantrips = true;
+    if (eff.school) out.school = eff.school;
+    if (eff.damage?.length) out.damage = [...eff.damage];
+    if (eff.classOnly && ctx.classPage) out.sources = [ctx.classPage, ...(view.subclasses[ctx.classPage] ? [view.subclasses[ctx.classPage]!] : [])];
+    if (eff.choice) out.spells = d.chosen(page, eff.choice, ctx);
+    if (eff.note) out.note = eff.note;
+    return out;
+  });
   const play: DerivedExtras = {
     uses,
+    ...(acc.critFrom < 20 ? { critFrom: acc.critFrom } : {}),
+    ...(acc.damageFloor ? { damageFloor: acc.damageFloor } : {}),
+    ...(acc.attuneMax > 0 ? { attuneMax: acc.attuneMax } : {}),
+    attackStyles,
+    extraDamage,
+    spellBonuses: dedupe(spellBonuses, (x) => JSON.stringify(x)),
+    ...(idleUses.length ? { idleUses } : {}),
+    ...(penalties.length ? { penalties } : {}),
     values: dedupe(featureValues, (x) => `${x.page}|${x.block ?? ''}|${x.kind}|${x.label}`),
     resources: acc.resources.map((x) => x.spec),
-    actions: dedupe(withoutShadowed(acc.actions), (x) => `${x.page}|${x.title}|${x.activation}|${x.gain ? (x.gain.temp ? 't' : 'h') : ''}`),
+    actions: dedupe(withoutShadowed(acc.actions), (x) => `${x.page}|${x.title}|${x.activation}|${x.consume ?? ''}|${x.gain ? (x.gain.temp ? 't' : 'h') : ''}`),
     saveNotes: dedupe(acc.saveNotes, (x) => `${x.source}|${x.text}`),
     attacks: dedupe(acc.attacks, (x) => `${x.source}|${x.name}`),
     attacksPerAction: acc.attacksPerAction,
@@ -1649,7 +2079,7 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
 
   // 10. Wahlen fertig machen (Möglichkeiten mit Hinweisen erst jetzt, wo alles gesammelt ist).
   const order: BuildStep[] = ['class', 'background', 'species', 'base', 'abilities', 'equipment'];
-  const choices: ChoiceState[] = acc.pending
+  const gathered: ChoiceState[] = acc.pending
     .map((p) => {
       const { options, hiddenNote } = optionsOf(d, p);
       if (!options.length && !hiddenNote && (p.choice.from.from === 'spells' || p.choice.from.from === 'pages')) {
@@ -1661,6 +2091,7 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
       return { ...rest, options, missing: Math.max(0, p.count - valid), classPage: ctx.classPage, ...(hiddenNote ? { hiddenNote } : {}) };
     })
     .sort((x, y) => order.indexOf(x.step) - order.indexOf(y.step));
+  const choices = settleSpellMissing(classes, gathered, rules);
   const itemChoices: ChoiceState[] = acc.itemPending.map((p) => {
     const { options, hiddenNote } = optionsOf(d, p);
     const { ctx, ...rest } = p;
@@ -1709,10 +2140,12 @@ export function deriveCharacter(rules: RulesLookup, e: CharEntries): Derived {
     speed,
     senses,
     resist,
-    spells: dedupe(acc.spells, (s) => `${s.page}|${s.mode}`).map((s) => {
+    // Jede Quelle bleibt stehen (eigene Nutzung, „immer vorbereitet“) – zu einer Zeile fasst sie erst der Bogen zusammen.
+    spells: dedupe(acc.spells, (s) => `${s.page}|${s.mode}|${s.always ? 1 : 0}|${s.source}|${s.usesId ?? ''}|${s.path ?? ''}|${s.ability ?? ''}|${s.cast ? JSON.stringify(s.cast) : ''}`).map((s) => {
       const v = d.fixedSpells.get(`${s.page}|${s.source}`);
       return v ? { ...s, ...v } : s;
     }),
+    ...(acc.bookRituals.length ? { bookRituals: dedupe(acc.bookRituals, (s) => s.page) } : {}),
     masteries: [...new Set(acc.masteries)],
     play,
     features: acc.features,
@@ -1785,7 +2218,7 @@ function pickLabel(c: Choice, k: string): string {
 function withoutShadowed(list: DerivedExtras['actions']): DerivedExtras['actions'] {
   const gains = list.filter((x) => x.gain);
   if (!gains.length) return [...list];
-  return list.filter((x) => x.gain || x.heal || !gains.some((g) => g.page === x.page && (g.block ?? null) === (x.block ?? null) && g.activation === x.activation && (!x.usesId || x.usesId === g.usesId)));
+  return list.filter((x) => x.gain || x.heal || x.option || !gains.some((g) => g.page === x.page && (g.block ?? null) === (x.block ?? null) && g.activation === x.activation && (!x.usesId || x.usesId === g.usesId)));
 }
 
 function dedupe<T>(list: readonly T[], key: (x: T) => string): T[] {
@@ -1852,12 +2285,13 @@ export function pageCandidates(rules: RulesLookup, from: Extract<ChoiceFrom, { f
     .sort((a, b) => a.title.localeCompare(b.title, 'de'));
 }
 
-/** Zauber einer Klasse (Seitenkennung; null = alle) von Grad bis Grad, nach Grad und Titel. */
-export function spellCandidates(rules: RulesLookup, classPage: string | null, minLevel: number, maxLevel: number, filter: { schools?: readonly string[] | undefined; ritual?: boolean } = {}): RulesPage[] {
+/** Zauber einer Klasse (Seitenkennung; mehrere = eine davon; null = alle) von Grad bis Grad, nach Grad und Titel. */
+export function spellCandidates(rules: RulesLookup, classPage: string | readonly string[] | null, minLevel: number, maxLevel: number, filter: { schools?: readonly string[] | undefined; ritual?: boolean } = {}): RulesPage[] {
   const schools = filter.schools?.length ? filter.schools : null;
+  const lists = classPage === null ? null : typeof classPage === 'string' ? [classPage] : classPage;
   return rules
     .all()
-    .filter((p) => p.spell !== undefined && p.spell.level >= minLevel && p.spell.level <= maxLevel && (classPage === null || p.spell.classes.includes(classPage)))
+    .filter((p) => p.spell !== undefined && p.spell.level >= minLevel && p.spell.level <= maxLevel && (lists === null || lists.some((c) => p.spell!.classes.includes(c))))
     .filter((p) => (schools === null || schools.some((s) => sameSchool(s, p.spell?.school ?? ''))) && (!filter.ritual || p.spell?.ritual === true))
     .sort((a, b) => (a.spell?.level ?? 0) - (b.spell?.level ?? 0) || a.title.localeCompare(b.title, 'de'));
 }
@@ -1905,13 +2339,63 @@ export function multiclassRequirementHints(rules: RulesLookup, classPages: reado
 /**
  * Was von einer Talent-Voraussetzung noch offen ist, wenn die Stufe schon reicht: der Teil
  * „min. N. Stufe“ entfällt (die Stufe prüft `minLevel`), und „Kampfstil-Merkmal“ entfällt, wenn
- * die Wahl selbst von einem Kampfstil-Merkmal kommt. Leer = nichts mehr zu zeigen.
+ * die Wahl selbst von einem Kampfstil-Merkmal kommt. Mit `have` (Charakterstufe, Attributswerte, Namen der Merkmale)
+ * entfällt auch, was die Figur schon erfüllt („Level 4+“, „Strength or Dexterity 13+“, „Merkmal Zauberwirken“); was
+ * nicht zu lesen ist, bleibt stehen. Leer = nichts mehr zu zeigen.
  */
-export function openPrerequisite(prerequisite: string, minLevel: number | undefined, fromFightingStyle: boolean): string {
-  let parts = prerequisite.split(',').map((s) => s.trim()).filter(Boolean);
-  if (minLevel !== undefined) parts = parts.filter((s) => !/^min\.\s*\d+\.\s*Stufe$/i.test(s));
-  if (fromFightingStyle) parts = parts.filter((s) => !/^Kampfstil-Merkmal$/i.test(s));
-  return parts.join(', ');
+export function openPrerequisite(prerequisite: string, minLevel: number | undefined, fromFightingStyle: boolean, have?: PrereqHave): string {
+  // „Strength, Dexterity, or Constitution 13+“: reine Attributsnamen gehören zum nächsten Teil.
+  const parts: string[] = [];
+  for (const raw of prerequisite.split(',').map((s) => s.trim()).filter(Boolean)) {
+    const last = parts[parts.length - 1];
+    if (last !== undefined && namedAbilities(last)) parts[parts.length - 1] = /^(?:oder|or|und|and)\s/i.test(raw) ? `${last} ${raw}` : `${last}, ${raw}`;
+    else parts.push(raw);
+  }
+  const style = (s: string): boolean => /^(?:Kampfstil-Merkmal|Merkmal Kampfstil|Fighting Style Feature)$/i.test(s);
+  return parts.filter((s) => !(fromFightingStyle && style(s)) && !prereqMet(s, minLevel, have)).join(', ');
+}
+
+/** Was eine Figur an Voraussetzungen mitbringt. */
+export interface PrereqHave {
+  level: number;
+  scores: Record<AbilityKey, number | null>;
+  /** Titel ihrer Merkmale. */
+  features: readonly string[];
+}
+
+const ABILITY_EN: Record<AbilityKey, string> = { str: 'strength', dex: 'dexterity', con: 'constitution', int: 'intelligence', wis: 'wisdom', cha: 'charisma' };
+const ABILITY_WORDS: ReadonlyMap<string, AbilityKey> = new Map(ABILITY_KEYS.flatMap((k): [string, AbilityKey][] => [[abilityLabel(k).toLocaleLowerCase('de'), k], [ABILITY_EN[k], k]]));
+
+/** Nur Attributsnamen („Stärke oder Geschicklichkeit“)? Dann ihre Kennungen und ob alle verlangt sind; sonst null. */
+function namedAbilities(text: string): { keys: AbilityKey[]; all: boolean } | null {
+  const words = text.split(/\s*,\s*(?:(?:oder|or|und|and)\s+)?|\s+(?:oder|or|und|and)\s+/i).map((w) => w.trim().toLocaleLowerCase('de')).filter(Boolean);
+  const keys = words.flatMap((w) => ABILITY_WORDS.get(w) ?? []);
+  return keys.length && keys.length === words.length ? { keys, all: /\s(?:und|and)\s/i.test(text) } : null;
+}
+
+const SPELLCASTING = ['zauberwirken', 'paktmagie', 'spellcasting', 'pact magic'];
+
+/** Ist dieser Teil einer Talent-Voraussetzung erfüllt? Unlesbares gilt als offen. */
+function prereqMet(part: string, minLevel: number | undefined, have: PrereqHave | undefined): boolean {
+  const lv = /^(?:min(?:destens|\.)?|ab|at least)?\s*(?:(\d{1,2})\.\s*(?:Charakter)?stufe|(?:Charakter)?(?:stufe|level)\s*(\d{1,2})\s*\+?)(?:\s+(?:oder höher|or higher))?$/i.exec(part);
+  if (lv) {
+    const n = Number(lv[1] ?? lv[2]);
+    return (minLevel !== undefined && n <= minLevel) || (have !== undefined && have.level >= n);
+  }
+  if (!have) return false;
+  const score = /^(?:min(?:destens|\.)?\s*)?(.+?)\s+(?:von\s+(?:mindestens\s+)?|of\s+(?:at least\s+)?)?(\d{1,2})\s*\+?(?:\s+(?:oder (?:höher|mehr)|or higher))?$/i.exec(part);
+  const named = score ? namedAbilities(score[1]!) : null;
+  if (score && named) {
+    const ok = (k: AbilityKey): boolean => (have.scores[k] ?? 0) >= Number(score[2]);
+    return named.all ? named.keys.every(ok) : named.keys.some(ok);
+  }
+  const feature = /^(?:Merkmal\s+(.+)|(.+?)[\s-]+(?:Merkmal|Feature))$/i.exec(part);
+  if (!feature) return false;
+  const titles = new Set(have.features.map((t) => t.trim().toLocaleLowerCase('de')));
+  return (feature[1] ?? feature[2])!.split(/\s+(?:oder|or)\s+/i).some((x) => {
+    const name = x.trim().toLocaleLowerCase('de');
+    return titles.has(name) || (SPELLCASTING.includes(name) && SPELLCASTING.some((w) => titles.has(w)));
+  });
 }
 
 /**
@@ -1995,7 +2479,8 @@ function hiddenNoteOf(byLevel: number, byOther: number): string | undefined {
 function optionsOf(d: Deriver, p: Pending): { options: ChoiceOptionView[]; hiddenNote?: string } {
   const hidden = { level: 0, other: 0 };
   const options = optionList(d, p, hidden);
-  const note = hiddenNoteOf(hidden.level, hidden.other);
+  const owned = p.choice.from.from === 'spells' && p.choice.from.owned === true && !options.length;
+  const note = owned ? 'Noch kein passender Zauber bekannt – erst Zauber wählen, dann hier zuordnen.' : hiddenNoteOf(hidden.level, hidden.other);
   return note ? { options, hiddenNote: note } : { options };
 }
 
@@ -2031,8 +2516,11 @@ function optionList(d: Deriver, p: Pending, hidden: { level: number; other: numb
         }
         const v: ChoiceOptionView = { id: o.id, label: o.label || o.id };
         if (o.page) v.page = o.page;
-        if (o.text) v.note = o.text;
-        out.push(withHint(v, prereqMissing(o, from.options, p.ctx.level, all, others) ?? undefined));
+        const lacks = prereqMissing(o, from.options, p.ctx.level, all, others);
+        // Erfülltes steht nicht mehr da; fehlt etwas, bleibt der ganze Text.
+        const text = o.text ? (lacks ? o.text : openOptionText(o.text, [...from.options, ...others].map((x) => x.label))) : '';
+        if (text) v.note = text;
+        out.push(withHint(v, lacks ?? undefined));
       }
       return out;
     }
@@ -2103,12 +2591,13 @@ function optionList(d: Deriver, p: Pending, hidden: { level: number; other: numb
         })
         .map((c) => {
           const o: ChoiceOptionView = { id: c.id, label: c.title, page: c.id };
-          if (c.summary) o.note = c.summary;
+          const text = c.summary ? openOptionText(c.summary, cands.map((x) => x.title)) : '';
+          if (text) o.note = text;
           const feat = headOf(c, 'feat');
           if (feat) {
             if (feat.minLevel !== undefined && d.charLevel < feat.minLevel) o.hint = `Voraussetzung: ${feat.prerequisite || `min. ${feat.minLevel}. Stufe`}`;
             else {
-              const rest = openPrerequisite(feat.prerequisite, feat.minLevel, from.featCategory !== undefined && from.featCategory === feat.category && feat.category === 'fighting-style');
+              const rest = openPrerequisite(feat.prerequisite, feat.minLevel, from.featCategory !== undefined && from.featCategory === feat.category && feat.category === 'fighting-style', { level: d.charLevel, scores: d.scores, features: acc.features.map((x) => x.title) });
               if (rest) o.hint = `Voraussetzung: ${rest}`;
             }
             const taken = (acc.feats.get(c.id) ?? 0) - (p.picked.includes(c.id) ? 1 : 0);
@@ -2121,9 +2610,14 @@ function optionList(d: Deriver, p: Pending, hidden: { level: number; other: numb
       const cls = from.anyClass ? null : (from.classPage ?? p.ctx.param ?? p.ctx.classPage);
       // Zauber der eigenen Klasse über dem höchsten Grad mit Plätzen: nur ein Hinweis (nichts sperrt).
       // Wahl mit eigener Nutzung (Mystisches Arkanum): gewirkt ohne Platz, der Grad der Plätze sagt nichts.
-      const top = p.ctx.classPage && cls === p.ctx.classPage && !from.uses ? highestSlotLevel(rules.page(cls)?.levels, p.ctx.level) : null;
-      const cands = spellCandidates(rules, cls, from.minLevel, from.maxLevel, { schools: from.schools, ritual: from.ritual === true });
+      const top = p.ctx.classPage && (cls === p.ctx.classPage || from.always) && !from.uses ? highestSlotLevel(rules.page(p.ctx.classPage)?.levels, p.ctx.level) : null;
+      const more = cls !== null && p.ctx.level >= (from.alsoFrom ?? 1) ? from.alsoClasses ?? [] : [];
+      const cands = spellCandidates(rules, cls === null ? null : [cls, ...more], from.minLevel, from.maxLevel, { schools: from.schools, ritual: from.ritual === true });
       // Alle Möglichkeiten desselben Grades: der Zusatz „Zaubertrick“ bzw. „1. Grad“ sagt nichts.
+      if (from.owned) {
+        const have = new Set(acc.spells.map((x) => x.page));
+        return cands.filter((s) => have.has(s.id) || p.picked.includes(s.id)).map((s) => ({ id: s.id, label: s.title, page: s.id, ...(have.has(s.id) ? {} : { hint: 'nicht mehr bekannt' }) }));
+      }
       const oneGrade = new Set(cands.map((s) => s.spell?.level ?? 0)).size <= 1;
       return cands.map((s) => {
         const o: ChoiceOptionView = { id: s.id, label: s.title, page: s.id };
@@ -2269,6 +2763,7 @@ export function equipChanges(rules: RulesLookup, e: CharEntries, sourcePage: str
   const chosen = pick && pick !== 'gold' ? options.find((o) => o.id === pick) : undefined;
   const variant = toolVariants(e, sourcePage);
   const sameTool = pickedTool(e, sourcePage);
+  const toolPage = sameTool ? rules.all().find((x) => x.item && normalize(x.title) === normalize(sameTool)) : undefined;
   let body = false;
   let shield = false;
   mergeEquipItems(chosen?.items ?? []).forEach((it, i) => {
@@ -2277,10 +2772,13 @@ export function equipChanges(rules: RulesLookup, e: CharEntries, sourcePage: str
     // Der Name aus der Ausrüstung ("Buch (Gebete)") sagt mehr als der Seitentitel ("Buch").
     const name = it.name.trim() || page?.title || it.name;
     // „Spielset“ in der Ausrüstung folgt der Wahl derselben Quelle („Spielset: Würfel“).
-    // „Artisan's Tools (same as above)“: das Werkzeug, das dieselbe Quelle wählen ließ.
-    out[P.item(id, 'name')] = variant.get(normalize(name)) ?? (sameTool && !it.page && SAME_AS_ABOVE.test(name) ? sameTool : name);
+    // „Artisan's Tools (same as above)“, „Handwerkszeug oder Musikinstrument“: das Werkzeug, das dieselbe Quelle wählen
+    // ließ (mit seiner Seite: Gewicht, Kosten); ohne Wahl bleibt der Platzhalter.
+    const follows = sameTool !== null && !it.page && (SAME_AS_ABOVE.test(name) || ANY_TOOL.test(name));
+    out[P.item(id, 'name')] = variant.get(normalize(name)) ?? (follows ? sameTool : name);
     out[P.item(id, 'qty')] = it.qty;
-    if (it.page) out[P.item(id, 'ref')] = it.page;
+    const ref = it.page ?? (follows ? toolPage?.id : undefined);
+    if (ref) out[P.item(id, 'ref')] = ref;
     const armor = page?.item?.armor;
     if (armor && (armor.type === 'shield' ? !shield : !body)) {
       out[P.item(id, 'eq')] = true;
@@ -2299,6 +2797,9 @@ export function equipChanges(rules: RulesLookup, e: CharEntries, sourcePage: str
   out[B.equip(sourcePage)] = pick;
   return out;
 }
+
+/** Platzhalter der Startausrüstung für das gewählte Werkzeug („Handwerkszeug oder Musikinstrument“). */
+const ANY_TOOL = /^(?:handwerks?zeug|handwerkerwerkzeug|artisan[’']s tools?)\s+(?:oder|or)\s+(?:ein\s+|a\s+)?(?:musikinstrument|musical instrument)\b/i;
 
 /** Das eine Werkzeug, das eine Quelle wählen ließ (Bezeichnung) – für „(same as above)“; mehrere oder keins = null. */
 function pickedTool(e: CharEntries, sourcePage: string): string | null {
@@ -2550,7 +3051,7 @@ export function sheetDerived(fields: readonly StatField[], d: Derived, rules: Ru
     senses: d.senses.map((s) => `${labelOf(SENSES, s.sense)} ${meters(s.meters)}`),
     defenses,
     features: d.features.filter((f) => f.source !== BASE_SOURCE).map((f) => ({ page: f.page, title: f.title, source: title(f.source), level: f.level })),
-    spells: d.spells.map((s) => ({ page: s.page, title: title(s.page), mode: s.mode })),
+    spells: dedupe(d.spells, (s) => `${s.page}|${s.mode}`).map((s) => ({ page: s.page, title: title(s.page), mode: s.mode })),
     open: openChoices(d).length,
     hints,
     play: derivePlay(d, rules),

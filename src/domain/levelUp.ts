@@ -7,15 +7,17 @@
  *
  * Vertrag: docs/charakterbau.md („Aufstieg, Klassenkombination, Zauber (Vertrag 16. 12. 2026)“). Besitzer: KERN-A.
  */
-import { B, BASE_SOURCE, buildView, characterLevel, entriesUpTo, hpCoveredUpTo, MAX_LEVEL, parseBuildPath, staleHpTotalChanges } from './build';
+import { B, BASE_SOURCE, buildView, characterLevel, entriesUpTo, hpCoveredUpTo, MAX_LEVEL, staleHpTotalChanges } from './build';
 import type { WizardCard } from './buildWizard';
 import { P, type CharEntries, type Json } from './charDoc';
 import { deriveCharacter, finishBuildChanges, headRule, multiclassRequirementHints, ruleList, type ChoiceState, type Derived, type GrantedFeature } from './character';
-import { choiceText, PROF_KIND_NAMES, profLabel } from './ruleForm';
+import { choiceText, PROF_KIND_NAMES, profLabel, withNames } from './ruleForm';
+import { ruleNames } from './ruleNames';
 import type { ProfKind, RuleBlock } from './ruleBlocks';
 import type { RulesLookup } from './rulesPackage';
-import { ABILITIES, findField, type CharChanges } from './sheet';
+import { ABILITIES, findField, STATE, type CharChanges } from './sheet';
 import { spellSlots } from './sheetPlay';
+import { isSpellChoice } from './spellPick';
 import { lifeField, type StatField } from './stats';
 
 // ---------------------------------------------------------------- Stufe frei (früher: Freigabe)
@@ -120,7 +122,7 @@ export function multiclassHints(rules: RulesLookup, d: Derived, classPage: strin
 export function multiclassGains(rules: RulesLookup, classPage: string): string[] {
   const mc = classRuleOf(rules, classPage)?.multiclass;
   if (!mc) return [];
-  const title = (id: string): string | null => rules.page(id)?.title ?? null;
+  const title = withNames((id) => rules.page(id)?.title ?? null, () => ruleNames(rules));
   const byKind = new Map<ProfKind, string[]>();
   const other: string[] = [];
   for (const eff of mc.effects) {
@@ -277,8 +279,8 @@ export function levelUpPlan(rules: RulesLookup, e: CharEntries, level?: number):
     (c) => c.step !== 'equipment' && c.path !== subPath && ((c.classPage === cls && c.level === classLevel) || (c.classPage === null && n >= 2 && c.level === n) || !beforePaths.has(c.path)),
   );
   const freshPaths = new Set(fresh.map((c) => c.path));
-  const spells = fresh.filter((c) => c.choice.from.from === 'spells');
-  const choices = fresh.filter((c) => c.choice.from.from !== 'spells');
+  const spells = fresh.filter(isSpellChoice);
+  const choices = fresh.filter((c) => !isSpellChoice(c));
   const subclass = dc && dc.subclassLevel === classLevel ? d.choices.find((c) => c.path === subPath) ?? null : null;
 
   const beforeKeys = new Set(before.features.map(featureKey));
@@ -292,7 +294,7 @@ export function levelUpPlan(rules: RulesLookup, e: CharEntries, level?: number):
   for (const f of features) {
     const own = f.choices.flatMap((p) => {
       const c = byPath.get(p);
-      if (!c || placed.has(p) || !freshPaths.has(p) || c.choice.from.from === 'spells') return [];
+      if (!c || placed.has(p) || !freshPaths.has(p) || isSpellChoice(c)) return [];
       placed.add(p);
       return [c];
     });
@@ -340,8 +342,8 @@ export function levelUpPlan(rules: RulesLookup, e: CharEntries, level?: number):
 }
 
 /**
- * „Fertig“: ist der TP-Vorrat voll und unverletzt, folgt er dem neuen Höchstwert; verletzte TP bleiben (der Bogen zeigt
- * „Regel: höchstens n“). Wie finishBuildChanges, nur ohne `st/built`, wenn die Figur schon gebaut ist.
+ * „Fertig“: ist der TP-Vorrat voll und unverletzt, folgt er dem neuen Höchstwert. Einen verletzten hat schon withHpFollow
+ * bei jeder Änderung mitgenommen – hier ist der Stand davor nicht mehr bekannt. Wie finishBuildChanges, nur ohne `st/built`, wenn die Figur schon gebaut ist.
  */
 export function finishLevelUpChanges(fields: readonly StatField[], d: Derived, e: CharEntries): CharChanges {
   const out = finishBuildChanges(fields, d, e);
@@ -359,64 +361,98 @@ export function undoLastLevelChanges(e: CharEntries): CharChanges {
 }
 
 /**
- * Letzte Stufe zurücknehmen, nachdem sie fertig war (Weltwerk): wie undoLastLevelChanges; ein voller, unverletzter
- * TP-Vorrat folgt dem kleineren Höchstwert (36/36 → 30/30). Verletzte TP bleiben, wie sie sind.
+ * Letzte Stufe zurücknehmen, nachdem sie fertig war (Weltwerk): wie undoLastLevelChanges; der TP-Vorrat
+ * folgt dem kleineren Höchstwert (36/36 → 30/30, 20/36 → 14/30).
  */
 export function undoFinishedLevelChanges(rules: RulesLookup, fields: readonly StatField[], e: CharEntries): CharChanges {
   return withHpFollow(rules, fields, e, undoLastLevelChanges(e));
 }
 
-/**
- * Änderungen an den Stufen (`lvl/*`: Stufe angelegt, TP-Wurf, zurückgenommen) samt TP-Vorrat: ist er voll und
- * unverletzt, folgt er dem neuen Höchstwert (30/30 → 36/36), verletzte TP bleiben. So stimmt der Vorrat schon mit dem
- * Wurf – nicht erst mit „Fertig“ (App geschlossen, „Stufe hinzufügen“ in Weltwerk). `st/built` bleibt unberührt.
- */
-export function withHpFollow(rules: RulesLookup, fields: readonly StatField[], e: CharEntries, changes: CharChanges): CharChanges {
-  if (!Object.keys(changes).length) return changes;
+/** Stand der Figur nach den Änderungen (nur zum Rechnen, ohne echte Stempel). */
+function entriesAfter(e: CharEntries, changes: CharChanges): CharEntries {
   const after: CharEntries = { ...e };
   for (const [path, v] of Object.entries(changes)) {
     const old = after[path];
     if (old) after[path] = { v, s: old.s };
     else if (v !== null) after[path] = { v, s: { at: 0, n: 0, by: '' } };
   }
-  const hp = finishLevelUpChanges(fields, deriveCharacter(rules, after), after);
-  delete hp[B.built];
-  // Erst die Stufen (aufsteigend, wie geliefert), dann der TP-Vorrat – beim Teilen des Ausgangs kommen Stufen zuerst.
-  // Den TP-Höchstwert insgesamt hält erst „Fertig“ fest (settleHpTotalChanges); einer über der Stufe wartet bis dahin
-  // (Zielstufe im Assistenten gesenkt und wieder erhöht: die Zahl ist noch da). Zurücknehmen räumt ihn selbst weg.
-  const out: CharChanges = { ...changes };
-  for (const [path, v] of Object.entries(hp)) if (!(path in out) && parseBuildPath(path)?.kind !== 'hpTotal') out[path] = v;
-  return out;
+  return after;
+}
+
+/**
+ * TP nach einer neuen Höchstzahl (SRD 5.2.1: die Höchstzahl wächst je Stufe bzw. mit der Konstitution): die aktuellen TP
+ * gehen um dieselbe Differenz mit, auch rückwärts – so ergibt hin und zurück wieder den alten Stand. Wer bei 0 liegt,
+ * bleibt bei 0; wer noch steht, behält mindestens 1 – was darunter gefallen wäre, steht in `owed` und geht beim nächsten
+ * Mal ab (Amulett der Gesundheit ab und wieder an heilt nicht).
+ */
+export function followedHp(pool: { cur: number; max: number }, max: number, owed = 0): { cur: number; max: number; owed: number } {
+  if (pool.cur >= pool.max) return { cur: max, max, owed: 0 };
+  if (pool.cur <= 0) return { cur: pool.cur, max, owed: 0 };
+  const to = Math.min(max, pool.cur - Math.max(0, owed) + max - pool.max);
+  return { cur: Math.max(1, to), max, owed: Math.max(0, 1 - to) };
 }
 
 /** Pfade, die die TP-Höchstzahl nach den Regeln nicht ändern (Zähler, Laufendes, Name …). */
 const HP_NEUTRAL = /^(?:use|slot|hd|st|tr)\/|^(?:name|img|notes)$/;
 
+/** Gespeicherter Vorrat eines TP-Felds; null = keiner. */
+function hpPoolOf(v: Json | undefined): { cur: number; max: number } | null {
+  return typeof v === 'object' && v !== null && !Array.isArray(v) && typeof v['cur'] === 'number' && typeof v['max'] === 'number' ? { cur: v['cur'], max: v['max'] } : null;
+}
+
 /**
- * Änderungen am Bogen (Gegenstand angelegt oder eingestimmt, Talent oder Hintergrund gewechselt …) samt TP-Höchstzahl:
- * stand die gespeicherte Höchstzahl genau auf dem bisherigen Regelwert, folgt sie dem neuen (Amulett der Gesundheit
- * 34 → 40, Zäh abgewählt 34 → 28). Ein voller Vorrat bleibt voll, ein verletzter behält seine TP (höchstens die neue
- * Höchstzahl). Eine selbst gesetzte abweichende Höchstzahl bleibt unberührt, ebenso Änderungen am TP-Feld selbst.
+ * Jede Änderung im Charakterbau (Stufe, TP-Wurf, Attribut, Herkunft, Talent, Zurücknehmen …) samt TP-Vorrat: stand die
+ * gespeicherte Höchstzahl auf dem bisherigen Regelwert, folgt sie dem neuen, und die aktuellen TP gehen um die Differenz
+ * mit (5/12 → 12/19 und zurück). Fehlt ein Vorrat noch, entsteht er voll; ein voller mit anderer Höchstzahl (alter Stand)
+ * folgt ebenfalls. Verletzt mit selbst gesetzter Höchstzahl: bleibt. `st/built` und `hp/<n>` bleiben unberührt.
+ */
+export function withHpFollow(rules: RulesLookup, fields: readonly StatField[], e: CharEntries, changes: CharChanges): CharChanges {
+  return hpFollow(rules, fields, e, changes, true);
+}
+
+/**
+ * Änderungen am Bogen (Gegenstand angelegt oder eingestimmt, Talent gewechselt …) samt TP-Höchstzahl: wie withHpFollow
+ * (Amulett der Gesundheit 34 → 40, Zäh abgewählt 34 → 28), aber eine selbst gesetzte abweichende Höchstzahl bleibt auch
+ * bei vollem Vorrat unberührt, und ohne eigene TP entsteht keiner.
  */
 export function withRuleHpFollow(rules: RulesLookup, fields: readonly StatField[], e: CharEntries, changes: CharChanges): CharChanges {
+  return hpFollow(rules, fields, e, changes, false);
+}
+
+/** Der gespeicherte TP-Vorrat, wie er ist – damit „Rückgängig“ im Bau ihn genau wiederherstellt; ohne TP-Feld leer. */
+export function hpStored(fields: readonly StatField[], e: CharEntries): CharChanges {
+  const field = findField(fields, 'hp', ['TP', 'Trefferpunkte']) ?? lifeField(fields) ?? null;
+  return field ? { [P.value(field.id)]: e[P.value(field.id)]?.v ?? null } : {};
+}
+
+/** Noch offene TP nach einer gesunkenen Höchstzahl (HpState.owed). */
+const hpOwed = (e: CharEntries): number => {
+  const v = e[P.state(STATE.hpOwed)]?.v;
+  return typeof v === 'number' && v > 0 ? Math.trunc(v) : 0;
+};
+
+function hpFollow(rules: RulesLookup, fields: readonly StatField[], e: CharEntries, changes: CharChanges, build: boolean): CharChanges {
   const field = findField(fields, 'hp', ['TP', 'Trefferpunkte']) ?? lifeField(fields) ?? null;
   if (!field) return changes;
   const path = P.value(field.id);
   const keys = Object.keys(changes);
   if (!keys.length || path in changes || keys.every((k) => HP_NEUTRAL.test(k))) return changes;
+  const max = deriveCharacter(rules, entriesAfter(e, changes)).hp.max;
+  if (max <= 0) return changes;
+  const own = e[path]?.v ?? null;
+  // Die Stufen zuerst, dann der TP-Vorrat – beim Teilen des Ausgangs kommen Stufen zuerst.
+  if (own === null) return build ? { ...changes, [path]: field.type === 'pool' ? { cur: max, max } : max } : changes;
   const before = deriveCharacter(rules, e).hp.max;
-  if (before <= 0) return changes;
-  const own = e[path]?.v;
-  const pool = typeof own === 'object' && own !== null && !Array.isArray(own) && typeof own['cur'] === 'number' && typeof own['max'] === 'number' ? { cur: own['cur'], max: own['max'] } : null;
-  if (pool ? pool.max !== before : own !== before) return changes;
-  const after: CharEntries = { ...e };
-  for (const [k, v] of Object.entries(changes)) {
-    const old = after[k];
-    if (old) after[k] = { v, s: old.s };
-    else if (v !== null) after[k] = { v, s: { at: 0, n: 0, by: '' } };
+  if (max === before) return changes;
+  const pool = hpPoolOf(own);
+  if (!pool) return own === before ? { ...changes, [path]: max } : changes;
+  // Eine Veränderung am Tisch (`st/hpmaxmod`) steckt in der gespeicherten Höchstzahl und bleibt.
+  const rawMod = e[P.state('hpmaxmod')]?.v;
+  const mod = typeof rawMod === 'number' && before > 0 ? rawMod : 0;
+  if (pool.max === Math.max(1, before + mod)) {
+    const was = hpOwed(e);
+    const { owed, ...next } = followedHp(pool, Math.max(1, max + mod), was);
+    return { ...changes, [path]: next, ...(owed !== was ? { [P.state(STATE.hpOwed)]: owed || null } : {}) };
   }
-  const max = deriveCharacter(rules, after).hp.max;
-  if (max <= 0 || max === before) return changes;
-  const next: Json = pool ? { cur: pool.cur === pool.max ? max : Math.min(pool.cur, max), max } : max;
-  return { ...changes, [path]: next };
+  return build && pool.cur === pool.max ? { ...changes, [path]: { cur: max, max } } : changes;
 }

@@ -456,6 +456,9 @@ button.cs-link:hover:not(:disabled) {
 }
 
 .cs-roll {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   max-width: calc(100vw - 24px);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
   padding: 6px 12px;
@@ -471,31 +474,123 @@ button.cs-link:hover:not(:disabled) {
   margin-right: 6px;
 }
 
-.cs-roll-total {
-  font-weight: 700;
-  margin-left: 6px;
+.cs-roll-strong {
+  margin-left: 8px;
+}
+
+.cs-roll-why {
+  display: block;
+  font-size: 12px;
+  color: var(--cs-text-2);
+}
+
+/* Der eine Knopf der Meldung ist antippbar, alles andere lässt Tipps durch. */
+.cs-roll-act {
+  flex: none;
+  min-height: 44px;
+  pointer-events: auto;
 }
 
 /* ---------------------------------------------------------------- Reiter */
 
-/* Alle Reiter sichtbar: reicht die Breite nicht (Handy), brechen sie in eine zweite Zeile um – nichts versteckt sich. */
-.cs-tabs {
-  display: flex;
-  flex-wrap: wrap;
+/*
+ * Alle Reiter sichtbar, jeder mit einem Tipp: schmal zwei Zeilen zu vier, breit eine. Schmal klebt die Leiste samt
+ * TP-Zeile oben fest; der Gastgeber kann mit --cs-sticky-top Platz für eine eigene Leiste lassen.
+ */
+.cs-stick {
+  position: sticky;
+  top: var(--cs-sticky-top, 0px);
+  z-index: 3;
+  background: var(--cs-bg);
   border-bottom: 1px solid var(--cs-line);
 }
 
+.cs-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 .cs-tab {
-  flex: 1 0 auto;
-  padding: 0 10px;
+  padding: 0 2px;
   white-space: nowrap;
   min-height: 44px;
   border: none;
   border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--cs-text-2);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 550;
+}
+
+.cs-vitals {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--cs-line);
+}
+
+/* Konzentration: eine Zeile, nur solange es eine gibt. */
+.cs-conc {
+  display: flex;
+  align-items: center;
+  gap: 4px 10px;
+  min-height: 40px;
+  padding: 0;
+  border-bottom: 1px solid var(--cs-line);
+  font-size: 13px;
+}
+
+.cs-conc-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cs-conc-roll,
+.cs-conc-end {
+  flex: none;
+}
+
+.cs-vital {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: none;
+  background: transparent;
+  font-size: 13px;
+  color: var(--cs-text-2);
+  white-space: nowrap;
+}
+
+.cs-vital strong {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--cs-text);
+}
+
+.cs-vital-hp {
+  padding-left: 0;
+}
+
+.cs-vital.cs-danger-text,
+.cs-vital.cs-danger-text strong {
+  color: var(--cs-red);
+}
+
+.cs-vital-cond {
+  margin-left: auto;
+  padding-right: 0;
+}
+
+.cs-vital-cond strong {
+  font-size: 13px;
+}
+
+.cs-only-wide {
+  display: none;
 }
 
 .cs-tab.cs-on {
@@ -521,32 +616,82 @@ button.cs-link:hover:not(:disabled) {
 /* ---------------------------------------------------------------- Gitter: 1 / 2 / 3 Spalten */
 
 /*
- * DOM: .cs-layout > (.cs-col-a > .cs-area-left, .cs-area-skills) + (.cs-col-b > .cs-combat, .cs-tabs, .cs-pane …).
- * Schmal: beide Spalten lösen sich auf (display: contents), Kampfwerte und Reiter oben, darunter der gewählte Bereich
+ * DOM: .cs-layout > (.cs-col-a > .cs-area-left, .cs-area-skills) + (.cs-col-b > .cs-combat, .cs-stick, .cs-pane …).
+ * Schmal: beide Spalten lösen sich auf (display: contents), die Leiste oben, darunter der gewählte Bereich
  * (Grundwerte und Fertigkeiten sind dann eigene Reiter). Zwei Spalten: links Grundwerte über Fertigkeiten. Drei
  * Spalten: Grundwerte | Fertigkeiten | Kampfwerte und Reiter.
  */
-.cs-layout {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
+.cs-layout,
 .cs-col-a,
 .cs-col-b {
   display: contents;
 }
 
+/* Schmal: Leiste direkt unter dem Kopf; Attribute, TP-Kasten und Kampfwerte gehören zum Reiter Grundwerte. */
+.cs-body > .cs-top,
 .cs-layout .cs-combat {
-  order: 1;
-}
-
-.cs-layout .cs-tabs {
   order: 2;
 }
 
-.cs-layout .cs-pane {
+.cs-layout .cs-stick {
+  order: 1;
+}
+
+.cs-layout .cs-pane,
+.cs-body > .cs-hints {
   order: 3;
+}
+
+@container cs (max-width: 639.98px) {
+  .cs-off-basics > .cs-top,
+  .cs-off-basics .cs-combat {
+    display: none;
+  }
+
+  /* Daumenflächen: mindestens 44 px. */
+  .cs-btn,
+  .cs-chip,
+  .cs-seg-btn,
+  .cs-field,
+  .cs-row,
+  .cs-cond-btn {
+    min-height: 44px;
+  }
+
+  .cs-icon,
+  .cs-dot,
+  .cs-check {
+    width: 44px;
+    height: 44px;
+  }
+
+  .cs-dot,
+  .cs-check {
+    margin-left: -14px;
+  }
+
+  .cs-dot::after {
+    inset: 16px;
+  }
+
+  .cs-check::after {
+    inset: 15px;
+  }
+
+  .cs-row-value.cs-rollable,
+  .cs-roll-icon {
+    min-width: 44px;
+    height: 44px;
+  }
+
+  .cs-box {
+    width: 32px;
+    height: 44px;
+  }
+
+  .cs-box::after {
+    inset: 15px 9px;
+  }
 }
 
 @container cs (min-width: 640px) {
@@ -565,14 +710,35 @@ button.cs-link:hover:not(:disabled) {
     min-width: 0;
   }
 
+  .cs-body > .cs-top,
   .cs-layout .cs-combat,
-  .cs-layout .cs-tabs,
-  .cs-layout .cs-pane {
+  .cs-layout .cs-stick,
+  .cs-layout .cs-pane,
+  .cs-body > .cs-hints {
     order: 0;
   }
 
-  .cs-tab-narrow {
+  .cs-stick {
+    position: static;
+  }
+
+  .cs-tab-narrow,
+  .cs-vitals,
+  .cs-only-narrow {
     display: none;
+  }
+
+  .cs-only-wide {
+    display: inline;
+  }
+
+  .cs-tabs {
+    display: flex;
+  }
+
+  .cs-tab {
+    flex: 1 1 auto;
+    padding: 0 4px;
   }
 
   .cs-tab.cs-on {
@@ -608,8 +774,36 @@ button.cs-link:hover:not(:disabled) {
     gap: 0 24px;
   }
 
+  .cs-tab {
+    font-size: 14px;
+  }
+
   .cs-col-a {
     display: contents;
+  }
+}
+
+/* Seitenfenster liegen außerhalb des Bogens: dort gilt die Breite des Schirms. */
+@media (max-width: 639.98px) {
+  .cs-panel-root .cs-btn,
+  .cs-panel-root .cs-chip,
+  .cs-panel-root .cs-seg-btn,
+  .cs-panel-root .cs-field {
+    min-height: 44px;
+  }
+
+  .cs-panel-root .cs-icon {
+    width: 44px;
+    height: 44px;
+  }
+
+  .cs-panel-root .cs-box {
+    width: 32px;
+    height: 44px;
+  }
+
+  .cs-panel-root .cs-box::after {
+    inset: 15px 9px;
   }
 }
 
@@ -726,6 +920,11 @@ button.cs-rollable {
 }
 
 /* Vorteil-Zeichen („V“, mit Bedingung „V*“) und Hinweis-Stern an Fertigkeiten, Rettungswürfen und Initiative. */
+/* Neben Zahlen in Würfelknöpfen bleibt das Zeichen in derselben Zeile. */
+.cs-hit {
+  white-space: nowrap;
+}
+
 .cs-adv {
   display: inline-block;
   margin-left: 6px;
@@ -750,4 +949,109 @@ button.cs-rollable {
   font-size: 12px;
   color: var(--cs-text-3);
   cursor: help;
+}
+
+/*
+ * Daumenflächen in den Teilen (schmal): kleine Knöpfe behalten ihr Aussehen, reagieren aber auf 44 px Höhe; Felder und
+ * Wurfknöpfe werden wirklich so hoch.
+ */
+@container cs (max-width: 639.98px) {
+  .cs-body button.cs-link,
+  .cs-body button.cs-dot,
+  .cs-body button.cs-stat-value,
+  .cs-body button.cs-act-heal {
+    position: relative;
+  }
+
+  .cs-body button.cs-link::before,
+  .cs-body button.cs-dot::before,
+  .cs-body button.cs-stat-value::before,
+  .cs-body button.cs-act-heal::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 100%;
+    min-width: 44px;
+    height: 100%;
+    min-height: 44px;
+    transform: translate(-50%, -50%);
+  }
+
+  .cs-body input.cs-name,
+  .cs-body input.cs-field,
+  .cs-body input.cs-stat-value,
+  .cs-body button.cs-cond-btn,
+  .cs-body button.cs-act-roll {
+    min-height: 44px;
+  }
+}
+
+/* Tablet: dieselben Daumenflächen, auch wenn der Bogen breit steht. */
+@media (pointer: coarse) {
+  .cs-body button.cs-link,
+  .cs-body button.cs-dot,
+  .cs-body button.cs-stat-value,
+  .cs-body button.cs-ability-mod,
+  .cs-body button.cs-act-heal {
+    position: relative;
+  }
+
+  .cs-body button.cs-link::before,
+  .cs-body button.cs-dot::before,
+  .cs-body button.cs-stat-value::before,
+  .cs-body button.cs-act-heal::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 100%;
+    min-width: 44px;
+    height: 100%;
+    min-height: 44px;
+    transform: translate(-50%, -50%);
+  }
+
+  .cs-body input.cs-name,
+  .cs-body input.cs-field,
+  .cs-body input.cs-stat-value,
+  .cs-body button.cs-cond-btn,
+  .cs-body button.cs-act-roll {
+    min-height: 44px;
+  }
+
+  .cs-body .cs-btn,
+  .cs-body .cs-chip,
+  .cs-body .cs-seg-btn,
+  .cs-body input.cs-ability-score,
+  .cs-body .cs-insp,
+  .cs-body .cs-row {
+    min-height: 44px;
+  }
+
+  .cs-body .cs-check,
+  .cs-body .cs-inv-qty .cs-icon {
+    height: 44px;
+  }
+}
+
+/* Sehr schmale Fläche am Spieltisch: Reiter und Knöpfe brechen um statt ineinanderzulaufen. */
+@container cs (max-width: 349.98px) {
+  .cs-tabs {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .cs-tab {
+    flex: 1 0 auto;
+    padding: 0 6px;
+  }
+
+  .cs-rests {
+    flex-wrap: wrap;
+  }
+
+  .cs-rests .cs-btn {
+    flex: 1 0 40%;
+  }
 }

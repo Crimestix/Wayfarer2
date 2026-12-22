@@ -138,6 +138,8 @@ export interface PageOrigin {
   source: 'srd-5.2.1';
   id: string;
   hash: string;
+  /** Regelbausteine des SRD, die die Seite schon bekommen hat – ein von Hand gelöschter kommt nicht von selbst zurück. */
+  had?: string[];
 }
 
 /** Ein Pin auf einer bestimmten Karte (Seite und Kartenreiter). */

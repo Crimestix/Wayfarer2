@@ -8,8 +8,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { reviveRelease } from '../src/domain/rulesRelease';
 import { chunkHashOf, reviveRulesChunk, reviveRulesIndex, rulesBlobUrl, unusedBlobs } from '../src/domain/rulesClient';
+import { rulesRetryDelay } from '../src/domain/playerSession';
 import { rulesLookup, type RulesChunk, type RulesIndex, type RulesLookup, type RulesRelease, type RulesText } from '../src/domain/rulesPackage';
-import type { PlayerInvite } from './session';
+import { fetchWithin, type PlayerInvite } from './session';
 
 export type RulesStatus = 'unknown' | 'none' | 'loading' | 'ready' | 'error';
 
@@ -22,6 +23,8 @@ export interface RulesView {
   error: string;
   /** Eine neue Freigabe ist seit dem Öffnen angekommen („Regelwerk aktualisiert“). */
   updated: boolean;
+  /** Gleich noch einmal laden (Knopf bei status 'error'); von selbst versucht es die App ohnehin weiter. */
+  retry: () => void;
   /** Text einer Seite: undefined = lädt noch (löst das Laden aus), null = keiner. */
   text: (pageId: string) => RulesText | null | undefined;
 }
@@ -118,18 +121,27 @@ const hex = (bytes: Uint8Array): string => Array.from(bytes, (b) => b.toString(1
 
 class LoadError extends Error {}
 
+/** Frist für ein Stück samt Inhalt (bis 1 MB, auch über schwaches Netz). */
+const BLOB_MS = 60_000;
+const NO_NET = 'Ohne Verbindung lässt sich das Regelwerk nicht laden. Es geht weiter, sobald der Tisch erreichbar ist.';
+
 /** Einen Blob holen, Prüfsumme prüfen, entpacken und als JSON lesen. */
 async function fetchBlob(invite: PlayerInvite, hash: string): Promise<unknown> {
   let r: Response;
   try {
-    r = await fetch(rulesBlobUrl(invite, hash));
+    r = await fetchWithin(BLOB_MS, rulesBlobUrl(invite, hash));
   } catch {
-    throw new LoadError('Ohne Verbindung lässt sich das Regelwerk nicht laden. Es geht weiter, sobald der Tisch erreichbar ist.');
+    throw new LoadError(NO_NET);
   }
   if (r.status === 403) throw new LoadError('Der Tisch gibt das Regelwerk gerade nicht heraus (neue Freigabe unterwegs?).');
   if (r.status === 404) throw new LoadError('Ein Teil des Regelwerks fehlt beim Tisch. Bitte den Spielleiter, es neu freizugeben.');
   if (!r.ok) throw new LoadError('Das Regelwerk ließ sich nicht laden. Später noch einmal versuchen.');
-  const bytes = new Uint8Array(await r.arrayBuffer());
+  const bytes = await r.arrayBuffer().then(
+    (b) => new Uint8Array(b),
+    () => {
+      throw new LoadError(NO_NET);
+    },
+  );
   // Prüfsumme der gepackten Bytes. Ohne sichere Verbindung (Test im Heimnetz über http) kennt der Browser kein
   // crypto.subtle – dann ohne Prüfung (die Bytes kamen direkt vom eigenen Tisch).
   if (globalThis.crypto?.subtle) {
@@ -183,6 +195,25 @@ export function useRules(invite: PlayerInvite, release: RulesRelease | null | un
   const failed = useRef(new Map<string, number>());
   const shown = useRef<string | null>(null);
   const { table } = invite;
+  // Neuer Anlauf: `attempt` startet das Laden neu; `due` heißt, es fehlt noch etwas.
+  const [attempt, setAttempt] = useState(0);
+  const due = useRef(false);
+  const tries = useRef(0);
+  const timer = useRef(0);
+  const again = useCallback(() => {
+    window.clearTimeout(timer.current);
+    if (!due.current) return;
+    due.current = false;
+    setAttempt((n) => n + 1);
+  }, []);
+  /** Etwas kam nicht an: später noch einmal, mit wachsender Pause – im Hintergrund erst beim Zurückkommen. */
+  const missed = useCallback(() => {
+    due.current = true;
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      if (document.visibilityState === 'visible') again();
+    }, rulesRetryDelay(tries.current++));
+  }, [again]);
   const releaseKey = release === undefined ? 'unknown' : release === null ? 'none' : `${release.index}/${release.blobs.join(',')}`;
 
   useEffect(() => {
@@ -199,6 +230,7 @@ export function useRules(invite: PlayerInvite, release: RulesRelease | null | un
       } else await rememberRelease(table, rel);
       if (stopped) return;
       if (rel === null) {
+        due.current = false;
         // Zurückgezogen: kein Charakterbau mehr, aber was das Gerät schon hat, bleibt zum Nachlesen und für den Bogen.
         const old = await lastGood(table);
         if (stopped) return;
@@ -206,7 +238,7 @@ export function useRules(invite: PlayerInvite, release: RulesRelease | null | un
         return;
       }
       const r = rel;
-      setLoaded((l) => (l.release?.index === r.index && l.status === 'ready' ? l : { ...l, status: l.status === 'ready' ? 'ready' : 'loading', error: '' }));
+      setLoaded((l) => (l.release?.index === r.index && l.status === 'ready' ? l : { ...l, status: l.status === 'ready' || l.status === 'error' ? l.status : 'loading' }));
       try {
         const index = reviveRulesIndex(await blob(invite, r.index));
         if (stopped) return;
@@ -221,9 +253,12 @@ export function useRules(invite: PlayerInvite, release: RulesRelease | null | un
           try {
             await blob(invite, c.hash);
           } catch {
-            return; // später noch einmal (beim nächsten Öffnen)
+            if (!stopped) missed();
+            return;
           }
         }
+        due.current = false;
+        tries.current = 0;
         void cleanup();
       } catch (e) {
         if (stopped) return;
@@ -231,6 +266,7 @@ export function useRules(invite: PlayerInvite, release: RulesRelease | null | un
         // Die neue Freigabe kam nicht an: mit der zuletzt geladenen weiter (ohne Netz, schwaches Netz am Tisch).
         const old = await lastGood(table);
         if (stopped) return;
+        missed();
         setLoaded((l) => {
           if (l.status === 'ready') return l;
           if (old) return { status: 'ready', release: old.release, index: old.index, lookup: rulesLookup(old.index.pages), error, updated: false };
@@ -242,7 +278,31 @@ export function useRules(invite: PlayerInvite, release: RulesRelease | null | un
       stopped = true;
     };
     // `release` steckt vollständig in releaseKey.
-  }, [releaseKey, table, invite]);
+  }, [releaseKey, table, invite, attempt, missed]);
+
+  // Neue Freigabe-Nachricht (kommt mit jedem Wiederverbinden), Netz wieder da, App wieder vorn: gleich weiter.
+  useEffect(() => {
+    if (release !== undefined) again();
+  }, [release, again]);
+  useEffect(() => {
+    const wake = () => {
+      if (document.visibilityState === 'visible') again();
+    };
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('online', wake);
+    return () => {
+      document.removeEventListener('visibilitychange', wake);
+      window.removeEventListener('online', wake);
+      window.clearTimeout(timer.current);
+    };
+  }, [again]);
+
+  const retry = useCallback(() => {
+    tries.current = 0;
+    setLoaded((l) => (l.status === 'error' ? { ...l, status: 'loading' } : l));
+    due.current = true;
+    again();
+  }, [again]);
 
   const index = loaded.index;
   const text = useCallback(
@@ -272,5 +332,5 @@ export function useRules(invite: PlayerInvite, release: RulesRelease | null | un
     [index, invite],
   );
 
-  return { ...loaded, text };
+  return { ...loaded, retry, text };
 }

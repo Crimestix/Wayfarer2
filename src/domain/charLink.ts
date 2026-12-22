@@ -6,7 +6,7 @@
 import { replaceInlineBlockInPage } from './blocks';
 import { parseCharPath, type CharEntries, type Json, type LostValue } from './charDoc';
 import { splitEntries } from './charOutbox';
-import { addHistory, characterBlock, charPageId, isCharPageId, partyOffers, type CharacterBlock } from './charPage';
+import { addHistory, characterBlock, charPageId, isCharPageId, partyOffers, statsBlockId, type CharacterBlock } from './charPage';
 import type { PlayerAccount, PushMessage } from './playerProtocol';
 
 export { splitEntries } from './charOutbox';
@@ -22,6 +22,12 @@ export function ownCharBlock(page: Page): CharacterBlock | undefined {
   const b = characterBlock(page);
   return b && charPageId(b.char.id) === page.id ? b : undefined;
 }
+
+/**
+ * Der gespiegelte Werte-Block einer Figur wiederholt Feld für Feld, was ihr Bogen daneben zeigt: Überschrift zum
+ * Zuklappen. null = ein anderer Werte-Block (er bleibt offen).
+ */
+export const charStatsLabel = (page: Page, blockId: string): string | null => (blockId === statsBlockId(page.id) && ownCharBlock(page) ? 'Alle Werte einzeln' : null);
 
 /** Alle Figuren-Seiten der Kampagne (auch im Papierkorb – sonst entstünde dort eine zweite). */
 export function charPages(pages: readonly Page[]): { page: Page; block: CharacterBlock }[] {
@@ -139,13 +145,16 @@ const STATE_LABELS: Record<string, string> = {
   [STATE.deathFail]: 'Todesrettungswürfe (Fehlschläge)',
   [STATE.inspiration]: 'Inspiration',
   [STATE.stable]: 'Stabil',
+  [STATE.concentration]: 'Konzentration',
   [STATE.hpMaxMod]: 'Höchst-TP-Anpassung',
+  [STATE.hpOwed]: 'Offene TP nach gesunkener Höchstzahl',
   ...Object.fromEntries(COINS.map((c) => [c.key, c.name])),
   ...Object.fromEntries([...IDENTITY, ...FEATURE_TEXTS, ...STORY_TEXTS].map((t) => [t.key, t.label])),
   ...Object.fromEntries(CONDITIONS.map((c) => [`cond-${c.key}`, `Zustand · ${c.label}`])),
   ...Object.fromEntries(NOTE_KINDS.map((n) => [`note-${n.key}`, `Notizen · ${n.label}`])),
   ...Object.fromEntries(TRAITS.map((t) => [`trait-${t.key}`, t.label])),
   exhaustion: 'Erschöpfung',
+  archived: 'Weggelegt',
   defenses: 'Eigene Verteidigungen',
   backstory: 'Vorgeschichte',
 };
@@ -198,6 +207,14 @@ const ownName = (e: CharEntries, id: string, ctx: PathLabelCtx): string => {
   return typeof old === 'string' ? old.trim() : 'ohne Namen';
 };
 
+/** Name eines Gegenstands: aktuell, sonst (nach dem Entfernen) aus dem Verlauf; ohne eigenen Namen der Titel seiner Seite. */
+export function itemNameOf(e: CharEntries, id: string, ctx: PathLabelCtx): string {
+  const text = (v: Json | undefined): string => (typeof v === 'string' ? v.trim() : '');
+  const old = (k: string): string => text(ctx.history?.find((l) => l.path === `inv/${id}/${k}` && text(l.v) !== '')?.v);
+  const ref = (v: string): string => (v ? ctx.pageTitle?.(v)?.trim() ?? '' : '');
+  return text(e[`inv/${id}/name`]?.v) || ref(text(e[`inv/${id}/ref`]?.v)) || old('name') || ref(old('ref')) || 'Gegenstand';
+}
+
 const ITEM_LABELS: Record<string, string> = { ref: 'Verweis', name: 'Name', qty: 'Menge', eq: 'angelegt', att: 'eingestimmt', note: 'Notiz', in: 'liegt in', wt: 'Gewicht', cost: 'Kosten', box: 'Behälter', base: 'Grundgegenstand' };
 
 /** Beschriftung eines Pfades für den Verlauf: „Stärke“, „Inventar · Seil · Menge“ … */
@@ -215,14 +232,10 @@ export function pathLabel(path: string, fields: readonly StatField[], e: CharEnt
       return fields.find((f) => f.id === p.field)?.name ?? p.field;
     case 'state':
       return STATE_LABELS[p.key] ?? (p.key.startsWith('slotmax-') ? `Zauberplätze ${p.key.slice(8)}. Grad (Höchstzahl)` : p.key);
-    case 'item': {
-      const name = e[`inv/${p.item}/name`]?.v;
-      return `Inventar · ${typeof name === 'string' && name.trim() ? name.trim() : 'Gegenstand'} · ${ITEM_LABELS[p.key] ?? p.key}`;
-    }
-    case 'itemPick': {
-      const name = e[`inv/${p.item}/name`]?.v;
-      return `Inventar · ${typeof name === 'string' && name.trim() ? name.trim() : 'Gegenstand'} · Wahl`;
-    }
+    case 'item':
+      return `Inventar · ${itemNameOf(e, p.item, ctx)} · ${ITEM_LABELS[p.key] ?? p.key}`;
+    case 'itemPick':
+      return `Inventar · ${itemNameOf(e, p.item, ctx)} · Wahl`;
   }
 }
 

@@ -77,7 +77,8 @@ function reviveOrigin(raw: unknown): PageOrigin | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (r['source'] !== 'srd-5.2.1' || typeof r['id'] !== 'string' || r['id'] === '' || typeof r['hash'] !== 'string') return null;
-  return { source: r['source'], id: r['id'], hash: r['hash'] };
+  const had = Array.isArray(r['had']) ? r['had'].filter((x): x is string => typeof x === 'string') : [];
+  return { source: r['source'], id: r['id'], hash: r['hash'], ...(had.length ? { had } : {}) };
 }
 
 const withOrigin = (origin: PageOrigin | null): { origin?: PageOrigin } => (origin ? { origin } : {});

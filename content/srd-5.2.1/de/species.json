@@ -425,6 +425,37 @@
         "t": "saveDc",
         "ability": "con",
         "save": "dex"
+       },
+       {
+        "t": "extraDamage",
+        "on": "feature",
+        "dice": "1W10",
+        "label": "Odemwaffe",
+        "note": "Schadensart deiner Abstammung; bei Erfolg halber Schaden"
+       },
+       {
+        "t": "extraDamage",
+        "on": "feature",
+        "dice": "2W10",
+        "label": "Odemwaffe",
+        "note": "Schadensart deiner Abstammung; bei Erfolg halber Schaden",
+        "level": 5
+       },
+       {
+        "t": "extraDamage",
+        "on": "feature",
+        "dice": "3W10",
+        "label": "Odemwaffe",
+        "note": "Schadensart deiner Abstammung; bei Erfolg halber Schaden",
+        "level": 11
+       },
+       {
+        "t": "extraDamage",
+        "on": "feature",
+        "dice": "4W10",
+        "label": "Odemwaffe",
+        "note": "Schadensart deiner Abstammung; bei Erfolg halber Schaden",
+        "level": 17
        }
       ],
       "levels": [
@@ -692,14 +723,16 @@
             {
              "t": "spell",
              "spell": "srd-5.2.1:spells:dancing-lights",
-             "mode": "known"
+             "mode": "known",
+             "abilityChoice": "drow-ability"
             },
             {
              "t": "spell",
              "spell": "srd-5.2.1:spells:faerie-fire",
              "mode": "prepared",
              "level": 3,
-             "uses": "lineage-3"
+             "uses": "lineage-3",
+             "abilityChoice": "drow-ability"
             },
             {
              "t": "uses",
@@ -714,7 +747,8 @@
              "spell": "srd-5.2.1:spells:darkness",
              "mode": "prepared",
              "level": 5,
-             "uses": "lineage-5"
+             "uses": "lineage-5",
+             "abilityChoice": "drow-ability"
             },
             {
              "t": "uses",
@@ -764,14 +798,16 @@
             {
              "t": "spell",
              "spell": "srd-5.2.1:spells:prestidigitation",
-             "mode": "known"
+             "mode": "known",
+             "abilityChoice": "hochelf-ability"
             },
             {
              "t": "spell",
              "spell": "srd-5.2.1:spells:detect-magic",
              "mode": "prepared",
              "level": 3,
-             "uses": "lineage-3"
+             "uses": "lineage-3",
+             "abilityChoice": "hochelf-ability"
             },
             {
              "t": "uses",
@@ -786,7 +822,8 @@
              "spell": "srd-5.2.1:spells:misty-step",
              "mode": "prepared",
              "level": 5,
-             "uses": "lineage-5"
+             "uses": "lineage-5",
+             "abilityChoice": "hochelf-ability"
             },
             {
              "t": "uses",
@@ -838,14 +875,16 @@
             {
              "t": "spell",
              "spell": "srd-5.2.1:spells:druidcraft",
-             "mode": "known"
+             "mode": "known",
+             "abilityChoice": "waldelf-ability"
             },
             {
              "t": "spell",
              "spell": "srd-5.2.1:spells:longstrider",
              "mode": "prepared",
              "level": 3,
-             "uses": "lineage-3"
+             "uses": "lineage-3",
+             "abilityChoice": "waldelf-ability"
             },
             {
              "t": "uses",
@@ -860,7 +899,8 @@
              "spell": "srd-5.2.1:spells:pass-without-trace",
              "mode": "prepared",
              "level": 5,
-             "uses": "lineage-5"
+             "uses": "lineage-5",
+             "abilityChoice": "waldelf-ability"
             },
             {
              "t": "uses",
@@ -1111,13 +1151,15 @@
             {
              "t": "spell",
              "spell": "srd-5.2.1:spells:minor-illusion",
-             "mode": "known"
+             "mode": "known",
+             "abilityChoice": "forest-gnome-ability"
             },
             {
              "t": "spell",
              "spell": "srd-5.2.1:spells:speak-with-animals",
              "mode": "prepared",
-             "uses": "forest-gnome"
+             "uses": "forest-gnome",
+             "abilityChoice": "forest-gnome-ability"
             },
             {
              "t": "uses",
@@ -1164,12 +1206,14 @@
             {
              "t": "spell",
              "spell": "srd-5.2.1:spells:mending",
-             "mode": "known"
+             "mode": "known",
+             "abilityChoice": "rock-gnome-ability"
             },
             {
              "t": "spell",
              "spell": "srd-5.2.1:spells:prestidigitation",
-             "mode": "known"
+             "mode": "known",
+             "abilityChoice": "rock-gnome-ability"
             }
            ],
            "choices": [
@@ -1430,6 +1474,16 @@
              "t": "action",
              "activation": "other",
              "uses": "giant-frost"
+            },
+            {
+             "t": "extraDamage",
+             "on": "feature",
+             "dice": "1W6",
+             "damage": [
+              "cold"
+             ],
+             "label": "Eiseskälte",
+             "note": "nach einem Treffer, kostet eine Nutzung; Ziel bis zu deinem nächsten Zug 3 m langsamer"
             }
            ]
           },
@@ -1450,6 +1504,10 @@
              "t": "action",
              "activation": "reaction",
              "uses": "giant-stone"
+            },
+            {
+             "t": "note",
+             "text": "Schaden um 1W12 + Kon verringern."
             }
            ]
           },
@@ -1470,6 +1528,16 @@
              "t": "action",
              "activation": "other",
              "uses": "giant-fire"
+            },
+            {
+             "t": "extraDamage",
+             "on": "feature",
+             "dice": "1W10",
+             "damage": [
+              "fire"
+             ],
+             "label": "Feuersbrunst",
+             "note": "nach einem Treffer, kostet eine Nutzung"
             }
            ]
           },
@@ -1510,6 +1578,16 @@
              "t": "action",
              "activation": "reaction",
              "uses": "giant-storm"
+            },
+            {
+             "t": "extraDamage",
+             "on": "feature",
+             "dice": "1W8",
+             "damage": [
+              "thunder"
+             ],
+             "label": "Sturmdonner",
+             "note": "als Reaktion auf Schaden, kostet eine Nutzung"
             }
            ]
           },
@@ -2211,15 +2289,23 @@
             },
             {
              "t": "spell",
+             "spell": "srd-5.2.1:spells:thaumaturgy",
+             "mode": "known",
+             "abilityChoice": "abyssisch-ability"
+            },
+            {
+             "t": "spell",
              "spell": "srd-5.2.1:spells:poison-spray",
-             "mode": "known"
+             "mode": "known",
+             "abilityChoice": "abyssisch-ability"
             },
             {
              "t": "spell",
              "spell": "srd-5.2.1:spells:ray-of-sickness",
              "mode": "prepared",
              "level": 3,
-             "uses": "legacy-3"
+             "uses": "legacy-3",
+             "abilityChoice": "abyssisch-ability"
             },
             {
              "t": "uses",
@@ -2234,7 +2320,8 @@
              "spell": "srd-5.2.1:spells:hold-person",
              "mode": "prepared",
              "level": 5,
-             "uses": "legacy-5"
+             "uses": "legacy-5",
+             "abilityChoice": "abyssisch-ability"
             },
             {
              "t": "uses",
@@ -2285,15 +2372,23 @@
             },
             {
              "t": "spell",
+             "spell": "srd-5.2.1:spells:thaumaturgy",
+             "mode": "known",
+             "abilityChoice": "chthonisch-ability"
+            },
+            {
+             "t": "spell",
              "spell": "srd-5.2.1:spells:chill-touch",
-             "mode": "known"
+             "mode": "known",
+             "abilityChoice": "chthonisch-ability"
             },
             {
              "t": "spell",
              "spell": "srd-5.2.1:spells:false-life",
              "mode": "prepared",
              "level": 3,
-             "uses": "legacy-3"
+             "uses": "legacy-3",
+             "abilityChoice": "chthonisch-ability"
             },
             {
              "t": "uses",
@@ -2308,7 +2403,8 @@
              "spell": "srd-5.2.1:spells:ray-of-enfeeblement",
              "mode": "prepared",
              "level": 5,
-             "uses": "legacy-5"
+             "uses": "legacy-5",
+             "abilityChoice": "chthonisch-ability"
             },
             {
              "t": "uses",
@@ -2359,15 +2455,23 @@
             },
             {
              "t": "spell",
+             "spell": "srd-5.2.1:spells:thaumaturgy",
+             "mode": "known",
+             "abilityChoice": "infernalisch-ability"
+            },
+            {
+             "t": "spell",
              "spell": "srd-5.2.1:spells:fire-bolt",
-             "mode": "known"
+             "mode": "known",
+             "abilityChoice": "infernalisch-ability"
             },
             {
              "t": "spell",
              "spell": "srd-5.2.1:spells:hellish-rebuke",
              "mode": "prepared",
              "level": 3,
-             "uses": "legacy-3"
+             "uses": "legacy-3",
+             "abilityChoice": "infernalisch-ability"
             },
             {
              "t": "uses",
@@ -2382,7 +2486,8 @@
              "spell": "srd-5.2.1:spells:darkness",
              "mode": "prepared",
              "level": 5,
-             "uses": "legacy-5"
+             "uses": "legacy-5",
+             "abilityChoice": "infernalisch-ability"
             },
             {
              "t": "uses",

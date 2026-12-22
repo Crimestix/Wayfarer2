@@ -17,7 +17,7 @@
  * Diese Datei gehört dem Vertrag: Änderungen nur in Absprache (siehe Besitzliste in docs/einfuege-import.md).
  */
 import type { Ref } from './rooms';
-import type { RuleBlock } from './ruleBlocks';
+import type { Choice, Effect, RuleBlock } from './ruleBlocks';
 import type { StatField, StatValue } from './stats';
 import type { DocNode, Page, ShelfArea, SidebarBlock } from './types';
 
@@ -202,7 +202,14 @@ export interface InferredField {
 export interface InferredRule {
   rule: RuleBlock;
   fields: InferredField[];
+  /** Was frühere Fassungen der Erkennung aus demselben Text falsch schrieben (fürs Nachbessern, siehe pasteRetract). */
+  outdated?: Outdated[];
+  /** Wirkungen dieser Lesung aus Satzmustern, die frühere Fassungen nicht kannten – dürfen alte Bausteine ergänzen. */
+  recent?: Effect[];
 }
+
+/** So schrieb eine frühere Fassung (`was`); heute steht dort `now` – fehlt es, fällt die Wirkung bzw. Wahl weg. */
+export type Outdated = { was: Effect; now?: Effect } | { wasChoice: Choice; nowChoice: Choice };
 
 /** Regelbaustein eines Teils (immer `variant: 'feature'` mit `levels`). */
 export interface InferredPart {

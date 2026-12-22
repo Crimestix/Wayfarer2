@@ -166,11 +166,15 @@ function saveAbilityOf(s: string, r: RollReaders): RollFound[] {
     ?? /\bbonus equal to your (\w+) modifier[^.]*?\bto (?:all |your |their |any )?saving throws\b/i.exec(s)
     ?? /\badd your (\w+) modifier[^.]*?\bto (?:all |your |any )?saving throws\b/i.exec(s);
   const de = /\bBonus in Höhe deines (\p{L}+?)-?modifikators\b[^.]*?\bauf (?:alle |deine )?Rettungsw[uü]rfe\b/iu.exec(s);
-  const m = en ?? de;
+  // Nur ein Attribut: „bonus to Constitution saving throws equal to your Wisdom modifier“ / „… auf Konstitutionsrettungswürfe“.
+  const oneEn = en ? null : /\bbonus to (\w+) saving throws? equal to your (\w+) modifier/i.exec(s);
+  const oneDe = en || oneEn ? null : /\bBonus in Höhe deines (\p{L}+?)-?modifikators\b[^.]*?\bauf (?:deine )?(\p{L}+?)-?rettungsw[uü]rfe\b/iu.exec(s);
+  const one = oneEn ? r.abilitiesIn(oneEn[1]!)[0] : oneDe ? r.abilitiesIn(oneDe[2]!)[0] : undefined;
+  const m = en ?? de ?? (one && oneEn ? Object.assign([...oneEn], { index: oneEn.index, 1: oneEn[2]! }) : one ? oneDe : null);
   const ab = m?.[1] ? r.abilitiesIn(m[1])[0] : undefined;
   if (!ab || !m || forOther(s, m.index)) return [];
   const min = /\bminimum(?: bonus)? of \+(\d)|\bmindestens \+(\d)/i.exec(s);
-  const effect: Effect = { t: 'saveBonusAbility', ability: ab, saves: 'all' };
+  const effect: Effect = { t: 'saveBonusAbility', ability: ab, saves: one ? [one] : 'all' };
   if (min) effect.min = Number(min[1] ?? min[2]);
   return [{ effect, label: 'Rettungswürfe + Attribut', sure: 'sure' }];
 }

@@ -1,18 +1,14 @@
 /**
- * Bausteine des Inventars (Teil C): Münzen, „Gegenstand dazu“ (aus dem freigegebenen Regelwerk gesucht oder frei
- * benannt), Menge mit − und +, Entfernen mit Rückfrage (zweiter Druck). Was entfernt wird, bleibt in Weltwerk im
+ * Bausteine des Inventars (Teil C): Münzen, ein Feld „Suchen oder dazulegen“ mit den Treffern des Regelwerks, Menge mit − und +, Entfernen mit Rückfrage (zweiter Druck). Was entfernt wird, bleibt in Weltwerk im
  * Verlauf der Figur. Der Reiter (tabs/Inventory.tsx) und das Gegenstandsfenster (tabs/ItemPanel.tsx) setzen sie zusammen.
  */
-import { Minus, Plus, Search, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import type { RulesLookup, RulesPage } from '../domain/rulesPackage';
-import { addItemChanges, coinChanges, itemChanges, parseAmount, type CharChanges, type SheetModel } from '../domain/sheet';
-import { addFromRulesChanges, formatKg } from '../domain/sheetPlay';
+import { Minus, Plus, Search, Trash2, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import type { ItemSuggestion } from '../domain/itemSuggest';
+import { coinChanges, itemChanges, parseAmount, type CharChanges, type SheetModel } from '../domain/sheet';
 import { SheetInput } from './SheetInput';
 
-const isAmountOrEmpty = (raw: string): boolean => raw.trim() === '' || parseAmount(raw) !== null;
-
-/** Fünf Münzsorten (KM, SM, EM, GM, PM) nebeneinander. */
+/** Fünf Münzsorten (KM, SM, EM, GM, PM) nebeneinander; „+5“ und „−3“ rechnen auf den heutigen Stand. */
 export function Coins({ coins, readOnly, onChange }: { coins: SheetModel['coins']; readOnly?: boolean; onChange: (c: CharChanges) => void }) {
   return (
     <div className="cs-inv-coins" role="group" aria-label="Münzen">
@@ -26,8 +22,8 @@ export function Coins({ coins, readOnly, onChange }: { coins: SheetModel['coins'
             inputMode="numeric"
             placeholder="0"
             readOnly={readOnly}
-            accept={isAmountOrEmpty}
-            onCommit={(raw) => onChange(coinChanges(c.key, raw))}
+            accept={(raw) => raw.trim() === '' || parseAmount(raw, c.amount) !== null}
+            onCommit={(raw) => onChange(coinChanges(c.key, raw, c.amount))}
           />
         </label>
       ))}
@@ -73,73 +69,55 @@ export function RemoveButton({ onRemove, label = 'Gegenstand entfernen' }: { onR
   );
 }
 
-/** Höchstens so viele Vorschläge aus dem Regelwerk. */
-const SUGGEST_MAX = 8;
-
-
 /**
- * „Gegenstand dazu“: Tippen sucht unter den freigegebenen Gegenständen (Titel und Zweitnamen); ein Vorschlag übernimmt
- * die Seite (Gewicht, Kosten, Regeltext), Enter bzw. „Frei dazu“ legt einen Gegenstand nur mit dem Namen an.
+ * EIN Feld für beides, „Suchen oder dazulegen“: Der Reiter filtert damit die eigenen Sachen, `ItemHits` zeigt darunter
+ * die Gegenstände des Regelwerks. Enter nimmt einen genau passenden Gegenstand; kennt das Regelwerk nichts dazu, legt es
+ * einen eigenen mit diesem Namen an.
  */
-export function AddItem({ rules, newId, onChange }: { rules: RulesLookup | null; newId: () => string; onChange: (c: CharChanges) => void }) {
-  const [name, setName] = useState('');
-  const items = useMemo(() => (rules ? rules.all().filter((p) => p.item) : []), [rules]);
-  const q = name.trim().toLocaleLowerCase('de');
-  const hits = useMemo(() => {
-    if (q.length < 2) return [];
-    const starts: RulesPage[] = [];
-    const inner: RulesPage[] = [];
-    for (const p of items) {
-      const names = [p.title, ...(p.aliases ?? [])].map((x) => x.toLocaleLowerCase('de'));
-      if (names.some((x) => x.startsWith(q))) starts.push(p);
-      else if (names.some((x) => x.includes(q))) inner.push(p);
-    }
-    const byTitle = (a: RulesPage, b: RulesPage) => a.title.localeCompare(b.title, 'de');
-    return [...starts.sort(byTitle), ...inner.sort(byTitle)].slice(0, SUGGEST_MAX);
-  }, [items, q]);
-
-  const done = (c: CharChanges) => {
-    if (!Object.keys(c).length) return;
-    onChange(c);
-    setName('');
-  };
-
+export function ItemSearch({ query, onQuery, onEnter, readOnly }: { query: string; onQuery: (q: string) => void; onEnter: () => void; readOnly?: boolean }) {
+  const label = readOnly ? 'Im Inventar suchen' : 'Suchen oder dazulegen';
   return (
-    <div className="cs-inv-add">
-      <form
-        className="cs-inv-add-row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          done(addItemChanges(newId(), name));
-        }}
-      >
-        <Search className="cs-inv-add-icon" size={15} aria-hidden />
-        <input
-          className="cs-field"
-          type="text"
-          value={name}
-          placeholder={items.length ? 'Suchen oder frei benennen' : 'Neuer Gegenstand'}
-          aria-label="Gegenstand dazu"
-          enterKeyHint="done"
-          autoComplete="off"
-          onChange={(e) => setName(e.target.value)}
-        />
-        <button type="submit" className="cs-btn" disabled={name.trim() === ''} title="Nur mit diesem Namen anlegen">
-          <Plus size={16} aria-hidden /> {hits.length ? 'Frei dazu' : 'Dazu'}
+    <form
+      className="cs-inv-search"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onEnter();
+      }}
+    >
+      <Search className="cs-inv-search-icon" size={15} aria-hidden />
+      <input className="cs-field" type="text" value={query} placeholder={label} aria-label={label} enterKeyHint="done" autoComplete="off" onChange={(e) => onQuery(e.target.value)} />
+      {query && (
+        <button type="button" className="cs-icon" aria-label="Suche leeren" onClick={() => onQuery('')}>
+          <X size={15} aria-hidden />
         </button>
-      </form>
-      {hits.length > 0 && (
-        <ul className="cs-inv-hits" aria-label="Gegenstände im Regelwerk">
-          {hits.map((p) => (
-            <li key={p.id}>
-              <button type="button" className="cs-inv-hit" onClick={() => done(addFromRulesChanges(newId(), p))}>
-                <span className="cs-inv-hit-name">{p.title}</span>
-                <span className="cs-inv-hit-meta">{[p.item?.cost, p.item?.weight !== undefined ? formatKg(p.item.weight) : ''].filter(Boolean).join(' · ')}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
       )}
-    </div>
+    </form>
+  );
+}
+
+/** Treffer im Regelwerk und zuletzt „als eigenen Gegenstand“. */
+export function ItemHits({ hits, query, onAdd, onOwn }: { hits: readonly ItemSuggestion[]; query: string; onAdd: (hit: ItemSuggestion) => void; onOwn: () => void }) {
+  return (
+    <section className="cs-inv-add" aria-label="Dazulegen">
+      <h3 className="cs-h">Dazulegen</h3>
+      <ul className="cs-inv-hits">
+        {hits.map((h) => (
+          <li key={h.key}>
+            <button type="button" className="cs-inv-hit" onClick={() => onAdd(h)}>
+              <Plus size={15} aria-hidden />
+              <span className="cs-inv-hit-name">{h.title}</span>
+              <span className="cs-inv-hit-meta">{h.meta}</span>
+            </button>
+          </li>
+        ))}
+        <li>
+          <button type="button" className="cs-inv-hit" onClick={onOwn}>
+            <Plus size={15} aria-hidden />
+            <span className="cs-inv-hit-name">„{query.trim()}“</span>
+            <span className="cs-inv-hit-meta">eigener Gegenstand</span>
+          </button>
+        </li>
+      </ul>
+    </section>
   );
 }

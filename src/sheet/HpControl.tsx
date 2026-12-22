@@ -6,7 +6,7 @@
  */
 import { useEffect, useState } from 'react';
 import { hpTotalChanges } from '../domain/build';
-import { advantageText, damageChanges, deathChanges, plainAdvantage, deathSaveRollChanges, healChanges, hpSetChanges, parseAmount, stableChanges, tempHpChanges, type CharChanges, type DeathState, type HpState } from '../domain/sheet';
+import { advantageText, deathChanges, plainAdvantage, deathSaveRollChanges, healChanges, hpSetChanges, parseAmount, stableChanges, tempHpChanges, type DeathState, type HpState } from '../domain/sheet';
 import { rollDice } from '../domain/sheetPlay';
 import { derivedHpMax, hpAdjustChanges, hpMaxInfo, hpMaxOverrideChanges, hpPreview, parseSigned, signedText } from '../domain/sheetTop';
 import type { SheetCtx } from './parts/types';
@@ -40,8 +40,14 @@ export function HpBox({ s }: { s: SheetCtx }) {
     );
   }
 
-  const act = (c: CharChanges) => {
-    s.commit(c);
+  const heal = () => {
+    if (!n) return;
+    s.commit(healChanges(hp, n, deathOf(s)));
+    setAmount('');
+  };
+  const hurt = () => {
+    if (!n) return;
+    s.damage(n);
     setAmount('');
   };
   const down = hp.cur <= 0;
@@ -49,7 +55,7 @@ export function HpBox({ s }: { s: SheetCtx }) {
     <section className={`cs-hp${down ? ' cs-down' : ''}`} aria-label={name}>
       {!readOnly && (
         <div className="cs-hp-quick">
-          <button type="button" className="cs-btn cs-hp-heal" disabled={!n} onClick={() => n && act(healChanges(hp, n, deathOf(s)))}>
+          <button type="button" className="cs-btn cs-hp-heal" disabled={!n} onClick={heal}>
             Heilen
           </button>
           <input
@@ -66,11 +72,11 @@ export function HpBox({ s }: { s: SheetCtx }) {
               // Enter = Schaden (häufigster Fall am Tisch); Heilen per Knopf.
               if (e.key === 'Enter' && n) {
                 e.preventDefault();
-                act(damageChanges(hp, n, deathOf(s)));
+                hurt();
               }
             }}
           />
-          <button type="button" className="cs-btn cs-hp-dmg" disabled={!n} onClick={() => n && act(damageChanges(hp, n, deathOf(s)))}>
+          <button type="button" className="cs-btn cs-hp-dmg" disabled={!n} onClick={hurt}>
             Schaden
           </button>
         </div>
@@ -185,18 +191,25 @@ export function HpEditor({ s }: { s: SheetCtx }) {
   const ruleWith = rule === null ? null : Math.max(1, rule + adjust);
   // TP-Höchstwert insgesamt (Charakterbau): eine eigene Höchstzahl lässt sich als Regelwert merken.
   const ht = s.derived?.hpTotal ?? null;
-  // Nur eine eigene Höchstzahl über der Regel wird angeboten: eine darunter ist meist der alte Wert eines verletzten
-  // Vorrats nach dem Aufstieg (er behält seine Höchstzahl, withHpFollow) – sie festzuschreiben verlöre die neuen Stufen.
+  // Nur eine eigene Höchstzahl über der Regel wird angeboten: eine darunter ist meist ein alter Stand, der beim
+  // Aufstieg hängen blieb – sie festzuschreiben verlöre die neuen Stufen.
   const offerOwn = !readOnly && ht !== null && base !== null && rule !== null && base > rule;
   const setNum = (key: 'cur' | 'max') => (raw: string) => {
     const v = parseAmount(raw);
-    if (v !== null) s.commit(key === 'max' ? hpMaxOverrideChanges(hp, v) : hpSetChanges(hp, { cur: v }));
+    if (v !== null) s.commit(key === 'max' ? hpMaxOverrideChanges(hp, v) : hpSetChanges(hp, { cur: v }, deathOf(s)));
   };
   const down = hp.cur <= 0;
-  const act = (c: CharChanges) => {
-    s.commit(c);
+  const done = () => {
     setAmount('');
     setCrit(false);
+  };
+  const heal = () => {
+    s.commit(healChanges(hp, n, deathOf(s)));
+    done();
+  };
+  const hurt = () => {
+    s.damage(n, crit);
+    done();
   };
 
   return (
@@ -219,7 +232,7 @@ export function HpEditor({ s }: { s: SheetCtx }) {
       {!readOnly && hp.set && (
         <>
           <div className="cs-hpe-change">
-            <button type="button" className="cs-btn cs-hp-heal" disabled={!n} onClick={() => act(healChanges(hp, n, deathOf(s)))}>
+            <button type="button" className="cs-btn cs-hp-heal" disabled={!n} onClick={heal}>
               Heilen
             </button>
             <input
@@ -235,11 +248,11 @@ export function HpEditor({ s }: { s: SheetCtx }) {
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && n) {
                   e.preventDefault();
-                  act(damageChanges(hp, n, deathOf(s), crit));
+                  hurt();
                 }
               }}
             />
-            <button type="button" className="cs-btn cs-hp-dmg" disabled={!n} onClick={() => act(damageChanges(hp, n, deathOf(s), crit))}>
+            <button type="button" className="cs-btn cs-hp-dmg" disabled={!n} onClick={hurt}>
               Schaden
             </button>
           </div>

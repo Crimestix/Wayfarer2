@@ -5,11 +5,10 @@
  * von den Reitern Aktionen und Zauber selbst geöffnet (eigene Einträge haben keine Seite).
  */
 import { useMemo, useState, type ReactNode } from 'react';
-import { ABILITIES, itemChanges, removeItemChanges } from '../../domain/sheet';
+import { ABILITIES, itemChanges, removeItemChanges, type RollMode } from '../../domain/sheet';
 import {
   addOwnChanges,
   damageRollExpr,
-  effectParts,
   hitRollExpr,
   OWN_KINDS,
   ownAttackRow,
@@ -22,10 +21,11 @@ import {
   type OwnKey,
   type OwnKind,
 } from '../../domain/sheetActions';
-import { containerChoices, formatKg, itemPlayChanges, type AttackRow } from '../../domain/sheetPlay';
+import { containerChoices, critDamage, formatKg, itemPlayChanges, type AttackRow } from '../../domain/sheetPlay';
+import { canCrit, effectRolls, type EffectRoll } from '../../domain/sheetRolls';
 import { ACTIVATIONS, RESTS } from '../../domain/ruleBlocks';
 import { Panel } from '../parts/Panel';
-import { Boxes, restLabel } from '../parts/common';
+import { Boxes, restLabel, SignMark } from '../parts/common';
 import type { PanelProps, SheetCtx } from '../parts/types';
 import { SheetInput } from '../SheetInput';
 import { CastBox } from './SpellPanel';
@@ -44,12 +44,11 @@ export function AttackPanel({ s, req }: PanelProps<'attack'>) {
     );
   }
   const inv = a.itemId ? s.play.inventory.rows.find((r) => r.item.id === a.itemId) ?? null : null;
-  const penalty = s.play.conditions.d20Penalty;
   const isSpell = a.kindLabel === 'Zaubertrick' && a.page !== null && s.rules?.page(a.page)?.spell !== undefined;
   return (
     <Panel title={a.name} sub={a.kindLabel} onClose={s.close}>
       <div className="cs-act-panel">
-        <RollPair s={s} name={a.name} toHit={a.toHit} save={a.save} damage={a.damage} damageType={a.damageType} penalty={penalty} />
+        <AttackRolls s={s} row={a} />
 
         {inv && (
           <div className="cs-act-toggles">
@@ -184,38 +183,73 @@ function Seg<K extends string>({ options, value, onChange, readOnly, label }: { 
   );
 }
 
-/** Treffer/SG und Schaden als große Würfelknöpfe oben im Fenster. */
-export function RollPair({ s, name, toHit, save, damage, damageType, penalty, damageLabel = 'Schaden' }: { s: SheetCtx; name: string; toHit: string | null; save: string | null; damage: string; damageType: string; penalty: number; damageLabel?: string }) {
-  const hitExpr = hitRollExpr(toHit, penalty);
-  const dmgExpr = damageRollExpr(damage);
-  if (!toHit && !save && !damage) return null;
+/** Würfelknöpfe eines Angriffs (Waffe, waffenlos, Zaubertrick, zusätzlicher Schaden, eigener Angriff). */
+function AttackRolls({ s, row }: { s: SheetCtx; row: AttackRow }) {
+  const rolls: EffectRoll[] = row.damage ? [{ text: row.damage, type: row.damageType, expr: damageRollExpr(row.damage), note: '' }] : [];
   return (
-    <div className="cs-act-rollpair">
-      {(toHit || save) && (
-        <div className="cs-act-big">
-          {hitExpr ? (
-            <button type="button" className="cs-act-roll cs-act-big-value" onClick={() => s.roll(`${name} – Angriff`, hitExpr)} aria-label={`${name}: Angriff würfeln`}>
-              {toHit}
-            </button>
-          ) : (
-            <span className="cs-act-big-value">{save ?? toHit}</span>
-          )}
-          <span className="cs-act-big-label">{hitExpr ? 'Treffer' : 'Rettungswurf'}</span>
-        </div>
-      )}
-      {damage && (
-        <div className="cs-act-big">
-          {dmgExpr ? (
-            <button type="button" className="cs-act-roll cs-act-big-value" onClick={() => s.roll(`${name} – ${damageLabel}`, dmgExpr)} aria-label={`${name}: ${damageLabel} würfeln`}>
-              {damage}
-            </button>
-          ) : (
-            <span className="cs-act-big-value">{damage}</span>
-          )}
-          <span className="cs-act-big-label">{damageType || damageLabel}</span>
-        </div>
-      )}
-    </div>
+    <RollPair
+      s={s}
+      name={row.name}
+      toHit={row.toHit}
+      save={row.save}
+      {...(row.roll ? { mode: row.roll } : {})}
+      {...(row.critFrom !== undefined ? { critFrom: row.critFrom } : {})}
+      {...(row.dieMin !== undefined ? { dieMin: row.dieMin } : {})}
+      rolls={rolls}
+      crits={canCrit(row)}
+    />
+  );
+}
+
+/**
+ * Treffer/SG und jeder Schadensteil als große Würfelknöpfe oben im Fenster. Der Grund für Vorteil oder Nachteil steht
+ * darunter; „kritisch“ würfelt den Schaden mit doppelten Würfeln (auch für echte Würfel am Tisch).
+ */
+export function RollPair({ s, name, toHit, save, mode, critFrom, dieMin, rolls, crits, damageLabel = 'Schaden' }: { s: SheetCtx; name: string; toHit: string | null; save: string | null; mode?: RollMode; critFrom?: number; dieMin?: number; rolls: readonly EffectRoll[]; crits?: boolean; damageLabel?: string }) {
+  const canHit = hitRollExpr(toHit) !== null;
+  const min = dieMin !== undefined ? { dieMin } : {};
+  // Der erste Teil gehört zum Treffer; späterer Schaden (eigener Rettungswurf, nächster Zug) wird nie verdoppelt.
+  const main = rolls[0]?.note === '' ? rolls[0] : undefined;
+  const critExpr = (crits ?? canHit) && main?.expr && !/Heilung/.test(main.type) ? main.expr : null;
+  if (!toHit && !save && !rolls.length) return null;
+  return (
+    <>
+      <div className="cs-act-rollpair">
+        {(toHit || save) && (
+          <div className="cs-act-big">
+            {canHit ? (
+              <button type="button" className="cs-act-roll cs-act-big-value" onClick={() => s.attack(name, toHit, mode, { damage: critExpr, ...min, ...(critFrom !== undefined ? { critFrom } : {}) })} aria-label={`${name}: Angriff würfeln`}>
+                <span className="cs-hit">
+                  {toHit}
+                  <SignMark mode={mode} />
+                </span>
+              </button>
+            ) : (
+              <span className="cs-act-big-value">{save ?? toHit}</span>
+            )}
+            <span className="cs-act-big-label">{canHit ? 'Treffer' : 'Rettungswurf'}</span>
+          </div>
+        )}
+        {rolls.map((r, i) => (
+          <div key={i} className="cs-act-big">
+            {r.expr ? (
+              <button type="button" className="cs-act-roll cs-act-big-value" onClick={() => (r === main && critExpr ? s.attackDamage(name, critExpr, min) : s.roll(`${name} – ${r.type || damageLabel}${r.note ? ` (${r.note})` : ''}`, r.expr!, dieMin))} aria-label={`${name}: ${r.type || damageLabel} würfeln`}>
+                {r.text}
+              </button>
+            ) : (
+              <span className="cs-act-big-value">{r.text}</span>
+            )}
+            <span className="cs-act-big-label">{[r.type || damageLabel, r.note].filter(Boolean).join(' – ')}</span>
+          </div>
+        ))}
+        {critExpr && (
+          <button type="button" className="cs-link cs-act-crit" onClick={() => s.attackDamage(name, critExpr, { ...min, crit: true })}>
+            kritisch: {critDamage(critExpr)}
+          </button>
+        )}
+      </div>
+      {canHit && mode?.hint && <p className="cs-hint cs-act-why">{mode.hint}</p>}
+    </>
   );
 }
 
@@ -298,19 +332,17 @@ function OwnEdit({ s, o, onClose }: { s: SheetCtx; o: OwnEntry; onClose: () => v
       <SheetInput className="cs-field cs-act-input" value={value} label={label} placeholder={placeholder} readOnly={ro} onCommit={(raw) => set(k, raw)} />
     </label>
   );
-  const penalty = s.play.conditions.d20Penalty;
   const spell = o.kind === 'spell';
-  const atkRow = spell ? null : ownAttackRow(o, ctx);
-  const spRow = spell ? ownSpellRow(o, s.play.spells, ctx) : null;
-  const spEff = effectParts(spRow?.effect ?? '');
+  const atkRow = spell ? null : ownAttackRow(o, ctx, s.play);
+  const spRow = spell ? ownSpellRow(o, s.play.spells, ctx, s.play) : null;
   const sub = spell ? (o.level === 0 ? 'Zaubertrick · von Hand' : `${o.level}. Grad · von Hand`) : `${ACTIVATIONS.find((a) => a.key === o.activation)?.label ?? ''} · von Hand`;
 
   return (
     <Panel title={o.name} sub={sub} onClose={onClose}>
       <div className="cs-act-panel">
-        {atkRow && (o.kind === 'attack' || atkRow.toHit || atkRow.save || atkRow.damage) && <RollPair s={s} name={o.name} toHit={atkRow.toHit} save={atkRow.save} damage={atkRow.damage} damageType={atkRow.damageType} penalty={penalty} />}
-        {spRow && <RollPair s={s} name={o.name} toHit={spRow.toHit} save={spRow.save} damage={spEff.dice || spRow.effect} damageType={spEff.dice ? spEff.type : ''} damageLabel="Wirkung" penalty={penalty} />}
-        {spRow && <CastBox s={s} row={spRow} />}
+        {atkRow && (o.kind === 'attack' || atkRow.toHit || atkRow.save || atkRow.damage) && <AttackRolls s={s} row={atkRow} />}
+        {spRow && <RollPair s={s} name={o.name} toHit={spRow.toHit} save={spRow.save} {...(spRow.roll ? { mode: spRow.roll } : {})} rolls={effectRolls(spRow, o.level)} damageLabel="Wirkung" />}
+        {spRow && <CastBox s={s} row={spRow} ownId={o.id} />}
 
         {o.uses && (
           <div className="cs-act-uses cs-act-uses-panel">

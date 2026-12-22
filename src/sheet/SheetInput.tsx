@@ -1,10 +1,20 @@
 /**
  * Eingabefeld des Bogens: tippt man, bleibt der Entwurf lokal; gespeichert wird beim Verlassen, mit Enter, nach einer
  * Pause (`idleMs`) und spätestens beim Verschwinden des Feldes – nie geht Geschriebenes verloren. Kommt von außen ein
- * neuer Wert, übernimmt das Feld ihn nur, solange man nicht gerade darin schreibt. Escape nimmt den Entwurf zurück –
+ * neuer Wert, übernimmt das Feld ihn, solange nichts Ungespeichertes darin steht; wer nichts tippt, speichert auch
+ * nichts (Regeln rein in domain/draftField). Escape nimmt den Entwurf zurück –
  * außer in einem Seitenfenster: dort schließt Escape das Fenster, und das Geschriebene wird vorher gespeichert.
  */
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { textRoom } from '../domain/charTexts';
+import { draftFlush, draftReceived, draftReset, draftTyped, fieldDraft, type FieldDraft } from '../domain/draftField';
+
+/**
+ * Kam beim Tippen von außen ein neuer Wert, den das Speichern jetzt ersetzt, läuft `commit` hierüber: Die Spieler-App
+ * merkt sich den ersetzten Text und bietet ihn an. Ohne Anbieter (Weltwerk: Eingehendes wartet dort, bis das Feld
+ * verlassen ist, und Verdrängtes steht im Verlauf) wird einfach gespeichert.
+ */
+export const UnseenText = createContext<((unseen: string, commit: () => void) => void) | null>(null);
 
 export interface SheetInputProps {
   value: string;
@@ -28,40 +38,37 @@ export interface SheetInputProps {
 
 export function SheetInput({ value, onCommit, label, className, placeholder, inputMode, multiline, readOnly, idleMs, accept, autoFocus, onDone }: SheetInputProps) {
   const [draft, setDraft] = useState(value);
-  const editing = useRef(false);
+  const field = useRef<FieldDraft>(fieldDraft(value));
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const latest = useRef({ draft, value, onCommit, accept });
-  latest.current = { draft, value, onCommit, accept };
+  const onUnseen = useContext(UnseenText);
+  const latest = useRef({ value, onCommit, accept, onUnseen });
+  latest.current = { value, onCommit, accept, onUnseen };
 
-  useEffect(() => {
-    if (!editing.current) setDraft(value);
-  }, [value]);
+  const show = useCallback((next: FieldDraft) => {
+    field.current = next;
+    setDraft(next.draft);
+  }, []);
+
+  useEffect(() => show(draftReceived(field.current, value)), [value, show]);
 
   const flush = useCallback(() => {
     if (timer.current !== null) {
       clearTimeout(timer.current);
       timer.current = null;
     }
-    const cur = latest.current;
-    if (cur.draft !== cur.value && cur.accept && !cur.accept(cur.draft)) {
-      latest.current = { ...cur, draft: cur.value };
-      setDraft(cur.value);
-      return;
-    }
-    if (cur.draft !== cur.value) {
-      cur.onCommit(cur.draft);
-      // Bis der neue Wert von außen zurückkommt, gilt der Entwurf als gespeichert (kein zweites Speichern).
-      latest.current = { ...cur, value: cur.draft };
-    }
-  }, []);
+    const { value: now, onCommit: save, accept: ok, onUnseen: report } = latest.current;
+    const { next, commit, unseen } = draftFlush(draftReceived(field.current, now), ok);
+    show(next);
+    if (commit === null) return;
+    if (unseen !== null && report) report(unseen, () => save(commit));
+    else save(commit);
+  }, [show]);
 
   // Beim Verschwinden (Reiter gewechselt, Seite geschlossen) wird gespeichert.
   useEffect(() => () => flush(), [flush]);
 
   const change = (next: string) => {
-    editing.current = true;
-    setDraft(next);
-    latest.current = { ...latest.current, draft: next };
+    show(draftTyped(field.current, next));
     if (idleMs !== undefined) {
       if (timer.current !== null) clearTimeout(timer.current);
       timer.current = setTimeout(flush, idleMs);
@@ -70,7 +77,6 @@ export function SheetInput({ value, onCommit, label, className, placeholder, inp
 
   const blur = () => {
     flush();
-    editing.current = false;
     onDone?.();
   };
 
@@ -79,8 +85,7 @@ export function SheetInput({ value, onCommit, label, className, placeholder, inp
       // Im Seitenfenster schließt Escape das Fenster: vorher speichern (Verlassen speichert), nie Geschriebenes verlieren.
       e.currentTarget.blur();
     } else if (e.key === 'Escape') {
-      latest.current = { ...latest.current, draft: latest.current.value };
-      setDraft(latest.current.value);
+      show(draftReset(field.current));
       if (timer.current !== null) clearTimeout(timer.current);
       timer.current = null;
       e.currentTarget.blur();
@@ -97,16 +102,21 @@ export function SheetInput({ value, onCommit, label, className, placeholder, inp
     value: draft,
     placeholder,
     'aria-label': label,
-    onFocus: () => {
-      editing.current = true;
-    },
     onBlur: blur,
     onKeyDown: key,
     spellCheck: multiline === true,
     autoFocus,
   };
+  const room = multiline ? textRoom(draft) : 'ok';
   return multiline ? (
-    <textarea {...common} onChange={(e) => change(e.target.value)} rows={textRows(draft)} />
+    <>
+      <textarea {...common} onChange={(e) => change(e.target.value)} rows={textRows(draft)} />
+      {room !== 'ok' && (
+        <span className="cs-hint" role="status">
+          {room === 'over' ? 'Zu lang für den Tisch: Dieser Text bleibt nur auf diesem Gerät. Kürze ihn oder teile ihn auf mehrere Felder auf.' : 'Dieser Text ist fast so lang, wie der Tisch annimmt.'}
+        </span>
+      )}
+    </>
   ) : (
     <input {...common} type="text" inputMode={inputMode} enterKeyHint="done" autoComplete="off" onChange={(e) => change(e.target.value)} />
   );

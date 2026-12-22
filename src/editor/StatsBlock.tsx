@@ -2,10 +2,12 @@
  * Baustein „Werte“ im Text: Felder nach einer Feldliste des Spielleiters (oder eigene), Werte direkt eintragen. Rechnen
  * tut domain/stats – hier wird nur gezeigt und weitergegeben. (Im Code heißt die Feldliste „Feldsatz“.)
  */
-import { ArrowDown, ArrowUp, ArrowUpRight, Minus, Plus, Settings, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpRight, ChevronRight, Minus, Plus, Settings, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { formulaResults, resultHint, shownValue, type FormulaResult } from '../domain/formula';
 import { makeId } from '../domain/pages';
+import { charStatsLabel } from '../domain/charLink';
+import { bookStatsLabel } from '../domain/rulesRelease';
 import {
   addField, bindTo, boundDef, layoutOf, defMissing, editField, fieldSetDoc, fieldSetName, fieldSetUsage, fieldsOf, followersText, lifeField, moveField, newFieldFrom, orphanValues, outOfRange,
   numberDefault, parseBound, parseDefault, removeField,
@@ -32,11 +34,7 @@ function focusNext(el: HTMLElement) {
 
 const refKey = (s: Pick<FieldSet, 'ref'>) => `${s.ref.page}\u0000${s.ref.key}`;
 
-/**
- * Ein Werte-Block. `set` fehlt in einer Einbettung (nur ansehen). `pageId`/`blockId`: wo der Block steht (für
- * „wird von n benutzt“ und „Als Feldsatz merken“).
- */
-export function StatsBlock(props: {
+interface StatsBlockProps {
   stats: Stats;
   set?: (s: Stats) => void;
   pageId: string | null;
@@ -44,7 +42,35 @@ export function StatsBlock(props: {
   /** Steht im Rahmen eines Wertekastens (der Rahmen zeichnet Kasten und Abschnitte). */
   framed?: boolean;
   adopt?: AdoptHost;
-}) {
+  /** Ausdrücklich als eigene Fläche geöffnet: Angaben aus dem Buch gleich zeigen. */
+  startOpen?: boolean;
+}
+
+/**
+ * Ein Werte-Block – zugeklappt, wenn er nur wiederholt, was der Regelbaustein derselben Seite trägt (Klasse, Spezies,
+ * Hintergrund, Talent) oder der Bogen der Figur daneben: dort wird gerechnet, nicht in ihm. Zuklappen ändert nichts am Inhalt.
+ */
+export function StatsBlock(props: StatsBlockProps) {
+  const ws = useWorkspace();
+  const page = props.pageId ? ws.get(props.pageId) : undefined;
+  const label = page && !props.framed ? (bookStatsLabel(page, props.stats) ?? charStatsLabel(page, props.blockId)) : null;
+  const [open, setOpen] = useState(props.startOpen === true);
+  if (label === null) return <StatsView {...props} />;
+  return (
+    <div className={`stats${open ? ' stats-book-open' : ''}`}>
+      <button type="button" className="stats-book" aria-expanded={open} title={open ? 'Zuklappen' : 'Aufklappen'} onClick={() => setOpen(!open)}>
+        <ChevronRight size={13} /> {label}
+      </button>
+      {open && <StatsView {...props} />}
+    </div>
+  );
+}
+
+/**
+ * Ein Werte-Block. `set` fehlt in einer Einbettung (nur ansehen). `pageId`/`blockId`: wo der Block steht (für
+ * „wird von n benutzt“ und „Als Feldsatz merken“).
+ */
+function StatsView(props: StatsBlockProps) {
   const { stats, set, pageId, blockId, framed = false, adopt } = props;
   const app = useApp();
   const ws = useWorkspace();

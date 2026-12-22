@@ -13,7 +13,7 @@ import { buildRulesPackage, rulesLookup, type RulesLookup, type RulesPage } from
 import { reviveChoice, reviveEffect, reviveRuleBlock, type Effect, type RuleBlock } from './ruleBlocks';
 import { effectText } from './ruleForm';
 import { plainAdvantage, sheetModel, stampChanges, type CharChanges, type SheetModel } from './sheet';
-import { rollAdvantage } from './sheetPlay';
+import { rollD20 } from './sheetPlay';
 import { SRD_CATEGORIES, srdPageId, type SrdStructure } from './srdFormat';
 import { planSrdImport, srdStatField, type SrdSnapshot } from './srdImport';
 import { rollEffectsOf, PROF_OR_EXPERTISE } from './pasteRolls';
@@ -139,7 +139,7 @@ describe('Mindestwurf und Vorteil am SRD', () => {
   it('Vorteil würfeln: zwei W20, der höhere zählt', () => {
     const seq = [0.1, 0.7];
     let i = 0;
-    const r = rollAdvantage({ dice: [{ count: 1, sides: 20 }], bonus: 3 }, () => seq[i++ % seq.length]!);
+    const r = rollD20({ dice: [{ count: 1, sides: 20 }], bonus: 3 }, 'advantage', () => seq[i++ % seq.length]!);
     expect(r.total).toBe(15 + 3);
     expect(r.text).toContain('Vorteil');
   });

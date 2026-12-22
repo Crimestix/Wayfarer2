@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { B } from './build';
 import { mergeEntries, type CharEntries } from './charDoc';
-import { chooseClassChanges, deriveCharacter } from './character';
+import { choiceChanges, chooseClassChanges, deriveCharacter } from './character';
 import { buildRulesPackage, rulesLookup, type RulesPage } from './rulesPackage';
 import { SRD_CATEGORIES, type SrdStructure } from './srdFormat';
 import { planSrdImport, type SrdSnapshot } from './srdImport';
 import { stampChanges, type CharChanges } from './sheet';
-import { isSpellChoice, openSpellCount, quotaFull, quotaText, spellGroups, spellToggleChanges, type SpellGroup } from './spellPick';
+import { isSpellChoice, openSpellCount, quotaFull, quotaText, spellGroups, spellToggleChanges, type SpellGroup, type SpellQuota } from './spellPick';
 import { STURMRUFER, LEUCHTTURM, GELEHRTER, EINGEWEIHTER, SRD_LIKE_WORLD } from './__fixtures__/rulesWorld';
 import { GEZEITEN, MONDHUETER, MH_ZAUBERWIRKEN, RS_ZAUBERBUCH, RS_ZAUBERWIRKEN, RUNENSCHREIBER, SPELL_WORLD } from './__fixtures__/spellWorld';
 
@@ -64,6 +64,22 @@ describe('Sturmrufer 4: Zaubertricks aus der Spalte, Antippen verteilt auf die W
     expect(g.hints).toEqual(['Sturmrufer: 1 Zaubertricks mehr gewählt als vorgesehen.']);
     // Das letzte abwählen macht die Wahl leer (Grabstein).
     expect(spellToggleChanges({ choices: g.cantrips!.choices.filter((c) => c.level === 4).map((c) => ({ ...c, picked: ['x'] })) }, 'x')).toEqual({ [CANTRIPS_4]: null });
+  });
+
+  it('zwei Wahlen mit verschiedenen Listen: die engste freie zuerst; sonst rückt ein Gewählter weiter; Zähler je Wahl', () => {
+    const c = group(base, STURMRUFER).cantrips!.choices[0]!;
+    const make = (path: string, count: number, ids: string[], picked: string[] = []) => ({ ...c, path, count, picked, missing: Math.max(0, count - picked.length), options: ids.map((id) => ({ id, label: id })) });
+    const wide = (picked: string[] = []) => make('choice/x/weit/1', 1, ['a', 'b', 'c'], picked);
+    const narrow = (picked: string[] = []) => make('choice/x/eng/1', 1, ['a', 'b'], picked);
+    expect(spellToggleChanges({ choices: [wide(), narrow()] }, 'a')).toEqual({ 'choice/x/eng/1': ['a'] });
+    expect(spellToggleChanges({ choices: [wide(['a']), narrow()] }, 'c')).toEqual({ 'choice/x/weit/1': ['c'], 'choice/x/eng/1': ['a'] });
+    // Beim Abwählen rückt Überzähliges nach – auch über eine dritte Wahl.
+    expect(spellToggleChanges({ choices: [wide(['a', 'c']), narrow(['b'])] }, 'b')).toEqual({ 'choice/x/weit/1': ['c'], 'choice/x/eng/1': ['a'] });
+    expect(spellToggleChanges({ choices: [make('choice/x/eins/1', 1, ['a', 'b'], ['a', 'b']), make('choice/x/zwei/1', 1, ['b', 'c'], ['c']), make('choice/x/drei/1', 1, ['c', 'd'], ['d'])] }, 'd')).toEqual({ 'choice/x/eins/1': ['a'], 'choice/x/zwei/1': ['b'], 'choice/x/drei/1': ['c'] });
+    // Nichts lässt sich verschieben: zu viel, aber die andere Wahl bleibt offen – der Zähler sagt beides.
+    expect(spellToggleChanges({ choices: [wide(['c']), make('choice/x/fremd/1', 1, ['z'])] }, 'b')).toEqual({ 'choice/x/weit/1': ['c', 'b'] });
+    expect(quotaText({ picked: 2, total: 2, open: 1 })).toBe('2/2 gewählt – 1 offen, 1 zu viel');
+    expect(quotaFull({ total: 2, open: 1 })).toBe(false);
   });
 
   it('Zauberwahlen stehen nicht auf den Karten, sondern im Schritt „Zauber“', () => {
@@ -226,6 +242,108 @@ describe('SRD 5.2.1: Magier, Kleriker und alle Zauberklassen', () => {
       expect(opts.every((o) => srd.page(o.id)?.spell?.classes.includes(cls.id)), cls.title).toBe(true);
       expect(g!.maxGrade, cls.title).toBeGreaterThanOrEqual(1);
     }
+  });
+
+  // Ohne neu abzuleiten: das Kontingent, wie es nach den Änderungen dasteht.
+  const after = (q: SpellQuota, ch: CharChanges): SpellQuota => ({ ...q, choices: q.choices.map((c) => (c.path in ch ? { ...c, picked: (ch[c.path] as string[] | null) ?? [] } : c)) });
+  const held = (q: SpellQuota): string[] => q.choices.flatMap((c) => c.picked).sort();
+  const over = (q: SpellQuota): number => q.choices.reduce((n, c) => n + Math.max(0, c.picked.length - c.count), 0);
+  const quotas = (gs: SpellGroup[]) => gs.flatMap((g) => [g.cantrips, g.spells, g.book].filter((q): q is SpellQuota => q !== null).map((q) => ({ key: `${g.key}|${q.kind}`, q })));
+
+  it('Zauber tauschen, jede Zauberklasse, Stufe 1 bis 20: voll, eins mehr, eines weg – nichts offen, nichts zu viel, kein Zauber verloren', () => {
+    let seed = 7;
+    const rnd = (n: number): number => (seed = (seed * 48271) % 2147483647) % n;
+    let split = 0;
+    for (const cls of srd.withVariant('class').filter((p) => p.rules.some((r) => r.rule.variant === 'class' && r.rule.spellcasting)))
+      for (let n = 1; n <= 20; n++) {
+        let e = apply({}, chooseClassChanges({}, cls.id), n > 1 ? levels(cls.id, 2, n) : {});
+        // Anrufungen und Merkmale mit eigenen Zauberwahlen (Pakt des Buches, Wundertäter, Magier der Natur) dazu.
+        const once = new Set<string>();
+        for (const c of deriveCharacter(srd, e).choices) {
+          if (c.choice.from.from !== 'list') continue;
+          const extra = c.choice.from.options.find((o) => o.choices?.some((x) => x.from.from === 'spells' && !x.from.owned));
+          if (!extra || c.picked.length || once.has(extra.id)) continue;
+          once.add(extra.id);
+          e = apply(e, choiceChanges(c.path, [extra.id]));
+        }
+        const done: CharChanges = {};
+        for (const { key, q: start } of quotas(srdGroups(e))) {
+          const at = `${cls.title} ${n} ${key}`;
+          const ids = start.options.map((o) => o.id);
+          let q = start;
+          const want = new Set<string>();
+          const tap = (id: string): void => {
+            const ch = spellToggleChanges(q, id);
+            q = after(q, ch);
+            Object.assign(done, ch);
+            if (!want.delete(id)) want.add(id);
+            expect(held(q), at).toEqual([...want].sort());
+          };
+          const settled = (): void => expect([want.size, over(q)], at).toEqual([q.total, 0]);
+          // Zufällig füllen, damit alte und neue Wahlen gemischt voll werden.
+          for (const id of ids.map((x) => [rnd(1e6), x] as const).sort((a, b) => a[0] - b[0]).map((x) => x[1]).slice(0, q.total)) tap(id);
+          settled();
+          if (want.size === ids.length) continue;
+          const other = (): string => ids.filter((x) => !want.has(x))[rnd(ids.length - want.size)]!;
+          const mine = (): string => [...want][rnd(want.size)]!;
+          for (let i = 0; i < 12; i++) {
+            const old = mine();
+            tap(other());
+            tap(old);
+            settled();
+          }
+          // Zwei mehr und zwei weg; dann in der anderen Reihenfolge.
+          if (ids.length >= want.size + 2 && want.size >= 2) {
+            const olds = [...want].slice(0, 2);
+            tap(other());
+            tap(other());
+            olds.forEach(tap);
+            settled();
+          }
+          tap(mine());
+          tap(other());
+          settled();
+          if (q.choices.length > 1) split++;
+        }
+        // Gespeichert und neu abgeleitet: auch die Zähler des Schritts sagen „voll“.
+        const gs = srdGroups(apply(e, done));
+        for (const { key, q } of quotas(gs)) expect(quotaText(q), `${cls.title} ${n} ${key}`).toBe(`${q.total}/${q.total} gewählt`);
+        expect(deriveCharacter(srd, apply(e, done)).choices.filter((c) => isSpellChoice(c) && c.missing > 0)).toEqual([]);
+      }
+    expect(split).toBeGreaterThan(100);
+  }, 60_000);
+
+  it('Pakt des Buches: eigenes Kontingent, Tauschen bleibt darin', () => {
+    const cls = 'srd521-classes-warlock';
+    let e = apply({}, chooseClassChanges({}, cls), levels(cls, 2, 5));
+    const inv = deriveCharacter(srd, e).choices.find((c) => c.choice.id === 'invocations')!;
+    e = apply(e, choiceChanges(inv.path, ['pakt-des-buches']));
+    const tome = () => srdGroups(e).find((g) => g.title === 'Pakt des Buches')!;
+    for (const kind of ['cantrips', 'spells'] as const) {
+      const ids = tome()[kind]!.options.map((o) => o.id);
+      const total = tome()[kind]!.total;
+      for (const id of [...ids.slice(0, total + 1), ids[0]!]) e = apply(e, spellToggleChanges(tome()[kind]!, id));
+      expect(quotaText(tome()[kind]!)).toBe(`${total}/${total} gewählt`);
+    }
+    expect(quotaText(srdGroups(e)[0]!.cantrips!)).toMatch(/^0\//);
+  });
+
+  it('schon so gespeichert (eine Wahl zu voll, eine leer): zählt als voll, das nächste Antippen räumt auf', () => {
+    const cls = 'srd521-classes-bard';
+    const e = apply({}, chooseClassChanges({}, cls), levels(cls, 2, 3));
+    const q0 = srdGroups(e)[0]!.spells!;
+    expect(q0.choices.length).toBeGreaterThan(1);
+    const ids = q0.options.slice(0, q0.total).map((o) => o.id);
+    const wrong = apply(e, choiceChanges(q0.choices[0]!.path, ids));
+    const g = srdGroups(wrong)[0]!;
+    expect(quotaText(g.spells!)).toBe(`${q0.total}/${q0.total} gewählt`);
+    expect(quotaFull(g.spells!)).toBe(true);
+    expect(deriveCharacter(srd, wrong).choices.filter((c) => c.choice.id === 'prepared' && c.missing > 0)).toEqual([]);
+    // Gespeichertes bleibt, bis jemand tippt.
+    expect(g.spells!.choices[0]!.picked).toEqual(ids);
+    const fixed = srdGroups(apply(wrong, spellToggleChanges(g.spells!, ids[0]!)))[0]!.spells!;
+    expect(held(fixed)).toEqual(ids.slice(1).sort());
+    expect([over(fixed), fixed.open]).toEqual([0, 1]);
   });
 });
 

@@ -15,7 +15,7 @@ import { Check, ChevronDown, Search } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { normalize } from '../domain/search';
 import { ABILITIES, type CharChanges } from '../domain/sheet';
-import { quotaFull, quotaText, spellToggleChanges, type SpellGroup, type SpellOption, type SpellQuota } from '../domain/spellPick';
+import { quotaFull, quotaText, spellOptionMatches, spellToggleChanges, type SpellGroup, type SpellOption, type SpellQuota } from '../domain/spellPick';
 
 export interface SpellPickerProps {
   /** domain/spellPick: spellGroups(deriveCharacter(rules, e), rules). */
@@ -107,7 +107,7 @@ function GroupView({
   const grades = [...new Set(all.filter((o) => higher || o.reachable).map((o) => o.level))].sort((a, b) => a - b);
   const curGrade = grade !== 'all' && grades.includes(grade) ? grade : 'all';
   const q = normalize(query.trim());
-  const visible = (o: SpellOption): boolean => (higher || o.reachable || o.picked) && (curGrade === 'all' || o.level === curGrade) && (q === '' || normalize(o.title).includes(q));
+  const visible = (o: SpellOption): boolean => (higher || o.reachable || o.picked) && (curGrade === 'all' || o.level === curGrade) && (q === '' || spellOptionMatches(o, q));
   const ability = g.ability ? (ABILITIES.find((a) => a.key === g.ability)?.label ?? g.ability) : null;
   const facts = [
     ability,

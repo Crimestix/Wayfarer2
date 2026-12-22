@@ -121,12 +121,12 @@ describe('Eintragen (hpTotalChanges) und Ableitung', () => {
     expect(deriveCharacter(rules, e).hp.total).toBeNull();
   });
 
-  it('ein voller TP-Vorrat folgt (withHpFollow), ein verletzter bleibt', () => {
+  it('ein voller TP-Vorrat folgt (withHpFollow), ein verletzter um die Differenz', () => {
     let e = jumped(hero(), 4);
     e = apply(e, hpRollAllChanges(rules, e, missingHpLevels(e), () => 0.05), { [P.value('tp')]: { cur: 21, max: 21 } });
     expect(withHpFollow(rules, FIELDS, e, hpTotalChanges(e, 38))).toEqual({ [B.hpTotal(4)]: 38, [P.value('tp')]: { cur: 38, max: 38 } });
     const hurt = apply(e, { [P.value('tp')]: { cur: 10, max: 21 } });
-    expect(withHpFollow(rules, FIELDS, hurt, hpTotalChanges(hurt, 38))).toEqual({ [B.hpTotal(4)]: 38 });
+    expect(withHpFollow(rules, FIELDS, hurt, hpTotalChanges(hurt, 38))).toEqual({ [B.hpTotal(4)]: 38, [P.value('tp')]: { cur: 27, max: 38 } });
   });
 });
 

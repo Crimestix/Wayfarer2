@@ -414,12 +414,109 @@ h1 {
 }
 
 .char-pick {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  padding: 3px 6px;
-  font-size: 13px;
-  max-width: 40%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  min-height: 44px;
+  margin: -8px -8px -8px 0;
+  padding: 0 8px;
+  max-width: 45%;
+  background: none;
+  border: 0;
+  color: var(--text-2);
+}
+
+.char-pick > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Im Bogen rollt die Kopfzeile mit weg: oben kleben dort TP, RK und die Reiter. */
+.on-sheet .bar {
+  position: static;
+}
+
+.sheet-pane {
+  --cs-sticky-top: env(safe-area-inset-top, 0px);
+}
+
+/* Tablet und Rechner: die Reiter des Bogens bleiben beim Rollen oben. */
+.sheet-pane .cs-stick {
+  position: sticky;
+}
+
+/* „Regeln“ */
+.rules-pane {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 14px 16px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rules-pane .quiet {
+  margin: 0;
+}
+
+.rules-search {
+  min-height: 48px;
+  padding-right: 0;
+}
+
+.rules-search input {
+  color: var(--text);
+}
+
+.rules-clear {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  background: none;
+  border: 0;
+  color: var(--text-3);
+}
+
+.rules-list,
+.fig-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* „Deine Figuren“ */
+.fig-list li {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+}
+
+.fig-name {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+.fig-name.on {
+  color: var(--gold);
+  font-weight: 600;
+}
+
+.fig-list .text-btn {
+  min-height: 44px;
 }
 
 .notice,
@@ -436,6 +533,42 @@ h1 {
 .notice span,
 .home-hint > div {
   flex: 1;
+}
+
+/* Meldungen bleiben beim Blättern unter der Kopfzeile stehen – sonst sieht sie unten im Bogen niemand. */
+.notice {
+  position: sticky;
+  top: calc(36px + env(safe-area-inset-top));
+  z-index: 4;
+  background: var(--bg);
+}
+
+/* Im Bogen rollt die Kopfzeile mit weg: dann ganz oben. */
+.on-sheet .notice {
+  top: env(safe-area-inset-top, 0px);
+}
+
+.notice-text {
+  flex-wrap: wrap;
+}
+
+.notice-text > span:first-child {
+  flex-basis: 100%;
+}
+
+.notice .notice-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.notice .notice-mine {
+  display: block;
+  margin-top: 6px;
+  max-height: 30vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  color: var(--text);
 }
 
 .home-hint {
@@ -714,6 +847,27 @@ h1 {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+/* Klasse gewechselt: was wegfiel, mit „Rückgängig“ */
+.bw-undo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+  margin-bottom: 14px;
+  padding: 10px 12px 2px;
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 14px;
+}
+
+.bw-undo > span {
+  flex-basis: 100%;
+}
+
+.bw-undo .text-btn {
+  min-height: 44px;
 }
 
 /* „Magier gewählt“: kurz, ruhig, oben im Schritt */
@@ -1253,6 +1407,17 @@ h1 {
   border: 1px solid var(--line-strong);
   border-radius: 6px;
   padding: 8px 10px;
+}
+
+.bw-slot-text {
+  margin: 4px 0 6px;
+  padding-left: 10px;
+  border-left: 2px solid var(--line-strong);
+  font-size: 14px;
+}
+
+.bw-slot-text:empty {
+  display: none;
 }
 
 .bw-slot-note {

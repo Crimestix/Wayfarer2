@@ -95,7 +95,7 @@ describe('sheetPlay – Pfade und einfache Eingaben', () => {
     expect(slotMaxChanges(3, 2)).toEqual({ 'st/slotmax-3': 2 });
     expect(slotMaxChanges(3, null)).toEqual({ 'st/slotmax-3': null });
     expect(ownSpellChanges('x', 'known')).toEqual({ 'spell/x': 'known' });
-    expect(itemPlayChanges('a', { container: 'b', weight: 1.25, cost: ' 5 GM ', attuned: true })).toEqual({ 'inv/a/in': 'b', 'inv/a/wt': 1.25, 'inv/a/cost': '5 GM', 'inv/a/att': true });
+    expect(itemPlayChanges('a', { container: 'b', weight: 1.25, cost: ' 5 GM ', attuned: true })).toEqual({ 'inv/a/in': 'b', 'inv/a/eq': null, 'inv/a/wt': 1.25, 'inv/a/cost': '5 GM', 'inv/a/att': true });
     expect(itemPlayChanges('a', { container: 'a', weight: null, cost: '', attuned: false })).toEqual({ 'inv/a/in': null, 'inv/a/wt': null, 'inv/a/cost': null, 'inv/a/att': null });
   });
 });
@@ -486,8 +486,8 @@ describe('Zauber (SRD)', () => {
     expect(row('fireball').upcast?.[4]).toBe('9W6 Feuer');
     expect(row('fireball').upcast?.[9]).toBe('14W6 Feuer');
     expect(row('fire-bolt').upcast).toBeUndefined();
-    expect(row('magic-missile').upcast).toBeUndefined();
-    expect(row('magic-missile').upcastNote).toBe(true);
+    expect(row('magic-missile').upcast?.[2]).toBe('1W4+1 Energie · 4 Geschosse');
+    expect(row('magic-missile').upcastNote).toBeUndefined();
   });
 
   it('Paktmagie getrennt, kommt mit der Kurzen Rast zurück', () => {
@@ -564,7 +564,8 @@ describe('Barbar, Barde, Waldläufer (SRD)', () => {
     const { p } = play(hero(['ranger'], { wis: 14 }));
     const r = p.spells.levels.flatMap((l) => l.spells).find((s) => s.page === spell('hunters-mark'));
     expect(r).toMatchObject({ mode: 'always', activation: 'bonus' });
-    expect(r?.uses).toMatchObject({ label: 'Ohne Zauberplatz', max: 2, rest: 'long' });
+    // Am Zähler steht, wofür er gilt.
+    expect(r?.uses).toMatchObject({ label: 'Zeichen des Jägers ohne Zauberplatz', max: 2, rest: 'long' });
   });
 });
 

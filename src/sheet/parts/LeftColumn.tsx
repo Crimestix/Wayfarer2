@@ -5,17 +5,16 @@
  */
 import './LeftColumn.css';
 import { useState } from 'react';
-import { d20Expr, proficiencyGroups, rollLabel, saveNotesFor } from '../../domain/sheetTop';
+import { saveRollMode } from '../../domain/sheetRolls';
+import { d20Expr, proficiencyGroups, saveNotesFor } from '../../domain/sheetTop';
 import { StatGrid } from '../StatGrid';
-import { AdvMark, ProfDot } from './common';
-import { rollAdvantage } from '../../domain/sheet';
+import { ProfDot, SignMark } from './common';
 import type { PartProps } from './types';
 
 export function LeftColumn({ s }: PartProps) {
   const { m, readOnly, play } = s;
   const d = m.derived;
   const { singles } = m;
-  const pen = play.conditions.d20Penalty;
   const [editProfs, setEditProfs] = useState(false);
   const allNotes = saveNotesFor(play.saveNotes, 'all');
   const groups = proficiencyGroups(singles.proficiencies?.text ?? '', singles.languages?.text ?? '');
@@ -27,18 +26,17 @@ export function LeftColumn({ s }: PartProps) {
           <h3 className="cs-h">Rettungswürfe</h3>
           <ul className="cs-saves">
             {m.saves.map((a) => {
-              const expr = d20Expr(a.save?.text, pen);
-              const { adv, suffix } = rollAdvantage(a.saveAdv, play.conditions.active, 'save', a.key);
+              const mode = saveRollMode(play, a);
               const title = [a.save?.hint, ...(a.saveNotes ?? [])].filter(Boolean).join(' · ') || undefined;
               return (
                 <li key={a.key} className="cs-save" title={title}>
                   <ProfDot prof={a.saveProf} readOnly={readOnly} onToggle={s.commit} name={`Rettungswurf ${a.label}`} />
                   <span className="cs-save-name">
                     {a.short}
-                    <AdvMark marks={a.saveAdv} />
+                    <SignMark mode={mode} />
                   </span>
-                  {expr ? (
-                    <button type="button" className="cs-row-value cs-rollable" title={`Rettungswurf ${a.label} würfeln`} onClick={() => s.roll(rollLabel(`Rettungswurf ${a.label}${suffix}`, pen), expr, adv)}>
+                  {d20Expr(a.save?.text) ? (
+                    <button type="button" className="cs-row-value cs-rollable" title={`Rettungswurf ${a.label} würfeln`} onClick={() => s.d20(`Rettungswurf ${a.label}`, a.save?.text, mode)}>
                       {a.save?.text}
                     </button>
                   ) : (

@@ -1,6 +1,6 @@
 /**
- * Reiter Notizen (Vorbild): Organisationen, Verbündete, Feinde (`st/note-*`), Vorgeschichte (`st/backstory`, bisher im
- * Reiter Hintergrund) und Sonstiges – das ist das bisherige Feld „Notizen“ (`notes`), damit nichts verloren geht.
+ * Reiter Notizen: zuerst das freie Feld (`notes`), darunter Organisationen, Verbündete, Feinde (`st/note-*`) und die
+ * Vorgeschichte (`st/backstory`).
  */
 import './Notes.css';
 import { notesChanges, STORY_TEXTS, textChanges } from '../../domain/sheet';
@@ -14,6 +14,8 @@ export function Notes({ s }: PartProps) {
   const story = s.m.texts.backstory ?? '';
   return (
     <>
+      <h3 className="cs-h">Notizen</h3>
+      <SheetInput className="cs-field cs-nt-text cs-nt-long" value={s.m.view.notes} label="Notizen" placeholder="Eigene Notizen" multiline readOnly={s.readOnly} idleMs={1000} onCommit={(raw) => s.commit(notesChanges(raw))} />
       {NOTE_KINDS.map((k) => {
         const value = entryText(s, PLAY.note(k.key));
         return (
@@ -47,8 +49,6 @@ export function Notes({ s }: PartProps) {
           if (story !== raw) s.commit(textChanges('backstory', raw));
         }}
       />
-      <h3 className="cs-h">Sonstiges</h3>
-      <SheetInput className="cs-field cs-nt-text cs-nt-long" value={s.m.view.notes} label="Sonstige Notizen" placeholder="Eigene Notizen" multiline readOnly={s.readOnly} idleMs={1000} onCommit={(raw) => s.commit(notesChanges(raw))} />
     </>
   );
 }

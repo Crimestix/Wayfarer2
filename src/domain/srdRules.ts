@@ -8,6 +8,7 @@
  * bestehende Seiten ein, der Text bleibt Byte für Byte; ein zweiter Lauf ändert nichts).
  */
 import { emptyRule, reviveRuleBlock, duplicateChoiceIds, isHeadVariant, LANGUAGES, SKILL_KEYS, TOOLS, type Choice, type ChoiceFrom, type Effect, type RuleBlock } from './ruleBlocks';
+import { fieldGone } from './ruleGone';
 import type { BlockData } from './blocks';
 import { pageDocs } from './pages';
 import {
@@ -15,7 +16,7 @@ import {
   type SrdEntry, type SrdProblem, type SrdRuleOut, type SrdStructure, type SrdTemplateSpec,
 } from './srdFormat';
 import { srdPageHash, untouchedSinceImport, type SrdSnapshot } from './srdImport';
-import { srdItemRule } from './srdItems';
+import { srdEquipmentRule, srdItemRule } from './srdItems';
 import { SRD_SUPERSEDED } from './srdSuperseded';
 import type { DocNode, Page } from './types';
 
@@ -85,9 +86,10 @@ export function srdRuleBlocks(entry: SrdEntry): SrdRuleBlockOut[] {
     case 'feats':
       add(entry.id, entry.rules);
       break;
+    case 'equipment':
     case 'magicItems': {
       // Gegenstände: Baustein aus Text und Art-Zeile (domain/srdItems), nicht aus dem Datenstand.
-      const rule = srdItemRule(entry);
+      const rule = entry.category === 'equipment' ? srdEquipmentRule(entry) : srdItemRule(entry);
       if (rule) out.push({ pageId: srdPageId(entry.id), blockId: srdRuleBlockId(srdPageId(entry.id)), rule: srdRuleForPage(rule) });
       break;
     }
@@ -215,7 +217,7 @@ function patchMulticlass(nodes: readonly DocNode[], wanted: readonly SrdRuleBloc
     if (isObj(data) && data['kind'] === 'rule' && typeof data['id'] === 'string' && isObj(data['rule'])) {
       const rule = data['rule'];
       const src = byId.get(data['id']);
-      if (src && src.variant === 'class' && src.multiclass && rule['variant'] === 'class' && rule['multiclass'] === undefined) {
+      if (src && src.variant === 'class' && src.multiclass && rule['variant'] === 'class' && rule['multiclass'] === undefined && !fieldGone(rule, 'multiclass')) {
         patched.push(data['id']);
         return { ...n, attrs: { ...n.attrs, data: { ...data, rule: { ...rule, multiclass: JSON.parse(JSON.stringify(src.multiclass)) as unknown } } } };
       }
@@ -270,6 +272,8 @@ const SUPERSEDED: Record<string, HandSuperseded> = {
     effects: [{ t: 'speed', mode: 'walk', meters: 3, op: 'add' }, { t: 'note', text: 'Klettern und Schwimmen so schnell wie die Bewegungsrate; nicht in schwerer Rüstung.' }],
     choices: [],
   },
+  // Zepter der Auferstehung: eine Ladung je Morgengrauen (bis 0.1.31 ohne Rückgewinn gelesen).
+  [srdRuleBlockId(srdPageId('srd-5.2.1:magicItems:rod-of-resurrection'))]: { effects: [{ t: 'uses', id: 'charges', label: 'Ladungen', count: 5, rest: 'long' }], choices: [] },
   // Schauerliche Anrufungen: bis 0.1.26 hatte keine Möglichkeit Wirkungen; danach Gabe der Tiefen mit Schwimmbewegung
   // (der gemerkte Stand in srdSuperseded.ts), heute auch Hexensicht, Teufelssicht, Pakt der Kette … (P2).
   [srdRuleBlockId(srdPageId('srd-5.2.1:classes:warlock/eldritch-invocations'))]: (_fresh, earlier) =>
@@ -339,7 +343,7 @@ function patchSuperseded(nodes: readonly DocNode[], wanted: readonly SrdRuleBloc
   const byId = new Map<string, { src: SrdRuleBlockOut; old: RuleParts[] }>();
   for (const b of wanted) {
     const old = supersededOf(b, srdKeyOf(b));
-    if (old.length) byId.set(b.blockId, { src: b, old });
+    if (old.length || (b.rule.variant === 'item' && b.rule.base)) byId.set(b.blockId, { src: b, old });
   }
   if (!byId.size) return { nodes: [...nodes], patched };
   const visit = (n: DocNode): DocNode => {
@@ -348,13 +352,18 @@ function patchSuperseded(nodes: readonly DocNode[], wanted: readonly SrdRuleBloc
       const rule = data['rule'];
       const hit = byId.get(data['id']);
       const fresh = hit ? { effects: hit.src.rule.effects as unknown[], choices: hit.src.rule.choices as unknown[] } : null;
+      // Grundwaffe, die der Datenstand erst später kannte (Stab der Verkümmerung = Kampfstab).
+      const base = hit && hit.src.rule.variant === 'item' && hit.src.rule.base && rule['variant'] === 'item' && !rule['base'] ? { base: hit.src.rule.base } : {};
+      const same = sameJson({ effects: rule['effects'] ?? [], choices: rule['choices'] ?? [] }, fresh);
       if (
-        hit && fresh && rule['variant'] === hit.src.rule.variant && !sameJson({ effects: rule['effects'] ?? [], choices: rule['choices'] ?? [] }, fresh) &&
-        hit.old.some((old, i) => sameJson(rule['effects'] ?? [], old.effects) && sameJson(rule['choices'] ?? [], old.choices) && (untouched || !emptyBeforeFilled(hit.old, i)))
+        // Hat der Spielleiter selbst etwas entfernt, ist der Baustein bearbeitet – auch wenn er jetzt einem früheren gleicht.
+        hit && fresh && !(Array.isArray(rule['gone']) && rule['gone'].length) && rule['variant'] === hit.src.rule.variant && (same
+          ? untouched && 'base' in base
+          : hit.old.some((old, i) => sameJson(rule['effects'] ?? [], old.effects) && sameJson(rule['choices'] ?? [], old.choices) && (untouched || !emptyBeforeFilled(hit.old, i))))
       ) {
         patched.push(data['id']);
         const copy = JSON.parse(JSON.stringify(fresh)) as { effects: unknown; choices: unknown };
-        return { ...n, attrs: { ...n.attrs, data: { ...data, rule: { ...rule, effects: copy.effects, choices: copy.choices } } } };
+        return { ...n, attrs: { ...n.attrs, data: { ...data, rule: { ...rule, ...base, effects: copy.effects, choices: copy.choices } } } };
       }
     }
     return n.content ? { ...n, content: n.content.map(visit) } : n;
@@ -439,6 +448,7 @@ const isTraitPara = (n: DocNode, name: string): boolean => {
  * seine Kennung fehlt. Ort: direkt nach dem Werte-Block der Seite (sonst ganz oben); Merkmale einer Spezies direkt nach
  * ihrem Absatz (sonst am Ende). Text, Titel, Reiter und Seitenleiste bleiben sonst Byte für Byte. War die Seite seit der
  * Übernahme unverändert, wird `origin.hash` neu gesetzt, damit eine spätere Übernahme sie weiter auffrischen darf.
+ * `origin.had` merkt sich, was die Seite schon bekam: ein danach von Hand gelöschter Baustein kommt nicht zurück.
  * Vorlagen bekommen einen leeren Baustein ihrer Variante. Ein zweiter Lauf liefert eine leere Liste.
  */
 export function planRuleBackfill(pages: readonly Page[], snapshot: SrdSnapshot, structure: SrdStructure | null, now: number): RuleBackfillItem[] {
@@ -468,7 +478,8 @@ export function planRuleBackfill(pages: readonly Page[], snapshot: SrdSnapshot, 
     if (!list?.length) continue;
     const have = ruleBlocksOn(p);
     const embedded = (b: SrdRuleBlockOut) => b.slug !== undefined;
-    const missing = list.filter((b) => !have.ids.has(b.blockId) && (embedded(b) || !have.variants.has(b.rule.variant)));
+    const had = new Set(p.origin.had ?? []);
+    const missing = list.filter((b) => !have.ids.has(b.blockId) && !had.has(b.blockId) && (embedded(b) || !have.variants.has(b.rule.variant)));
     const mc = patchMulticlass(p.content.content ?? [], list);
     const sup = patchSuperseded(mc.nodes, list, (b) => srdKeys.get(b.blockId), untouchedSinceImport(p));
     const cols = patchLevelColumns(sup.nodes, entries.get(srdPageId(p.origin.id)), srdPageId(p.origin.id));
@@ -489,7 +500,7 @@ export function planRuleBackfill(pages: readonly Page[], snapshot: SrdSnapshot, 
     }
     const untouched = untouchedSinceImport(p);
     const page: Page = { ...p, content: { ...p.content, content: nodes }, updatedAt: now };
-    if (untouched && p.origin) page.origin = { ...p.origin, hash: srdPageHash(page) };
+    page.origin = { ...p.origin, ...(untouched ? { hash: srdPageHash(page) } : {}), had: [...new Set([...had, ...list.filter((b) => have.ids.has(b.blockId) || missing.includes(b)).map((b) => b.blockId)])] };
     out.push({ pageId: p.id, title: p.title, page, added: missing.map((b) => b.blockId), patched: [...mc.patched, ...sup.patched, ...cols.patched] });
   }
   return out;

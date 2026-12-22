@@ -9,10 +9,11 @@ import './Actions.css';
 import { Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { actionsView, attackNotes, damageRollExpr, hitRollExpr, ownEntries, playCtx, type ActionItem, type AttackItem } from '../../domain/sheetActions';
+import { canCrit } from '../../domain/sheetRolls';
 import { ACTION_FILTERS, healButtonLabel, type ActionFilter, type ResourceRow } from '../../domain/sheetPlay';
 import type { CharChanges } from '../../domain/sheet';
 import { initiativePlan, optionUsePlan, refillPlan, refillVia, undoChanges, type ResourcePlan } from '../../domain/sheetResources';
-import { Boxes, restLabel } from '../parts/common';
+import { Boxes, restLabel, SignMark } from '../parts/common';
 import type { PartProps, SheetCtx } from '../parts/types';
 import { OwnPanel, type OwnOpen } from './AttackPanel';
 
@@ -22,7 +23,6 @@ export function Actions({ s }: PartProps) {
   const ctx = useMemo(() => playCtx(s.m), [s.m]);
   const owns = useMemo(() => ownEntries(s.entries), [s.entries]);
   const view = actionsView(s.play, owns, ctx, filter);
-  const penalty = s.play.conditions.d20Penalty;
   // Letzter Knopf mit Vorrat (Einsetzen, Zurückholen, Auffüllen): „Rückgängig“ stellt die Werte von vorher wieder her.
   const [undo, setUndo] = useState<{ text: string; changes: CharChanges } | null>(null);
   const apply = (plan: ResourcePlan, text: string) => {
@@ -104,7 +104,7 @@ export function Actions({ s }: PartProps) {
                 <span role="columnheader" className="cs-act-c-notes">Hinweise</span>
               </div>
               {sec.attacks.map((a) => (
-                <AttackLine key={a.key} s={s} a={a} penalty={penalty} onOpen={() => openAttack(a)} />
+                <AttackLine key={a.key} s={s} a={a} onOpen={() => openAttack(a)} />
               ))}
             </div>
           )}
@@ -125,11 +125,12 @@ export function Actions({ s }: PartProps) {
                   </div>
                   {((r.uses && r.uses.max > 0) || (r.heal && r.page) || r.res?.length || r.cost) && (
                     <div className="cs-act-uses">
-                      {r.uses && r.uses.max > 0 && <Boxes t={r.uses} readOnly={s.readOnly} onChange={s.commit} label={r.title} />}
-                      {r.uses && r.uses.max > 0 && r.uses.rest && <span className="cs-act-rest">{restLabel(r.uses)}</span>}
+                      {r.usesText && <span className="cs-act-rest">{r.usesText}</span>}
+                      {!r.usesText && r.uses && r.uses.max > 0 && <Boxes t={r.uses} readOnly={s.readOnly} onChange={s.commit} label={r.title} />}
+                      {!r.usesText && r.uses && r.uses.max > 0 && r.uses.rest && <span className="cs-act-rest">{restLabel(r.uses)}</span>}
                       {r.heal && r.page && (
                         <button type="button" className="cs-btn cs-act-heal" onClick={() => s.open({ kind: 'heal', page: r.page!, title: r.title })}>
-                          {healButtonLabel(r.heal)}
+                          {r.consume ? 'Trinken …' : healButtonLabel(r.heal)}
                         </button>
                       )}
                       {!s.readOnly && r.cost && r.uses && (
@@ -192,10 +193,12 @@ export function Actions({ s }: PartProps) {
 }
 
 /** Eine Zeile der Angriffstabelle: schmal zwei Zeilen (Name + Würfelknöpfe, darunter Art · Reichweite · Hinweise). */
-function AttackLine({ s, a, penalty, onOpen }: { s: SheetCtx; a: AttackItem; penalty: number; onOpen: () => void }) {
+function AttackLine({ s, a, onOpen }: { s: SheetCtx; a: AttackItem; onOpen: () => void }) {
   const r = a.row;
-  const hitExpr = hitRollExpr(r.toHit, penalty);
   const dmgExpr = damageRollExpr(r.damage);
+  const crits = canCrit(r);
+  const min = r.dieMin !== undefined ? { dieMin: r.dieMin } : {};
+  const rollDamage = () => dmgExpr && (crits ? s.attackDamage(r.name, dmgExpr, min) : s.roll(`${r.name} – Schaden${r.damageType ? ` (${r.damageType})` : ''}`, dmgExpr, r.dieMin));
   const notes = attackNotes(r);
   return (
     <div className={`cs-act-tr${r.itemId && r.hints.includes('nicht angelegt') ? ' cs-act-off' : ''}`} role="row">
@@ -212,9 +215,12 @@ function AttackLine({ s, a, penalty, onOpen }: { s: SheetCtx; a: AttackItem; pen
         {r.range || '–'}
       </span>
       <span className="cs-act-c-hit" role="cell">
-        {hitExpr ? (
-          <button type="button" className="cs-act-roll" title={`${r.name}: Angriff würfeln`} aria-label={`${r.name}: Angriff ${r.toHit} würfeln`} onClick={() => s.roll(`${r.name} – Angriff`, hitExpr)}>
-            {r.toHit}
+        {r.rider ? null : hitRollExpr(r.toHit) ? (
+          <button type="button" className="cs-act-roll" title={`${r.name}: Angriff würfeln`} aria-label={`${r.name}: Angriff ${r.toHit} würfeln`} onClick={() => s.attack(r.name, r.toHit, r.roll, { damage: crits ? dmgExpr : null, ...min, ...(r.critFrom !== undefined ? { critFrom: r.critFrom } : {}) })}>
+            <span className="cs-hit">
+              {r.toHit}
+              <SignMark mode={r.roll} />
+            </span>
           </button>
         ) : (
           <span className="cs-act-val">{r.save ?? r.toHit ?? '–'}</span>
@@ -222,7 +228,7 @@ function AttackLine({ s, a, penalty, onOpen }: { s: SheetCtx; a: AttackItem; pen
       </span>
       <span className="cs-act-c-dmg" role="cell">
         {dmgExpr ? (
-          <button type="button" className="cs-act-roll cs-act-dmg" title={`${r.name}: Schaden würfeln`} aria-label={`${r.name}: Schaden ${r.damage} ${r.damageType} würfeln`} onClick={() => s.roll(`${r.name} – Schaden${r.damageType ? ` (${r.damageType})` : ''}`, dmgExpr)}>
+          <button type="button" className="cs-act-roll cs-act-dmg" title={`${r.name}: Schaden würfeln`} aria-label={`${r.name}: Schaden ${r.damage} ${r.damageType} würfeln`} onClick={rollDamage}>
             {r.damage}
             {r.damageType && <span className="cs-act-type">{r.damageType}</span>}
           </button>

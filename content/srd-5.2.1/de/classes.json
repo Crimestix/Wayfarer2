@@ -530,6 +530,16 @@
           "t": "columnValue",
           "column": "rage-damage",
           "label": "Schadensbonus"
+         },
+         {
+          "t": "extraDamage",
+          "on": "strength",
+          "column": "rage-damage",
+          "note": "im Kampfrausch"
+         },
+         {
+          "t": "note",
+          "text": "Im Kampfrausch: resistent gegen Hieb-, Stich- und Wuchtschaden, Vorteil bei Stärke-Würfen und -Rettungswürfen, keine Zauber."
          }
         ],
         "levels": [
@@ -853,14 +863,9 @@
         "choices": [],
         "effects": [
          {
-          "t": "speed",
-          "mode": "walk",
+          "t": "speedUnarmored",
           "meters": 3,
-          "op": "add"
-         },
-         {
-          "t": "note",
-          "text": "Gilt nicht in schwerer Rüstung."
+          "armor": "light"
          }
         ],
         "levels": [
@@ -1052,7 +1057,21 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "extraDamage",
+          "on": "strength",
+          "dice": "1W10",
+          "note": "statt des Vorteils aus Rücksichtslosem Angriff, bei einem Treffer"
+         },
+         {
+          "t": "extraDamage",
+          "on": "strength",
+          "dice": "2W10",
+          "note": "statt des Vorteils aus Rücksichtslosem Angriff, bei einem Treffer",
+          "level": 17
+         }
+        ],
         "levels": [
          9
         ]
@@ -1423,10 +1442,11 @@
           "choices": [],
           "effects": [
            {
-            "t": "columnValue",
+            "t": "extraDamage",
+            "on": "strength",
             "column": "rage-damage",
-            "label": "Zusatzschaden",
-            "die": 6
+            "die": 6,
+            "note": "im Kampfrausch mit Rücksichtslosem Angriff, erstes getroffenes Ziel im Zug"
            }
           ],
           "levels": [
@@ -2431,7 +2451,13 @@
            "from": "spells",
            "minLevel": 1,
            "maxLevel": 9,
-           "mode": "prepared"
+           "mode": "prepared",
+           "alsoClasses": [
+            "srd-5.2.1:classes:cleric",
+            "srd-5.2.1:classes:druid",
+            "srd-5.2.1:classes:wizard"
+           ],
+           "alsoFrom": 10
           }
          }
         ],
@@ -3051,7 +3077,25 @@
         {
          "rule": {
           "variant": "feature",
-          "choices": [],
+          "choices": [
+           {
+            "id": "discoveries",
+            "label": "Magische Entdeckungen",
+            "count": 2,
+            "from": {
+             "from": "spells",
+             "classPage": "srd-5.2.1:classes:cleric",
+             "alsoClasses": [
+              "srd-5.2.1:classes:druid",
+              "srd-5.2.1:classes:wizard"
+             ],
+             "minLevel": 0,
+             "maxLevel": 9,
+             "mode": "prepared",
+             "always": true
+            }
+           }
+          ],
           "effects": [],
           "levels": [
            6
@@ -4774,8 +4818,18 @@
              "label": "Verstärkte Zaubertricks",
              "effects": [
               {
+               "t": "spellBonus",
+               "to": "damage",
+               "amount": {
+                "ability": "wis"
+               },
+               "cantrips": true,
+               "classOnly": true
+              },
+              {
                "t": "note",
-               "text": "Weisheitsmodifikator auf den Schaden von Druidenzaubertricks."
+               "text": "Druidenzaubertricks mit mindestens 3 m Reichweite reichen 90 m weiter.",
+               "level": 15
               }
              ]
             },
@@ -4784,8 +4838,31 @@
              "label": "Urschlag",
              "effects": [
               {
-               "t": "note",
-               "text": "Einmal je Zug +1W8 Blitz, Feuer, Kälte oder Schall bei einem Treffer (ab Stufe 15: 2W8)."
+               "t": "extraDamage",
+               "on": "weapon",
+               "dice": "1W8",
+               "damage": [
+                "cold",
+                "fire",
+                "lightning",
+                "thunder"
+               ],
+               "label": "Urschlag",
+               "note": "einmal in jedem deiner Züge bei einem Treffer, auch in Tiergestalt"
+              },
+              {
+               "t": "extraDamage",
+               "on": "weapon",
+               "dice": "2W8",
+               "damage": [
+                "cold",
+                "fire",
+                "lightning",
+                "thunder"
+               ],
+               "label": "Urschlag",
+               "note": "einmal in jedem deiner Züge bei einem Treffer, auch in Tiergestalt",
+               "level": 15
               }
              ]
             }
@@ -7629,19 +7706,50 @@
             {
              "id": "aufsteigender-schritt",
              "label": "Aufsteigender Schritt",
-             "effects": [],
+             "effects": [
+              {
+               "t": "spell",
+               "spell": "srd-5.2.1:spells:levitate",
+               "mode": "prepared"
+              },
+              {
+               "t": "spellCast",
+               "spell": "srd-5.2.1:spells:levitate",
+               "note": "nur auf dich"
+              }
+             ],
              "text": "Voraussetzung: Ab 5. Hexenmeisterstufe"
             },
             {
              "id": "ausserweltlicher-sprung",
              "label": "Außerweltlicher Sprung",
-             "effects": [],
+             "effects": [
+              {
+               "t": "spell",
+               "spell": "srd-5.2.1:spells:jump",
+               "mode": "prepared"
+              },
+              {
+               "t": "spellCast",
+               "spell": "srd-5.2.1:spells:jump",
+               "note": "nur auf dich"
+              }
+             ],
              "text": "Voraussetzung: Ab 2. Hexenmeisterstufe"
             },
             {
              "id": "duerstende-klinge",
              "label": "Dürstende Klinge",
-             "effects": [],
+             "effects": [
+              {
+               "t": "extraAttack",
+               "count": 2
+              },
+              {
+               "t": "note",
+               "text": "Zwei Angriffe nur mit der Paktwaffe."
+              }
+             ],
              "text": "Voraussetzung: Ab 5. Hexenmeisterstufe, Anrufung Pakt der Klinge"
             },
             {
@@ -7695,7 +7803,17 @@
             {
              "id": "grabesfluestern",
              "label": "Grabesflüstern",
-             "effects": [],
+             "effects": [
+              {
+               "t": "spell",
+               "spell": "srd-5.2.1:spells:speak-with-dead",
+               "mode": "prepared"
+              },
+              {
+               "t": "spellCast",
+               "spell": "srd-5.2.1:spells:speak-with-dead"
+              }
+             ],
              "text": "Voraussetzung: Ab 7. Hexenmeisterstufe"
             },
             {
@@ -7713,7 +7831,20 @@
             {
              "id": "lebenstrinker",
              "label": "Lebenstrinker",
-             "effects": [],
+             "effects": [
+              {
+               "t": "extraDamage",
+               "on": "weapon",
+               "dice": "1W6",
+               "damage": [
+                "radiant",
+                "necrotic",
+                "psychic"
+               ],
+               "label": "Lebenstrinker",
+               "note": "einmal pro Zug bei einem Treffer mit der Paktwaffe; dazu einen Trefferwürfel + Kon heilen"
+              }
+             ],
              "text": "Voraussetzung: Ab 9. Hexenmeisterstufe, Anrufung Pakt der Klinge"
             },
             {
@@ -7721,6 +7852,7 @@
              "label": "Lektionen der Ältesten",
              "effects": [],
              "text": "Voraussetzung: Ab 2. Hexenmeisterstufe",
+             "repeatable": true,
              "choices": [
               {
                "id": "lessons-feat",
@@ -7737,31 +7869,101 @@
             {
              "id": "maske-der-vielen-gesichter",
              "label": "Maske der vielen Gesichter",
-             "effects": [],
+             "effects": [
+              {
+               "t": "spell",
+               "spell": "srd-5.2.1:spells:disguise-self",
+               "mode": "prepared"
+              },
+              {
+               "t": "spellCast",
+               "spell": "srd-5.2.1:spells:disguise-self"
+              }
+             ],
              "text": "Voraussetzung: Ab 2. Hexenmeisterstufe"
             },
             {
              "id": "meister-der-myriaden-formen",
              "label": "Meister der myriaden Formen",
-             "effects": [],
+             "effects": [
+              {
+               "t": "spell",
+               "spell": "srd-5.2.1:spells:alter-self",
+               "mode": "prepared"
+              },
+              {
+               "t": "spellCast",
+               "spell": "srd-5.2.1:spells:alter-self"
+              }
+             ],
              "text": "Voraussetzung: Ab 5. Hexenmeisterstufe"
             },
             {
              "id": "mit-den-schatten-verschmelzen",
              "label": "Mit den Schatten verschmelzen",
-             "effects": [],
+             "effects": [
+              {
+               "t": "spell",
+               "spell": "srd-5.2.1:spells:invisibility",
+               "mode": "prepared"
+              },
+              {
+               "t": "spellCast",
+               "spell": "srd-5.2.1:spells:invisibility",
+               "note": "nur auf dich, in dämmrigem Licht oder Dunkelheit"
+              }
+             ],
              "text": "Voraussetzung: Ab 5. Hexenmeisterstufe"
             },
             {
              "id": "neblige-visionen",
              "label": "Neblige Visionen",
-             "effects": [],
+             "effects": [
+              {
+               "t": "spell",
+               "spell": "srd-5.2.1:spells:silent-image",
+               "mode": "prepared"
+              },
+              {
+               "t": "spellCast",
+               "spell": "srd-5.2.1:spells:silent-image"
+              }
+             ],
              "text": "Voraussetzung: Ab 2. Hexenmeisterstufe"
             },
             {
              "id": "pakt-des-buches",
              "label": "Pakt des Buches",
-             "effects": []
+             "effects": [],
+             "choices": [
+              {
+               "id": "tome-cantrips",
+               "label": "Zaubertricks im Buch",
+               "count": 3,
+               "from": {
+                "from": "spells",
+                "anyClass": true,
+                "minLevel": 0,
+                "maxLevel": 0,
+                "mode": "known",
+                "ability": "cha"
+               }
+              },
+              {
+               "id": "tome-rituals",
+               "label": "Rituale im Buch (1. Grad)",
+               "count": 2,
+               "from": {
+                "from": "spells",
+                "anyClass": true,
+                "ritual": true,
+                "minLevel": 1,
+                "maxLevel": 1,
+                "mode": "prepared",
+                "ability": "cha"
+               }
+              }
+             ]
             },
             {
              "id": "pakt-der-kette",
@@ -7773,26 +7975,86 @@
                "mode": "known"
               },
               {
-               "t": "note",
-               "text": "Vertrauten finden ohne Zauberplatz als Magie-Aktion."
+               "t": "spellCast",
+               "spell": "srd-5.2.1:spells:find-familiar",
+               "note": "als Aktion"
               }
              ]
             },
             {
              "id": "pakt-der-klinge",
              "label": "Pakt der Klinge",
-             "effects": []
+             "effects": [
+              {
+               "t": "attackStyle",
+               "weapons": "choice",
+               "choice": "pact-weapon",
+               "abilities": [
+                "cha"
+               ]
+              },
+              {
+               "t": "note",
+               "text": "Schaden der Paktwaffe auf Wunsch gleißend, nekrotisch oder psychisch."
+              }
+             ],
+             "choices": [
+              {
+               "id": "pact-weapon",
+               "label": "Paktwaffe",
+               "count": 1,
+               "from": {
+                "from": "weapons",
+                "melee": true
+               }
+              }
+             ]
             },
             {
              "id": "qualvoller-strahl",
              "label": "Qualvoller Strahl",
-             "effects": [],
-             "text": "Voraussetzung: Ab 2. Hexenmeisterstufe, ein Hexenmeisterzaubertrick, der Schaden bewirkt"
+             "effects": [
+              {
+               "t": "spellBonus",
+               "to": "damage",
+               "amount": {
+                "ability": "cha"
+               },
+               "choice": "agonizing"
+              }
+             ],
+             "text": "Voraussetzung: Ab 2. Hexenmeisterstufe, ein Hexenmeisterzaubertrick, der Schaden bewirkt",
+             "repeatable": true,
+             "choices": [
+              {
+               "id": "agonizing",
+               "label": "Zaubertrick",
+               "count": 1,
+               "from": {
+                "from": "spells",
+                "minLevel": 0,
+                "maxLevel": 0,
+                "mode": "known",
+                "owned": true
+               }
+              }
+             ]
             },
             {
              "id": "schattenruestung",
              "label": "Schattenrüstung",
-             "effects": []
+             "effects": [
+              {
+               "t": "spell",
+               "spell": "srd-5.2.1:spells:mage-armor",
+               "mode": "prepared"
+              },
+              {
+               "t": "spellCast",
+               "spell": "srd-5.2.1:spells:mage-armor",
+               "note": "nur auf dich"
+              }
+             ]
             },
             {
              "id": "schauerliches-niederstrecken",
@@ -7833,31 +8095,63 @@
              "id": "unheimlicher-speer",
              "label": "Unheimlicher Speer",
              "effects": [],
-             "text": "Voraussetzung: Ab 2. Hexenmeisterstufe, ein Hexenmeisterzaubertrick, der Schaden bewirkt"
+             "text": "Voraussetzung: Ab 2. Hexenmeisterstufe, ein Hexenmeisterzaubertrick, der Schaden bewirkt",
+             "repeatable": true
             },
             {
              "id": "unholdische-vitalitaet",
              "label": "Unholdische Vitalität",
-             "effects": [],
+             "effects": [
+              {
+               "t": "spell",
+               "spell": "srd-5.2.1:spells:false-life",
+               "mode": "prepared"
+              },
+              {
+               "t": "spellCast",
+               "spell": "srd-5.2.1:spells:false-life",
+               "note": "nur auf dich, höchstes Würfelergebnis"
+              }
+             ],
              "text": "Voraussetzung: Ab 2. Hexenmeisterstufe"
             },
             {
              "id": "verschlingende-klinge",
              "label": "Verschlingende Klinge",
-             "effects": [],
+             "effects": [
+              {
+               "t": "extraAttack",
+               "count": 3
+              },
+              {
+               "t": "note",
+               "text": "Drei Angriffe nur mit der Paktwaffe."
+              }
+             ],
              "text": "Voraussetzung: Ab 12. Hexenmeisterstufe, Anrufung Dürstende Klinge"
             },
             {
              "id": "visionen-von-fernen-gefilden",
              "label": "Visionen von fernen Gefilden",
-             "effects": [],
+             "effects": [
+              {
+               "t": "spell",
+               "spell": "srd-5.2.1:spells:arcane-eye",
+               "mode": "prepared"
+              },
+              {
+               "t": "spellCast",
+               "spell": "srd-5.2.1:spells:arcane-eye"
+              }
+             ],
              "text": "Voraussetzung: Ab 9. Hexenmeisterstufe"
             },
             {
              "id": "zurueckdraengender-strahl",
              "label": "Zurückdrängender Strahl",
              "effects": [],
-             "text": "Voraussetzung: Ab 2. Hexenmeisterstufe, ein Hexenmeisterzaubertrick, der Schaden über einen Angriffswurf bewirkt"
+             "text": "Voraussetzung: Ab 2. Hexenmeisterstufe, ein Hexenmeisterzaubertrick, der Schaden über einen Angriffswurf bewirkt",
+             "repeatable": true
             }
            ]
           }
@@ -10359,7 +10653,12 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "critRange",
+            "from": 19
+           }
+          ],
           "levels": [
            3
           ]
@@ -10457,7 +10756,12 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "critRange",
+            "from": 18
+           }
+          ],
           "levels": [
            15
           ]
@@ -11570,14 +11874,59 @@
           "ability": "spell"
          },
          {
-          "t": "optionAction",
-          "name": "Göttlicher Funke",
+          "t": "healFrom",
+          "dice": "1W8",
+          "bonus": [
+           {
+            "ability": "wis"
+           }
+          ],
+          "uses": "channel-divinity",
           "activation": "action",
-          "cost": {
-           "uses": "channel-divinity",
-           "n": 1
-          },
-          "text": "1W8 + Wei heilen oder als Schaden (ab Stufe 7, 13, 18 ein W8 mehr)"
+          "label": "Göttlicher Funke"
+         },
+         {
+          "t": "healFrom",
+          "dice": "2W8",
+          "bonus": [
+           {
+            "ability": "wis"
+           }
+          ],
+          "uses": "channel-divinity",
+          "activation": "action",
+          "label": "Göttlicher Funke",
+          "level": 7
+         },
+         {
+          "t": "healFrom",
+          "dice": "3W8",
+          "bonus": [
+           {
+            "ability": "wis"
+           }
+          ],
+          "uses": "channel-divinity",
+          "activation": "action",
+          "label": "Göttlicher Funke",
+          "level": 13
+         },
+         {
+          "t": "healFrom",
+          "dice": "4W8",
+          "bonus": [
+           {
+            "ability": "wis"
+           }
+          ],
+          "uses": "channel-divinity",
+          "activation": "action",
+          "label": "Göttlicher Funke",
+          "level": 18
+         },
+         {
+          "t": "note",
+          "text": "Göttlicher Funke: derselbe Wurf geht auch als gleißender oder nekrotischer Schaden (Konstitutionsrettungswurf, Erfolg halbiert)."
          },
          {
           "t": "optionAction",
@@ -11804,8 +12153,27 @@
              "label": "Göttlicher Schlag",
              "effects": [
               {
-               "t": "note",
-               "text": "Einmal je Zug +1W8 gleißend oder nekrotisch bei einem Waffentreffer (ab Stufe 14: 2W8)."
+               "t": "extraDamage",
+               "on": "weapon",
+               "dice": "1W8",
+               "damage": [
+                "radiant",
+                "necrotic"
+               ],
+               "label": "Göttlicher Schlag",
+               "note": "einmal in jedem deiner Züge bei einem Waffentreffer"
+              },
+              {
+               "t": "extraDamage",
+               "on": "weapon",
+               "dice": "2W8",
+               "damage": [
+                "radiant",
+                "necrotic"
+               ],
+               "label": "Göttlicher Schlag",
+               "note": "einmal in jedem deiner Züge bei einem Waffentreffer",
+               "level": 14
               }
              ]
             },
@@ -11814,8 +12182,18 @@
              "label": "Verstärkte Zaubertricks",
              "effects": [
               {
+               "t": "spellBonus",
+               "to": "damage",
+               "amount": {
+                "ability": "wis"
+               },
+               "cantrips": true,
+               "classOnly": true
+              },
+              {
                "t": "note",
-               "text": "Weisheitsmodifikator auf den Schaden von Klerikerzaubertricks."
+               "text": "Bei Schaden mit einem Klerikerzaubertrick: dir oder einer Kreatur innerhalb von 18 m temporäre TP in Höhe des doppelten Wei-Mod.",
+               "level": 14
               }
              ]
             }
@@ -12247,7 +12625,14 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "spellBonus",
+            "to": "heal",
+            "amount": 2,
+            "perGrade": true
+           }
+          ],
           "levels": [
            3
           ]
@@ -12285,7 +12670,8 @@
              }
             ],
             "uses": "channel-divinity",
-            "activation": "action"
+            "activation": "action",
+            "half": true
            },
            {
             "t": "note",
@@ -12349,7 +12735,17 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "spellBonus",
+            "to": "heal",
+            "max": true
+           },
+           {
+            "t": "note",
+            "text": "Gilt auch für Göttliche Macht fokussieren."
+           }
+          ],
           "levels": [
            17
           ]
@@ -13720,8 +14116,42 @@
       {
        "rule": {
         "variant": "feature",
-        "choices": [],
-        "effects": [],
+        "choices": [
+         {
+          "id": "mastery-1",
+          "label": "Gemeisterter Zauber (1. Grad)",
+          "count": 1,
+          "from": {
+           "from": "spells",
+           "minLevel": 1,
+           "maxLevel": 1,
+           "mode": "prepared",
+           "always": true
+          }
+         },
+         {
+          "id": "mastery-2",
+          "label": "Gemeisterter Zauber (2. Grad)",
+          "count": 1,
+          "from": {
+           "from": "spells",
+           "minLevel": 2,
+           "maxLevel": 2,
+           "mode": "prepared",
+           "always": true
+          }
+         }
+        ],
+        "effects": [
+         {
+          "t": "spellCast",
+          "choice": "mastery-1"
+         },
+         {
+          "t": "spellCast",
+          "choice": "mastery-2"
+         }
+        ],
         "levels": [
          18
         ]
@@ -13799,7 +14229,8 @@
            "minLevel": 3,
            "maxLevel": 3,
            "mode": "prepared",
-           "uses": "signature-1"
+           "uses": "signature-1",
+           "always": true
           }
          },
          {
@@ -13811,7 +14242,8 @@
            "minLevel": 3,
            "maxLevel": 3,
            "mode": "prepared",
-           "uses": "signature-2"
+           "uses": "signature-2",
+           "always": true
           }
          }
         ],
@@ -14015,7 +14447,17 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "spellBonus",
+            "to": "damage",
+            "amount": {
+             "ability": "int"
+            },
+            "school": "Hervorrufungsmagie",
+            "classOnly": true
+           }
+          ],
           "levels": [
            10
           ]
@@ -14932,6 +15374,23 @@
           "t": "columnValue",
           "column": "martial-arts",
           "label": "Kampfkunst-Würfel"
+         },
+         {
+          "t": "attackStyle",
+          "weapons": "monk",
+          "unarmed": true,
+          "abilities": [
+           "dex"
+          ],
+          "column": "martial-arts",
+          "unarmored": true
+         },
+         {
+          "t": "optionAction",
+          "name": "Waffenloser Bonusangriff",
+          "activation": "bonus",
+          "text": "ohne Rüstung und Schild",
+          "unarmed": true
          }
         ],
         "levels": [
@@ -15127,42 +15586,33 @@
         "choices": [],
         "effects": [
          {
-          "t": "speed",
-          "mode": "walk",
+          "t": "speedUnarmored",
           "meters": 3,
-          "op": "add"
+          "armor": "none"
          },
          {
-          "t": "speed",
-          "mode": "walk",
+          "t": "speedUnarmored",
           "meters": 1.5,
-          "op": "add",
+          "armor": "none",
           "level": 6
          },
          {
-          "t": "speed",
-          "mode": "walk",
+          "t": "speedUnarmored",
           "meters": 1.5,
-          "op": "add",
+          "armor": "none",
           "level": 10
          },
          {
-          "t": "speed",
-          "mode": "walk",
+          "t": "speedUnarmored",
           "meters": 1.5,
-          "op": "add",
+          "armor": "none",
           "level": 14
          },
          {
-          "t": "speed",
-          "mode": "walk",
+          "t": "speedUnarmored",
           "meters": 1.5,
-          "op": "add",
+          "armor": "none",
           "level": 18
-         },
-         {
-          "t": "note",
-          "text": "Gilt nur ohne Rüstung und Schild."
          }
         ],
         "levels": [
@@ -15265,6 +15715,10 @@
          {
           "t": "action",
           "activation": "reaction"
+         },
+         {
+          "t": "note",
+          "text": "Schaden um 1W10 + Ges + Mönchsstufe verringern. Auf 0 gesenkt: für 1 Fokuspunkt zurückwerfen, zwei Kampfkunst-Würfel + Ges."
          }
         ],
         "levels": [
@@ -15872,12 +16326,14 @@
         "choices": [],
         "effects": [
          {
-          "t": "action",
-          "activation": "other"
-         },
-         {
-          "t": "note",
-          "text": "Kostet 3 Fokuspunkte – selbst abziehen."
+          "t": "optionAction",
+          "name": "Überlegene Verteidigung",
+          "activation": "other",
+          "cost": {
+           "uses": "focus",
+           "n": 3
+          },
+          "text": "resistent gegen alles außer Energieschaden"
          }
         ],
         "levels": [
@@ -16137,14 +16593,16 @@
             "rest": "long"
            },
            {
-            "t": "action",
-            "activation": "bonus",
-            "uses": "wholeness-of-body"
-           },
-           {
-            "t": "columnValue",
+            "t": "healFrom",
             "column": "martial-arts",
-            "label": "Kampfkunst-Würfel"
+            "bonus": [
+             {
+              "ability": "wis"
+             }
+            ],
+            "min": 1,
+            "uses": "wholeness-of-body",
+            "activation": "bonus"
            }
           ],
           "levels": [
@@ -16223,12 +16681,28 @@
           "choices": [],
           "effects": [
            {
-            "t": "action",
-            "activation": "other"
+            "t": "optionAction",
+            "name": "Vibrierende Handfläche",
+            "activation": "other",
+            "cost": {
+             "uses": "focus",
+             "n": 4
+            },
+            "text": "nach einem waffenlosen Treffer"
            },
            {
-            "t": "note",
-            "text": "Kostet 4 Fokuspunkte – selbst abziehen."
+            "t": "saveDc",
+            "ability": "wis",
+            "save": "con"
+           },
+           {
+            "t": "extraDamage",
+            "on": "feature",
+            "dice": "10W12",
+            "damage": [
+             "force"
+            ],
+            "note": "wenn du die Vibrationen beendest; bei Erfolg halber Schaden"
            }
           ],
           "levels": [
@@ -17645,7 +18119,16 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "extraDamage",
+          "on": "meleeUnarmed",
+          "dice": "1W8",
+          "damage": [
+           "radiant"
+          ]
+         }
+        ],
         "levels": [
          11
         ]
@@ -17959,6 +18442,10 @@
             "t": "action",
             "activation": "other",
             "uses": "channel-divinity"
+           },
+           {
+            "t": "note",
+            "text": "Zehn Minuten: Angriffswürfe mit der Waffe + Cha (mindestens +1), Schaden auf Wunsch gleißend."
            }
           ],
           "levels": [
@@ -18928,6 +19415,12 @@
           "t": "columnValue",
           "column": "sneak-attack",
           "label": "Schaden"
+         },
+         {
+          "t": "extraDamage",
+          "on": "weapon",
+          "column": "sneak-attack",
+          "note": "einmal pro Zug mit Finesse- oder Fernkampfwaffe, bei Vorteil oder mit Verbündetem am Ziel"
          }
         ],
         "levels": [
@@ -19917,8 +20410,12 @@
           "choices": [],
           "effects": [
            {
+            "t": "attunement",
+            "max": 4
+           },
+           {
             "t": "note",
-            "text": "Einstimmung auf bis zu vier Gegenstände."
+            "text": "Kostet eine Eigenschaft Ladungen: bei einer 6 auf 1W6 kostet sie keine."
            }
           ],
           "levels": [
@@ -21092,10 +21589,9 @@
         "choices": [],
         "effects": [
          {
-          "t": "speed",
-          "mode": "walk",
+          "t": "speedUnarmored",
           "meters": 3,
-          "op": "add"
+          "armor": "light"
          },
          {
           "t": "speedEqual",
@@ -21106,10 +21602,6 @@
           "t": "speedEqual",
           "mode": "swim",
           "factor": 1
-         },
-         {
-          "t": "note",
-          "text": "Gilt nicht in schwerer Rüstung."
          }
         ],
         "levels": [
@@ -21630,7 +22122,15 @@
               {
                "id": "kolossschlaechter",
                "label": "Kolossschlächter",
-               "effects": []
+               "effects": [
+                {
+                 "t": "extraDamage",
+                 "on": "weapon",
+                 "dice": "1W8",
+                 "label": "Kolossschlächter",
+                 "note": "einmal pro Zug, wenn das Ziel schon verletzt ist"
+                }
+               ]
               }
              ]
             }
@@ -22799,6 +23299,13 @@
           "t": "action",
           "activation": "bonus",
           "uses": "innate-sorcery"
+         },
+         {
+          "t": "spellBonus",
+          "to": "dc",
+          "amount": 1,
+          "classOnly": true,
+          "note": "solange Intuitive Zauberei wirkt; dazu Vorteil auf Zauberangriffe"
          }
         ],
         "levels": [
@@ -24065,6 +24572,16 @@
                  "damage": [
                   "acid"
                  ]
+                },
+                {
+                 "t": "spellBonus",
+                 "to": "damage",
+                 "amount": {
+                  "ability": "cha"
+                 },
+                 "damage": [
+                  "acid"
+                 ]
                 }
                ]
               },
@@ -24074,6 +24591,16 @@
                "effects": [
                 {
                  "t": "resist",
+                 "damage": [
+                  "cold"
+                 ]
+                },
+                {
+                 "t": "spellBonus",
+                 "to": "damage",
+                 "amount": {
+                  "ability": "cha"
+                 },
                  "damage": [
                   "cold"
                  ]
@@ -24089,6 +24616,16 @@
                  "damage": [
                   "fire"
                  ]
+                },
+                {
+                 "t": "spellBonus",
+                 "to": "damage",
+                 "amount": {
+                  "ability": "cha"
+                 },
+                 "damage": [
+                  "fire"
+                 ]
                 }
                ]
               },
@@ -24098,6 +24635,16 @@
                "effects": [
                 {
                  "t": "resist",
+                 "damage": [
+                  "lightning"
+                 ]
+                },
+                {
+                 "t": "spellBonus",
+                 "to": "damage",
+                 "amount": {
+                  "ability": "cha"
+                 },
                  "damage": [
                   "lightning"
                  ]
@@ -24113,6 +24660,16 @@
                  "damage": [
                   "poison"
                  ]
+                },
+                {
+                 "t": "spellBonus",
+                 "to": "damage",
+                 "amount": {
+                  "ability": "cha"
+                 },
+                 "damage": [
+                  "poison"
+                 ]
                 }
                ]
               }
@@ -24120,12 +24677,7 @@
             }
            }
           ],
-          "effects": [
-           {
-            "t": "note",
-            "text": "Charismamodifikator auf einen Schadenswurf von Zaubern dieser Art."
-           }
-          ],
+          "effects": [],
           "levels": [
            6
           ]

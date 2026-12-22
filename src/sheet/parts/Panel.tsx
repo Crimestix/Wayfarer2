@@ -9,12 +9,14 @@ import './Panel.css';
 import { X } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackClose } from '../backClose';
 import type { PanelProps } from './types';
 
 export function Panel({ title, sub, onClose, children }: { title: string; sub?: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  useBackClose(onClose);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeRef.current();

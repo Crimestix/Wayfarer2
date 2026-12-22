@@ -189,7 +189,7 @@ describe('Würfel aus einer Spalte und Trefferwürfel', () => {
 
 describe('Text, Formular, Wiederbeleben, Freigabepaket', () => {
   it('Text und Formular', () => {
-    expect(effectText({ t: 'tempHp', dice: '1W8', bonus: [{ ability: 'wis' }], min: 1, uses: 'tireless', activation: 'action' })).toBe('Temporäre TP: 1W8 + Wei-Mod (mindestens 1, Aktion, Nutzung tireless)');
+    expect(effectText({ t: 'tempHp', dice: '1W8', bonus: [{ ability: 'wis' }], min: 1, uses: 'tireless', activation: 'action' })).toBe('Temporäre TP: 1W8 + Wei-Mod (mindestens 1, Aktion, Nutzung Tireless)');
     expect(effectText({ t: 'healFrom', bonus: [{ classLevel: 5 }], uses: 'channel-divinity' })).toBe('Heilt: 5 × Klassenstufe (Nutzung Göttliche Macht fokussieren)');
     expect(effectText({ t: 'healFrom', hitDie: true, label: 'Zähe Erholung' })).toBe('Trefferwürfel ausgeben (Zähe Erholung): Trefferwürfel');
     expect(emptyEffect('tempHp')).toEqual({ t: 'tempHp', dice: '1W8', bonus: [{ classLevel: 1 }], activation: 'action' });

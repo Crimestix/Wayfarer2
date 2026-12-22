@@ -1,24 +1,24 @@
 /**
- * Reiter Inventar (Vorbild): getragenes Gewicht und Traglast, Münzen, Suche, Filter Alle/Ausrüstung/Behälter/
- * Einstimmung/Sonstiges, Tabelle Aktiv · Name+Art · Gewicht · Menge · Kosten · Hinweise, Behälter mit eigener Liste,
+ * Reiter Inventar (Vorbild): getragenes Gewicht und Traglast, Münzen, ein Feld „Suchen oder dazulegen“,
+ * Filter Alle/Am Körper/Behälter/Einstimmung/Eigenes, Tabelle Aktiv · Name+Art · Gewicht · Menge · Kosten · Hinweise, Behälter mit eigener Liste,
  * Einstimmung (höchstens 3, darüber nur ein Hinweis). Antippen des Namens öffnet das Gegenstandsfenster mit allen
  * Feldern. Gerechnet wird in domain/sheetPlay (play.inventory); hier wird nur gezeigt und gemeldet.
  */
 import './Inventory.css';
-import { X } from 'lucide-react';
-import { useState } from 'react';
-import { itemChanges } from '../../domain/sheet';
-import { ATTUNE_MAX, formatKg, itemPlayChanges, type InventoryRow } from '../../domain/sheetPlay';
-import { AddItem, Coins, Qty } from '../Inventory';
+import { useMemo, useState } from 'react';
+import { countable, itemSuggestions, ownItemMatches, submitItemChanges } from '../../domain/itemSuggest';
+import { addItemChanges, itemChanges, type CharChanges } from '../../domain/sheet';
+import { formatKg, itemPlayChanges, type InventoryRow } from '../../domain/sheetPlay';
+import { Coins, ItemHits, ItemSearch, Qty } from '../Inventory';
 import type { PartProps, SheetCtx } from '../parts/types';
 
 type InvFilter = 'all' | 'equipment' | 'containers' | 'attunement' | 'other';
 const FILTERS: readonly { key: InvFilter; label: string }[] = [
   { key: 'all', label: 'Alle' },
-  { key: 'equipment', label: 'Ausrüstung' },
+  { key: 'equipment', label: 'Am Körper' },
   { key: 'containers', label: 'Behälter' },
   { key: 'attunement', label: 'Einstimmung' },
-  { key: 'other', label: 'Sonstiges' },
+  { key: 'other', label: 'Eigenes' },
 ];
 
 /** Was ein Filter zeigt: Ausrüstung = am Körper, Behälter = Behälter und ihr Inhalt, Sonstiges = ohne Seite im Regelwerk. */
@@ -37,8 +37,6 @@ const inFilter = (r: InventoryRow, f: InvFilter): boolean => {
   }
 };
 
-const matches = (r: InventoryRow, q: string): boolean => q === '' || `${r.item.name} ${r.kindLabel} ${r.item.note}`.toLocaleLowerCase('de').includes(q);
-
 const weightText = (r: InventoryRow): string => (r.weight === null && r.totalWeight === 0 ? '–' : formatKg(r.totalWeight));
 
 export function InventoryTab({ s }: PartProps) {
@@ -46,9 +44,15 @@ export function InventoryTab({ s }: PartProps) {
   const inv = play.inventory;
   const [filter, setFilter] = useState<InvFilter>('all');
   const [query, setQuery] = useState('');
-  const q = query.trim().toLocaleLowerCase('de');
+  const q = query.trim();
   const byId = new Map(inv.rows.map((r) => [r.item.id, r]));
-  const shown = inv.rows.filter((r) => inFilter(r, filter) && matches(r, q));
+  const shown = inv.rows.filter((r) => (q ? ownItemMatches(r, q) : inFilter(r, filter)));
+  const hits = useMemo(() => (readOnly ? [] : itemSuggestions(s.rules, q)), [readOnly, s.rules, q]);
+  const add = (c: CharChanges) => {
+    if (!Object.keys(c).length) return;
+    s.commit(c);
+    setQuery('');
+  };
   // Gruppen: am Körper, dann je Behälter mit Inhalt seine eigene Liste. Bei Suche und bei Einstimmung/Sonstiges flach.
   const flat = q !== '' || filter === 'attunement' || filter === 'other';
   const groups: { key: string; title: string; sub: string; rows: InventoryRow[] }[] = [];
@@ -58,8 +62,8 @@ export function InventoryTab({ s }: PartProps) {
     for (const c of inv.rows) {
       const kids = shown.filter((r) => r.container === c.item.id);
       if (!kids.length && !(filter === 'containers' && c.isContainer)) continue;
-      const where = c.container ? byId.get(c.container)?.item.name : null;
-      groups.push({ key: c.item.id, title: c.item.name || 'Behälter', sub: [where ? `in ${where}` : '', `gesamt ${formatKg(c.totalWeight)}`].join(where ? ' · ' : ''), rows: kids });
+      const where = c.container ? byId.get(c.container)?.name : null;
+      groups.push({ key: c.item.id, title: c.name || 'Behälter', sub: [where ? `in ${where}` : '', c.fixedWeight ? `wiegt immer ${formatKg(c.totalWeight)}` : `gesamt ${formatKg(c.totalWeight)}`].join(where ? ' · ' : ''), rows: kids });
     }
   }
   const pct = inv.capacity ? Math.min(100, Math.round((inv.carried / inv.capacity) * 100)) : 0;
@@ -67,47 +71,46 @@ export function InventoryTab({ s }: PartProps) {
 
   return (
     <div className="cs-inv">
-      <div className="cs-inv-load">
-        <div className="cs-inv-load-line">
-          <span>
-            Getragen <strong>{formatKg(inv.carried)}</strong>
-          </span>
-          {inv.capacity !== null && <span className="cs-muted">Traglast {formatKg(inv.capacity)}</span>}
-        </div>
-        {inv.capacity !== null && (
-          <div className={`cs-inv-bar${over ? ' cs-inv-over' : ''}`} role="meter" aria-label="Getragenes Gewicht" aria-valuemin={0} aria-valuemax={inv.capacity} aria-valuenow={inv.carried}>
-            <span style={{ width: `${pct}%` }} />
+      <ItemSearch query={query} onQuery={setQuery} readOnly={readOnly} onEnter={() => !readOnly && q && shown.length === 0 && add(submitItemChanges(hits, q, s.newId()))} />
+      {!q && (
+        <>
+          <div className="cs-inv-load">
+            <div className="cs-inv-load-line">
+              <span>
+                Getragen <strong>{formatKg(inv.carried)}</strong>
+              </span>
+              {inv.capacity !== null && <span className="cs-muted">Traglast {formatKg(inv.capacity)}</span>}
+            </div>
+            {inv.capacity !== null && (
+              <div className={`cs-inv-bar${over ? ' cs-inv-over' : ''}`} role="meter" aria-label="Getragenes Gewicht" aria-valuemin={0} aria-valuemax={inv.capacity} aria-valuenow={inv.carried}>
+                <span style={{ width: `${pct}%` }} />
+              </div>
+            )}
           </div>
-        )}
-      </div>
 
-      <Coins coins={m.coins} readOnly={readOnly} onChange={s.commit} />
-
-      <div className="cs-inv-tools">
-        <label className="cs-inv-search">
-          <input className="cs-field" type="search" value={query} placeholder="Im Inventar suchen" aria-label="Im Inventar suchen" autoComplete="off" onChange={(e) => setQuery(e.target.value)} />
-          {query && (
-            <button type="button" className="cs-icon" aria-label="Suche leeren" onClick={() => setQuery('')}>
-              <X size={15} aria-hidden />
+          <Coins coins={m.coins} readOnly={readOnly} onChange={s.commit} />
+          {!readOnly && (
+            <button type="button" className="cs-btn cs-inv-coin-open" onClick={() => s.open({ kind: 'coins' })}>
+              Einnehmen oder ausgeben
             </button>
           )}
-        </label>
-        <div className="cs-seg cs-inv-filters" role="group" aria-label="Filter">
-          {FILTERS.map((f) => (
-            <button key={f.key} type="button" className={`cs-seg-btn${filter === f.key ? ' cs-on' : ''}`} aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>
-              {f.label}
-            </button>
-          ))}
-        </div>
-      </div>
+          <div className="cs-seg cs-inv-filters" role="group" aria-label="Filter">
+            {FILTERS.map((f) => (
+              <button key={f.key} type="button" className={`cs-seg-btn${filter === f.key ? ' cs-on' : ''}`} aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>
+                {f.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
 
-      {filter === 'attunement' && (
-        <p className={`cs-inv-attune${inv.attuned > ATTUNE_MAX ? ' cs-inv-over' : ''}`}>
-          Eingestimmt: {inv.attuned} / {ATTUNE_MAX}
+      {!q && filter === 'attunement' && (
+        <p className={`cs-inv-attune${inv.attuned > inv.attuneMax ? ' cs-inv-over' : ''}`}>
+          Eingestimmt: {inv.attuned} / {inv.attuneMax}
         </p>
       )}
 
-      {inv.rows.length === 0 ? (
+      {q && !readOnly && shown.length === 0 ? null : inv.rows.length === 0 ? (
         <p className="cs-muted cs-empty">Noch nichts im Gepäck.</p>
       ) : shown.length === 0 && !(filter === 'containers' && groups.length) ? (
         <p className="cs-muted cs-empty">Nichts gefunden.</p>
@@ -123,13 +126,13 @@ export function InventoryTab({ s }: PartProps) {
             {g.rows.length === 0 ? (
               <p className="cs-muted cs-empty">{g.key === 'body' ? 'Nichts am Körper.' : 'Leer.'}</p>
             ) : (
-              <InvTable s={s} rows={g.rows} containerName={(id) => byId.get(id)?.item.name ?? ''} showWhere={flat} />
+              <InvTable s={s} rows={g.rows} containerName={(id) => byId.get(id)?.name ?? ''} showWhere={flat} />
             )}
           </section>
         ))
       )}
 
-      {!readOnly && <AddItem rules={s.rules} newId={s.newId} onChange={s.commit} />}
+      {q && !readOnly && <ItemHits hits={hits} query={q} onAdd={(h) => add(h.add(s.newId()))} onOwn={() => add(addItemChanges(s.newId(), q))} />}
 
       {inv.hints.length > 0 && (
         <ul className="cs-inv-hints" aria-label="Hinweise zum Inventar">
@@ -175,7 +178,7 @@ function InvRow({ s, r, where }: { s: SheetCtx; r: InventoryRow; where: string }
   const props = r.page ? s.rules?.page(r.page)?.item?.weapon?.properties ?? '' : '';
   // Was der Gegenstand bewirkt („RK +1 · Rettungswürfe +1“) und warum er gerade nicht wirkt – gerechnet in domain/sheetPlay.
   const fx = r.effect;
-  const effectNote = fx ? [fx.summary ? (fx.active ? fx.summary : `${fx.summary} (wirkt nicht)`) : '', fx.hint ?? ''].filter(Boolean).join(' · ') : '';
+  const effectNote = fx ? [fx.summary ? (fx.double ? `${fx.summary} (gilt nicht doppelt)` : fx.active ? fx.summary : `${fx.summary} (wirkt nicht)`) : '', fx.hint ?? ''].filter(Boolean).join(' · ') : '';
   const note = [effectNote, item.note.trim(), props].filter(Boolean).join(' · ');
   const attunable = r.needsAttunement || item.attuned;
   const sub = [r.kindLabel || (r.page ? '' : 'Eigener Gegenstand'), r.armorText, where ? `in ${where}` : ''].filter(Boolean).join(' · ');
@@ -186,7 +189,7 @@ function InvRow({ s, r, where }: { s: SheetCtx; r: InventoryRow; where: string }
           type="button"
           className={`cs-check${item.equipped ? ' cs-on' : ''}`}
           aria-pressed={item.equipped}
-          aria-label={`${item.name}: angelegt`}
+          aria-label={`${r.name}: angelegt`}
           title={item.equipped ? 'angelegt' : 'nicht angelegt'}
           disabled={s.readOnly}
           onClick={() => s.commit(itemChanges(item.id, { equipped: !item.equipped }))}
@@ -194,7 +197,7 @@ function InvRow({ s, r, where }: { s: SheetCtx; r: InventoryRow; where: string }
       </span>
       <span role="cell" className="cs-inv-c-name">
         <button type="button" className="cs-link cs-inv-name" onClick={() => s.open({ kind: 'item', id: item.id })}>
-          {item.name || 'Ohne Namen'}
+          {r.name || 'Ohne Namen'}
         </button>
         <span className="cs-inv-sub">
           {sub}
@@ -211,12 +214,12 @@ function InvRow({ s, r, where }: { s: SheetCtx; r: InventoryRow; where: string }
             </button>
           )}
         </span>
-        {(note || r.cost) && <span className="cs-inv-sub cs-inv-note-narrow">{[r.cost, note].filter(Boolean).join(' · ')}</span>}
+        {(note || r.cost || r.totalWeight > 0) && <span className="cs-inv-sub cs-inv-note-narrow">{[weightText(r) === '–' ? '' : weightText(r), r.cost, note].filter(Boolean).join(' · ')}</span>}
       </span>
       <span role="cell" className="cs-inv-c-wt">
         {weightText(r)}
       </span>
-      <span role="cell" className="cs-inv-c-qty">
+      <span role="cell" className={`cs-inv-c-qty${countable(r, s.rules) ? '' : ' cs-inv-single'}`}>
         <Qty id={item.id} qty={item.qty} readOnly={s.readOnly} onChange={s.commit} />
       </span>
       <span role="cell" className="cs-inv-c-cost">

@@ -6,24 +6,22 @@
 import './CombatBox.css';
 import { useState } from 'react';
 import { CONDITIONS } from '../../domain/sheetPlay';
-import { d20Expr, defenseGroups, ownDefensesChanges, ownDefensesText, rollLabel } from '../../domain/sheetTop';
+import { initiativeRollMode } from '../../domain/sheetRolls';
+import { d20Expr, defenseGroups, ownDefensesChanges, ownDefensesText } from '../../domain/sheetTop';
 import { SheetInput } from '../SheetInput';
-import { AdvMark, RuleNote, StatTile } from './common';
-import { rollAdvantage } from '../../domain/sheet';
+import { RuleNote, SignMark, StatTile } from './common';
 import type { PartProps } from './types';
 
 export function CombatBox({ s }: PartProps) {
   const { m, readOnly, play } = s;
   const { singles } = m;
   const d = m.derived;
-  const pen = play.conditions.d20Penalty;
-  const initRoll = rollAdvantage(m.initiativeAdv, play.conditions.active, 'initiative');
+  const initMode = initiativeRollMode(play, m.initiativeAdv);
   const [editOwn, setEditOwn] = useState(false);
   const active = play.conditions.active.map((k) => CONDITIONS.find((c) => c.key === k)?.label ?? k);
   if (play.conditions.exhaustion > 0) active.push(`Erschöpfung ${play.conditions.exhaustion}`);
   const own = ownDefensesText(s.entries);
   const groups = defenseGroups(play.defenses, d?.defenses ?? [], own);
-  const init = d20Expr(singles.initiative?.text, pen);
   const ac = singles.ac;
   return (
     <section className="cs-combat" aria-label="Kampfwerte">
@@ -34,8 +32,8 @@ export function CombatBox({ s }: PartProps) {
           readOnly={readOnly}
           onCommit={s.setValue}
           toRule={s.toRule}
-          mark={<AdvMark marks={m.initiativeAdv} />}
-          onRoll={init ? () => s.roll(rollLabel(`Initiative${initRoll.suffix}`, pen), init, initRoll.adv) : undefined}
+          mark={<SignMark mode={initMode} />}
+          onRoll={d20Expr(singles.initiative?.text) ? () => s.d20('Initiative', singles.initiative?.text, initMode) : undefined}
         />
         {ac && (
           <div className="cs-stat cs-ac" title={ac.hint}>

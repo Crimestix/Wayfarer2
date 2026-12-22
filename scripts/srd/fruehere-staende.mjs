@@ -5,6 +5,9 @@
 // genau so in einer Kampagne stehen. Schon gemerkte Stände bleiben; der zweite Lauf ändert nichts. Nur eigene Daten
 // (Kennungen, Wahlen, kurze Hinweise) – kein Buchtext.
 //
+// Magische Gegenstände: ihr Baustein steht nicht im Datenstand, src/domain/srdItems.ts liest ihn aus dem Text. Ändert sich
+// dieses Lesen, kommt eine Datei gegenstaende.json in den Ordner: { "<Kennung>": <früherer Baustein> }, nur geänderte.
+//
 // Aufruf: node scripts/srd/fruehere-staende.mjs <Ordner mit dem alten Datenstand>
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -61,6 +64,16 @@ for (const [key, now] of after) {
   if (list.some((x) => stable(x) === stable(parts))) continue;
   list.push(parts);
   added++;
+}
+const items = resolve(old, 'gegenstaende.json');
+if (existsSync(items)) {
+  for (const [key, rule] of Object.entries(JSON.parse(readFileSync(items, 'utf8')))) {
+    const parts = { effects: rule.effects ?? [], choices: rule.choices ?? [] };
+    const list = (known[key] ??= []);
+    if (list.some((x) => stable(x) === stable(parts))) continue;
+    list.push(parts);
+    added++;
+  }
 }
 const sorted = Object.fromEntries(Object.keys(known).sort().map((k) => [k, known[k]]));
 const text = `// Erzeugt von scripts/srd/fruehere-staende.mjs – nicht von Hand ändern.

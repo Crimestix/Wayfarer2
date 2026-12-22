@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { acceptPush } from './playerTable';
 import type { CharEntries, Entry, Json, Stamp } from './charDoc';
-import { hasOutbox, latestStamp, pushesOf, reupload, splitEntries, withAck, withLocal, withRefused, withRescued, withServer, type LocalChar } from './charOutbox';
+import { awaitsAck, completeUnknown, hasOutbox, latestStamp, mergeSaved, oversizePaths, probeOf, pushesOf, retryStuck, reupload, splitEntries, stuckPaths, withAck, withLocal, withRefused, withRescued, withServer, type LocalChar } from './charOutbox';
 import type { AckMessage, CharMessage } from './playerProtocol';
 
 const st = (at: number, by = 'dev1', n = 0): Stamp => ({ at, n, by });
@@ -97,6 +97,86 @@ describe('charOutbox', () => {
     const made = withRescued(undefined, 'char0002', item);
     expect(made).toMatchObject({ id: 'char0002', rev: 0, known: false });
     expect(made.outbox).toEqual(item.outbox);
+  });
+
+  it('zwei Reiter: keiner überschreibt die offene Änderung des anderen, Bestätigtes fällt überall weg', () => {
+    const base: LocalChar = { ...fresh({ name: en('X', 1) }), rev: 3, known: true, outbox: {} };
+    const a = withLocal(base, { 'v/wis': en(17, 10) });
+    const b = withLocal(base, { 'v/cha': en(16, 11) });
+    const saved = mergeSaved(mergeSaved(base, base, a), base, b);
+    expect(Object.keys(saved.outbox).sort()).toEqual(['v/cha', 'v/wis']);
+    expect(saved.e['v/wis']?.v).toBe(17);
+    // Reiter b bekommt seine Bestätigung: nur sein Eintrag geht.
+    const acked = mergeSaved(saved, b, withAck(b, { t: 'ack', char: b.id, rev: 4, acked: { 'v/cha': st(11) } }));
+    expect(Object.keys(acked.outbox)).toEqual(['v/wis']);
+    // Inzwischen neu Geändertes bleibt trotz älterer Bestätigung offen.
+    const newer = withLocal(saved, { 'v/cha': en(18, 20) });
+    expect(mergeSaved(newer, b, { ...b, outbox: {} }).outbox['v/cha']?.v).toBe(18);
+  });
+
+  it('rev 0 und die abgelehnte Stufe gelten auch für den gemeinsamen Stand', () => {
+    const c: LocalChar = { ...fresh(), rev: 7, known: true, e: { 'lvl/4': en('k', 20) }, outbox: { 'lvl/4': en('k', 20) } };
+    const r = withRefused(c, { t: 'refused', char: c.id, paths: ['lvl/4'], reason: 'level' });
+    expect(mergeSaved(c, c, r)).toMatchObject({ rev: 0, e: {}, outbox: {} });
+  });
+
+  it('fremd geworden: keine eigene mehr, die Kopie samt Ausgang bleibt', () => {
+    const c: LocalChar = { ...fresh({ name: en('X', 1) }), known: true };
+    const r = withRefused(c, { t: 'refused', char: c.id, paths: [], reason: 'owner' });
+    expect(r.owner).toBe('');
+    expect(r.e).toEqual(c.e);
+    expect(hasOutbox(r)).toBe(true);
+    expect(mergeSaved(c, c, r).owner).toBe('');
+  });
+
+  it('leere Änderung fragt beim Dienst nur nach: missing, owner oder nichts', () => {
+    const c: LocalChar = { ...fresh({ name: en('X', 1) }), known: true, outbox: {} };
+    const who = { role: 'player', id: 'spieler01' } as const;
+    expect(acceptPush(null, probeOf(c), who, 100).refused?.reason).toBe('missing');
+    expect(acceptPush({ id: c.id, owner: 'anderer1', rev: 2, e: c.e }, probeOf(c), who, 100).refused?.reason).toBe('owner');
+    expect(acceptPush({ id: c.id, owner: 'spieler01', rev: 2, e: c.e }, probeOf(c), who, 100)).toMatchObject({ write: false });
+  });
+
+  it('zu groß: gemerkt als „nur auf diesem Gerät“, bis der Text geändert wird oder ankommt', () => {
+    const big = en('x'.repeat(70_000), 5);
+    const c: LocalChar = { ...fresh({ notes: big }), known: true };
+    expect(oversizePaths(c)).toEqual(['notes']);
+    const r = withRefused(c, { t: 'refused', char: c.id, paths: ['notes'], reason: 'size' });
+    expect(stuckPaths(r)).toEqual(['notes']);
+    expect(retryStuck(r)).toBe(r);
+    expect(stuckPaths(withLocal(r, { notes: en('kurz', 6) }))).toEqual([]);
+    // Klein genug (die ganze Figur war zu groß): geht noch einmal hinaus und ist nach der Bestätigung erledigt.
+    const small = withRefused({ ...fresh({ notes: en('kurz', 5) }), known: true }, { t: 'refused', char: c.id, paths: ['notes'], reason: 'size' });
+    const again = retryStuck(small);
+    expect(Object.keys(again.outbox)).toEqual(['notes']);
+    const done = withAck(again, { t: 'ack', char: c.id, rev: 2, acked: { notes: st(5) } });
+    expect(stuckPaths(done)).toEqual([]);
+    expect(stuckPaths(mergeSaved(again, again, done))).toEqual([]);
+  });
+
+  it('zu viele Figuren: die ganze Figur wartet auf diesem Gerät und kommt später ganz an', () => {
+    const c = fresh({ name: en('Heldin', 1), notes: en('Vorgeschichte', 2) });
+    const push = pushesOf(c)[0];
+    if (!push) throw new Error('kein push');
+    const refused = acceptPush(null, push, { role: 'player', id: 'spieler01' }, 100, 4).refused;
+    if (!refused) throw new Error('nicht abgelehnt');
+    const held = withRefused(c, refused);
+    expect(held).toMatchObject({ held: true, known: false });
+    expect(awaitsAck(held)).toBe(false);
+    expect(mergeSaved(c, c, held).held).toBe(true);
+    const later = withLocal(held, { 'st/enemies': en('Ein Drache', 3) });
+    expect(Object.keys(pushesOf(later)[0]?.e ?? {}).sort()).toEqual(['name', 'notes', 'st/enemies']);
+    const done = withAck(later, { t: 'ack', char: c.id, rev: 1, acked: { name: st(1), notes: st(2), 'st/enemies': st(3) } });
+    expect(done.held).toBeUndefined();
+    expect(done.known).toBe(true);
+    expect(mergeSaved(later, later, done).held).toBeUndefined();
+  });
+
+  it('eine beim Dienst unbekannte Figur mit geleertem Ausgang wird wieder vollständig, zu lange Texte bleiben draußen', () => {
+    const c: LocalChar = { ...fresh({ name: en('Heldin', 1), notes: en('x'.repeat(70_000), 2), 'v/str': en(9, 3) }), outbox: { 'v/str': en(9, 3) } };
+    expect(Object.keys(completeUnknown(c).outbox).sort()).toEqual(['name', 'v/str']);
+    const known = { ...c, known: true };
+    expect(completeUnknown(known)).toBe(known);
   });
 
   it('spätester Stempel über alle Figuren', () => {

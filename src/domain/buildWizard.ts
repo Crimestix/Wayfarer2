@@ -9,6 +9,7 @@ import type { CharChanges } from './sheet';
 import { abilityBaseChanges, abilityScoreChanges, chooseClassChanges, equipChanges, headRule, pointBuyCost, type ChoiceOptionView, type ChoiceState, type Derived, type GrantedFeature, type BuildStep } from './character';
 import { choiceDuplicates, duplicateText, fixedDuplicates, fixedDuplicateText, sourceTitle } from './duplicates';
 import { ABILITY_KEYS, type AbilityKey, type Effect, type ProfKind, type RuleBlock } from './ruleBlocks';
+import { multiclassGains } from './levelUp';
 import { profLabel } from './ruleForm';
 import type { RulesLookup } from './rulesPackage';
 import { ABILITIES } from './sheet';
@@ -344,6 +345,16 @@ export function profLines(rules: RulesLookup, rule: RuleBlock): string[] {
   return out;
 }
 
+/**
+ * Zeilen auf der Karte „… – Grundlagen“ einer Klasse: bei der ersten ihre vollen Übungen, bei jeder weiteren nur, was die
+ * Klassenkombination gibt (keine Rettungswürfe, meist weniger Waffen und Rüstung).
+ */
+export function classLines(d: Pick<Derived, 'classes'>, rules: RulesLookup, page: string, rule: RuleBlock): string[] {
+  if (!d.classes.some((c, i) => i > 0 && c.page === page)) return profLines(rules, rule);
+  const gains = multiclassGains(rules, page);
+  return gains.length ? [`Als weitere Klasse: ${gains.join(' · ')}`] : [];
+}
+
 // ---------------------------------------------------------------- Attributswerte des Hintergrunds
 
 export type Spread = '2-1' | '1-1-1';
@@ -358,6 +369,16 @@ export function abilitySpread(picked: readonly string[], hint: Spread | null = n
   if (twice) return { spread: '2-1', slots: [twice, ks.find((k) => k !== twice) ?? null] };
   if (hint === '2-1' && ks.length <= 1) return { spread: '2-1', slots: [null, ks[0] ?? null] };
   return { spread: '1-1-1', slots: [ks[0] ?? null, ks[1] ?? null, ks[2] ?? null] };
+}
+
+/** Verteilung im Auswahlfeld: stehen nur drei Attribute zur Wahl und ist nichts gewählt, beginnt es mit +2 / +1. */
+export function spreadStart(picked: readonly string[], hint: Spread | null, only: readonly AbilityKey[]): { spread: Spread; slots: (AbilityKey | null)[] } {
+  return abilitySpread(picked, hint ?? (only.length === 3 && picked.length === 0 ? '2-1' : null));
+}
+
+/** +1 / +1 / +1 bei genau drei möglichen Attributen: das Ergebnis steht fest, alle drei sind gewählt. */
+export function fillSpread(spread: Spread, slots: readonly (AbilityKey | null)[], only: readonly AbilityKey[]): (AbilityKey | null)[] {
+  return spread === '1-1-1' && only.length === 3 ? [...only] : [...slots];
 }
 
 /** Einträge aus einer Verteilung (leere Felder fallen weg). */
@@ -465,4 +486,28 @@ export function switchBackgroundChanges(rules: RulesLookup, e: CharEntries, back
   if (old === backgroundPage) return {};
   const gear = old && buildView(e).equip[old] ? equipChanges(rules, e, old, null) : {};
   return { ...gear, [B.background]: backgroundPage };
+}
+
+/**
+ * Was ein Klassen- oder Hintergrundwechsel wegnimmt, als Satz und was zu tun ist („4 TP-Würfe und 5 Gegenstände der
+ * Startausrüstung sind weggefallen. Würfle die TP und wähle die Ausrüstung neu.“); leer = nichts. `changes` = switchClassChanges bzw. switchBackgroundChanges, `e` = Stand davor.
+ */
+export function switchLossText(e: CharEntries, changes: CharChanges): string {
+  let rolls = 0;
+  const items = new Set<string>();
+  const levels = buildView(e).levels;
+  for (const [path, v] of Object.entries(changes)) {
+    const level = /^lvl\/(\d+)$/.exec(path);
+    if (level) {
+      const old = levels[Number(level[1]) - 1]?.hp ?? null;
+      const next = typeof v === 'object' && v !== null && !Array.isArray(v) ? (v['hp'] ?? null) : null;
+      if (old !== null && next === null) rolls++;
+      continue;
+    }
+    const item = /^inv\/([^/]+)\/name$/.exec(path);
+    if (item && v === null && (e[path]?.v ?? null) !== null) items.add(item[1]!);
+  }
+  const parts = [rolls ? (rolls === 1 ? '1 TP-Wurf' : `${rolls} TP-Würfe`) : '', items.size ? `${items.size === 1 ? '1 Gegenstand' : `${items.size} Gegenstände`} der Startausrüstung` : ''].filter(Boolean);
+  if (!parts.length) return '';
+  return `${parts.join(' und ')} ${rolls + items.size === 1 ? 'ist' : 'sind'} weggefallen. ${rolls ? (items.size ? 'Würfle die TP und wähle die Ausrüstung neu.' : 'Würfle die TP neu.') : 'Wähle die Ausrüstung neu.'}`;
 }

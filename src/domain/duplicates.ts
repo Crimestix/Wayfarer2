@@ -17,15 +17,20 @@ import { SKILLS } from './sheet';
 /** Kennung der Wahl „Zauberbuch“ (Magier, A4): Zauber im Buch sind weder bekannt noch vorbereitet – kein Doppel. */
 export const BOOK_CHOICE = 'spellbook';
 
+/** Zauberbuch-Wahl? Auch weitere derselben Seite (`spellbook-2`: ein Zauber je neuem Platzgrad). */
+export const isBookChoice = (id: string): boolean => id === BOOK_CHOICE || /^spellbook-\d+$/.test(id);
+
 /** Steht dieser Pfad für eine Zauberbuch-Wahl? */
 export const isBookPath = (path: string | undefined): boolean => {
   if (!path) return false;
   const p = parseBuildPath(path);
-  return p?.kind === 'choice' && p.choice === BOOK_CHOICE;
+  return p?.kind === 'choice' && isBookChoice(p.choice);
 };
 
-/** Welche Art eine Wahl vergibt: Kennung in `GrantIndex`, 'spell' (Derived.spells), 'feat' (nicht wiederholbar) oder null. */
-export type DuplicateKind = keyof GrantIndex | 'spell' | 'feat';
+/** Welche Art eine Wahl vergibt: Kennung in `GrantIndex`, 'spell' (Derived.spells), 'feat' (nicht wiederholbar),
+ * 'mastery' (Waffenmeisterschaft in einer anderen Wahl), 'option' (Möglichkeit einer Liste, die auf einer anderen
+ * Stufe derselben Wahl schon steht – Anrufung, Metamagie) oder null. */
+export type DuplicateKind = keyof GrantIndex | 'spell' | 'feat' | 'mastery' | 'option';
 
 export function duplicateKind(c: Choice): DuplicateKind | null {
   const f = c.from;
@@ -38,11 +43,14 @@ export function duplicateKind(c: Choice): DuplicateKind | null {
     case 'tools':
       return 'tool';
     case 'weapons':
-      return f.mastery ? null : 'weapon';
+      return f.mastery ? 'mastery' : 'weapon';
     case 'spells':
-      return c.id === BOOK_CHOICE ? null : 'spell';
+      // Einen bekannten Zauber benennen (`owned`) ist kein Doppel: genau das ist gewollt.
+      return isBookChoice(c.id) || f.owned ? null : 'spell';
     case 'pages':
       return f.variant === 'feat' || f.featCategory !== undefined ? 'feat' : null;
+    case 'list':
+      return 'option';
     default:
       return null;
   }
@@ -85,6 +93,22 @@ function weaponCategory(o: ChoiceOptionView, rules?: RulesLookup): WeaponCategor
   return WEAPON_CATEGORIES.find((w) => w.label === o.note)?.key ?? null;
 }
 
+/** Gleiche Wahl auf anderen Stufen: Pfad ohne Stufe, „… (weitere)“ (`maneuvers-more`) gehört zu ihrer ersten Wahl. */
+const listKey = (path: string): string => path.slice(0, path.lastIndexOf('/')).replace(/-more$/, '');
+
+/** Stufen, auf denen die gleiche Listen-Wahl diese Möglichkeit schon hat; Wiederholbares zählt nicht. */
+function pickedLevels(d: Derived, c: ChoiceState): Map<string, number[]> {
+  const out = new Map<string, number[]>();
+  const f = c.choice.from;
+  if (f.from !== 'list' || c.item) return out;
+  const again = new Set(f.options.filter((o) => o.repeatable).map((o) => o.id));
+  for (const x of d.choices) {
+    if (x.path === c.path || x.choice.from.from !== 'list' || x.source !== c.source || listKey(x.path) !== listKey(c.path)) continue;
+    for (const id of x.picked) if (!again.has(id)) out.set(id, [...(out.get(id) ?? []), x.level]);
+  }
+  return out;
+}
+
 /**
  * Quellen außerhalb dieser Wahl je Möglichkeit: Kennung → Titel („Weiser“, „Sturmrufer“). Nur Möglichkeiten, die es
  * anderswo schon gibt, stehen in der Karte. Talente ohne bekannte Quelle: leere Liste („schon gewählt“).
@@ -93,6 +117,9 @@ export function takenElsewhere(d: Derived, c: ChoiceState, rules?: RulesLookup):
   const out = new Map<string, string[]>();
   const kind = duplicateKind(c.choice);
   if (!kind) return out;
+  // Meisterschaften: was andere Meisterschafts-Wahlen (spätere Stufe, zweite Klasse) schon haben.
+  const mastered = kind === 'mastery' ? new Set(d.choices.filter((x) => x.path !== c.path && duplicateKind(x.choice) === 'mastery').flatMap((x) => x.picked)) : null;
+  const levels = kind === 'option' ? pickedLevels(d, c) : null;
   const other = (list: readonly { title: string; path?: string }[] | undefined): string[] => uniq((list ?? []).filter((s) => s.path !== c.path).map((s) => s.title));
   for (const o of c.options) {
     let titles: string[] = [];
@@ -104,8 +131,15 @@ export function takenElsewhere(d: Derived, c: ChoiceState, rules?: RulesLookup):
         taken = src.length > 0;
         break;
       }
+      case 'mastery':
+        taken = mastered?.has(o.id) === true;
+        break;
       case 'feat':
         taken = o.hint === 'schon gewählt';
+        break;
+      case 'option':
+        titles = uniq((levels?.get(o.id) ?? []).map((n) => `Stufe ${n}`));
+        taken = titles.length > 0;
         break;
       case 'weapon': {
         titles = other(d.granted.weapon[o.id]);
@@ -134,6 +168,8 @@ const REASON_WORD: Record<DuplicateKind, string> = {
   expertise: 'schon Expertise',
   spell: 'schon bekannt',
   feat: 'schon gewählt',
+  mastery: 'schon gewählt',
+  option: 'schon gewählt',
 };
 
 const reasonOf = (kind: DuplicateKind, titles: readonly string[]): string => (titles.length ? `${REASON_WORD[kind]} (${titles.join(', ')})` : REASON_WORD[kind]);
@@ -180,8 +216,10 @@ export interface ChoiceDuplicate {
 /** Gewähltes, das es anderswo schon gibt (oder in dieser Wahl zweimal steht): je Stück mit Titel der anderen Quellen. */
 export function choiceDuplicates(d: Derived, c: ChoiceState, rules?: RulesLookup): ChoiceDuplicate[] {
   const kind = duplicateKind(c.choice);
-  if (!kind && c.choice.from.from !== 'list') return [];
+  if (!kind) return [];
   const taken = takenElsewhere(d, c, rules);
+  // Dieselbe Möglichkeit auf zwei Stufen: gemeldet wird nur die spätere Wahl.
+  if (kind === 'option') for (const [id, at] of pickedLevels(d, c)) if (Math.min(...at) > c.level) taken.delete(id);
   const label = (id: string): string => c.options.find((o) => o.id === id)?.label ?? id;
   const out: ChoiceDuplicate[] = [];
   const seen = new Set<string>();
@@ -211,7 +249,8 @@ export function choicePlace(d: Derived, c: ChoiceState, rules?: RulesLookup): st
 export function duplicateText(d: Derived, c: ChoiceState, x: ChoiceDuplicate, rules?: RulesLookup): string {
   if (x.twice) return `${x.label} ist bei ${choicePlace(d, c, rules)} zweimal gewählt – eine andere wählen.`;
   const by = x.by.length ? ` (${x.by.join(', ')})` : '';
-  const word = duplicateKind(c.choice) === 'spell' ? 'schon bekannt' : duplicateKind(c.choice) === 'feat' ? 'schon gewählt' : 'schon vorhanden';
+  const kind = duplicateKind(c.choice);
+  const word = kind === 'spell' ? 'schon bekannt' : kind === 'feat' || kind === 'mastery' || kind === 'option' ? 'schon gewählt' : 'schon vorhanden';
   return `${x.label} ist ${word}${by} – bei ${choicePlace(d, c, rules)} eine andere wählen.`;
 }
 

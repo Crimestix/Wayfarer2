@@ -12,7 +12,7 @@ import { parseSlotRecovery } from './pasteResources';
 import { inferRules, temporaryEffectsOfPart } from './pasteRules';
 import type { PasteBlock, PasteEntry, PasteInline, PastePart } from './pasteTypes';
 import { reviveRuleBlock, type Effect, type FeatureRule } from './ruleBlocks';
-import { conditionDisadvantage, rollAdvantage } from './sheet';
+import { rollMode, type AbilityKey, type RollKind, type RollMark } from './sheet';
 import type { DocNode } from './types';
 
 type Piece = string | PasteInline;
@@ -145,15 +145,15 @@ describe('Möglichkeiten heben unbekannte Wirkungen auf', () => {
 
 describe('Zustände heben Vorteil auf', () => {
   it('Vergiftet: Vorteil auf Attributswürfe und Initiative hebt sich auf; Festgesetzt: Ges-Rettungswurf', () => {
-    const marks = [{ source: 'Wilder Instinkt' }];
-    expect(rollAdvantage(marks, [], 'initiative')).toEqual({ adv: true, suffix: ' (Vorteil)' });
-    expect(rollAdvantage(marks, ['poisoned'], 'initiative')).toEqual({ adv: false, suffix: ' (Vorteil und Nachteil heben sich auf)' });
-    expect(rollAdvantage(marks, ['poisoned'], 'check').adv).toBe(false);
-    expect(rollAdvantage(marks, ['poisoned'], 'save', 'dex').adv).toBe(true);
-    expect(rollAdvantage(marks, ['restrained'], 'save', 'dex').adv).toBe(false);
-    expect(rollAdvantage(marks, ['restrained'], 'save', 'wis').adv).toBe(true);
-    expect(conditionDisadvantage(['incapacitated'], 'initiative')).toEqual(['incapacitated']);
+    const mode = (active: string[], kind: RollKind, ability?: AbilityKey, marks: RollMark[] = [{ source: 'Wilder Instinkt' }]) => rollMode({ kind, active, marks, ...(ability ? { ability } : {}) });
+    expect(mode([], 'initiative')).toMatchObject({ way: 'advantage', suffix: ' (Vorteil)' });
+    expect(mode(['poisoned'], 'initiative')).toMatchObject({ way: 'normal', suffix: ' (Vorteil und Nachteil heben sich auf)' });
+    expect(mode(['poisoned'], 'check').way).toBe('normal');
+    expect(mode(['poisoned'], 'save', 'dex').way).toBe('advantage');
+    expect(mode(['restrained'], 'save', 'dex').way).toBe('normal');
+    expect(mode(['restrained'], 'save', 'wis').way).toBe('advantage');
+    expect(mode(['incapacitated'], 'initiative', undefined, []).way).toBe('disadvantage');
     // Vorteil nur unter Bedingung: kein Doppelwurf, keine Aufschrift.
-    expect(rollAdvantage([{ source: 'X', note: 'im Schnee' }], [], 'check')).toEqual({ adv: false, suffix: '' });
+    expect(mode([], 'check', undefined, [{ source: 'X', note: 'im Schnee' }])).toMatchObject({ way: 'normal', suffix: '' });
   });
 });

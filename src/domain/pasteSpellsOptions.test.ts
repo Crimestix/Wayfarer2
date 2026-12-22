@@ -220,7 +220,7 @@ function world(): Page[] {
 }
 
 describe('Nachbessern: Wahlen und Zauber an eingefügten Merkmalen', () => {
-  it('ergänzt Listenwahl und Zauber (Nutzung auf den vorhandenen Zähler), Hinweise im Kopf werden zusätzlich echte Zauber; idempotent', () => {
+  it('ergänzt Listenwahl und Zauber (Nutzung auf den vorhandenen Zähler), Hinweise im Kopf werden echte Zauber; idempotent', () => {
     const pages = world();
     const plan = planRulesRepair(pages, 9);
     const byId = new Map(plan.map((i) => [i.pageId, i]));
@@ -235,8 +235,8 @@ describe('Nachbessern: Wahlen und Zauber an eingefügten Merkmalen', () => {
     ]);
     expect(byId.get('f-own')).toBeUndefined();
     const head = ruleOf(byId.get('sub')!.page).effects;
-    // Hinweise bleiben stehen (nichts wird entfernt), die Zauber kommen mit derselben Stufe dazu.
-    expect(head.filter((x) => x.t === 'note')).toHaveLength(4);
+    // Aufgelöste Hinweise fallen weg (sonst stünde der Zauber doppelt da), Unbekanntes bleibt als Hinweis.
+    expect(head.filter((x) => x.t === 'note')).toHaveLength(1);
     expect(head.filter((x) => x.t === 'spell')).toEqual([
       { t: 'spell', spell: 'sp-glim', mode: 'prepared', level: 3 },
       { t: 'spell', spell: 'sp-dawn', mode: 'prepared', level: 5 },

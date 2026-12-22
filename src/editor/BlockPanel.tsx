@@ -88,7 +88,7 @@ export function InlineBlockPanel({ pageId, blockId }: { pageId: string; blockId:
       }
       return (
         <div className="ww-block">
-          <StatsBlock stats={block.stats} set={(stats) => write({ ...block, stats })} pageId={page.id} blockId={block.id} />
+          <StatsBlock stats={block.stats} set={(stats) => write({ ...block, stats })} pageId={page.id} blockId={block.id} startOpen />
         </div>
       );
     }

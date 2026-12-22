@@ -5,7 +5,9 @@
 import { fitWithin } from '../src/domain/playerShare';
 import { IMAGE_LIMIT, parseServerMessage, PLAYER_NAME_MAX, type ClientMessage, type ServerMessage } from '../src/domain/playerProtocol';
 import {
+  CHECK_MS,
   chooseInvite,
+  chooseOpenedInvite,
   chooseStartInvite,
   codeFallbackOf,
   deviceLabel,
@@ -13,11 +15,13 @@ import {
   invitePath,
   joinBody,
   joinUrl,
+  OPEN_MS,
   parseJoinReply,
   playerSocketUrl,
   readInvite,
   reconnectDelay,
   reviveInvite,
+  reviveJoinAttempt,
   SILENCE_MS,
   wantsHomeHint,
   type Invite,
@@ -31,6 +35,8 @@ const INVITE_KEY = 'weltwerk.spieler.tisch';
 const NAME_KEY = 'weltwerk.spieler.name';
 const DEVICE_KEY = 'weltwerk.spieler.geraet';
 const HINT_KEY = 'weltwerk.spieler.homeHinweis';
+/** Angefangener Beitritt (Tisch, Geheimnis, Zeit) – bis er geklappt hat. */
+const JOIN_KEY = 'weltwerk.spieler.beitritt';
 /** Einmal weggetippt: der Hinweis „Zum Home-Bildschirm“ kommt auf diesem Gerät nicht wieder. */
 const HINT_GONE_KEY = 'weltwerk.spieler.homeHinweisWeg';
 
@@ -57,6 +63,14 @@ const hex = (bytes: Uint8Array): string => Array.from(bytes, (b) => b.toString(1
 /** Zufällige Kennung aus Kleinbuchstaben und Ziffern (für Figuren und Gegenstände). */
 export function randomToken(length = 16): string {
   return hex(crypto.getRandomValues(new Uint8Array(Math.ceil(length / 2)))).slice(0, length);
+}
+
+/** fetch mit Frist: Im Funkloch kommt sonst weder Antwort noch Fehler. */
+export async function fetchWithin(ms: number, url: string, init: RequestInit = {}): Promise<Response> {
+  const stop = new AbortController();
+  // Bewusst nicht gelöscht: Die Frist gilt auch für den Inhalt; nach dem Ende ist das Abbrechen wirkungslos.
+  window.setTimeout(() => stop.abort(), ms);
+  return fetch(url, { ...init, signal: stop.signal });
 }
 
 let device: string | null = null;
@@ -96,6 +110,17 @@ export function pickInvite(i: Invite): Invite {
   const chosen = chooseInvite(i, remembered) ?? i;
   if (wantsHomeHint(i, remembered, isStandalone())) setHomeHint(true);
   adoptInvite(chosen);
+  return chosen;
+}
+
+/** In der offenen App ist ein anderer Link aufgegangen (nur der Teil hinter „#“ neu); null = nichts Brauchbares. */
+export function openedInvite(): ReturnType<typeof chooseOpenedInvite> | null {
+  const opened = readInvite(location.pathname, location.hash, null);
+  if (!opened) return null;
+  const remembered = reviveInvite(readStored<unknown>(INVITE_KEY));
+  const chosen = chooseOpenedInvite(opened, remembered);
+  if (wantsHomeHint(opened, remembered, isStandalone())) setHomeHint(true);
+  adoptInvite(chosen.invite);
   return chosen;
 }
 
@@ -152,16 +177,22 @@ export type JoinResult = { ok: PlayerInvite } | { error: string };
 export async function join(table: string, code: string, rawName: string): Promise<JoinResult> {
   const name = rawName.trim().slice(0, PLAYER_NAME_MAX);
   writeStored(NAME_KEY, name);
+  // Dieselbe Kennung bei jedem Versuch, auch nach Neuladen: So entsteht kein zweiter Spieler, wenn nur die Antwort fehlte.
+  const attempt = reviveJoinAttempt(readStored<unknown>(JOIN_KEY), table, Date.now()) ?? randomToken(48);
+  writeStored(JOIN_KEY, { table, id: attempt, at: Date.now() });
   let r: Response;
   try {
-    r = await fetch(joinUrl(location.origin, table), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: joinBody(code, name) });
+    r = await fetchWithin(15_000, joinUrl(location.origin, table), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: joinBody(code, name, attempt) });
   } catch {
     return { error: 'Keine Verbindung zum Tisch. Ist das Internet da? Dann bitte noch einmal versuchen.' };
   }
   const body = (await r.json().catch(() => null)) as unknown;
   if (r.ok) {
     const reply = parseJoinReply(body);
-    if (reply) return { ok: { kind: 'player', table, player: reply.player, key: reply.key } };
+    if (reply) {
+      writeStored(JOIN_KEY, null);
+      return { ok: { kind: 'player', table, player: reply.player, key: reply.key } };
+    }
     return { error: 'Der Tisch hat unverständlich geantwortet. Bitte später noch einmal versuchen.' };
   }
   const said = body && typeof body === 'object' && typeof (body as Record<string, unknown>)['fehler'] === 'string' ? ((body as Record<string, unknown>)['fehler'] as string) : '';
@@ -178,7 +209,7 @@ const credentials = (i: PlayerInvite): string => `p=${encodeURIComponent(i.playe
 /** Gilt der persönliche Link? 'ok', 'refused' (403), 'gone' (404) oder 'unknown' (kein Netz, sonstiges). */
 export async function checkInvite(i: PlayerInvite): Promise<'ok' | 'refused' | 'gone' | 'unknown'> {
   try {
-    const r = await fetch(`/api/t/${i.table}/pruefen?${credentials(i)}`);
+    const r = await fetchWithin(CHECK_MS, `/api/t/${i.table}/pruefen?${credentials(i)}`);
     if (r.status === 403) return 'refused';
     if (r.status === 404) return 'gone';
     return r.ok ? 'ok' : 'unknown';
@@ -270,13 +301,18 @@ export interface LinkEvents {
 /**
  * Die Verbindung eines Spielers zum Tisch: verbindet neu (wachsende Pausen), erkennt tote Verbindungen (ping) und
  * wacht nach dem Sperrbildschirm wieder auf. Ein Schließgrund „getrennt“ ist nur endgültig, wenn auch das Prüfen den
- * persönlichen Link ablehnt – „Neuer Einladungslink“ trennt die Geräte, der persönliche Link gilt aber weiter.
+ * persönlichen Link ablehnt – „Neuer Einladungslink“ trennt die Geräte, der persönliche Link gilt aber weiter. Kommt
+ * eine Verbindung gar nicht erst zustande, sagt der Browser nicht, warum: auch dann wird der Link geprüft.
  */
 export class TableLink {
   private socket: WebSocket | null = null;
   private attempt = 0;
   private timer = 0;
   private ping = 0;
+  /** Frist für den Aufbau einer Verbindung. */
+  private opening = 0;
+  /** Zählt jeden neuen Anlauf – eine Prüfung aus einem älteren gilt nicht mehr. */
+  private turn = 0;
   private lastPong = 0;
   private stopped = false;
 
@@ -286,12 +322,8 @@ export class TableLink {
   ) {}
 
   start(): void {
-    void checkInvite(this.invite).then((r) => {
-      if (this.stopped) return;
-      if (r === 'refused') this.refuse(REFUSED_TEXT);
-      else if (r === 'gone') this.refuse(GONE_TEXT);
-      else this.open();
-    });
+    this.on.status('connecting');
+    this.check(this.open);
     document.addEventListener('visibilitychange', this.wake);
     window.addEventListener('online', this.wake);
   }
@@ -301,6 +333,7 @@ export class TableLink {
     document.removeEventListener('visibilitychange', this.wake);
     window.removeEventListener('online', this.wake);
     window.clearTimeout(this.timer);
+    window.clearTimeout(this.opening);
     window.clearInterval(this.ping);
     const s = this.socket;
     this.socket = null;
@@ -331,18 +364,40 @@ export class TableLink {
     this.on.status('refused', text);
   }
 
+  /** Den persönlichen Link prüfen: abgelehnt oder Tisch weg → Schluss, sonst `next`. */
+  private check(next: () => void): void {
+    const turn = ++this.turn;
+    void checkInvite(this.invite).then((r) => {
+      if (this.stopped || turn !== this.turn) return;
+      if (r === 'refused') this.refuse(REFUSED_TEXT);
+      else if (r === 'gone') this.refuse(GONE_TEXT);
+      else next();
+    });
+  }
+
+  private later = (): void => {
+    window.clearTimeout(this.timer);
+    this.timer = window.setTimeout(this.open, reconnectDelay(this.attempt++));
+  };
+
   private open = (): void => {
     if (this.stopped) return;
+    this.turn++;
     this.on.status('connecting');
     let s: WebSocket;
     try {
       s = new WebSocket(playerSocketUrl(location.origin, this.invite, deviceId(), thisDeviceLabel()));
     } catch {
-      this.timer = window.setTimeout(this.open, reconnectDelay(this.attempt++));
+      this.later();
       return;
     }
     this.socket = s;
+    let opened = false;
+    window.clearTimeout(this.opening);
+    this.opening = window.setTimeout(() => this.closed(s, 0, false), OPEN_MS);
     s.onopen = () => {
+      opened = true;
+      window.clearTimeout(this.opening);
       this.attempt = 0;
       this.lastPong = Date.now();
       this.on.status('online');
@@ -362,21 +417,22 @@ export class TableLink {
       const m = parseServerMessage(e.data);
       if (!m) return;
       if (m.t === 'bye') {
-        if (finalCloseText(m.code)) this.closed(s, m.code);
+        if (finalCloseText(m.code)) this.closed(s, m.code, true);
         return;
       }
       this.on.message(m);
     };
     s.onclose = (e) => {
       if (this.socket !== s) return;
-      this.closed(s, e.code);
+      this.closed(s, e.code, opened);
     };
   };
 
   /** Verbindung zu: endgültig (Tisch weg, Link gesperrt) oder später noch einmal. */
-  private closed(s: WebSocket, code: number): void {
-    window.clearInterval(this.ping);
+  private closed(s: WebSocket, code: number, opened: boolean): void {
     if (this.stopped || this.socket !== s) return;
+    window.clearInterval(this.ping);
+    window.clearTimeout(this.opening);
     this.socket = null;
     s.onclose = null;
     s.close();
@@ -385,20 +441,13 @@ export class TableLink {
       return;
     }
     this.on.status('offline');
-    if (code === CLOSE_REMOVED) {
-      void checkInvite(this.invite).then((r) => {
-        if (this.stopped) return;
-        if (r === 'refused') this.refuse(REFUSED_TEXT);
-        else if (r === 'gone') this.refuse(GONE_TEXT);
-        else this.timer = window.setTimeout(this.open, reconnectDelay(this.attempt++));
-      });
-      return;
-    }
-    this.timer = window.setTimeout(this.open, reconnectDelay(this.attempt++));
+    if (code === CLOSE_REMOVED || !opened) this.check(this.later);
+    else this.later();
   }
 
   private restart(): void {
     window.clearTimeout(this.timer);
+    window.clearTimeout(this.opening);
     window.clearInterval(this.ping);
     const old = this.socket;
     this.socket = null;

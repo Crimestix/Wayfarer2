@@ -45,7 +45,7 @@ export const HISTORY_MAX = 200;
 /** Laufendes beim Spielen (TP, Kästchen, Zustände …) hat einen eigenen, kürzeren Verlauf – es verdrängt keine Texte. */
 export const HISTORY_RUNNING_MAX = 100;
 
-const RUNNING_PATH = /^(use|slot|hd|umax)\/|^st\/(cond-[a-z-]+|exhaustion|tempHp|deathOk|deathFail|stable|inspiration|hpmaxmod|slotmax-[a-z0-9]+)$/;
+const RUNNING_PATH = /^(use|slot|hd|umax)\/|^st\/(cond-[a-z-]+|exhaustion|tempHp|deathOk|deathFail|stable|inspiration|hpmaxmod|hpowed|slotmax-[a-z0-9]+)$/;
 
 /** Gehört ein verdrängter Wert zum Laufenden beim Spielen (Nutzungen, Plätze, Trefferwürfel, Zustände, TP-Vorrat)? */
 export function isRunningLost(l: Pick<LostValue, 'path' | 'v'>): boolean {

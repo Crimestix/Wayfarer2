@@ -1,26 +1,37 @@
 /**
- * Am Tisch: zwei Reiter unten – „Bogen“ (die eigene Figur) und „Gezeigt“ (was der Spielleiter zeigt). Zeigt der
+ * Am Tisch: drei Reiter unten – „Bogen“ (die eigene Figur), „Regeln“ (nachschlagen) und „Gezeigt“ (was der Spielleiter
+ * zeigt). Zeigt der
  * Spielleiter etwas Neues, wechselt die App dorthin – außer man schreibt gerade, dann leuchtet nur der Reiter.
  */
+import { ChevronDown } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildView } from '../../src/domain/build';
 import { characterDerived, usesBuild } from '../../src/domain/campaignRules';
 import { viewOf, type CharEntries } from '../../src/domain/charDoc';
 import type { Invite } from '../../src/domain/playerSession';
-import { levelUpTarget } from '../../src/domain/levelUp';
-import { levelUpButtonTo, missingHpLevels, resumeLevelUpRange, type LevelRange } from '../../src/domain/levelJump';
+import { archiveChanges, newFigureBlock, shownFigure, splitFigures } from '../../src/domain/figures';
+import { resumeLevelUpRange, type LevelRange } from '../../src/domain/levelJump';
+import { levelUpButton } from '../../src/domain/levelUpButton';
 import { charName } from '../../src/domain/playerTable';
 import { dismissHomeHint, homeHintPending, readStored, writeStored, type PlayerInvite } from '../session';
 import { useRules } from '../rulesCache';
 import { useTable } from '../useTable';
+import { enableBackClose, useBackClose } from '../../src/sheet/backClose';
+import { UnseenText } from '../../src/sheet/SheetInput';
 import { Build } from './Build';
+import { Figures } from './Figures';
 import { LevelUp } from './LevelUp';
 import { HomeHint, PasteInvite } from './Join';
+import { Rules } from './Rules';
 import { CreateChar, Sheet } from './Sheet';
 import { Shown } from './Shown';
+import { TextConflict } from './TextConflict';
 
-type Tab = 'sheet' | 'shown';
+type Tab = 'sheet' | 'rules' | 'shown';
 type Mode = 'build' | 'sheet' | 'levelup';
+
+// Zurück-Taste und -Geste schließen Fenster, Bau und Aufstieg statt der ganzen App.
+enableBackClose();
 
 const editing = (): boolean => {
   const a = document.activeElement;
@@ -28,14 +39,16 @@ const editing = (): boolean => {
 };
 
 export function Table({ invite, onInvite, onRefused }: { invite: PlayerInvite; onInvite: (i: Invite) => void; onRefused?: () => boolean }) {
-  const { state, pending, change, create, dismissNotice, showNotice } = useTable(invite);
+  const { state, pending, stuck, conflict, change, replacing, create, dismissNotice, showNotice } = useTable(invite);
   const [fallingBack, setFallingBack] = useState(false);
   const [tab, setTab] = useState<Tab>('sheet');
   const [unseen, setUnseen] = useState(false);
   const [hint, setHint] = useState(homeHintPending);
   const selectKey = `weltwerk.spieler.figur.${invite.table}`;
   const [selected, setSelected] = useState<string | null>(() => readStored<string>(selectKey));
-  const scroll = useRef<Record<Tab, number>>({ sheet: 0, shown: 0 });
+  const scroll = useRef<Record<Tab, number>>({ sheet: 0, rules: 0, shown: 0 });
+  const [figures, setFigures] = useState(false);
+  const [creating, setCreating] = useState(false);
   const seenCount = useRef(0);
   const rules = useRules(invite, state.rules);
   // Je Figur: Bauassistent oder Bogen (nur auf diesem Gerät, nur für diese Sitzung).
@@ -45,8 +58,8 @@ export function Table({ invite, onInvite, onRefused }: { invite: PlayerInvite; o
   const [skipped, setSkipped] = useState<string[]>(() => readStored<string[]>(skipKey) ?? []);
   // Aufstieg: Rahmen je Figur, beim Öffnen festgehalten (base = Stufen, die schon standen; danach ändert er sich).
   const [leveling, setLeveling] = useState<Record<string, LevelRange>>({});
-  // Ausgangsstufe eines angefangenen Sprungs je Figur, auf dem Gerät gemerkt: der Aufstieg schreibt beim Öffnen schon
-  // die gewählten Stufen; nach Neuladen bleibt so der Schritt Klasse, und „Abbrechen“ nimmt den Sprung zurück.
+  // Ausgangsstufe eines angefangenen Sprungs je Figur, auf dem Gerät gemerkt, sobald die erste Stufe geschrieben ist –
+  // bis „Fertig“ oder „Abbrechen“. So geht der Aufstieg auch nach Neuladen oder „Zurück“ dort weiter, wo er war.
   const jumpKey = `weltwerk.spieler.aufstieg.${invite.table}`;
   const jumpStart = (id: string): number | null => readStored<Record<string, number>>(jumpKey)?.[id] ?? null;
   const setJumpStart = (id: string, base: number | null) => {
@@ -89,14 +102,21 @@ export function Table({ invite, onInvite, onRefused }: { invite: PlayerInvite; o
     // Auslösen soll allein eine neue Freigabe.
   }, [rules.updated, rules.release?.index]);
 
-  const mineAll = state.chars.filter((c) => c.owner === invite.player);
-  const current = mineAll.find((c) => c.id === selected) ?? mineAll[0] ?? null;
+  // Zurück-Taste in „Regeln“ und „Gezeigt“: erst zum Bogen, statt dort unsichtbar Bau oder Aufstieg zu schließen.
+  useBackClose(() => go('sheet'), tab !== 'sheet');
 
-  // Ein gemerkter Sprung ohne offenen Aufstieg (alle Würfe da, App ohne „Fertig“ verlassen) ist erledigt.
+  const mineAll = state.chars.filter((c) => c.owner === invite.player);
+  const { active, away } = splitFigures(mineAll);
+  const current = shownFigure(mineAll, selected);
+
+  // Nie eine gewählt: die zuerst gezeigte merken, damit sie es bleibt, wenn weitere ankommen oder die App neu lädt.
+  const firstId = state.ready && selected === null ? (current?.id ?? null) : null;
   useEffect(() => {
-    for (const c of mineAll) if (leveling[c.id] === undefined && missingHpLevels(c.e).length === 0) setJumpStart(c.id, null);
-    // Auslösen sollen allein neue Stände der Figuren.
-  }, [state.chars]);
+    if (firstId === null) return;
+    setSelected(firstId);
+    writeStored(selectKey, firstId);
+  }, [firstId, selectKey]);
+
   const derived = useMemo(
     () => (rules.lookup && state.fieldSet && current ? characterDerived(rules.lookup, state.fieldSet.fields, current.e) : null),
     [rules.lookup, state.fieldSet, current],
@@ -104,7 +124,6 @@ export function Table({ invite, onInvite, onRefused }: { invite: PlayerInvite; o
 
   if (state.status === 'refused') return fallingBack ? null : <PasteInvite text={state.refusal} onInvite={onInvite} />;
 
-  const mine = mineAll;
   const char = current;
   /**
    * Was eine Figur beim Öffnen zeigt: fertig gebaut („Zum Bogen“ gedrückt), „ohne Regelwerk weiter“ oder ein Bogen von
@@ -118,50 +137,58 @@ export function Table({ invite, onInvite, onRefused }: { invite: PlayerInvite; o
     if (!usesBuild(e) && Object.keys(viewOf(e).values).length > 0) return 'sheet';
     return 'build';
   };
-  const setMode = (id: string, m: Mode) => setModes((all) => ({ ...all, [id]: m }));
+  const setMode = (id: string, m: Mode) => {
+    setModes((all) => ({ ...all, [id]: m }));
+    window.scrollTo(0, 0);
+  };
   const openLevelUp = (id: string, e: CharEntries) => {
     const range = resumeLevelUpRange(e, jumpStart(id));
     if (range === null) return;
-    setJumpStart(id, range.base);
     setLeveling((all) => ({ ...all, [id]: range }));
     setMode(id, 'levelup');
-    window.scrollTo(0, 0);
   };
-  const closeLevelUp = (id: string) => {
-    setJumpStart(id, null);
+  /** `done` = fertig oder abgebrochen; sonst (Zurück-Taste) bleibt der Aufstieg zum Fortsetzen gemerkt. */
+  const closeLevelUp = (id: string, done: boolean) => {
+    if (done) setJumpStart(id, null);
     setLeveling((all) => {
       const next = { ...all };
       delete next[id];
       return next;
     });
     setMode(id, 'sheet');
-    window.scrollTo(0, 0);
   };
   const pick = (id: string) => {
     setSelected(id);
     writeStored(selectKey, id);
+    setCreating(false);
+    setFigures(false);
+    window.scrollTo(0, 0);
   };
 
   const status =
     state.status === 'online'
       ? pending
         ? 'Am Tisch · speichert …'
-        : 'Am Tisch'
+        : stuck.length
+          ? `Am Tisch · nur auf diesem Gerät: ${stuck.join(', ')}`
+          : 'Am Tisch'
       : state.status === 'offline'
         ? pending
           ? 'Ohne Verbindung – deine Änderungen bleiben auf dem Gerät'
           : 'Ohne Verbindung – versuche es wieder …'
         : 'Verbinde …';
 
-  // Der Knopf nennt die nächste Stufe; die Zielstufe stellt der Spieler im Assistenten frei bis 20 ein.
-  const target = char ? levelUpButtonTo(char.e, levelUpTarget(char.e)) : null;
+  // Der Knopf nennt, was ansteht; die Zielstufe stellt der Spieler im Assistenten frei bis 20 ein.
+  const levelUp = char ? levelUpButton(char.e, jumpStart(char.id)) : null;
   let sheet;
   if (!state.ready) sheet = null;
+  else if (creating) sheet = <NewFigure invite={invite} onCreate={(name, image) => pick(create(name, image))} onCancel={() => setCreating(false)} />;
   else if (char && modeOf(char.id, char.e) === 'levelup')
-    sheet = <LevelUp key={`${char.id}:${leveling[char.id]?.base}`} char={char} rules={rules} range={leveling[char.id]!} fieldSet={state.fieldSet} onChange={(c) => change(char.id, c)} onClose={() => closeLevelUp(char.id)} />;
+    sheet = <LevelUp key={`${char.id}:${leveling[char.id]?.base}`} char={char} rules={rules} range={leveling[char.id]!} fieldSet={state.fieldSet} onChange={(c) => change(char.id, c)} onStart={() => setJumpStart(char.id, leveling[char.id]!.base)} onLeave={() => closeLevelUp(char.id, false)} onClose={() => closeLevelUp(char.id, true)} />;
   else if (char && modeOf(char.id, char.e) === 'build')
     sheet = (
       <Build
+        key={char.id}
         invite={invite}
         char={char}
         fieldSet={state.fieldSet}
@@ -180,6 +207,7 @@ export function Table({ invite, onInvite, onRefused }: { invite: PlayerInvite; o
   else if (char)
     sheet = (
       <Sheet
+        key={char.id}
         invite={invite}
         char={char}
         fieldSet={state.fieldSet}
@@ -187,32 +215,35 @@ export function Table({ invite, onInvite, onRefused }: { invite: PlayerInvite; o
         rules={rules}
         onChange={(c) => change(char.id, c)}
         onNotice={showNotice}
-        onBuild={() => {
-          setMode(char.id, 'build');
-          window.scrollTo(0, 0);
-        }}
-        {...(target !== null ? { onLevelUp: () => openLevelUp(char.id, char.e), levelUpTo: target } : {})}
+        onBuild={() => setMode(char.id, 'build')}
+        {...(levelUp ? { onLevelUp: () => openLevelUp(char.id, char.e), levelUp } : {})}
       />
     );
   else if (state.serverChars === null) sheet = <p className="quiet pane-note">{state.status === 'offline' ? 'Ohne Verbindung. Sobald der Tisch erreichbar ist, geht es weiter.' : 'Verbinde mit dem Tisch …'}</p>;
-  else if (state.serverChars.length > 0) sheet = <p className="quiet pane-note">Deine Figur wird geladen …</p>;
+  else if (state.serverChars.length > 0 && away.length === 0) sheet = <p className="quiet pane-note">Deine Figur wird geladen …</p>;
+  else if (newFigureBlock(mineAll.length))
+    sheet = (
+      <section className="center">
+        <p className="quiet">{newFigureBlock(mineAll.length)}</p>
+        <button type="button" className="main-btn" onClick={() => setFigures(true)}>
+          Weggelegte Figuren
+        </button>
+      </section>
+    );
   else sheet = <CreateChar invite={invite} onCreate={(name, image) => pick(create(name, image))} />;
 
   return (
-    <div className="table">
+    <div className={char && !creating && tab === 'sheet' && modeOf(char.id, char.e) === 'sheet' ? 'table on-sheet' : 'table'}>
       <header className="bar">
         <span className={`dot ${state.status}`} title={state.status === 'online' ? 'Verbunden' : 'Nicht verbunden'} />
         <span className="bar-status">{status}</span>
-        {mine.length > 1 && (
-          <select className="char-pick" value={char?.id ?? ''} onChange={(e) => pick(e.target.value)} aria-label="Figur">
-            {mine.map((c) => (
-              <option key={c.id} value={c.id}>
-                {charName(c.e) || 'Ohne Namen'}
-              </option>
-            ))}
-          </select>
-        )}
         {state.player && <span className="bar-name">{state.player.name}</span>}
+        {mineAll.length > 0 && (
+          <button type="button" className="char-pick" aria-haspopup="dialog" onClick={() => setFigures(true)}>
+            <span>{char && active.length > 1 ? charName(char.e) || 'Ohne Namen' : 'Figuren'}</span>
+            <ChevronDown size={14} aria-hidden />
+          </button>
+        )}
       </header>
       {state.notice && (
         <div className="notice" role="status">
@@ -222,6 +253,7 @@ export function Table({ invite, onInvite, onRefused }: { invite: PlayerInvite; o
           </button>
         </div>
       )}
+      {conflict && <TextConflict key={`${conflict.conflict.char}/${conflict.conflict.path}/${conflict.conflict.mine.length}`} {...conflict} />}
       {hint && (
         <HomeHint
           onDone={() => {
@@ -232,21 +264,50 @@ export function Table({ invite, onInvite, onRefused }: { invite: PlayerInvite; o
       )}
       <main className="panes">
         <div className="pane" hidden={tab !== 'sheet'}>
-          {sheet}
+          <UnseenText.Provider value={replacing}>{sheet}</UnseenText.Provider>
+        </div>
+        <div className="pane" hidden={tab !== 'rules'}>
+          <Rules rules={rules} />
         </div>
         <div className="pane pane-shown" hidden={tab !== 'shown'}>
-          <Shown invite={invite} shown={state.shown} past={state.past} />
+          <Shown invite={invite} shown={state.shown} past={state.past} offline={state.status !== 'online'} />
         </div>
       </main>
       <nav className="tabs" aria-label="Bereiche">
         <button type="button" className={tab === 'sheet' ? 'on' : ''} aria-current={tab === 'sheet'} onClick={() => go('sheet')}>
           Bogen
         </button>
+        <button type="button" className={tab === 'rules' ? 'on' : ''} aria-current={tab === 'rules'} onClick={() => go('rules')}>
+          Regeln
+        </button>
         <button type="button" className={tab === 'shown' ? 'on' : ''} aria-current={tab === 'shown'} onClick={() => go('shown')}>
           Gezeigt
           {unseen && <span className="tab-dot" aria-label="Neu" />}
         </button>
       </nav>
+      {figures && (
+        <Figures
+          chars={mineAll}
+          current={char?.id ?? null}
+          onPick={(id) => {
+            go('sheet');
+            pick(id);
+          }}
+          onNew={() => {
+            go('sheet');
+            setFigures(false);
+            setCreating(true);
+          }}
+          onArchive={(id, on) => change(id, archiveChanges(on))}
+          onClose={() => setFigures(false)}
+        />
+      )}
     </div>
   );
+}
+
+/** Eine weitere Figur anlegen; „Zurück“ bricht ab. */
+function NewFigure(props: { invite: PlayerInvite; onCreate: (name: string, image: string | null) => void; onCancel: () => void }) {
+  useBackClose(props.onCancel);
+  return <CreateChar {...props} />;
 }

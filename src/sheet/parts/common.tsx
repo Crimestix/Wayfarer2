@@ -5,7 +5,8 @@
  */
 import { Dices, ImagePlus } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { advantageText, profChanges, profLabel, type CharChanges, type ProfCell, type RollMark, type SheetCell } from '../../domain/sheet';
+import { profChanges, profLabel, type CharChanges, type ProfCell, type RollMode, type SheetCell } from '../../domain/sheet';
+import { rollSign } from '../../domain/sheetRolls';
 import { restText, trackerChanges, trackerLeftChanges, type Tracker } from '../../domain/sheetPlay';
 import type { StatField } from '../../domain/stats';
 import { SheetInput } from '../SheetInput';
@@ -62,14 +63,13 @@ export function StatTile({ label, cell, readOnly, onCommit, toRule, onRoll, clas
   );
 }
 
-/** Vorteil-Zeichen „V“ (mit Bedingung „V*“); der Hinweis nennt Herkunft und Bedingung. Nichts = kein Vorteil. */
-export function AdvMark({ marks }: { marks: readonly RollMark[] | undefined }) {
-  if (!marks?.length) return null;
-  const text = advantageText(marks);
-  const plain = marks.some((m) => !m.note);
+/** Zeichen der Wurfart: „V“, „N“, „V/N“, „✕“ (scheitert), mit Stern nur unter einer Bedingung; der Hinweis nennt den Grund. */
+export function SignMark({ mode }: { mode: RollMode | undefined }) {
+  const sign = rollSign(mode);
+  if (!sign) return null;
   return (
-    <span className={`cs-adv${plain ? '' : ' cs-adv-cond'}`} title={text} aria-label={text}>
-      {plain ? 'V' : 'V*'}
+    <span className={`cs-adv${sign.cond ? ' cs-adv-cond' : ''}`} title={sign.hint} aria-label={sign.hint}>
+      {sign.text}
     </span>
   );
 }
