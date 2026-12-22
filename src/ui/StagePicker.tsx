@@ -1,5 +1,5 @@
 /**
- * „Szene hier spielen lassen“: eine Seite der Geschichte suchen und an diesen Pin legen. Szenen stehen zuerst, der
+ * „Vorhandene Szene hierher legen“: eine Seite der Geschichte suchen und an diesen Pin legen. Szenen stehen zuerst, der
  * Spielstand und ein bisheriger Ort stehen dabei. Gerechnet wird in `domain/scenes`.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';

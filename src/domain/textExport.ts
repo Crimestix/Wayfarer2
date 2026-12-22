@@ -6,6 +6,7 @@
  * - Nichts fällt still weg: ein unbekannter Baustein steht als Daten (JSON) da, Seiten ohne Platz im Baum kommen am Ende.
  * - Nie hinein gehören Zugänge und Schlüssel des Spielertischs, Namen und Kennungen der Spieler und der Papierkorb.
  */
+import { waitLabel, waitOf } from './waits';
 import { AREA_INFO, SECTION_ORDER } from './areas';
 import type { BlockData } from './blocks';
 import { formatClock, formatLongDate, dayIndexOf, type CalendarDef, type World } from './calendar';
@@ -379,7 +380,8 @@ function pageText(page: Page, path: readonly string[], ctx: Ctx): string {
   add('Kurzfassung', oneLine(page.summary));
   add('Erscheint auch unter', page.placements.map((p) => pageRef(p.parentId, ctx, '')).filter((t) => t !== '').join(', '));
   const lookup = { get: ctx.get };
-  if (page.stage) add('Ort', pinLabel(page.stage, lookup.get) ?? '');
+  const wait = page.story ? waitOf(page) : null;
+  if (wait) add('Wartet bei', waitLabel(wait, lookup.get) ?? 'gibt es nicht mehr');
   if (page.window) add('Zeitfenster', formatWindow(page.window, ctx.calendar));
   if (page.presence?.mode === 'moving') {
     add('Tagesablauf', page.presence.routine.map((r) => `${formatWindow(r, ctx.calendar)}: ${pinLabel(entryPin(r), lookup.get) ?? 'unbekannter Ort'}`).join('; '));

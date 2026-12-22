@@ -2122,20 +2122,20 @@ export function MapView({ map, selection, onSelect, onOpen, commit, onUndo, onRe
         case 'stageHere':
           return pinRef
             ? {
-                label: `${kindName(ws.story.kindNames, 'scene')} hier spielen lassen …`,
+                label: `${kindName(ws.story.kindNames, 'scene')} hierher legen …`,
                 icon: <MapPinIcon size={14} />,
                 hint: 'vorhandene Seite',
-                onSelect: () => setPopup({ kind: 'stage', at, title: 'Hier spielen lassen', pin: pinRef, onPick: (p) => stageAt(app, p.id, pinRef) }),
+                onSelect: () => setPopup({ kind: 'stage', at, title: 'Szene hierher legen', pin: pinRef, onPick: (p) => stageAt(app, p.id, pinRef) }),
               }
             : null;
         case 'scenesHere':
           return scenesHere.length > 0
             ? {
-                label: `Spielt hier (${scenesHere.length}) …`,
+                label: `Szenen hier (${scenesHere.length}) …`,
                 icon: <PageIcon name={KIND_ICONS.scene} size={14} />,
                 onSelect: () =>
                   subMenu(at, [
-                    { heading: 'Spielt hier' },
+                    { heading: 'Szenen hier' },
                     ...scenesHere.map((s): MenuEntry => ({
                       label: displayTitle(s.page),
                       icon: <PageIcon name={storyIcon(s.page)} size={14} />,

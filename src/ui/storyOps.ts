@@ -6,35 +6,69 @@ import { displayTitle } from '../domain/pages';
 import { removeEntry, restoreEntry } from '../domain/sessionLog';
 import { logPlayStateChange, playStateLabel, setBranching, setKindName, setPlayState, setStoryKind, setSummary } from '../domain/story';
 import type { PlayState, StoryKind } from '../domain/types';
+import { inPool } from '../domain/waits';
 import { flushEditors } from '../editor/flush';
 import type { AppApi } from './context';
-import { logStamp } from './tableOps';
+import { endScene, logStamp, resumeScene } from './tableOps';
 
 /**
- * Spielstand setzen. Läuft eine Session, folgt die Mitschrift: „Gespielt“ kommt als Zeile dazu, die die Seite nennt;
- * wird „Gespielt“ zurückgesetzt, geht diese Zeile wieder (nur wenn sie nie umgeschrieben wurde) – mit „Zurücknehmen“.
+ * Spielstand setzen. Läuft die Szene gerade am Spieltisch, ist sie damit zu Ende – auch wenn sie den Stand schon hatte.
+ * Läuft eine Session, folgt die Mitschrift: „Gespielt“ kommt als Zeile dazu, die die Seite nennt; wird „Gespielt“
+ * zurückgesetzt, geht diese Zeile wieder (nur wenn sie nie umgeschrieben wurde) – mit „Zurücknehmen“.
  */
 export function changePlayState(app: AppApi, pageId: string, state: PlayState | null): void {
   const ws = app.ws;
   const before = ws.get(pageId);
-  if (!before || before.playState === state) return;
+  if (!before) return;
+  const ends = state !== null && ws.table.desk.scene === pageId;
+  if (before.playState === state && !ends) return;
   flushEditors();
   const previous = before.playState;
   ws.update(pageId, (p) => setPlayState(p, state, Date.now()), { immediate: true });
   const stamp = logStamp(ws);
-  const change = logPlayStateChange(ws.log, stamp, before, previous, state);
-  if (change.log === ws.log) return;
-  ws.setLog(change.log);
+  const change = logPlayStateChange(ws.log, stamp, before, ends && state === previous ? null : previous, state);
+  if (change.log !== ws.log) ws.setLog(change.log);
+  const logged = change.added || change.removed !== null;
+  if (ends) endScene(ws, pageId);
+  if (!logged && !ends) return;
   const removed = change.removed;
+  const name = displayTitle(before);
+  let after = 'Zurückgenommen.';
   app.notify({
-    text: change.added ? `„${displayTitle(before)}“ ist gespielt – in der Mitschrift vermerkt.` : `„${displayTitle(before)}“: ${playStateLabel(state)} – die Zeile „Gespielt“ ist aus der Mitschrift genommen.`,
+    text: change.added
+      ? `„${name}“ ist gespielt – in der Mitschrift vermerkt.`
+      : removed
+        ? `„${name}“: ${playStateLabel(state)} – die Zeile „Gespielt“ ist aus der Mitschrift genommen.`
+        : `„${name}“ ist zu Ende: ${playStateLabel(state)}.`,
     undo: () => {
       const line = ws.log.entries.find((e) => e.id === stamp.id);
       // Eine seither umgeschriebene Zeile bleibt stehen – es geht nie Geschriebenes verloren.
       if (change.added && line && !line.edited) ws.setLog(removeEntry(ws.log, stamp.id));
       if (removed) ws.setLog(restoreEntry(ws.log, removed.entry, removed.index));
-      if (ws.get(pageId)?.playState === state) ws.update(pageId, (p) => setPlayState(p, previous, Date.now()), { immediate: true });
+      if (ws.get(pageId)?.playState !== state) {
+        after = `Der Spielstand von „${name}“ hat sich inzwischen geändert und bleibt.`;
+        return;
+      }
+      ws.update(pageId, (p) => setPlayState(p, previous, Date.now()), { immediate: true });
+      if (ends && !resumeScene(ws, pageId)) after = `Der Spielstand ist zurückgenommen. „${name}“ läuft nicht wieder, weil inzwischen eine andere Szene dran war.`;
     },
+    undone: () => after,
+  });
+}
+
+/** Die laufende Szene beenden, ohne ihren Spielstand zu ändern – sie wartet dann wieder. */
+export function stopScene(app: AppApi, pageId: string): void {
+  const page = app.ws.get(pageId);
+  if (!page || app.ws.table.desk.scene !== pageId) return;
+  endScene(app.ws, pageId);
+  const name = displayTitle(page);
+  let after = 'Zurückgenommen.';
+  app.notify({
+    text: `„${name}“ läuft nicht mehr${inPool(page) ? ' und wartet wieder' : ''}.`,
+    undo: () => {
+      if (app.ws.get(pageId)?.playState !== page.playState || !resumeScene(app.ws, pageId)) after = `„${name}“ bleibt beendet, weil es inzwischen weiterging.`;
+    },
+    undone: () => after,
   });
 }
 

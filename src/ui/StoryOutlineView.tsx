@@ -15,6 +15,8 @@ import { applyMove, planMove, sectionOf } from '../domain/tree';
 import type { DropPosition, Page, StoryKind } from '../domain/types';
 import { flushEditors, registerFlusher } from '../editor/flush';
 import { readLocal, useApp, useWorkspace, writeLocal, type Point } from './context';
+import { waitOf } from '../domain/waits';
+import { WaitButton } from './WhereWhen';
 import { addNewIdea, changeIdea, deleteIdea, ideaAsScene, takeIdeaInto } from './ideaOps';
 import { PageIcon } from './icons';
 import { useAutoHeight } from './useAutoHeight';
@@ -143,6 +145,11 @@ export function StoryOutlineView() {
         >
           <ChevronDown size={14} />
         </button>
+        {first !== 'scene' && offered.includes('scene') && (
+          <button type="button" className="ghost-btn" title="Titel tippen, Enter – und gleich die nächste. Eine Szene braucht weder Akt noch Kapitel." onClick={() => startAdding(parentId, 'scene')}>
+            <Plus size={14} /> {kindName(names, 'scene')} anlegen
+          </button>
+        )}
       </div>
     );
   };
@@ -196,6 +203,8 @@ export function StoryOutlineView() {
               draggable
               title="Ziehen, um die Reihenfolge zu ändern oder unter eine andere Seite zu legen"
               onDragStart={(e) => {
+                // Markierter Text in der Auswahl „Wartet bei“ ist keine Zeile.
+                if (e.target !== e.currentTarget) return;
                 drag.current = { type: 'row', id: page.id };
                 e.dataTransfer.effectAllowed = 'move';
                 e.dataTransfer.setData(ROW_DRAG_TYPE, page.id);
@@ -208,6 +217,7 @@ export function StoryOutlineView() {
                 {displayTitle(page)}
               </button>
               {kind && <span className="ol-kind">{kindName(names, kind)}</span>}
+              {page.playState === null && (kind === 'scene' || waitOf(page) !== null) && <WaitButton page={page} className="ol-wait" sentence />}
               {progress !== '' && <span className="ol-progress">{progress}</span>}
               {questions.length > 0 && (
                 <span className="ol-questions" title={questions.map((q) => questionTitle(q)).join('\n')}>
@@ -261,8 +271,12 @@ export function StoryOutlineView() {
             {nodes.length === 0 && !adding ? (
               <div className="ol-empty">
                 <p>Noch keine Geschichte.</p>
+                <p className="ol-empty-hint">Was am Spielabend passieren könnte, ist eine Szene. Akte und Kapitel sind nur zum Sortieren da.</p>
                 <button type="button" className="btn" onClick={() => startAdding(null, 'act')}>
                   <Plus size={14} /> {kindName(names, 'act')} anlegen
+                </button>
+                <button type="button" className="btn" onClick={() => startAdding(null, 'scene')}>
+                  <Plus size={14} /> {kindName(names, 'scene')} anlegen
                 </button>
               </div>
             ) : (

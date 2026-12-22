@@ -31,7 +31,7 @@ import { addLine, changeLine, formatExactMinutes, lineById, lineLabel, linkMinut
 import { formatDuration } from '../domain/travel';
 import { scenesForPin } from '../domain/scenes';
 import { StageSearch } from './StagePicker';
-import { createSceneAt, releaseStage, stageAt } from './whereOps';
+import { changeWait, createSceneAt, stageAt } from './whereOps';
 import { PlayMark } from './StoryMarks';
 
 interface Props {
@@ -523,7 +523,7 @@ function PartySection({
 }
 
 /**
- * „Spielt hier“: Seiten der Geschichte, die an diesem Pin spielen – wartende zuerst, mit Spielstand und Zeit; „×“
+ * „Szenen hier“: Seiten der Geschichte, die an diesem Pin warten – wartende zuerst, mit Spielstand und Zeit; „×“
  * löst eine vom Ort (mit „Zurücknehmen“). Darunter, klein: eine Szene hier anlegen oder eine vorhandene hier spielen
  * lassen. Ohne Szenen bleibt nur diese eine Zeile.
  */
@@ -539,7 +539,7 @@ function ScenesHere({ page, tabId, pinId, onOpen, atTable }: { page: Page; tabId
   const sceneName = kindName(ws.story.kindNames, 'scene');
   return (
     <div className="pin-section">
-      <span className="pin-label">Spielt hier</span>
+      <span className="pin-label">Szenen hier</span>
       {scenes.length > 0 && (
         <div className="pin-scenes">
           {scenes.map(({ page: s, timeText, waiting }) => (
@@ -552,7 +552,7 @@ function ScenesHere({ page, tabId, pinId, onOpen, atTable }: { page: Page; tabId
                   {timeText && <span className="muted small pin-scene-time">{timeText}</span>}
                 </span>
               </button>
-              <button type="button" className="icon-btn pin-scene-off" title="Lösen – spielt dann an keinem Ort" aria-label="Vom Ort lösen" onClick={() => releaseStage(app, s.id)}>
+              <button type="button" className="icon-btn pin-scene-off" title="Lösen – die Szene wartet dann überall" aria-label="Vom Ort lösen" onClick={() => changeWait(app, s.id, null)}>
                 <X size={13} />
               </button>
             </div>
@@ -592,11 +592,11 @@ function ScenesHere({ page, tabId, pinId, onOpen, atTable }: { page: Page; tabId
         />
       )}
       <div className="pin-scene-add">
-        <button type="button" className="ghost-btn" title={`Neue Seite der Geschichte (${sceneName}), die an diesem Ort spielt`} onMouseDown={(e) => e.preventDefault()} onClick={() => setMode(mode === 'new' ? 'none' : 'new')}>
+        <button type="button" className="ghost-btn" title={`Neue Seite der Geschichte (${sceneName}), die an diesem Ort wartet`} onMouseDown={(e) => e.preventDefault()} onClick={() => setMode(mode === 'new' ? 'none' : 'new')}>
           <FilePlus size={13} /> {sceneName} hier anlegen …
         </button>
-        <button type="button" className="ghost-btn" title="Eine vorhandene Seite der Geschichte an diesem Ort spielen lassen" onMouseDown={(e) => e.preventDefault()} onClick={() => setMode(mode === 'pick' ? 'none' : 'pick')}>
-          <MapPinIcon size={13} /> Hier spielen lassen …
+        <button type="button" className="ghost-btn" title="Eine vorhandene Seite der Geschichte an diesem Ort warten lassen" onMouseDown={(e) => e.preventDefault()} onClick={() => setMode(mode === 'pick' ? 'none' : 'pick')}>
+          <MapPinIcon size={13} /> Vorhandene Szene hierher legen …
         </button>
       </div>
     </div>

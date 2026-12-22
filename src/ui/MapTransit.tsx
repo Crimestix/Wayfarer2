@@ -266,13 +266,13 @@ export function TransitBar({ pageId, tabId, atTable, showMap, view }: BarProps &
               <PageIcon name={storyIcon(s)} size={13} /> Szene „{displayTitle(s)}“
             </button>
             {atTable && ws.table.desk.scene !== s.id && (
-              <button type="button" className="ghost-btn" title="Als aktuelle Szene spielen" onClick={() => playScene(ws, s.id)}>
+              <button type="button" className="ghost-btn" title="Diese Szene spielen" onClick={() => playScene(ws, s.id)}>
                 <Play size={13} /> Spielen
               </button>
             )}
             {s.playState !== 'played' && (
               <button type="button" className="ghost-btn" title="Spielstand: gespielt (mit Zurücknehmen)" onClick={() => changePlayState(app, s.id, 'played')}>
-                <Check size={13} /> Szene gespielt
+                <Check size={13} /> Gespielt
               </button>
             )}
           </span>

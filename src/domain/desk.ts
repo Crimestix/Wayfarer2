@@ -9,11 +9,9 @@
 import { blockSources } from './blocks';
 import { linksOf, type PageMap } from './map';
 import { boundDef, fieldsOf, LIFE_NAME, lifeOf, type FieldSet } from './stats';
-import { sceneTimeMatches } from './scenes';
 import type { DeskData } from './table';
 import type { TreeIndex } from './tree';
 import { ancestors } from './tree';
-import type { World } from './calendar';
 import type { DocNode, Page, SidebarBlock } from './types';
 
 type Lookup = (id: string) => Page | undefined;
@@ -30,28 +28,6 @@ export const usablePage = (p: Page | undefined): p is Page => p !== undefined &&
 /** Der Kartenreiter einer Seite, wenn sie einen hat. */
 export const mapTabOf = (p: Pick<Page, 'tabs'>) => p.tabs.find((t) => t.map !== undefined);
 
-/** Liegt die Szene an diesem Ort – auf seiner Karte oder an einem Pin, der zu ihm führt? */
-export function stagedAt(scene: Pick<Page, 'stage'>, place: Pick<Page, 'id'>, get: Lookup): boolean {
-  const s = scene.stage;
-  if (!s) return false;
-  if (s.mapPageId === place.id) return true;
-  const map = get(s.mapPageId)?.tabs.find((t) => t.id === s.mapTabId)?.map;
-  return map?.pins.some((pin) => pin.id === s.pinId && pin.pageId === place.id) === true;
-}
-
-/** Szenen, die am Ort spielen und zur Uhrzeit passen – in der Reihenfolge der Geschichte. */
-export function scenesHere(place: Page | undefined, pages: readonly Page[], world: Pick<World, 'calendar' | 'now'>, get: Lookup): Page[] {
-  if (!place) return [];
-  return pages
-    .filter((p) => usablePage(p) && p.story && stagedAt(p, place, get) && sceneTimeMatches(p, world))
-    .sort((a, b) => a.order - b.order);
-}
-
-/** Was am Ort naheliegt: die erste noch nicht gespielte Szene dort, sonst der Ort selbst (für den ersten Tisch). */
-export function suggestionAt(place: Page | undefined, here: readonly Page[]): Page | undefined {
-  return here.find((p) => p.playState === null) ?? place;
-}
-
 /** Die Ansicht, die der Tisch in 0.1.9 zuletzt zeigte (auf diesem Rechner gemerkt) – oder null, wenn nichts Brauchbares dasteht. */
 export function storedDeskView(raw: unknown): DeskView | null {
   if (typeof raw !== 'object' || raw === null) return null;
@@ -63,13 +39,6 @@ export function storedDeskView(raw: unknown): DeskView | null {
 /** Breite der Seitenspalten (Ort links, Mitschrift rechts) in Prozent, solange nichts gemerkt ist – schmale Fenster lassen der Mitte mehr. */
 export function defaultSideWidths(windowWidth: number): { left: number; right: number } {
   return windowWidth < 1400 ? { left: 20, right: 20 } : { left: 22, right: 22 };
-}
-
-/** Die nächste Seite der Geschichte unter derselben Elternseite. */
-export function nextScene(page: Page, pages: readonly Page[]): Page | undefined {
-  if (!page.story) return undefined;
-  const siblings = pages.filter((p) => usablePage(p) && p.story && p.parentId === page.parentId).sort((a, b) => a.order - b.order);
-  return siblings[siblings.indexOf(page) + 1];
 }
 
 /** Karte, auf der ein Pin zur Seite führt: die erste Karte der Seite selbst oder einer Seite darüber, die so einen Pin hat. */
@@ -172,6 +141,31 @@ export function placeBrief(place: Pick<Page, 'summary' | 'content'>, max = 230):
 /** „Szene spielen“ (oder mit null: keine Szene). Ort der Gruppe und Flächen bleiben davon unberührt. */
 export function setDeskScene(desk: DeskData, sceneId: string | null): DeskData {
   return desk.scene === sceneId ? desk : { ...desk, scene: sceneId };
+}
+
+/**
+ * Die Szene läuft. Gemerkt wird, in welchem Kapitel gespielt wird (ein Akt oder Kapitel selbst zählt als solches); eine
+ * lose Szene ändert daran nichts.
+ */
+export function startDeskScene(desk: DeskData, scene: Pick<Page, 'id' | 'parentId' | 'storyKind'>): DeskData {
+  const chapter = scene.storyKind === 'act' || scene.storyKind === 'chapter' ? scene.id : scene.parentId;
+  const next = setDeskScene(desk, scene.id);
+  return chapter === null || next.chapter === chapter ? next : { ...next, chapter };
+}
+
+/**
+ * Die laufende Szene ist zu Ende; gemerkt wird, welche es war und in welcher Fläche sie lag. Läuft sie gar nicht,
+ * bleibt alles, wie es ist.
+ */
+export function endDeskScene(desk: DeskData, sceneId: string, panelId: string | null = null): DeskData {
+  if (desk.scene !== sceneId) return desk;
+  const { lastPanel: _old, ...rest } = desk;
+  return { ...rest, scene: null, last: sceneId, ...(panelId !== null ? { lastPanel: panelId } : {}) };
+}
+
+/** „Zurücknehmen“ nach dem Beenden: die Szene läuft wieder – nur, solange inzwischen keine andere läuft. */
+export function resumeDeskScene(desk: DeskData, sceneId: string): DeskData {
+  return desk.scene === null && desk.last === sceneId ? { ...desk, scene: sceneId } : desk;
 }
 
 /** Die Szene, die gerade gespielt wird – nicht, wenn sie im Papierkorb liegt oder eine Vorlage ist. */

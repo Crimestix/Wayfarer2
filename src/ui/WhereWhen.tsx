@@ -2,24 +2,28 @@
  * Ort und Zeit auf einer Seite – alles abgeleitet aus Seiten und Karten:
  * - „Liegt in“: über welche Karten die Seite erreichbar ist (nur zeigen, der Baum bleibt).
  * - „Aufenthalt“ einer Person: stationär oder beweglich mit Tagesablauf.
- * - „Ort“ und „Zeit“ einer Seite der Geschichte.
+ * - „Wartet bei“ und „Uhrzeit“ einer Seite der Geschichte; Szenen, die bei einer Seite warten.
  * - „Hier sind“: wer und was jetzt genau an diesem Ort ist.
  * Gerechnet wird in `domain/location` und `domain/presence`; geschrieben über `whereOps`.
  */
-import { ArrowUpRight, Plus, X } from 'lucide-react';
+import { ArrowUpRight, Play, Plus, X } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 import type { CalendarDef } from '../domain/calendar';
 import { buildContainerIndex, liegtIn } from '../domain/location';
 import { displayTitle } from '../domain/pages';
 import { PIN_KIND_PLURALS } from '../domain/pinKind';
 import { formatWindow, liveDays, parseClock, pinLabel, presentAt, toggleDay, weekdayShorts, whereIs, whereText } from '../domain/presence';
-import { storyIcon } from '../domain/story';
+import { kindName, playStateLabel, storyIcon, storyKindOf } from '../domain/story';
 import type { Page, PinRef, RoutineEntry, TimeWindow } from '../domain/types';
+import { scenesWaitingFor, waitLabel, waitNote, waitOf, waitPageId } from '../domain/waits';
 import { useApp, useWorkspace, type Point } from './context';
 import { PageIcon } from './icons';
 import { PinPicker } from './PinPicker';
+import { NewChildInput, PlayMark } from './StoryMarks';
+import { playScene } from './tableOps';
+import { WaitPicker } from './WaitPicker';
 import {
-  addRoutineRow, changePresence, changePresenceMode, changeRoutineRow, changeStage, changeWindow, removeRoutineRow, routinePlace,
+  addRoutineRow, changePresence, changePresenceMode, changeRoutineRow, changeWait, changeWindow, createSceneFor, removeRoutineRow, routinePlace,
 } from './whereOps';
 
 const below = (e: React.MouseEvent): Point => {
@@ -180,51 +184,71 @@ function RoutineRow({ page, entry, calendar }: { page: Page; entry: RoutineEntry
   );
 }
 
-// ---------------------------------------------------------------- Ort und Zeit einer Szene
+// ---------------------------------------------------------------- Wo eine Szene wartet
 
 const DEFAULT_WINDOW: TimeWindow = { days: [], from: '08:00', to: '18:00' };
 
-/** „Ort: Markt (Hafenstadt) · Zeit: jeden Tag 14:00–16:00“ unter dem Titel einer Seite der Geschichte. */
-export function StageRow({ page }: { page: Page }) {
+/** Knopf mit dem Namen dessen, bei dem die Seite wartet („überall“, als Satz „wartet überall“) – ein Klick
+ * öffnet die Auswahl. */
+export function WaitButton({ page, className, sentence = false }: { page: Page; className: string; sentence?: boolean }) {
   const app = useApp();
   const ws = useWorkspace();
   const [pickAt, setPickAt] = useState<Point | null>(null);
+  const wait = waitOf(page);
+  const name = wait ? waitLabel(wait, (id) => ws.get(id)) ?? 'gibt es nicht mehr' : 'überall';
+  const label = sentence ? (wait ? `wartet bei: ${name}` : 'wartet überall') : name;
+  return (
+    <>
+      <button type="button" className={className} title="Wo wartet die Szene? Ort oder Person wählen" onClick={(e) => setPickAt(below(e))}>
+        {label}
+      </button>
+      {pickAt && <WaitPicker at={pickAt} current={wait} onPick={(w) => changeWait(app, page.id, w)} onClose={() => setPickAt(null)} />}
+    </>
+  );
+}
+
+/**
+ * „Wartet bei: Mühle · Uhrzeit: 14:00–16:00“ unter dem Titel einer Seite der Geschichte, darunter ein Satz, wann sie
+ * sich am Spieltisch meldet. Akte und Kapitel zeigen das nur, wenn dort etwas gesetzt ist – sie sind zum Sortieren da.
+ */
+export function WaitRow({ page }: { page: Page }) {
+  const app = useApp();
+  const ws = useWorkspace();
   const [editing, setEditing] = useState(false);
-  const stage = page.stage;
-  const label = stage ? pinLabel(stage, (id) => ws.get(id)) : null;
+  const get = (id: string) => ws.get(id);
+  const wait = waitOf(page);
   const win = page.window;
+  const kind = storyKindOf(page);
+  if ((kind === 'act' || kind === 'chapter') && wait === null && win === null) return null;
+  const targetId = wait ? waitPageId(wait, get) : null;
+  const open = () => {
+    if (targetId !== null) app.openPage(targetId);
+    else if (wait?.kind === 'pin') app.openPage(wait.pin.mapPageId, { tabId: wait.pin.mapTabId });
+  };
   return (
     <div className="story-where">
       <span className="story-where-part">
-        <span className="also-label">Ort:</span>
-        {stage ? (
-          <>
-            <button type="button" className="also-item" title="Anderen Ort wählen" onClick={(e) => setPickAt(below(e))}>
-              {label ?? 'Pin nicht mehr auf der Karte'}
-            </button>
-            {label !== null && (
-              <button type="button" className="icon-btn small" title="Karte öffnen" onClick={() => app.openPage(stage.mapPageId, { tabId: stage.mapTabId })}>
-                <ArrowUpRight size={13} />
-              </button>
-            )}
-            <button type="button" className="icon-btn small" title="Ort entfernen" onClick={() => changeStage(app, page.id, null)}>
-              <X size={13} />
-            </button>
-          </>
-        ) : (
-          <button type="button" className="also-item also-edit" title="Ein Pin auf einer Karte, an dem die Szene spielt" onClick={(e) => setPickAt(below(e))}>
-            wählen
+        <span className="also-label">Wartet bei:</span>
+        <WaitButton page={page} className={`also-item${wait ? '' : ' also-edit'}`} />
+        {wait && waitLabel(wait, get) !== null && (
+          <button type="button" className="icon-btn small" title={targetId !== null ? 'Seite öffnen' : 'Karte öffnen'} onClick={open}>
+            <ArrowUpRight size={13} />
+          </button>
+        )}
+        {wait && (
+          <button type="button" className="icon-btn small" title="Entfernen – die Szene wartet dann überall" onClick={() => changeWait(app, page.id, null)}>
+            <X size={13} />
           </button>
         )}
       </span>
       <span className="story-where-part">
-        <span className="also-label">Zeit:</span>
         {win ? (
           <>
-            <button type="button" className="also-item" title="Zeit ändern" onClick={() => setEditing(!editing)}>
+            <span className="also-label">Uhrzeit:</span>
+            <button type="button" className="also-item" title="Uhrzeit ändern" onClick={() => setEditing(!editing)}>
               {formatWindow(win, ws.world.calendar)}
             </button>
-            <button type="button" className="icon-btn small" title="Zeit entfernen – die Szene gilt dann jederzeit" onClick={() => {
+            <button type="button" className="icon-btn small" title="Uhrzeit entfernen – die Szene passt dann immer" onClick={() => {
               setEditing(false);
               changeWindow(app, page.id, null);
             }}>
@@ -232,11 +256,11 @@ export function StageRow({ page }: { page: Page }) {
             </button>
           </>
         ) : (
-          <button type="button" className="also-item also-edit" title="Wochentage und Uhrzeit, zu denen die Szene spielt" onClick={() => {
+          <button type="button" className="also-item also-edit" title="Wochentage und Uhrzeit, zu denen die Szene passt" onClick={() => {
             changeWindow(app, page.id, DEFAULT_WINDOW);
             setEditing(true);
           }}>
-            jederzeit · festlegen
+            Uhrzeit festlegen
           </button>
         )}
       </span>
@@ -246,8 +270,47 @@ export function StageRow({ page }: { page: Page }) {
           <TimeRange from={win.from} to={win.to} onChange={(patch) => changeWindow(app, page.id, { ...win, ...patch })} />
         </div>
       )}
-      {pickAt && <PinPicker at={pickAt} current={stage} title="Ort der Szene" onPick={(r) => changeStage(app, page.id, r)} onClose={() => setPickAt(null)} />}
+      <p className="story-where-note">{waitNote(page, get, kindName(ws.story.kindNames, 'scene'))}</p>
     </div>
+  );
+}
+
+/**
+ * Szenen, die bei dieser Seite warten (Ort, Person): ansehen, am Spieltisch gleich spielen, neue anlegen. Ohne Szenen
+ * erst sichtbar, wenn eine angelegt werden soll (`adding`).
+ */
+export function WaitingScenes({ page, adding, onAdding }: { page: Page; adding: boolean; onAdding: (adding: boolean) => void }) {
+  const app = useApp();
+  const ws = useWorkspace();
+  const all = ws.all();
+  const scenes = useMemo(() => scenesWaitingFor(page.id, all, (id) => ws.get(id)), [page.id, all, ws]);
+  const name = kindName(ws.story.kindNames, 'scene');
+  if (scenes.length === 0 && !adding) return null;
+  return (
+    <section className="mentioned waiting-scenes">
+      <div className="mentioned-title">Szenen, die hier warten</div>
+      {scenes.map((s) => (
+        <div key={s.id} className={`waiting-scene${s.playState ? ' is-done' : ''}`}>
+          <button type="button" className="waiting-scene-open" title={playStateLabel(s.playState)} onClick={() => app.openPage(s.id)}>
+            {s.playState ? <PlayMark state={s.playState} /> : <PageIcon name={storyIcon(s)} size={14} />}
+            <span className="waiting-scene-title">{displayTitle(s)}</span>
+            <span className="waiting-scene-note">{s.window ? formatWindow(s.window, ws.world.calendar) : s.summary.trim()}</span>
+          </button>
+          {app.playing && ws.table.desk.scene !== s.id && (
+            <button type="button" className="icon-btn" title="Diese Szene spielen" onClick={() => playScene(ws, s.id)}>
+              <Play size={14} />
+            </button>
+          )}
+        </div>
+      ))}
+      {adding ? (
+        <NewChildInput placeholder={`Titel – ${name}`} onCreate={(title) => createSceneFor(app, page.id, title)} onDone={() => onAdding(false)} />
+      ) : (
+        <button type="button" className="ghost-btn page-events-add" onClick={() => onAdding(true)}>
+          <Plus size={14} /> {name} anlegen
+        </button>
+      )}
+    </section>
   );
 }
 

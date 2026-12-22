@@ -366,12 +366,6 @@ export function restoreRoutineEntry(page: Page, entry: RoutineEntry, index: numb
   return { ...touch(page, now), presence: { mode: 'moving', routine: [...routine.slice(0, at), entry, ...routine.slice(at)] } };
 }
 
-/** Ort einer Seite der Geschichte setzen (null = ohne Ort). */
-export function setStage(page: Page, stage: PinRef | null, now: number): Page {
-  if (page.stage === stage || (page.stage && stage && samePin(page.stage, stage))) return page;
-  return { ...touch(page, now), stage: stage ? { ...stage } : null };
-}
-
 /** Zeitfenster einer Seite der Geschichte setzen (null = jederzeit). */
 export function setWindow(page: Page, window: TimeWindow | null, now: number): Page {
   if (JSON.stringify(page.window) === JSON.stringify(window)) return page;

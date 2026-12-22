@@ -1,16 +1,28 @@
 /**
- * Szenen mit Ort und Zeit: eine Seite der Geschichte kann an einem Pin spielen (`stage`) und zu bestimmten Zeiten
- * (`window`). Reine Rechnung – nichts wird erzwungen; was hier herauskommt, ist ein Hinweis.
+ * Szenen auf der Karte: eine Seite der Geschichte wartet an einem Pin oder bei der Seite, zu der er führt (domain/waits),
+ * und kann zu bestimmten Zeiten passen (`window`). Reine Rechnung – nichts wird erzwungen; was hier herauskommt, ist ein Hinweis.
  */
 import type { World } from './calendar';
 import { displayTitle } from './pages';
-import { formatWindow, pinLabel, samePin, windowMatches } from './presence';
+import { formatWindow, samePin, windowMatches } from './presence';
 import { isStoryPage, storyKindOf } from './story';
 import type { Page, PinRef } from './types';
+import { waitLabel, waitOf, waitPageId } from './waits';
 
-/** Seiten der Geschichte (außerhalb des Papierkorbs), die an diesem Pin spielen – gleich, ob gespielt, zu jeder Zeit. */
+/** Seiten der Geschichte (außerhalb des Papierkorbs), die an diesem Pin warten – gleich, ob gespielt, zu jeder Zeit. */
 export function scenesStagedAt(pin: PinRef, pages: readonly Page[]): Page[] {
-  return pages.filter((p) => p.deletedAt === null && isStoryPage(p) && p.stage !== null && samePin(p.stage, pin));
+  const target = pinTarget(pin, pages);
+  return pages.filter((p) => p.deletedAt === null && isStoryPage(p) && ((p.waitsAt === undefined && p.stage !== null && samePin(p.stage, pin)) || (target !== null && p.waitsAt === target)));
+}
+
+/**
+ * Seite, zu der ein Pin führt, wenn dort auch wartet, was bei ihr wartet. Wer umherzieht (Tagesablauf), ist nicht dort,
+ * wo sein Pin steht – dann null.
+ */
+function pinTarget(pin: PinRef, pages: readonly Page[]): string | null {
+  const map = pages.find((p) => p.id === pin.mapPageId)?.tabs.find((t) => t.id === pin.mapTabId)?.map;
+  const id = map?.pins.find((x) => x.id === pin.pinId)?.pageId ?? null;
+  return id !== null && pages.some((p) => p.id === id && p.deletedAt === null && p.presence?.mode !== 'moving') ? id : null;
 }
 
 /** Gilt das Zeitfenster der Seite jetzt? Ohne Zeitfenster immer. */
@@ -65,7 +77,7 @@ export function pinsWithWaitingScenes(map: Pick<PinRef, 'mapPageId' | 'mapTabId'
 }
 
 /**
- * Seiten der Geschichte zum Wählen für „Szene hier spielen lassen“: alle (außerhalb des Papierkorbs), die zum Suchtext
+ * Seiten der Geschichte zum Wählen für „Vorhandene Szene hierher legen“: alle (außerhalb des Papierkorbs), die zum Suchtext
  * passen (Titel oder Zweitname). Reihenfolge: Szenen zuerst, dann noch nicht gespielte, dann nach Titel (mit Suchtext:
  * kürzere Titel zuerst). Höchstens `limit`.
  */
@@ -83,39 +95,39 @@ export function stageCandidates(pages: readonly Page[], query: string, limit = 1
     .slice(0, limit);
 }
 
+type Waiting = Pick<Page, 'stage' | 'waitsAt'>;
+
+/** Wartet die Seite schon an diesem Pin – oder bei der Seite, zu der er führt? */
+function waitsHere(page: Waiting, pin: PinRef, get: (id: string) => Page | undefined): boolean {
+  const wait = waitOf(page);
+  if (wait === null) return false;
+  if (wait.kind === 'pin') return samePin(wait.pin, pin);
+  return waitPageId({ kind: 'pin', pin }, get) === wait.pageId && get(wait.pageId)?.presence?.mode !== 'moving';
+}
+
 /**
- * Meldung, wenn eine Seite der Geschichte an diesen Pin gelegt wird: neu hier, schon hier, oder von einem anderen Pin
- * hierher (dann mit dessen Namen; fehlt der alte Pin, ohne). `null` = keine Änderung (spielte schon hier).
+ * Meldung, wenn eine Seite der Geschichte an diesen Pin gelegt wird: neu hier oder von anderswo hierher (dann mit dessen
+ * Namen; gibt es das nicht mehr, ohne). `null` = keine Änderung (wartete schon hier).
  */
-export function stageMoveText(page: Pick<Page, 'title' | 'stage'>, pin: PinRef, get: (id: string) => Page | undefined): string | null {
+export function stageMoveText(page: Pick<Page, 'title'> & Waiting, pin: PinRef, get: (id: string) => Page | undefined): string | null {
   const title = displayTitle(page);
-  const before = page.stage;
-  if (before === null) return `„${title}“ spielt jetzt hier.`;
-  if (samePin(before, pin)) return null;
-  const was = pinLabel(before, get);
-  return was ? `„${title}“ spielte bisher an ${was} – jetzt hier.` : `„${title}“ spielt jetzt hier.`;
+  if (waitsHere(page, pin, get)) return null;
+  const before = waitOf(page);
+  const was = before ? waitLabel(before, get) : null;
+  return was ? `„${title}“ wartete bisher bei ${was} – jetzt hier.` : `„${title}“ wartet jetzt hier.`;
 }
 
-/** Kurzer Hinweis in der Auswahl: „spielt hier“, „spielt an Mühle (Karte)“ – ohne Ort (oder fehlt der Pin) null. */
-export function stageHint(page: Pick<Page, 'stage'>, pin: PinRef, get: (id: string) => Page | undefined): string | null {
-  if (page.stage === null) return null;
-  if (samePin(page.stage, pin)) return 'spielt hier';
-  const was = pinLabel(page.stage, get);
-  return was ? `spielt an ${was}` : null;
+/** Kurzer Hinweis in der Auswahl: „wartet hier“, „wartet bei Mühle (Karte)“ – wartet sie überall, null. */
+export function stageHint(page: Waiting, pin: PinRef, get: (id: string) => Page | undefined): string | null {
+  if (waitsHere(page, pin, get)) return 'wartet hier';
+  const wait = waitOf(page);
+  const was = wait ? waitLabel(wait, get) : null;
+  return was ? `wartet bei ${was}` : null;
 }
 
-/**
- * Darf „Zurücknehmen“ einen Ort zurücklegen? Nur, solange die Seite noch dort spielt, wo die Änderung sie hingelegt hat
- * (`expected`; `null` = an keinem Ort). Wurde sie inzwischen woanders hingelegt, bleibt sie dort.
- */
-export function stageStillAt(current: PinRef | null, expected: PinRef | null): boolean {
-  if (current === null || expected === null) return current === expected;
-  return samePin(current, expected);
-}
-
-/** Meldung, wenn „Zurücknehmen“ beim Ort nichts tut, weil die Seite inzwischen anders liegt. */
+/** Meldung, wenn „Zurücknehmen“ nichts tut, weil die Seite inzwischen woanders wartet. */
 export function stageUndoSkipped(page: Pick<Page, 'title'>): string {
-  return `„${displayTitle(page)}“ hat inzwischen einen anderen Ort – nichts zurückgenommen.`;
+  return `„${displayTitle(page)}“ wartet inzwischen woanders – nichts zurückgenommen.`;
 }
 
 /**
@@ -124,17 +136,25 @@ export function stageUndoSkipped(page: Pick<Page, 'title'>): string {
  */
 export function waitingSceneCounts(map: Pick<PinRef, 'mapPageId' | 'mapTabId'>, pages: readonly Page[], world: WorldNow, atTable: boolean): Map<string, number> {
   const out = new Map<string, number>();
+  const add = (pinId: string) => out.set(pinId, (out.get(pinId) ?? 0) + 1);
+  // Pins, die zu einer Seite führen – ohne die von Personen, die umherziehen.
+  const byPage = new Map<string, string[]>();
+  const moving = new Set(pages.filter((p) => p.presence?.mode === 'moving' || p.deletedAt !== null).map((p) => p.id));
+  for (const pin of pages.find((p) => p.id === map.mapPageId)?.tabs.find((t) => t.id === map.mapTabId)?.map?.pins ?? []) {
+    if (pin.pageId !== null && !moving.has(pin.pageId)) byPage.set(pin.pageId, [...(byPage.get(pin.pageId) ?? []), pin.id]);
+  }
   for (const p of pages) {
-    const s = p.stage;
-    if (s === null || p.deletedAt !== null || s.mapPageId !== map.mapPageId || s.mapTabId !== map.mapTabId) continue;
-    if (isStoryPage(p) && sceneWaits(p, world, atTable)) out.set(s.pinId, (out.get(s.pinId) ?? 0) + 1);
+    if (p.deletedAt !== null || !isStoryPage(p) || !sceneWaits(p, world, atTable)) continue;
+    const wait = waitOf(p);
+    if (wait?.kind === 'page') byPage.get(wait.pageId)?.forEach(add);
+    else if (wait && wait.pin.mapPageId === map.mapPageId && wait.pin.mapTabId === map.mapTabId) add(wait.pin.pinId);
   }
   return out;
 }
 
-/** Hinweis im Namensschild eines Pins mit wartenden Seiten der Geschichte: „Mühle · spielt hier: 2 offen“. */
+/** Hinweis im Namensschild eines Pins mit wartenden Seiten der Geschichte: „Mühle · 2 Szenen warten“. */
 export function pinNameWithScenes(name: string, waiting: number): string {
   if (waiting <= 0) return name;
-  const hint = `spielt hier: ${waiting} offen`;
+  const hint = waiting === 1 ? '1 Szene wartet' : `${waiting} Szenen warten`;
   return name.trim() ? `${name} · ${hint}` : hint;
 }

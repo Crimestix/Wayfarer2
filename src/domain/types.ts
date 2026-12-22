@@ -109,8 +109,10 @@ export interface Page {
    * dann einfach dort, wo ihre Pins stehen, wird aber nicht als Person geführt (siehe domain/presence).
    */
   presence: Presence | null;
-  /** Ort einer Seite der Geschichte: ein Pin auf einer Karte; null = ohne Ort. */
+  /** Ort einer Seite der Geschichte: ein Pin auf einer Karte; null = ohne Pin (siehe domain/waits). */
   stage: PinRef | null;
+  /** „Wartet bei“: Seite eines Orts oder einer Person, bei der diese Seite der Geschichte wartet. Nie zugleich `stage`. */
+  waitsAt?: string;
   /** Zeitfenster einer Seite der Geschichte (Wochentage und Uhrzeit); null = jederzeit. */
   window: TimeWindow | null;
   /**

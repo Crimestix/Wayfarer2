@@ -225,3 +225,38 @@ it('„Ort wechseln“ stellt auch die Gruppenmarke auf den Pin des Ortes – un
   expect(t.ws.table.desk.scene).toBeNull();
   await act(() => t.root.unmount());
 });
+
+it('der Vorrat steht links, auch ohne Ort der Gruppe; „Gespielt“ beendet die Szene, „Zurücknehmen“ holt sie wieder', async () => {
+  const wagen = create('Wagen', { story: true, storyKind: 'scene' });
+  const talk = create('Gespräch', { story: true, storyKind: 'scene', waitsAt: 'wirtin', order: 2 });
+  const t = setup([wagen, talk, create('wirtin')]);
+  const notices: { text: string; undo?: () => void }[] = [];
+  (t.app as { notify: (n: { text: string; undo?: () => void }) => void }).notify = (n) => void notices.push(n);
+  const left = () => t.host.querySelector('.ld-scenes')?.textContent ?? '';
+  await act(t.render);
+  expect(left()).toContain('JederzeitWagen');
+  expect(left()).toContain('1 Szene wartet woanders');
+  // Die Seite der Person öffnen: ihr Gespräch steht unter „Hier“ – und bleibt dort, während man es ansieht.
+  await act(() => t.app.openPage('wirtin'));
+  expect(left()).toContain('HierGespräch');
+  await act(() => t.app.openPage('Gespräch'));
+  expect(left()).toContain('HierGespräch');
+  expect(t.ws.table.desk.scene).toBeNull();
+  // Spielen und beenden.
+  await act(() => t.host.querySelector<HTMLButtonElement>('.ld-scenes [title="Diese Szene spielen"]')!.click());
+  expect(t.ws.table.desk.scene).toBe('Gespräch');
+  expect(left()).toContain('LäuftGespräch');
+  await act(() => t.host.querySelector<HTMLButtonElement>('.ld-scenes [title^="Gespielt"]')!.click());
+  expect(t.ws.table.desk).toMatchObject({ scene: null, last: 'Gespräch' });
+  expect(t.ws.get('Gespräch')?.playState).toBe('played');
+  expect(left()).not.toContain('Gespräch');
+  expect(notices).toHaveLength(1);
+  await act(() => notices[0]!.undo!());
+  expect(t.ws.table.desk.scene).toBe('Gespräch');
+  expect(t.ws.get('Gespräch')?.playState).toBeNull();
+  // Beenden ohne Spielstand: sie wartet wieder.
+  await act(() => t.host.querySelector<HTMLButtonElement>('.ld-scenes [title^="Beenden"]')!.click());
+  expect(t.ws.table.desk.scene).toBeNull();
+  expect(left()).toContain('Gespräch');
+  await act(() => t.root.unmount());
+});

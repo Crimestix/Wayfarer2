@@ -3,28 +3,28 @@
  * Editor, dieselben Reiter und dieselben Bausteine wie die Seite im Wiki – was hier geändert wird,
  * ist dort geändert.
  */
-import { ArrowLeft, ArrowRight, CalendarClock, Check, CircleDashed, Diamond, FileText, Gauge, Image as ImageIcon, ListPlus, Map as MapIcon, PanelBottom, Play, ScrollText } from 'lucide-react';
-import { memo } from 'react';
+import { ArrowLeft, CalendarClock, Check, CircleDashed, Clapperboard, Diamond, FileText, Gauge, Image as ImageIcon, ListPlus, Map as MapIcon, PanelBottom, Play, ScrollText, Square } from 'lucide-react';
+import { memo, useState } from 'react';
 import { InlineBlockPanel } from '../editor/BlockPanel';
 import { PageEditor } from '../editor/Editor';
 import { flushEditors } from '../editor/flush';
-import { nextScene } from '../domain/desk';
 import { keyLabel } from '../domain/keys';
 import { displayTitle, validTab } from '../domain/pages';
 import { canPeekBack, isPeek, keepPanel, peekBackStep, setBlocksOpen, setPageBrief, setPageTab, type Panel, type PagePanel } from '../domain/table';
+import { sectionOf } from '../domain/tree';
 import type { Page } from '../domain/types';
 import { useApp, useWorkspace } from './context';
 import { PageIcon } from './icons';
 import { PageTabs } from './PageTabs';
 import { TitleInput } from './PageView';
 import { ShowButton } from './Players';
-import { HereSection } from './WhereWhen';
+import { HereSection, WaitingScenes } from './WhereWhen';
 import { Sidebar } from './Sidebar';
 import { TableClock } from './TableClock';
 import { TableEvents } from './TableEvents';
 import { TableLog } from './TableLog';
 import { TableMap } from './TableMap';
-import { changePlayState } from './storyOps';
+import { changePlayState, stopScene } from './storyOps';
 import { PlayMark } from './StoryMarks';
 import { changeTable, playScene, tableNow } from './tableOps';
 import { playStateLabel, storyIcon } from '../domain/story';
@@ -72,13 +72,14 @@ export const PanelBody = memo(function PanelBody({ panel, shown }: { panel: Pane
 
 /**
  * Eine Seite: Titel, Reiter, Text und Bausteine. „kurz“ zeigt nur Titel und Bausteine. Eine Seite der Geschichte hat
- * unter dem Titel „Als aktuelle Szene“ – ist sie es schon, „Szene gespielt“ und „Nächste“ (die nächste Szene kommt an
- * dieselbe Stelle). Die Vorschau hat „Zurück“ zur Seite davor; wer in ihr schreibt oder ihre Karte öffnet, behält sie.
+ * unter dem Titel „Spielen“ – läuft sie schon, „Gespielt“ und „Beenden“. Auf anderen Seiten stehen unter dem Text die
+ * Szenen, die dort warten. Die Vorschau hat „Zurück“ zur Seite davor; wer in ihr schreibt oder ihre Karte öffnet, behält sie.
  */
 function PagePanelView({ panel, shown }: { panel: PagePanel; shown: boolean }) {
   const ws = useWorkspace();
   const app = useApp();
   const page = ws.get(panel.pageId);
+  const [sceneFor, setSceneFor] = useState<string | null>(null);
   if (!page) return null;
   const tab = validTab(page, panel.tabId);
   const mapTab = page.tabs.find((t) => t.id === tab && t.map !== undefined);
@@ -86,7 +87,7 @@ function PagePanelView({ panel, shown }: { panel: PagePanel; shown: boolean }) {
   const showBlocks = panel.brief || panel.blocksOpen;
   const showMap = mapTab !== undefined && !panel.brief;
   const isScene = tableNow(ws).desk.scene === page.id;
-  const next = isScene ? nextScene(page, ws.all()) : undefined;
+  const canHoldScenes = tab === null && !panel.brief && ['world', 'party', 'bestiary'].includes(sectionOf(page));
   const table = tableNow(ws);
   const peek = isPeek(table, panel.id);
   const back = canPeekBack(table, panel.id);
@@ -109,6 +110,11 @@ function PagePanelView({ panel, shown }: { panel: PagePanel; shown: boolean }) {
           </button>
         )}
         <TitleInput page={page} compact />
+        {canHoldScenes && (
+          <button type="button" className="icon-btn tp-toggle" title="Szene anlegen, die hier wartet" onClick={() => setSceneFor(page.id)}>
+            <Clapperboard size={15} />
+          </button>
+        )}
         <ShowButton page={page} />
         <button
           type="button"
@@ -136,27 +142,29 @@ function PagePanelView({ panel, shown }: { panel: PagePanel; shown: boolean }) {
       </div>
       {page.story && (
         <div className="tp-page-tools">
-          {page.story && !isScene && (
-            <button type="button" className="ghost-btn" title="Diese Seite ist ab jetzt die aktuelle Szene – der Ort der Gruppe bleibt" onClick={() => playScene(ws, page.id)}>
-              <Play size={14} /> Als aktuelle Szene
+          {isScene ? (
+            <>
+              <span className="tp-running">
+                <Play size={13} /> Läuft
+              </span>
+              {page.playState !== 'played' && (
+                <button type="button" className="ghost-btn" title="Die Szene ist zu Ende und kommt aus dem Vorrat (mit Zurücknehmen)" onClick={() => changePlayState(app, page.id, 'played')}>
+                  <Check size={14} /> Gespielt
+                </button>
+              )}
+              <button type="button" className="ghost-btn" title="Beenden, ohne am Spielstand etwas zu ändern" onClick={() => stopScene(app, page.id)}>
+                <Square size={13} /> Beenden
+              </button>
+            </>
+          ) : (
+            <button type="button" className="ghost-btn" title="Diese Szene läuft ab jetzt – der Ort der Gruppe bleibt" onClick={() => playScene(ws, page.id)}>
+              <Play size={14} /> Spielen
             </button>
           )}
-          {page.story &&
-            (page.playState === 'played' ? (
-              <span className="tp-played">
-                <PlayMark state={page.playState} /> {playStateLabel(page.playState)}
-              </span>
-            ) : (
-              isScene && (
-                <button type="button" className="ghost-btn" title="Spielstand: gespielt (mit Zurücknehmen)" onClick={() => changePlayState(app, page.id, 'played')}>
-                  <Check size={14} /> Szene gespielt
-                </button>
-              )
-            ))}
-          {next && (
-            <button type="button" className="ghost-btn" title="Die nächste Szene spielen – sie kommt an diese Stelle" onClick={() => playScene(ws, next.id)}>
-              Nächste: {displayTitle(next)} <ArrowRight size={14} />
-            </button>
+          {page.playState !== null && (
+            <span className="tp-played">
+              <PlayMark state={page.playState} /> {playStateLabel(page.playState)}
+            </span>
           )}
         </div>
       )}
@@ -181,6 +189,7 @@ function PagePanelView({ panel, shown }: { panel: PagePanel; shown: boolean }) {
             <article className="tp-text">
               <PageEditor key={`${page.id}:${tab ?? 'main'}`} page={page} tabId={tab} addButton={!panel.brief} onEdit={keep} />
               {tab === null && !page.story && !page.isTemplate && <HereSection page={page} />}
+              {tab === null && !page.story && !page.isTemplate && <WaitingScenes key={page.id} page={page} adding={sceneFor === page.id} onAdding={(on) => setSceneFor(on ? page.id : null)} />}
             </article>
           )}
           {showBlocks && (

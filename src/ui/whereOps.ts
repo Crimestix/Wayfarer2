@@ -1,14 +1,15 @@
 /**
- * Handgriffe für Aufenthalt, Ort und Zeit: lesen, sofort schreiben, bei Entferntem „Zurücknehmen“ anbieten.
- * Gerechnet wird in `domain/presence`.
+ * Handgriffe für Aufenthalt, „Wartet bei“ und Zeit: lesen, sofort schreiben, bei Entferntem „Zurücknehmen“ anbieten.
+ * Gerechnet wird in `domain/presence` und `domain/waits`.
  */
 import { displayTitle, makeId } from '../domain/pages';
 import {
-  addRoutineEntry, changeRoutineEntry, removeRoutineEntry, restoreRoutineEntry, setPresence, setPresenceMode, setStage, setWindow,
+  addRoutineEntry, changeRoutineEntry, removeRoutineEntry, restoreRoutineEntry, setPresence, setPresenceMode, setWindow,
 } from '../domain/presence';
 import { canTakeBackPage } from '../domain/mapMenu';
-import { stageMoveText, stageStillAt, stageUndoSkipped } from '../domain/scenes';
+import { stageMoveText, stageUndoSkipped } from '../domain/scenes';
 import { kindName } from '../domain/story';
+import { sameWait, setWait, waitOf, type Wait } from '../domain/waits';
 import { flushEditors } from '../editor/flush';
 import type { PinRef, Presence, RoutineEntry, TimeWindow } from '../domain/types';
 import type { AppApi } from './context';
@@ -79,32 +80,32 @@ export function removeRoutineRow(app: AppApi, pageId: string, id: string): void 
 }
 
 /**
- * „Zurücknehmen“ für einen geänderten Ort: legt `previous` zurück, solange die Seite noch bei `expected` liegt; sonst
- * bleibt sie, wo sie inzwischen ist, und die Meldung sagt „nichts zurückgenommen“.
+ * „Zurücknehmen“ für „Wartet bei“: legt `previous` zurück, solange die Seite noch bei `expected` wartet; sonst bleibt
+ * sie, wo sie inzwischen ist, und die Meldung sagt „nichts zurückgenommen“.
  */
-function stageUndo(app: AppApi, pageId: string, expected: PinRef | null, previous: PinRef | null): { undo: () => void; undone: () => string } {
+function waitUndo(app: AppApi, pageId: string, expected: Wait | null, previous: Wait | null): { undo: () => void; undone: () => string } {
   let after = 'Zurückgenommen.';
   return {
     undo: () => {
       const current = app.ws.get(pageId);
       if (!current) return;
-      if (!stageStillAt(current.stage, expected)) {
+      if (!sameWait(waitOf(current), expected)) {
         after = stageUndoSkipped(current);
         return;
       }
-      app.ws.update(pageId, (p) => setStage(p, previous, now()), { immediate: true });
+      app.ws.update(pageId, (p) => setWait(p, previous, now()), { immediate: true });
     },
     undone: () => after,
   };
 }
 
-/** Ort einer Seite der Geschichte setzen; Entfernen mit „Zurücknehmen“. */
-export function changeStage(app: AppApi, pageId: string, stage: PinRef | null): void {
-  const previous = app.ws.get(pageId)?.stage ?? null;
-  app.ws.update(pageId, (p) => setStage(p, stage, now()), { immediate: true });
-  if (stage === null && previous !== null) {
-    app.notify({ text: 'Der Ort ist entfernt.', ...stageUndo(app, pageId, null, previous) });
-  }
+/** Festlegen, wo eine Seite der Geschichte wartet (null = überall); Entfernen mit „Zurücknehmen“. */
+export function changeWait(app: AppApi, pageId: string, wait: Wait | null): void {
+  const before = app.ws.get(pageId);
+  const previous = before ? waitOf(before) : null;
+  if (!before || sameWait(previous, wait)) return;
+  app.ws.update(pageId, (p) => setWait(p, wait, now()), { immediate: true });
+  if (wait === null) app.notify({ text: `„${displayTitle(before)}“ wartet jetzt überall.`, ...waitUndo(app, pageId, null, previous) });
 }
 
 /** Zeitfenster einer Seite der Geschichte setzen; Entfernen mit „Zurücknehmen“. */
@@ -112,52 +113,44 @@ export function changeWindow(app: AppApi, pageId: string, window: TimeWindow | n
   const previous = app.ws.get(pageId)?.window ?? null;
   app.ws.update(pageId, (p) => setWindow(p, window, now()), { immediate: true });
   if (window === null && previous !== null) {
-    app.notify({ text: 'Die Zeit ist entfernt – die Szene gilt wieder jederzeit.', undo: () => app.ws.update(pageId, (p) => (p.window === null ? setWindow(p, previous, now()) : p), { immediate: true }) });
+    app.notify({ text: 'Die Uhrzeit ist entfernt.', undo: () => app.ws.update(pageId, (p) => (p.window === null ? setWindow(p, previous, now()) : p), { immediate: true }) });
   }
 }
 
 /**
- * „Szene hier spielen lassen“: die Seite der Geschichte spielt ab jetzt an diesem Pin. Spielte sie an einem anderen,
- * sagt die Meldung es – „Zurücknehmen“ legt sie zurück (nur, solange sie noch hier spielt).
+ * „Vorhandene Szene hierher legen“: die Seite der Geschichte wartet ab jetzt an diesem Pin. Wartete sie woanders, sagt
+ * die Meldung es – „Zurücknehmen“ legt sie zurück (nur, solange sie noch hier wartet).
  */
 export function stageAt(app: AppApi, pageId: string, pin: PinRef): void {
   const before = app.ws.get(pageId);
   if (!before) return;
   const text = stageMoveText(before, pin, (id) => app.ws.get(id));
   if (text === null) {
-    app.notify({ text: `„${displayTitle(before)}“ spielt schon hier.` });
+    app.notify({ text: `„${displayTitle(before)}“ wartet schon hier.` });
     return;
   }
-  const previous = before.stage;
-  app.ws.update(pageId, (p) => setStage(p, pin, now()), { immediate: true });
-  app.notify({
-    text,
-    ...stageUndo(app, pageId, pin, previous),
-  });
+  const previous = waitOf(before);
+  const wait: Wait = { kind: 'pin', pin };
+  app.ws.update(pageId, (p) => setWait(p, wait, now()), { immediate: true });
+  app.notify({ text, ...waitUndo(app, pageId, wait, previous) });
 }
 
-/** Seite der Geschichte von ihrem Ort lösen – mit „Zurücknehmen“ und dem Titel in der Meldung. */
-export function releaseStage(app: AppApi, pageId: string): void {
-  const before = app.ws.get(pageId);
-  const previous = before?.stage ?? null;
-  if (!before || previous === null) return;
-  app.ws.update(pageId, (p) => setStage(p, null, now()), { immediate: true });
-  app.notify({
-    text: `„${displayTitle(before)}“ spielt nicht mehr hier.`,
-    ...stageUndo(app, pageId, null, previous),
-  });
+/** Neue Szene, die bei dieser Seite (Ort oder Person) wartet – ohne sie zu öffnen, damit gleich die nächste folgen kann. */
+export function createSceneFor(app: AppApi, waitsAt: string, title: string): void {
+  const scene = app.createPage({ parentId: null, section: 'story', title, open: false, storyKind: 'scene' });
+  app.ws.update(scene.id, (p) => setWait(p, { kind: 'page', pageId: waitsAt }, now()), { immediate: true });
 }
 
 /**
- * „Szene hier anlegen“: neue Seite der Geschichte (Art Szene, oben in der Geschichte), die an diesem Pin spielt – dann
+ * „Szene hier anlegen“: neue Seite der Geschichte (Art Szene, oben in der Geschichte), die an diesem Pin wartet – dann
  * öffnen. „Zurücknehmen“ nimmt sie wieder weg, solange sie leer ist.
  */
 export function createSceneAt(app: AppApi, pin: PinRef, title: string): void {
   const scene = app.createPage({ parentId: null, section: 'story', title, open: false, storyKind: 'scene' });
-  app.ws.update(scene.id, (p) => setStage(p, pin, now()), { immediate: true });
+  app.ws.update(scene.id, (p) => setWait(p, { kind: 'pin', pin }, now()), { immediate: true });
   let after = 'Zurückgenommen.';
   app.notify({
-    text: `${kindName(app.ws.story.kindNames, 'scene')} „${displayTitle(scene)}“ ist angelegt und spielt hier.`,
+    text: `${kindName(app.ws.story.kindNames, 'scene')} „${displayTitle(scene)}“ ist angelegt und wartet hier.`,
     undo: () => {
       flushEditors();
       const current = app.ws.get(scene.id);

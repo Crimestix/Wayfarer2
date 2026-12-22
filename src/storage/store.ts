@@ -121,7 +121,7 @@ export function revivePage(raw: unknown): Page | null {
     banner: r.banner && typeof r.banner.file === 'string' ? { file: r.banner.file, offsetY: Number(r.banner.offsetY) || 50 } : null,
     blocks: Array.isArray(r.blocks) ? r.blocks : [],
     presence: revivePresence(r.presence),
-    stage: revivePinRef(r.stage),
+    ...(typeof r.waitsAt === 'string' && r.waitsAt !== '' ? { stage: null, waitsAt: r.waitsAt } : { stage: revivePinRef(r.stage) }),
     window: reviveWindow(r.window),
     ...withOrigin(reviveOrigin(r.origin)),
     ...(r.playerHidden === true ? { playerHidden: true as const } : {}),

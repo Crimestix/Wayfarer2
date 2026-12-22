@@ -1,4 +1,4 @@
-import { ArrowUpRight, AtSign, CalendarPlus, ChevronDown, FileStack, ImagePlus, ListChecks, Map as MapIcon, MoveVertical, PanelRight, Plus, Replace, Shapes, UserRound, X } from 'lucide-react';
+import { ArrowUpRight, AtSign, CalendarPlus, ChevronDown, Clapperboard, FileStack, ImagePlus, ListChecks, Map as MapIcon, MoveVertical, PanelRight, Plus, Replace, Shapes, UserRound, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { pickImageFile } from '../editor/commands';
 import { PageEditor } from '../editor/Editor';
@@ -38,7 +38,7 @@ import { MapTrip } from './MapTrip';
 import { transitAfterHistoryStep } from './MapTransit';
 import { useMapTravel } from './MapTravel';
 import { addPlainMapTab, firstMapTab, hasCanvas, validSelection } from '../domain/map';
-import { HereSection, LiegtInLine, PresenceSection, StageRow } from './WhereWhen';
+import { HereSection, LiegtInLine, PresenceSection, WaitingScenes, WaitRow } from './WhereWhen';
 import { changePresence } from './whereOps';
 import { useMapHistory } from './useMapHistory';
 import { flushEditors } from '../editor/flush';
@@ -234,6 +234,9 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
     setTab(id);
   };
   const hasMapTab = page.tabs.some((t) => t.map !== undefined);
+  /** Bei Orten, Personen und Wesen lässt sich gleich eine Szene anlegen, die dort wartet. */
+  const canHoldScenes = ['world', 'party', 'bestiary'].includes(sectionOf(page)) && !mapTab && !timelineTab;
+  const [sceneFor, setSceneFor] = useState<string | null>(null);
 
   const addBanner = async () => {
     const f = await pickImageFile();
@@ -320,6 +323,11 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
                 <UserRound size={14} /> Aufenthalt
               </button>
             )}
+            {canHoldScenes && (
+              <button type="button" className="ghost-btn" title="Szene anlegen, die hier wartet – sie meldet sich am Spieltisch, sobald die Gruppe hier ist" onClick={() => setSceneFor(page.id)}>
+                <Clapperboard size={14} /> {kindName(ws.story.kindNames, 'scene')}
+              </button>
+            )}
             {!page.isTemplate && !hasMapTab && (
               <button type="button" className="ghost-btn" title="Schlichte Karte ohne Bild anlegen – eine ruhige Fläche, auf die du Pins für Personen, Räume und Dinge setzt" onClick={addPlainMap}>
                 <MapIcon size={14} /> Schlichte Karte
@@ -362,7 +370,7 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
           <TitleInput page={page} compact={mapTab !== undefined} />
         </div>
         {showSummary && <SummaryInput page={page} kind={storyKind} onFocus={() => setSummaryKeptFor(page.id)} />}
-        {isStory && <StageRow page={page} />}
+        {isStory && <WaitRow page={page} />}
         {!page.isTemplate && <LiegtInLine page={page} />}
         {!isStory && !page.isTemplate && <PresenceSection page={page} />}
         {!page.isTemplate && (page.aliases.length > 0 || aliasEdit || places.length > 0) && (
@@ -447,6 +455,7 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
               )}
               {!hidden && <PageEditor key={`${page.id}:${tab ?? 'main'}:${editorRev}`} page={page} tabId={tab} />}
               {!isStory && !page.isTemplate && <HereSection page={page} />}
+              {!isStory && !page.isTemplate && <WaitingScenes key={page.id} page={page} adding={sceneFor === page.id} onAdding={(on) => setSceneFor(on ? page.id : null)} />}
               {isStory && <StoryInvolved page={page} />}
               {isStory && <StoryContents page={page} />}
               <MentionedIn page={page} />

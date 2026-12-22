@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  activeScene, addDeskNote, defaultSideWidths, destinations, hitPoints, lifeOfPage, linkedPlaces, mergeLegacyDesk, nextScene, pinOfPlace, placeBrief, recentPlaces,
-  removeDeskNote, scenesHere, setDeskScene, suggestionAt, toggleDeskNote, storedDeskView, toggleMember,
+  activeScene, addDeskNote, defaultSideWidths, destinations, hitPoints, lifeOfPage, linkedPlaces, mergeLegacyDesk, pinOfPlace, placeBrief, recentPlaces,
+  removeDeskNote, endDeskScene, resumeDeskScene, setDeskScene, startDeskScene, toggleDeskNote, storedDeskView, toggleMember,
 } from './desk';
 import { newCharPage } from './charPage';
 import { newPage } from './pages';
@@ -33,6 +33,19 @@ describe('Aktive Szene', () => {
     expect(playing).toEqual({ party: ['held'], notes: [], scene: 'tor' });
     expect(setDeskScene(playing, 'tor')).toBe(playing);
     expect(setDeskScene(playing, null).scene).toBeNull();
+    // Beenden merkt sich, welche es war; Zurücknehmen nur, solange keine andere läuft.
+    const ended = endDeskScene(playing, 'tor');
+    expect(ended).toEqual({ party: ['held'], notes: [], scene: null, last: 'tor' });
+    expect(endDeskScene(playing, 'hof')).toBe(playing);
+    expect(endDeskScene(playing, 'tor', 'f1').lastPanel).toBe('f1');
+    // Das Kapitel bleibt gemerkt, auch wenn dazwischen eine lose Szene läuft.
+    const inside = startDeskScene(d, page('a', { parentId: 'k1', storyKind: 'scene' }));
+    expect(inside).toMatchObject({ scene: 'a', chapter: 'k1' });
+    expect(startDeskScene(inside, page('lose', { storyKind: 'scene' }))).toMatchObject({ scene: 'lose', chapter: 'k1' });
+    expect(startDeskScene(inside, page('k2', { parentId: 'akt', storyKind: 'chapter' })).chapter).toBe('k2');
+    expect(resumeDeskScene(ended, 'tor').scene).toBe('tor');
+    expect(resumeDeskScene(setDeskScene(ended, 'hof'), 'tor').scene).toBe('hof');
+    expect(reviveDesk(JSON.parse(JSON.stringify(ended)))).toEqual(ended);
   });
 
   it('zählt nicht, wenn die Seite im Papierkorb liegt, eine Vorlage ist oder fehlt', () => {
@@ -68,30 +81,6 @@ describe('Tisch beim Öffnen', () => {
   it('merkt die zuletzt besuchten Orte, ohne den jetzigen', () => {
     expect(recentPlaces(['b', 'c'], 'a', 'c')).toEqual(['a', 'b']);
     expect(recentPlaces([], null, 'a')).toEqual([]);
-  });
-});
-
-describe('Szenen am Ort', () => {
-  const hafen = page('hafen');
-  const region = page('region', { tabs: [{ id: 'k', name: 'Karte', content: { type: 'doc' }, map: mapWith([{ id: 'p1', pageId: 'hafen' }]) }] });
-  const s1 = page('s1', { story: true, order: 1, stage: { mapPageId: 'region', mapTabId: 'k', pinId: 'p1' }, playState: 'played' });
-  const s2 = page('s2', { story: true, order: 2, stage: { mapPageId: 'region', mapTabId: 'k', pinId: 'p1' } });
-  const s3 = page('s3', { story: true, order: 3 });
-  const pages = [hafen, region, s1, s2, s3];
-  const get = (id: string) => pages.find((p) => p.id === id);
-  const world = { calendar: null, now: 0 };
-
-  it('findet Szenen an einem Pin des Ortes und schlägt die erste ungespielte vor', () => {
-    const here = scenesHere(hafen, pages, world, get);
-    expect(here.map((p) => p.id)).toEqual(['s1', 's2']);
-    expect(suggestionAt(hafen, here)?.id).toBe('s2');
-    expect(suggestionAt(hafen, [s1])?.id).toBe('hafen');
-  });
-
-  it('kennt die nächste Szene unter derselben Elternseite', () => {
-    expect(nextScene(s1, pages)?.id).toBe('s2');
-    expect(nextScene(s3, pages)).toBeUndefined();
-    expect(nextScene(hafen, pages)).toBeUndefined();
   });
 });
 

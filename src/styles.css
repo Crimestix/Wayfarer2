@@ -9294,6 +9294,88 @@ button.ol-fold:hover {
   padding: 0;
 }
 
+.story-where-note {
+  width: 100%;
+  margin: 1px 0 0;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+/* Gliederung: leise, wo die Szene wartet – ein Klick ändert es. */
+.ol-wait {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.ol-wait::before {
+  content: '·';
+  margin-right: 8px;
+}
+
+.ol-wait:hover {
+  color: var(--text);
+}
+
+.ol-empty .btn + .btn {
+  margin-left: 8px;
+}
+
+/* Szenen, die bei einem Ort oder einer Person warten */
+.waiting-scene {
+  display: flex;
+  align-items: center;
+  margin: 0 -8px;
+}
+
+.waiting-scene-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 8px;
+  border-radius: 5px;
+  color: var(--text-2);
+  font-size: 13px;
+  text-align: left;
+}
+
+.waiting-scene-open:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.waiting-scene.is-done .waiting-scene-title {
+  color: var(--text-3);
+}
+
+.waiting-scene-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.waiting-scene-note {
+  flex: 0 10 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+}
+
+.waiting-scenes + .mentioned {
+  margin-top: 28px;
+}
+
 .story-window-edit {
   display: flex;
   flex-wrap: wrap;

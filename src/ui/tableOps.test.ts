@@ -4,11 +4,11 @@ import { newEvent } from '../domain/events';
 import { newPage } from '../domain/pages';
 import { EMPTY_LOG, type SessionLog } from '../domain/sessionLog';
 import { journeyRecord, startJourney, takeBackJourney } from '../domain/travel';
-import { activePanel, allPanels, changeClock, clearTable, EMPTY_TABLE, findByRef, layoutOf, LOG_REF, pageRef, saveSetup, type Setup } from '../domain/table';
+import { activePanel, closePanel, allPanels, changeClock, clearTable, EMPTY_TABLE, findByRef, layoutOf, LOG_REF, pageRef, saveSetup, type Setup } from '../domain/table';
 import type { Page } from '../domain/types';
 import type { CampaignStore } from '../storage/store';
 import { Workspace } from '../storage/workspace';
-import { addClockOnTable, browseOnTable, changeTable, clickClockOnTable, openOnTable, passWorld, playScene, tableArea, tableNow, takeBackWorld, viewOnTable, watchWorld } from './tableOps';
+import { addClockOnTable, browseOnTable, changeTable, clickClockOnTable, endScene, openOnTable, passWorld, playScene, resumeScene, tableArea, tableNow, takeBackWorld, viewOnTable, watchWorld } from './tableOps';
 
 // Erfundene Welt: Seiten heißen „Ort a“, „Ort b“.
 class MemoryStore implements CampaignStore {
@@ -304,6 +304,24 @@ describe('Ort, Szene und Ansicht sind unabhängig', () => {
     expect(tableNow(ws).desk.scene).toBe('s2');
     expect(activePanel(tableNow(ws))?.id).toBe(panel);
     expect(shownPages(ws)).toEqual(['s2']);
+  });
+
+  it('eine beendete Szene macht der nächsten Platz – von Hand wieder geöffnet bleibt sie liegen', () => {
+    const { ws } = world();
+    playScene(ws, 's1');
+    endScene(ws, 's1');
+    playScene(ws, 's2');
+    expect(shownPages(ws)).toEqual(['s2']);
+    endScene(ws, 's2');
+    const panel = activePanel(tableNow(ws))!.id;
+    changeTable(ws, (t) => closePanel(t, panel));
+    viewOnTable(ws, 's2', { beside: true });
+    playScene(ws, 's1');
+    expect(shownPages(ws).sort()).toEqual(['s1', 's2']);
+    // Zurücknehmen holt eine Szene nur wieder, solange keine andere läuft.
+    expect(resumeScene(ws, 's2')).toBe(false);
+    endScene(ws, 's1');
+    expect(resumeScene(ws, 's1')).toBe(true);
   });
 
   it('Ansehen ändert weder Ort noch Szene und füllt den Tisch nicht', () => {

@@ -9,9 +9,9 @@ import { flushEditors } from '../editor/flush';
 import { addClockFull, logWorldChange, realDateOf, removeEntry, type LogStamp, type Session, type StartedEvent } from '../domain/sessionLog';
 import { endSession, resumeSession, runningSession, startSession } from '../domain/sessions';
 import { isInside } from '../domain/tree';
-import { setDeskScene } from '../domain/desk';
+import { endDeskScene, resumeDeskScene, startDeskScene } from '../domain/desk';
 import {
-  addClock, browsePanel, clickClock, clockName, clockRef, findByRef, isClockFull, justFilled, keepPanel, loadSetup, MIN_PANEL_PX, newClock, openPanel, openRefFor,
+  addClock, browsePanel, clickClock, clockName, clockRef, findByRef, isClockFull, justFilled, keepPanel, loadSetup, MIN_PANEL_PX, newClock, openPanel, openRefFor, pageRef,
   pruneTable, setPageTab, setupOffer, showScene, tickClocks,
   type OpenOptions, type PanelRef, type Setup, type Table,
 } from '../domain/table';
@@ -86,12 +86,31 @@ export function viewOnTable(ws: Workspace, pageId: string, opts: { tabId?: strin
 }
 
 /**
- * „Szene spielen“: diese Seite ist ab jetzt die aktive Szene und kommt dorthin, wo die vorige lag (`showScene`).
+ * „Szene spielen“: diese Seite ist ab jetzt die aktive Szene und kommt dorthin, wo die vorige (oder zuletzt beendete) lag.
  * Der Ort der Gruppe bleibt, wie er ist.
  */
 export function playScene(ws: Workspace, pageId: string): void {
   flushEditors();
-  changeTable(ws, (t) => showScene({ ...t, desk: setDeskScene(t.desk, pageId) }, pageId, t.desk.scene, makeId()));
+  const page = ws.get(pageId);
+  if (!page) return;
+  changeTable(ws, (t) => {
+    const { scene, last, lastPanel } = t.desk;
+    // Die zuletzt beendete Szene macht nur Platz, wenn sie noch in ihrer Fläche liegt – nicht, wenn sie seither von Hand
+    // wieder geöffnet wurde.
+    const left = last !== undefined && lastPanel !== undefined && findByRef(t, pageRef(last))?.panel.id === lastPanel ? last : null;
+    return showScene({ ...t, desk: startDeskScene(t.desk, page) }, pageId, scene ?? left, makeId());
+  });
+}
+
+/** Die laufende Szene ist zu Ende. Ihre Fläche bleibt liegen, bis die nächste an ihre Stelle kommt. */
+export function endScene(ws: Workspace, pageId: string): void {
+  changeTable(ws, (t) => ({ ...t, desk: endDeskScene(t.desk, pageId, findByRef(t, pageRef(pageId))?.panel.id ?? null) }));
+}
+
+/** „Zurücknehmen“ nach dem Beenden: die Szene läuft wieder, solange keine andere läuft. Sagt, ob sie läuft. */
+export function resumeScene(ws: Workspace, pageId: string): boolean {
+  changeTable(ws, (t) => ({ ...t, desk: resumeDeskScene(t.desk, pageId) }));
+  return ws.table.desk.scene === pageId;
 }
 
 /** Legt eine gemerkte Aufstellung auf den Tisch; was es nicht mehr gibt, bleibt still weg. */

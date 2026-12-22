@@ -7,8 +7,8 @@
  * Drei Dinge sind voneinander unabhängig:
  * - der Ort der Gruppe (`World.placeId`) – ändert sich nur durch Ankommen auf der Karte, „Gruppe hierher stellen“
  *   und „Ort wechseln“; er öffnet, ersetzt oder holt nie eine Fläche nach vorn;
- * - die aktive Szene (`DeskData.scene`) – ändert sich nur durch „Szene spielen“ / „Nächste“; die neue Szene kommt
- *   dorthin, wo die alte lag;
+ * - die aktive Szene (`DeskData.scene`) – ändert sich nur durch „Spielen“, „Gespielt“ und „Beenden“; die neue Szene kommt
+ *   dorthin, wo die alte lag. Links steht der Vorrat: „Läuft“, „Hier“, „Jederzeit“ (domain/waits);
  * - was der Spielleiter ansieht (die Flächen) – jedes Öffnen (Baum, Suche, Verweis, Personen …) ist nur Ansehen, über
  *   `app.openPage` in die Vorschau des Tisches. „Szene: …“ oben führt mit einem Klick zurück.
  * Für den neuen Ort gemerkte Aufstellungen werden angeboten, nie von allein geladen. Flächen, Szene, Gruppe und
@@ -16,13 +16,13 @@
  * Gerechnet wird in `domain/desk` und `domain/table`.
  */
 import {
-  ArrowRight, CalendarClock, ChevronDown, ChevronRight, CircleDashed, Dices, LayoutGrid, ListTree, Map as MapIcon, Maximize2, Minimize2, Moon, PanelLeftClose, PanelLeftOpen, Play, Plus,
-  Search, Sun, UserPlus, Users, X,
+  ArrowRight, CalendarClock, Check, ChevronDown, ChevronRight, CircleDashed, Dices, LayoutGrid, ListTree, Map as MapIcon, Maximize2, Minimize2, Moon, PanelLeftClose, PanelLeftOpen, Play, Plus,
+  Search, Square, Sun, UserPlus, Users, X,
 } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import {
   activeScene, addDeskNote, defaultSideWidths, destinations, lifeOfPage, linkedPlaces, mapTabOf, mergeLegacyDesk, pinOfPlace, placeBrief, recentPlaces,
-  removeDeskNote, scenesHere, storedDeskView, suggestionAt, toggleDeskNote, toggleMember, usablePage,
+  removeDeskNote, storedDeskView, toggleDeskNote, toggleMember, usablePage,
 } from '../domain/desk';
 import { areaFirst } from '../domain/areas';
 import { inlineBlock } from '../domain/blocks';
@@ -34,6 +34,7 @@ import { presentAt } from '../domain/presence';
 import { addNote } from '../domain/sessionLog';
 import { activePanel, addClock, clockName, isEmptyTable, newClock, openRefFor, partyMap, type DeskData } from '../domain/table';
 import type { Page } from '../domain/types';
+import { poolItemNote, scenePool, type PoolItem } from '../domain/waits';
 import { entryPlainLine } from '../domain/logLine';
 import { journal } from '../domain/sessions';
 import { writeInlineBlock } from '../editor/inlineWrite';
@@ -44,6 +45,7 @@ import { readLocal, useApp, useWorkspace, writeLocal } from './context';
 import { SaveIndicator } from './SaveIndicator';
 import { Sidebar } from './Sidebar';
 import { PlayMark } from './StoryMarks';
+import { changePlayState, stopScene } from './storyOps';
 import { TableClock } from './TableClock';
 import { TableEvents } from './TableEvents';
 import { TableLog } from './TableLog';
@@ -118,13 +120,23 @@ export function LiveDesk(props: Props) {
   };
   const place = get(ws.world.placeId);
   const at = place?.id ?? null;
-  const nearby = scenesHere(place, all, ws.world, (id) => ws.get(id));
-  const suggest = suggestionAt(place, nearby);
   const table = tableNow(ws);
   const desk = table.desk;
   const front = activePanel(table);
   const scene = activeScene(desk, (id) => ws.get(id));
   const sceneShown = scene !== undefined && front?.kind === 'page' && front.pageId === scene.id;
+  const here = place ? presentAt(place.id, ws.world, all, ws.events) : null;
+  const pool = scenePool({
+    pages: all,
+    tree: ws.tree(),
+    world: ws.world,
+    placeId: at,
+    closeIds: [...(here ? [...here.people, ...here.events, ...here.things].map((p) => p.id) : []), ...desk.party],
+    frontId: front?.kind === 'page' || front?.kind === 'map' ? front.pageId : null,
+    runningId: scene?.id ?? null,
+    chapterId: desk.chapter ?? null,
+  });
+  const suggest = pool.here.find((i) => i.timeFits)?.page ?? place;
   const changeDesk = (fn: (d: DeskData) => DeskData) => changeTable(ws, (t) => ({ ...t, desk: fn(t.desk) }));
 
   // Was 0.1.9 zuletzt in der einzigen Ansicht zeigte – für den ersten Tisch mit Flächen.
@@ -213,7 +225,6 @@ export function LiveDesk(props: Props) {
   const party = desk.party.map((id) => get(id)).filter(usablePage);
   // Neue Figuren aus der Spieler-App werden nur angeboten – aufgenommen werden sie erst auf Wunsch.
   const offers = freshOffers(desk.party, all, local.offersSeen ?? []);
-  const here = place ? presentAt(place.id, ws.world, all, ws.events) : null;
   const goals = destinations({
     place,
     linked: linkedPlaces(ws.tree(), at, (id) => ws.get(id)),
@@ -242,7 +253,7 @@ export function LiveDesk(props: Props) {
   const options = (() => {
     if (dialog?.kind === 'story') {
       const story = all.filter((p) => p.story).sort((a, b) => a.order - b.order);
-      return [...new Set([...(scene ? [scene] : []), ...nearby, ...story.filter((p) => p.storyKind === 'scene'), ...story])];
+      return [...new Set([...(scene ? [scene] : []), ...[...pool.here, ...pool.anytime, ...pool.elsewhere].map((i) => i.page), ...story.filter((p) => p.storyKind === 'scene'), ...story])];
     }
     // Seiten der Gruppe zuerst – nur ein Hinweis, alle anderen bleiben wählbar.
     if (dialog?.kind === 'party') return [...new Set([...party, ...offers, ...areaFirst(all.filter((p) => !p.story), 'party')])];
@@ -283,6 +294,9 @@ export function LiveDesk(props: Props) {
   const shut = local.placeShut === true;
   const columns = focus ? '0 0 1fr 0 0' : `${shut ? '0px 0px' : `max(190px, ${local.left}%) 5px`} minmax(0,1fr) 5px max(230px, ${local.right}%)`;
 
+  const scenes = <DeskScenes running={scene} pool={pool} onShow={show} onPlay={play} />;
+  const notes = new Map([...pool.here, ...pool.anytime, ...pool.elsewhere].map((i) => [i.page.id, poolItemNote(i)]));
+
   return (
     <div className={`ld${focus ? ' ld-focus' : ''}${shut ? ' ld-shut' : ''}`} style={{ gridTemplateColumns: columns }}>
       <aside className="ld-left" key={at}>
@@ -304,6 +318,7 @@ export function LiveDesk(props: Props) {
             </div>
             <div className="ld-pad">
               {brief && <p>{brief}</p>}
+              {scenes}
               {here && here.people.length > 0 && (
                 <>
                   <h4>Personen</h4>
@@ -327,30 +342,13 @@ export function LiveDesk(props: Props) {
                   ))}
                 </>
               )}
-              {nearby.length > 0 && (
-                <>
-                  <h4>Szenen hier</h4>
-                  {nearby.map((p) => (
-                    <div className={`ld-scene-row${p.id === scene?.id ? ' is-scene' : ''}`} key={p.id}>
-                      <button type="button" className="ld-item" title="Ansehen" aria-current={p.id === scene?.id ? 'true' : undefined} onClick={() => show(p)}>
-                        {p.id === scene?.id ? <Play size={13} className="ld-scene-mark" aria-label="Aktuelle Szene" /> : <PlayMark state={p.playState} />}
-                        <span>{title(p)}</span>
-                      </button>
-                      {p.id !== scene?.id && (
-                        <button type="button" className="ld-btn ld-play" title="Als aktuelle Szene spielen" onClick={() => play(p)}>
-                          <Play size={14} />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </>
-              )}
             </div>
           </>
         ) : (
           <div className="ld-pad">
             <h4>Aufenthaltsort</h4>
             <p>Wo ist die Gruppe gerade?</p>
+            {scenes}
           </div>
         )}
         <div className="ld-pad">
@@ -438,7 +436,7 @@ export function LiveDesk(props: Props) {
             empty={
               <>
                 <p className="table-empty-title">Der Tisch ist leer.</p>
-                <p className="table-empty-text">Klick eine Seite im Baum an, such mit {keyLabel('Strg K')}, spiel eine Szene über „Szene wählen“ – oder zieh eine Seite aus dem Baum hierher.</p>
+                <p className="table-empty-text">Klick eine Seite im Baum an, such mit {keyLabel('Strg K')}, spiel links eine Szene – oder zieh eine Seite aus dem Baum hierher.</p>
                 <SetupList />
               </>
             }
@@ -650,7 +648,7 @@ export function LiveDesk(props: Props) {
                     {dialog.kind === 'story' && (p.id === scene?.id ? <Play size={14} className="ld-scene-mark" aria-label="Läuft gerade" /> : <PlayMark state={p.playState} />)}
                     <span>
                       {title(p)}
-                      <small>{get(p.parentId) ? title(get(p.parentId)!) : ''}</small>
+                      <small>{(dialog.kind === 'story' ? notes.get(p.id) : undefined) || (get(p.parentId) ? title(get(p.parentId)!) : '')}</small>
                     </span>
                   </button>
                 ))}
@@ -659,6 +657,84 @@ export function LiveDesk(props: Props) {
         )}
       </dialog>
       {setupsOpen && <SetupsDialog onClose={() => setSetupsOpen(false)} />}
+    </div>
+  );
+}
+
+/** So viele Szenen stehen unter „Jederzeit“, bevor „weitere zeigen“ kommt. */
+const ANYTIME_SHOWN = 6;
+
+/**
+ * Der Vorrat an Szenen: „Läuft“ (die gespielte), „Hier“ (wartet am Ort der Gruppe, bei jemandem dort oder bei der
+ * geöffneten Seite) und „Jederzeit“ (wartet überall). Ein Klick sieht an, das Dreieck spielt. Nichts startet von selbst.
+ */
+function DeskScenes({ running, pool, onShow, onPlay }: { running: Page | undefined; pool: ReturnType<typeof scenePool>; onShow: (p: Page) => void; onPlay: (p: Page) => void }) {
+  const app = useApp();
+  const [all, setAll] = useState(false);
+  const [away, setAway] = useState(false);
+  const row = (item: PoolItem) => {
+    const note = poolItemNote(item);
+    return (
+      <div className={`ld-scene-row${item.timeFits ? '' : ' is-later'}`} key={item.page.id}>
+        <button type="button" className="ld-item" title={item.timeFits ? 'Ansehen' : 'Ansehen – die Uhrzeit passt gerade nicht'} onClick={() => onShow(item.page)}>
+          <span>
+            {title(item.page)}
+            {note !== '' && <small>{note}</small>}
+          </span>
+        </button>
+        <button type="button" className="ld-btn ld-play" title="Diese Szene spielen" onClick={() => onPlay(item.page)}>
+          <Play size={14} />
+        </button>
+      </div>
+    );
+  };
+  const anytime = all ? pool.anytime : pool.anytime.slice(0, ANYTIME_SHOWN);
+  const hidden = pool.anytime.length - anytime.length;
+  return (
+    <div className="ld-scenes">
+      {running && (
+        <>
+          <h4>Läuft</h4>
+          <div className="ld-scene-row is-scene">
+            <button type="button" className="ld-item" title="Zurück zur laufenden Szene" aria-current="true" onClick={() => onPlay(running)}>
+              <Play size={13} className="ld-scene-mark" />
+              <span>{title(running)}</span>
+            </button>
+            <button type="button" className="ld-btn ld-play" title="Gespielt – die Szene ist zu Ende (mit Zurücknehmen)" onClick={() => changePlayState(app, running.id, 'played')}>
+              <Check size={15} />
+            </button>
+            <button type="button" className="ld-btn ld-play" title="Beenden, ohne am Spielstand etwas zu ändern" onClick={() => stopScene(app, running.id)}>
+              <Square size={13} />
+            </button>
+          </div>
+        </>
+      )}
+      {pool.here.length > 0 && (
+        <>
+          <h4>Hier</h4>
+          {pool.here.map(row)}
+        </>
+      )}
+      {anytime.length > 0 && (
+        <>
+          <h4>Jederzeit</h4>
+          {anytime.map(row)}
+          {(hidden > 0 || all) && pool.anytime.length > ANYTIME_SHOWN && (
+            <button type="button" className="ld-more" onClick={() => setAll(!all)}>
+              {all ? 'Weniger zeigen' : `${hidden} weitere zeigen`}
+            </button>
+          )}
+        </>
+      )}
+      {pool.elsewhere.length > 0 && (
+        <>
+          {away && <h4>Woanders</h4>}
+          {away && pool.elsewhere.map(row)}
+          <button type="button" className="ld-more" title="Szenen, die an anderen Orten oder bei anderen Personen warten" aria-expanded={away} onClick={() => setAway(!away)}>
+            {away ? 'Woanders ausblenden' : pool.elsewhere.length === 1 ? '1 Szene wartet woanders' : `${pool.elsewhere.length} Szenen warten woanders`}
+          </button>
+        </>
+      )}
     </div>
   );
 }

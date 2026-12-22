@@ -115,7 +115,7 @@
   color: inherit;
 }
 
-/* „Szenen hier“: Zeile ansehen, daneben leise „Spielen“. */
+/* „Läuft“, „Hier“, „Jederzeit“: Zeile ansehen, daneben leise „Spielen“. */
 .ld-scene-row {
   display: flex;
   align-items: center;
@@ -133,7 +133,45 @@
   font-weight: 600;
 }
 .ld .ld-scene-row.is-scene .ld-scene-mark {
+  color: var(--gold);
+}
+
+.ld-scene-row .ld-item {
+  min-width: 0;
+}
+/* Titel und Zeit brechen um – in der schmalen Spalte wäre sonst kaum etwas zu lesen. */
+.ld .ld-scenes .ld-scene-row .ld-item > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ld-scene-row .ld-item small {
+  display: block;
+  color: var(--text-3);
+  font-size: 11.5px;
+  font-weight: 400;
+}
+.ld-scene-row.is-later .ld-item {
+  color: var(--text-3);
+}
+.ld-more {
+  padding: 4px;
+  color: var(--text-3);
+  font-size: 12.5px;
+  text-align: left;
+}
+.ld-more:hover {
   color: var(--text);
+}
+.ld-scenes .ld-more {
+  display: block;
+}
+.tp-running {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-right: 4px;
+  color: var(--gold);
+  font-size: 13px;
 }
 
 /* Kopf einer Seite am Tisch: Szene, ohne Rahmen. */

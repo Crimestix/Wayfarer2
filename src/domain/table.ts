@@ -177,6 +177,11 @@ export interface DeskData {
   notes: DeskNote[];
   /** Die Szene, die gerade gespielt wird (eine Seite); null = keine. */
   scene: string | null;
+  /** Die zuletzt beendete Szene und die Fläche, in der sie lag: die nächste kommt an ihre Stelle. */
+  last?: string;
+  lastPanel?: string;
+  /** Kapitel (oder andere Elternseite), in dem zuletzt gespielt wurde: seine Szenen stehen im Vorrat vorn. */
+  chapter?: string;
 }
 
 export const EMPTY_DESK: DeskData = { party: [], notes: [], scene: null };
@@ -1298,5 +1303,8 @@ export function reviveDesk(raw: unknown): DeskData {
   const notes = Array.isArray(raw.notes)
     ? raw.notes.flatMap((n): DeskNote[] => (isRecord(n) && typeof n.text === 'string' && n.text.trim() !== '' ? [{ text: n.text, done: n.done === true }] : []))
     : [];
-  return { party, notes, scene: text(raw.scene) };
+  const last = text(raw.last);
+  const lastPanel = text(raw.lastPanel);
+  const chapter = text(raw.chapter);
+  return { party, notes, scene: text(raw.scene), ...(last !== null ? { last } : {}), ...(lastPanel !== null ? { lastPanel } : {}), ...(chapter !== null ? { chapter } : {}) };
 }

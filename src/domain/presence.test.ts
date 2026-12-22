@@ -4,7 +4,7 @@ import { addPin, EMPTY_MAP, newPin, type PageMap } from './map';
 import { newPage } from './pages';
 import {
   addRoutineEntry, changeRoutineEntry, clockText, filterPinChoices, formatWindow, normalizeClock, parseClock, pinChoices, pinsLinking, presentAt,
-  removeRoutineEntry, restoreRoutineEntry, revivePinRef, revivePresence, reviveWindow, setPresence, setPresenceMode, setStage, setWindow, toggleDay,
+  removeRoutineEntry, restoreRoutineEntry, revivePinRef, revivePresence, reviveWindow, setPresence, setPresenceMode, setWindow, toggleDay,
   liveDays, weekdayShorts, whereIs, whereText, windowMatches,
 } from './presence';
 import { revivePage } from '../storage/store';
@@ -248,12 +248,8 @@ describe('Ändern und Lesen', () => {
     expect(setPresence(back, null, 9).presence).toBeNull();
   });
 
-  it('setzt Ort und Zeit einer Szene', () => {
-    const ref = { mapPageId: 'k', mapTabId: 't', pinId: 'p' };
-    const s = setStage(page('Szene'), ref, 2);
-    expect(s.stage).toEqual(ref);
-    expect(setStage(s, { ...ref }, 3)).toBe(s);
-    const w = setWindow(s, { days: [1], from: '10:00', to: '11:00' }, 3);
+  it('setzt die Zeit einer Szene', () => {
+    const w = setWindow(page('Szene'), { days: [1], from: '10:00', to: '11:00' }, 3);
     expect(w.window).toEqual({ days: [1], from: '10:00', to: '11:00' });
     expect(setWindow(w, null, 4).window).toBeNull();
   });

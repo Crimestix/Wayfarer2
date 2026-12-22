@@ -5,10 +5,11 @@ import { objectMenu } from './mapMenu';
 import { newPage } from './pages';
 import { pinLooks } from './pinLook';
 import {
-  pinNameWithScenes, pinsWithWaitingScenes, sceneWaits, scenesForPin, stageCandidates, stageHint, stageMoveText, stageStillAt, stageUndoSkipped,
+  pinNameWithScenes, pinsWithWaitingScenes, sceneWaits, scenesForPin, stageCandidates, stageHint, stageMoveText, stageUndoSkipped,
   waitingSceneCounts,
 } from './scenes';
 import type { Page, PinRef } from './types';
+import { sameWait } from './waits';
 
 const cal = newCalendar();
 const noon = { calendar: cal, now: 12 * 60 };
@@ -87,12 +88,12 @@ describe('Szene hier spielen lassen', () => {
 
   it('sagt, wo eine Seite bisher spielte', () => {
     const get = lookup(pages);
-    expect(stageMoveText({ title: 'Brücke', stage: null }, at('Brunnen'), get)).toBe('„Brücke“ spielt jetzt hier.');
+    expect(stageMoveText({ title: 'Brücke', stage: null }, at('Brunnen'), get)).toBe('„Brücke“ wartet jetzt hier.');
     expect(stageMoveText({ title: 'Brücke', stage: at('Brunnen') }, at('Brunnen'), get)).toBeNull();
-    expect(stageMoveText({ title: 'Brücke', stage: at('Turm') }, at('Brunnen'), get)).toBe('„Brücke“ spielte bisher an Turm (Nebelfurt) – jetzt hier.');
-    expect(stageMoveText({ title: 'Brücke', stage: at('fehlt') }, at('Brunnen'), get)).toBe('„Brücke“ spielt jetzt hier.');
-    expect(stageHint({ stage: at('Brunnen') }, at('Brunnen'), get)).toBe('spielt hier');
-    expect(stageHint({ stage: at('Turm') }, at('Brunnen'), get)).toBe('spielt an Turm (Nebelfurt)');
+    expect(stageMoveText({ title: 'Brücke', stage: at('Turm') }, at('Brunnen'), get)).toBe('„Brücke“ wartete bisher bei Turm (Nebelfurt) – jetzt hier.');
+    expect(stageMoveText({ title: 'Brücke', stage: at('fehlt') }, at('Brunnen'), get)).toBe('„Brücke“ wartet jetzt hier.');
+    expect(stageHint({ stage: at('Brunnen') }, at('Brunnen'), get)).toBe('wartet hier');
+    expect(stageHint({ stage: at('Turm') }, at('Brunnen'), get)).toBe('wartet bei Turm (Nebelfurt)');
     expect(stageHint({ stage: null }, at('Brunnen'), get)).toBeNull();
   });
 
@@ -106,21 +107,23 @@ describe('Szene hier spielen lassen', () => {
   });
 });
 
+const samePlace = (a: PinRef | null, b: PinRef | null) => sameWait(a && { kind: 'pin', pin: a }, b && { kind: 'pin', pin: b });
+
 describe('Zurücknehmen beim Ort', () => {
   it('legt nur zurück, solange die Seite noch dort liegt, wo die Änderung sie hingelegt hat', () => {
     // „Hier spielen lassen“ an Brunnen, danach über „Ort“ an Turm gelegt: Zurücknehmen tut nichts.
-    expect(stageStillAt(at('Brunnen'), at('Brunnen'))).toBe(true);
-    expect(stageStillAt(at('Turm'), at('Brunnen'))).toBe(false);
-    expect(stageStillAt(null, at('Brunnen'))).toBe(false);
+    expect(samePlace(at('Brunnen'), at('Brunnen'))).toBe(true);
+    expect(samePlace(at('Turm'), at('Brunnen'))).toBe(false);
+    expect(samePlace(null, at('Brunnen'))).toBe(false);
     // „Lösen“, danach neu gelegt: Zurücknehmen tut nichts; noch ohne Ort: es legt zurück.
-    expect(stageStillAt(null, null)).toBe(true);
-    expect(stageStillAt(at('Turm'), null)).toBe(false);
+    expect(samePlace(null, null)).toBe(true);
+    expect(samePlace(at('Turm'), null)).toBe(false);
     // Gleicher Pin-Name auf einer anderen Karte ist ein anderer Ort.
-    expect(stageStillAt({ ...at('Brunnen'), mapTabId: 'andere' }, at('Brunnen'))).toBe(false);
+    expect(samePlace({ ...at('Brunnen'), mapTabId: 'andere' }, at('Brunnen'))).toBe(false);
   });
 
   it('sagt dann, dass nichts zurückgenommen ist', () => {
-    expect(stageUndoSkipped({ title: 'Ankunft' })).toBe('„Ankunft“ hat inzwischen einen anderen Ort – nichts zurückgenommen.');
+    expect(stageUndoSkipped({ title: 'Ankunft' })).toBe('„Ankunft“ wartet inzwischen woanders – nichts zurückgenommen.');
   });
 });
 
@@ -145,7 +148,7 @@ describe('Hinweis am Pin', () => {
 
   it('nennt die Zahl im Namensschild, ohne Namen nur den Hinweis', () => {
     expect(pinNameWithScenes('Brunnen', 0)).toBe('Brunnen');
-    expect(pinNameWithScenes('Brunnen', 2)).toBe('Brunnen · spielt hier: 2 offen');
-    expect(pinNameWithScenes('', 1)).toBe('spielt hier: 1 offen');
+    expect(pinNameWithScenes('Brunnen', 2)).toBe('Brunnen · 2 Szenen warten');
+    expect(pinNameWithScenes('', 1)).toBe('1 Szene wartet');
   });
 });
