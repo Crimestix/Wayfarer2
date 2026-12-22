@@ -26,6 +26,7 @@ import {
   standardArrayChanges,
   standardOptions,
   stepCards,
+  stepCount,
   cardGroups,
   switchLossText,
   upcomingCards,
@@ -36,7 +37,7 @@ import {
 import { switchChanges, switchToChanges, type SwitchKind, type SwitchMemory } from '../../src/domain/switchBack';
 import { characterDerived, hasCharacterRules } from '../../src/domain/campaignRules';
 import { hpRollChanges, withHpFollow } from '../../src/domain/levelUp';
-import { buildLevelRange, hpRollAllChanges, hpRows } from '../../src/domain/levelJump';
+import { buildLevelRange, hpExtraLines, hpRollAllChanges, hpRows } from '../../src/domain/levelJump';
 import {
   abilityBonusChanges,
   abilityMethodChanges,
@@ -340,7 +341,7 @@ function Wizard({ invite, char, fieldSet, rules, lookup, onChange: write, onClos
           {steps.find((s) => s.key === prev)?.short ?? ''}
         </button>
         <span className="bw-nav-pos" aria-hidden>
-          {index + 1} / {steps.length}
+          {stepCount(step, steps)}
         </span>
         <button type="button" className={next === 'done' && open.done === 0 ? 'bw-arrow bw-arrow-main' : 'bw-arrow'} disabled={!next} onClick={() => go(next)}>
           {steps.find((s) => s.key === next)?.short ?? ''}
@@ -491,6 +492,7 @@ function ClassStep({ d, e, rules, lookup, onChange, onLink, onPicked, onSwitch, 
         <HpList
           rows={hp}
           onRoll={(levels) => write(hpRollAllChanges(lookup, e, levels, Math.random))}
+          extra={hpExtraLines(d)}
           onSet={(n, v) => write(hpRollChanges(e, n, v))}
           total={{ total: d.hp.total, level: d.level, current: d.hp.max, onTotal: (max) => write(hpTotalChanges(e, max)) }}
         />

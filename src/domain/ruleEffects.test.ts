@@ -143,9 +143,12 @@ describe('Zusätzlicher Schaden', () => {
     expect(unarmed(p)).toMatchObject({ damage: '1W8+4', damageType: 'Wucht + Gleißend' });
     expect(attack(p, gear('longbow')).damage).toBe('1W8');
   });
-  it('Kampfrausch: fester Bonus als Hinweis nur bei Stärke-Angriffen', () => {
-    const p = sheet(apply(hero({ 'barbarian/path-of-the-berserker': 9 }, { str: 16 }), give(gear('greataxe')), give(gear('longbow'))));
-    expect(attack(p, gear('greataxe')).hints).toContain('+3 Schaden im Kampfrausch');
+  it('Kampfrausch: fester Bonus nur, solange er läuft, und nur bei Stärke-Angriffen', () => {
+    const e = apply(hero({ 'barbarian/path-of-the-berserker': 9 }, { str: 16 }), give(gear('greataxe')), give(gear('longbow')));
+    expect(attack(sheet(e), gear('greataxe')).damage).toBe('1W12+3');
+    const p = sheet(apply(e, { [`run/${cls('barbarian/rage')}/rage`]: true }));
+    expect(attack(p, gear('greataxe')).damage).toBe('1W12+6');
+    expect(attack(p, gear('longbow')).damage).toBe('1W8');
     expect(attack(p, gear('longbow')).hints.join()).not.toMatch(/Kampfrausch/);
     expect(rider(p, 'Raserei')?.damage).toBe('3W6');
     expect(rider(p, 'Brutaler Hieb')?.damage).toBe('1W10');
@@ -200,9 +203,8 @@ describe('Boni auf Zauber', () => {
     const s = sheet(hero({ 'sorcerer/draconic-sorcery': 6 }, { cha: 18 }, { affinity: ['fire'], prepared: [spell('fireball'), spell('lightning-bolt')] }));
     expect(spellRow(s, 'fireball').effect).toBe('8W6+4 Feuer');
     expect(spellRow(s, 'lightning-bolt').effect).toBe('8W6 Blitz');
-    // Intuitive Zauberei wirkt nur zeitweise: Hinweis, keine Rechnung.
+    // Intuitive Zauberei rechnet erst, wenn sie läuft (running.test.ts).
     expect(s.spells.casting[0]?.dc).toBe('15');
-    expect(s.spells.hints.join()).toMatch(/Intuitive Zauberei: Zauber-SG \+1/);
   });
 });
 

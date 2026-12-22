@@ -9,7 +9,7 @@ import type { SheetDerived } from '../../src/domain/character';
 import type { LevelUpButton } from '../../src/domain/levelUpButton';
 import type { CharacterFieldSet } from '../../src/domain/playerProtocol';
 import { inviteImageUrl } from '../../src/domain/playerSession';
-import { CharacterSheet } from '../../src/sheet/CharacterSheet';
+import { CharacterSheet, type SheetGroup } from '../../src/sheet/CharacterSheet';
 import type { LocalChar } from '../charStore';
 import type { RulesView } from '../rulesCache';
 import { pickImageFile, randomToken, uploadImage, type PlayerInvite } from '../session';
@@ -109,6 +109,8 @@ export function Sheet({
   onBuild,
   onLevelUp,
   levelUp,
+  group,
+  visible,
 }: {
   invite: PlayerInvite;
   char: LocalChar;
@@ -124,6 +126,10 @@ export function Sheet({
   /** Knopf für den Aufstieg (domain/levelUpButton); fehlt = kein Knopf. */
   onLevelUp?: () => void;
   levelUp?: LevelUpButton | null;
+  /** „In die Gruppe legen“; fehlt = keine Knöpfe. */
+  group?: SheetGroup;
+  /** Ist der Bereich „Bogen“ offen? */
+  visible: boolean;
 }) {
   return (
     <section className="sheet-pane">
@@ -145,6 +151,8 @@ export function Sheet({
         rules={rules.lookup}
         ruleText={(page, section) => (rules.lookup?.page(page) ? <PageText rules={rules} page={page} section={section ?? null} clamp={false} /> : null)}
         onBuild={onBuild}
+        visible={visible}
+        {...(group ? { group } : {})}
         {...(onLevelUp && levelUp ? { onLevelUp, levelUpTo: levelUp.to, levelUpLabel: levelUp } : {})}
       />
     </section>

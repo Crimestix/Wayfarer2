@@ -160,9 +160,9 @@ function ConvertBody({ s, row, apply }: { s: SheetCtx; row: Extract<ResourceRow,
           <Boxes t={row.pool} readOnly={s.readOnly} onChange={s.commit} label={`${row.pool.label} verbraucht`} />
         </>
       )}
-      <h4 className="cs-h">Platz → Punkte</h4>
-      {!slots.length && <p className="cs-muted">Keine Zauberplätze auf dem Bogen.</p>}
-      {!s.readOnly && (
+      {!row.oneWay && <h4 className="cs-h">Platz → Punkte</h4>}
+      {!row.oneWay && !slots.length && <p className="cs-muted">Keine Zauberplätze auf dem Bogen.</p>}
+      {!s.readOnly && !row.oneWay && (
         <div className="cs-rest-spend">
           {slots.map((o) => (
             <button key={String(o.grade)} type="button" className="cs-btn" title={`${o.free} frei`} onClick={() => apply(convertToPointsPlan(row, s.play, o.grade), `${o.label} in ${o.level} ${row.pool?.label ?? 'Punkte'} umgewandelt.`)}>
@@ -171,7 +171,8 @@ function ConvertBody({ s, row, apply }: { s: SheetCtx; row: Extract<ResourceRow,
           ))}
         </div>
       )}
-      <h4 className="cs-h">Punkte → Platz</h4>
+      {row.uses && <p className="cs-muted">Einmal je Langer Rast{row.uses.used >= row.uses.max ? ' – schon genutzt' : ''}.</p>}
+      <h4 className="cs-h">{row.oneWay ? 'In einen Zauberplatz' : 'Punkte → Platz'}</h4>
       {!s.readOnly && (
         <div className="cs-rest-spend">
           {steps.map((x) => (

@@ -93,8 +93,8 @@ function weaponCategory(o: ChoiceOptionView, rules?: RulesLookup): WeaponCategor
   return WEAPON_CATEGORIES.find((w) => w.label === o.note)?.key ?? null;
 }
 
-/** Gleiche Wahl auf anderen Stufen: Pfad ohne Stufe, „… (weitere)“ (`maneuvers-more`) gehört zu ihrer ersten Wahl. */
-const listKey = (path: string): string => path.slice(0, path.lastIndexOf('/')).replace(/-more$/, '');
+/** Gleiche Wahl auf anderen Stufen: Pfad ohne Stufe, „… (weitere)“ (`maneuvers-more`, `forms-2`) gehört zu ihrer ersten Wahl. */
+const listKey = (path: string): string => path.slice(0, path.lastIndexOf('/')).replace(/-(?:more|\d+)$/, '');
 
 /** Stufen, auf denen die gleiche Listen-Wahl diese Möglichkeit schon hat; Wiederholbares zählt nicht. */
 function pickedLevels(d: Derived, c: ChoiceState): Map<string, number[]> {
@@ -203,6 +203,18 @@ export function slotOptions(d: Derived, c: ChoiceState, slot: number, rules?: Ru
   });
   const rank = (s: SlotOption): number => (s.disabled ? 2 : sinks(c, s.option) ? 1 : 0);
   return out.map((s, i) => ({ s, i })).sort((a, b) => rank(a.s) - rank(b.s) || a.i - b.i).map((x) => x.s);
+}
+
+/** Wählbares nach Überschrift gebündelt, in der Reihenfolge des ersten Auftretens; ohne Überschrift ein Bündel mit ''. */
+export function slotGroups(list: readonly SlotOption[]): { title: string; options: SlotOption[] }[] {
+  const out: { title: string; options: SlotOption[] }[] = [];
+  for (const s of list) {
+    const title = s.option.group ?? '';
+    const g = out.find((x) => x.title === title);
+    if (g) g.options.push(s);
+    else out.push({ title, options: [s] });
+  }
+  return out;
 }
 
 /** Ein Doppel einer Wahl. `by` = Titel der anderen Quellen; `twice` = in dieser Wahl selbst zweimal gewählt. */

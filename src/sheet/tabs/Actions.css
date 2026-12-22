@@ -138,6 +138,18 @@
   line-height: 1.15;
 }
 
+/* Zeichen (V, N, +1W4) unter der Zahl, damit der Knopf schmal bleibt. */
+.cs-act-roll .cs-hit {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1px 3px;
+}
+
+.cs-act-roll .cs-adv {
+  margin-left: 0;
+}
+
 .cs-act-roll:hover {
   background: var(--cs-hover);
 }
@@ -231,6 +243,11 @@
   border-bottom: none;
 }
 
+.cs-act-row-main .cs-act-meta {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .cs-act-row-main {
   flex: 1 1 160px;
   min-width: 0;
@@ -240,8 +257,11 @@
 
 .cs-act-uses {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  justify-content: flex-end;
+  gap: 6px 4px;
+  min-width: 0;
   margin-left: auto;
 }
 

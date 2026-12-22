@@ -14,13 +14,14 @@ import { SheetInput } from '../SheetInput';
 import { RuleNote, SignMark, StatTile } from './common';
 import type { PartProps } from './types';
 
-export function TopRow({ s }: PartProps) {
+/** `brief` = ohne die sechs Attribute (Fenster der Figur am Spieltisch). */
+export function TopRow({ s, brief = false }: PartProps & { brief?: boolean }) {
   const { m, readOnly } = s;
   const { singles } = m;
   const hpHint = splitHpHints(m.derived?.hints ?? []).hp;
   return (
     <div className="cs-top">
-      {m.abilities.some((a) => a.score || a.mod) && (
+      {!brief && m.abilities.some((a) => a.score || a.mod) && (
         <section className="cs-abilities" aria-label="Attribute">
           {m.abilities.map((a) => (
             <AbilityTile key={a.key} row={a} s={s} />
@@ -84,7 +85,7 @@ function AbilityTile({ row, s }: { row: AbilityRow; s: PartProps['s'] }) {
         <SignMark mode={mode} />
       </span>
       {d20Expr(row.mod?.text) ? (
-        <button type="button" className="cs-ability-mod cs-rollable" title={`${row.label} würfeln`} aria-label={`${row.label} ${row.mod?.text ?? ''} – würfeln`} onClick={() => s.d20(row.label, row.mod?.text, mode)}>
+        <button type="button" className="cs-ability-mod cs-rollable" data-d20 title={`${row.label} würfeln`} aria-label={`${row.label} ${row.mod?.text ?? ''} – würfeln`} onClick={() => s.d20(row.label, row.mod?.text, mode)}>
           {row.mod?.text}
         </button>
       ) : (

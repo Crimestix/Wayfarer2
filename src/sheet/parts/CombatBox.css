@@ -46,7 +46,9 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  /* 320 px: „+ Eigene“ rutscht unter die Überschrift, statt die Seite zu verbreitern. */
+  flex-wrap: wrap;
+  gap: 0 8px;
 }
 
 .cs-combat-headrow .cs-link {

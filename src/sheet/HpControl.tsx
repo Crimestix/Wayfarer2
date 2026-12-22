@@ -6,14 +6,40 @@
  */
 import { useEffect, useState } from 'react';
 import { hpTotalChanges } from '../domain/build';
-import { advantageText, deathChanges, plainAdvantage, deathSaveRollChanges, healChanges, hpSetChanges, parseAmount, stableChanges, tempHpChanges, type DeathState, type HpState } from '../domain/sheet';
-import { rollDice } from '../domain/sheetPlay';
-import { derivedHpMax, hpAdjustChanges, hpMaxInfo, hpMaxOverrideChanges, hpPreview, parseSigned, signedText } from '../domain/sheetTop';
+import { advantageText, deathChanges, plainAdvantage, deathSaveRollChanges, healChanges, hpSetChanges, parseAmount, stableChanges, tempHpChanges, type CharChanges, type DeathState, type HpState } from '../domain/sheet';
+import { revertChanges } from '../domain/entryDraft';
+import { playRollMode, rerollD20, rollD20, zeroHpChanges, zeroHpNow, zeroHpText, type D20Roll, type ZeroHpRow } from '../domain/sheetPlay';
+import { derivedHpMax, halfDamage, hpAdjustChanges, hpMaxInfo, hpMaxOverrideChanges, hpPreview, ownDefensesText, parseSigned, resistanceText, signedText } from '../domain/sheetTop';
+import { saveRollMode } from '../domain/sheetRolls';
 import type { SheetCtx } from './parts/types';
 import { SheetInput } from './SheetInput';
 
 const isAmount = (raw: string): boolean => parseAmount(raw) !== null;
 const deathOf = (s: SheetCtx): DeathState => ({ ok: s.m.deathOk, fail: s.m.deathFail, stable: s.m.stable });
+
+/** Resistenz der Figur: benannt und als Angebot „Halber Schaden“ – nur, wenn es eine gibt. */
+function HalfDamage({ s, n, onDone, crit }: { s: SheetCtx; n: number; onDone: () => void; crit?: boolean }) {
+  const text = resistanceText(s.play, ownDefensesText(s.entries));
+  if (!text) return null;
+  const half = halfDamage(n);
+  return (
+    <div className="cs-hp-half">
+      <span>{text}</span>
+      {n > 0 && (
+        <button
+          type="button"
+          className="cs-btn cs-hp-dmg"
+          onClick={() => {
+            s.damage(half, crit);
+            onDone();
+          }}
+        >
+          Halber Schaden: {half}
+        </button>
+      )}
+    </div>
+  );
+}
 
 /** Kasten in der obersten Zeile. */
 export function HpBox({ s }: { s: SheetCtx }) {
@@ -81,6 +107,7 @@ export function HpBox({ s }: { s: SheetCtx }) {
           </button>
         </div>
       )}
+      {!readOnly && !!n && <HalfDamage s={s} n={n} onDone={() => setAmount('')} />}
       {down ? (
         <>
           <DeathSaves s={s} hp={hp} compact />
@@ -114,31 +141,54 @@ export function HpBox({ s }: { s: SheetCtx }) {
 export function DeathSaves({ s, hp, compact }: { s: SheetCtx; hp: HpState; compact?: boolean }) {
   const { m, readOnly } = s;
   const [last, setLast] = useState<string | null>(null);
+  // Natürliche 1 mit Halblingsglück: der Wurf, sein Stand davor und was er änderte – zum neu Würfeln.
+  const [one, setOne] = useState<{ result: D20Roll; death: DeathState; undo: CharChanges } | null>(null);
   useEffect(() => {
     if (!last) return;
-    const t = setTimeout(() => setLast(null), 6000);
+    const t = setTimeout(() => {
+      setLast(null);
+      setOne(null);
+    }, 12000);
     return () => clearTimeout(t);
   }, [last]);
+  const pen = s.play.conditions.d20Penalty;
+  const count = (result: D20Roll, death: DeathState, undo: CharChanges) => {
+    const r = result.d20 ?? 1;
+    const { changes, outcome } = deathSaveRollChanges(r, death, hp, pen - (result.total - r));
+    const all = { ...undo, ...changes };
+    setOne(r === 1 && !result.again && s.play.reroll ? { result, death, undo: revertChanges(s.entries, changes) } : null);
+    s.commit(all);
+    const word = { success: 'Erfolg', failure: 'Fehlschlag', stable: 'stabil', dead: 'tot', revived: 'wieder bei 1 TP' }[outcome];
+    setLast(`${result.text}${pen > 0 && r > 1 && r < 20 ? ` − ${pen} = ${result.total - pen}` : ''} – ${word}`);
+  };
+  const lifts = zeroHpNow(s.play, hp, deathOf(s));
+  const lift = (z: ZeroHpRow) => {
+    if (!z.save) return s.commit(zeroHpChanges(z, hp, deathOf(s)));
+    const row = m.saves.find((a) => a.key === z.save!.ability);
+    const r = s.d20(`${z.title}: ${zeroHpText(z)}`, row?.save?.text ?? '+0', row ? saveRollMode(s.play, row) : undefined);
+    if (r) s.commit(zeroHpChanges(z, hp, deathOf(s), r.way !== 'fail' && r.total >= z.save.dc));
+  };
   const roll = () => {
     // Vorteil (Der Überlebende …): zwei W20, der höhere zählt.
-    const adv = plainAdvantage(m.deathAdv);
-    const a = rollDice({ dice: [{ count: 1, sides: 20 }], bonus: 0 }, s.rand).total;
-    const b = adv ? rollDice({ dice: [{ count: 1, sides: 20 }], bonus: 0 }, s.rand).total : a;
-    const r = Math.max(a, b);
-    const pen = s.play.conditions.d20Penalty;
-    const { changes, outcome } = deathSaveRollChanges(r, deathOf(s), hp, pen);
-    s.commit(changes);
-    const word = { success: 'Erfolg', failure: 'Fehlschlag', stable: 'stabil', dead: 'tot', revived: 'wieder bei 1 TP' }[outcome];
-    setLast(`${adv ? `W20 (Vorteil): ${a} | ${b} → ` : 'W20: '}${r}${pen > 0 && r > 1 && r < 20 ? ` − ${pen} = ${r - pen}` : ''} – ${word}`);
+    const mode = s.ownMode(playRollMode(s.play, { kind: 'death', marks: m.deathAdv ?? [] }));
+    const result = rollD20({ dice: [{ count: 1, sides: 20 }], bonus: 0 }, mode?.way ?? 'normal', s.rand, 20, mode?.dice);
+    count(result, deathOf(s), {});
   };
   const dead = m.deathFail >= 3;
   return (
     <div className={`cs-death${compact ? ' cs-death-compact' : ''}`}>
+      {!readOnly && !one &&
+        lifts.map((z) => (
+          <button key={z.uses.path} type="button" className="cs-btn cs-death-lift" title={z.title} {...(z.save ? { 'data-d20': true } : {})} onClick={() => lift(z)}>
+            {z.save ? <span className="cs-death-lift-name">{z.title}: </span> : null}
+            {zeroHpText(z)}
+          </button>
+        ))}
       <DeathRow label="Erfolge" count={m.stable ? 3 : m.deathOk} readOnly={readOnly} onSet={(v) => s.commit({ ...deathChanges('ok', v), ...(m.stable && v < 3 ? stableChanges(false) : {}) })} />
       <DeathRow label="Fehlschläge" count={m.deathFail} danger readOnly={readOnly} onSet={(v) => s.commit(deathChanges('fail', v))} />
       <div className="cs-death-foot">
         {!readOnly && !dead && (
-          <button type="button" className="cs-btn" onClick={roll} title={m.deathAdv ? advantageText(m.deathAdv) : undefined}>
+          <button type="button" className="cs-btn" data-d20 onClick={roll} title={m.deathAdv ? advantageText(m.deathAdv) : undefined}>
             {plainAdvantage(m.deathAdv) ? 'Würfeln (Vorteil)' : 'Würfeln'}
           </button>
         )}
@@ -148,6 +198,11 @@ export function DeathSaves({ s, hp, compact }: { s: SheetCtx; hp: HpState; compa
           </button>
         )}
         {dead && <span className="cs-danger-text">Tot</span>}
+        {one && !readOnly && (
+          <button type="button" className="cs-btn" onClick={() => count(rerollD20(one.result, s.rand), one.death, one.undo)}>
+            {s.play.reroll}: neu würfeln
+          </button>
+        )}
         {last && (
           <span className="cs-death-last" role="status">
             {last}
@@ -256,6 +311,7 @@ export function HpEditor({ s }: { s: SheetCtx }) {
               Schaden
             </button>
           </div>
+          <HalfDamage s={s} n={n} onDone={done} crit={crit} />
           {n > 0 && (
             <p className="cs-hpe-preview" aria-live="polite">
               Neue TP: geheilt <strong>{pre.heal}</strong> · nach Schaden <strong>{pre.damage}</strong>

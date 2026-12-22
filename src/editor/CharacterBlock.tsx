@@ -38,7 +38,7 @@ function when(t: number): string {
 }
 
 /** Ein Baustein der Figur. `readOnly` in einer Einbettung; eine Kopie auf einer fremden Seite ist immer nur zum Ansehen. */
-export function CharacterBlockView({ block, pageId, readOnly = false }: { block: CharacterBlock; pageId: string | null; readOnly?: boolean }) {
+export function CharacterBlockView({ block, pageId, readOnly = false, head = false }: { block: CharacterBlock; pageId: string | null; readOnly?: boolean; /** Nur der Kopf des Bogens (Fenster der Figur am Spieltisch). */ head?: boolean }) {
   const app = useApp();
   const ws = useWorkspace();
   const { link, state } = usePlayerLink(ws);
@@ -71,7 +71,7 @@ export function CharacterBlockView({ block, pageId, readOnly = false }: { block:
 
   return (
     <div className="char-block">
-      <div className="char-head">
+      {!head && <div className="char-head">
         <span className="char-kind">Spielerfigur</span>
         <span className="char-owner">{block.owner ? `Spieler: ${block.owner}` : 'Spieler unbekannt'}</span>
         {waiting > 0 && (
@@ -90,7 +90,7 @@ export function CharacterBlockView({ block, pageId, readOnly = false }: { block:
             <History size={13} /> Verlauf ({block.history.length})
           </button>
         )}
-      </div>
+      </div>}
       {editable && adding && <AddLevel e={e} rules={rules} fields={fieldSet?.fields ?? []} stamp={() => link.stamp()} onChange={commit} onClose={() => setAdding(false)} />}
       {!own && <p className="char-note">Kopie der Figur „{charName(e) || 'ohne Namen'}“ – sie lebt auf ihrer eigenen Seite in der Gruppe.</p>}
       {historyOpen && (
@@ -145,7 +145,8 @@ export function CharacterBlockView({ block, pageId, readOnly = false }: { block:
           ) : null;
         }}
         onChange={commit}
-        {...(editable && level >= 1 && level < MAX_LEVEL ? { onLevelUp: () => setAdding(true), levelUpTo: level + 1 } : {})}
+        head={head}
+        {...(editable && !head && level >= 1 && level < MAX_LEVEL ? { onLevelUp: () => setAdding(true), levelUpTo: level + 1 } : {})}
       />
     </div>
   );

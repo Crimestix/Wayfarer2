@@ -228,8 +228,9 @@
 
 .cs-rest-spend {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 6px 4px;
   color: var(--cs-text-2);
 }
 
@@ -239,6 +240,12 @@
 
 .cs-rest-spend .cs-btn {
   margin-left: auto;
+}
+
+/* Mehrere Knöpfe nebeneinander (Umwandeln, Schadensart): links beginnend. */
+.cs-rest-spend .cs-btn:first-child,
+.cs-rest-spend .cs-btn + .cs-btn {
+  margin-left: 0;
 }
 
 .cs-rest-n {
@@ -358,4 +365,29 @@
   border-color: var(--cs-red);
   background: transparent;
   color: var(--cs-red);
+}
+
+/* Tiergestalt: Gestalten zum Antippen (tabs/FormPanel). */
+.cs-form-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cs-form-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 10px;
+  min-height: 44px;
+  text-align: left;
+}
+
+.cs-ft-all .cs-form-list {
+  margin-top: 8px;
+}
+
+.cs-form-texts li {
+  margin-bottom: 6px;
 }

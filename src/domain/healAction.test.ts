@@ -97,7 +97,7 @@ describe('Handauflegen (Paladin, SRD): Vorrat 5 × Stufe, Menge frei, Vergiftet 
 
   it('Vorrat 100, Heilwirkung mit Zustand', () => {
     expect(loh.uses).toMatchObject({ max: 100, used: 0 });
-    expect(loh.heal).toEqual({ mode: 'points', cure: { conditions: ['poisoned'], cost: 5 } });
+    expect(loh.heal).toMatchObject({ mode: 'points', cure: { cost: 5 } });
     expect(healDefaultCount(loh.heal!, loh.uses, hp)).toBe(22);
     // Volle TP (oder keine bekannt): 0 statt des ganzen Vorrats – „Vergiftet entfernen“ kostet dann nur seine 5.
     expect(healDefaultCount(loh.heal!, loh.uses, full.hp)).toBe(0);

@@ -8,7 +8,7 @@ import type { CharEntries } from './charDoc';
 import type { CharChanges } from './sheet';
 import { abilityBaseChanges, abilityScoreChanges, chooseClassChanges, equipChanges, headRule, pointBuyCost, type ChoiceOptionView, type ChoiceState, type Derived, type GrantedFeature, type BuildStep } from './character';
 import { choiceDuplicates, duplicateText, fixedDuplicates, fixedDuplicateText, sourceTitle } from './duplicates';
-import { ABILITY_KEYS, type AbilityKey, type Effect, type ProfKind, type RuleBlock } from './ruleBlocks';
+import { ABILITY_KEYS, joinPrimary, type AbilityKey, type Effect, type ProfKind, type RuleBlock } from './ruleBlocks';
 import { multiclassGains } from './levelUp';
 import { profLabel } from './ruleForm';
 import type { RulesLookup } from './rulesPackage';
@@ -44,6 +44,13 @@ export function wizardSteps(d: Derived): readonly { key: WizardStep; label: stri
   if (hasSpellChoices(d)) return WIZARD_STEPS;
   let n = 0;
   return WIZARD_STEPS.filter((s) => s.key !== 'spells').map((s) => (s.key === 'settings' || s.key === 'done' ? s : { ...s, label: `${++n}. ${s.short}` }));
+}
+
+/** „3 / 7“ in der Fußleiste: zählt genau die Schritte mit Nummer („Einstellungen“ davor und „Was nun“ danach: leer). */
+export function stepCount(s: WizardStep, steps: readonly { key: WizardStep }[]): string {
+  const counted = steps.filter((x) => x.key !== 'settings' && x.key !== 'done');
+  const i = counted.findIndex((x) => x.key === s);
+  return i < 0 ? '' : `${i + 1} / ${counted.length}`;
 }
 
 export function nextStep(s: WizardStep, steps: readonly { key: WizardStep }[] = WIZARD_STEPS): WizardStep | null {
@@ -442,7 +449,7 @@ export function primaryHint(d: Derived, rules: RulesLookup): string | null {
   const head = headRule(rules.page(first.page));
   if (!head || head.rule.variant !== 'class' || !head.rule.primary.length) return null;
   const names = head.rule.primary.map((k) => ABILITIES.find((a) => a.key === k)?.label ?? k);
-  return `${first.title}: ${names.join(' oder ')} zuerst`;
+  return `${first.title}: ${joinPrimary(head.rule, names)} zuerst`;
 }
 
 /** Möglichkeiten beim Würfeln: die gewürfelten Summen (jede einmal je Wurf), mit „vergeben“, wenn sie aufgebraucht ist. */

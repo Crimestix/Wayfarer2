@@ -10,17 +10,21 @@
  *
  * Diese Datei: nur Typen, Konstanten und Wiederbeleber. Vertrag in docs/charakterbau.md („Vertrag Charakterbau“).
  */
-import { ABILITIES, SKILLS, type AbilityKey } from './sheet';
+import type { AbilityKey } from './sheet';
 
 export type { AbilityKey };
 
 // ---------------------------------------------------------------- 5E-Listen (fest, Entscheidung 4)
 
-export const ABILITY_KEYS: readonly AbilityKey[] = ABILITIES.map((a) => a.key);
+// Ausgeschrieben statt aus domain/sheet gelesen: sheet lädt über die Tiergestalten diese Datei (ein Kreis beim Laden).
+export const ABILITY_KEYS: readonly AbilityKey[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
 
 /** Kennung einer der 18 Fertigkeiten (`SKILLS` in domain/sheet: 'acrobatics' … 'survival'). */
 export type SkillKey = string;
-export const SKILL_KEYS: readonly SkillKey[] = SKILLS.map((s) => s.key);
+export const SKILL_KEYS: readonly SkillKey[] = [
+  'acrobatics', 'animal-handling', 'arcana', 'athletics', 'deception', 'history', 'insight', 'intimidation', 'investigation',
+  'medicine', 'nature', 'perception', 'performance', 'persuasion', 'religion', 'sleight-of-hand', 'stealth', 'survival',
+];
 
 export type ArmorKey = 'light' | 'medium' | 'heavy' | 'shield';
 export const ARMOR_TRAINING: readonly { key: ArmorKey; label: string }[] = [
@@ -375,7 +379,7 @@ export type EffectBody =
    * +2“ aus Kampfrausch-Schaden, „Kampfkunst-Würfel 1W8“). Gezählt nach der Klassenstufe; `die`: die Zahl der Zelle ist
    * eine Anzahl Würfel mit so vielen Seiten (Raserei: „+2“ → „2W6“). Rechnet nichts, ändert keinen gespeicherten Pfad.
    * Eigene Art, damit ältere Spieler-Apps sie unverändert in `rest` aufheben. */
-  | { t: 'columnValue'; column: string; label: string; die?: number }
+  | { t: 'columnValue'; column: string; label: string; die?: number; /** Den Würfel wirft der Spieler selbst: das Antippen verbraucht eine Nutzung (Schneidende Worte). Ältere Apps zeigen nur den Text. */ spend?: string }
   /** Rettungswurf-SG des Merkmals: 8 + Modifikator + ÜB. `ability` = festes Attribut oder 'spell' (Zauber-SG der Klasse
    * bzw. der Quelle); `abilityChoice` = Kennung einer Attributs-Wahl derselben Seite (Talente: „das durch dieses Talent
    * erhöhte Attribut“, geht vor `ability`); `save` = Rettungswurf des Ziels (nur angezeigt). Eigene Art (wie oben). */
@@ -388,7 +392,13 @@ export type EffectBody =
    * Summanden („das Doppelte deiner Stufe“), ein fremder benannter Vorrat (`uses: 'channel-divinity'`) oder `hitDie`:
    * einen eigenen Trefferwürfel ausgeben (verbraucht `hd/<Klasse>`, Strapazierfähig). Eigene Art statt neuer Felder an
    * 'action'.heal, weil ältere Spieler-Apps neue Felder dort beim Speichern verwerfen würden. */
-  | ({ t: 'healFrom'; hitDie?: true } & GainSpec)
+  | ({ t: 'healFrom'; hitDie?: true; /** Heilt nur andere (Göttlicher Funke): kein „Auf mich anwenden“. */ others?: true } & GainSpec)
+  /** Schaden eines Merkmals ohne Angriffswurf, antippbar zum Würfeln (Untote versengen, Göttlicher Funke): `dice`, mit
+   * `times` so oft wie der Modifikator dieses Attributs (mindestens einmal), dazu `bonus` = Modifikator eines Attributs;
+   * `damage` = Art (mehrere: zur Wahl); `save` = Rettungswurf des Ziels gegen die Zauber-SG, `half`: Erfolg halbiert.
+   * `at` = Name der Aktion, bei der er steht (auch die eines anderen Merkmals); an einer Heilung mit diesem Namen wird er
+   * die zweite Möglichkeit im Fenster. Dieselbe Wirkung (Name) auf höherer Stufe ersetzt die frühere. Eigene Art (ältere Apps). */
+  | { t: 'damageFrom'; dice: string; times?: AbilityKey; bonus?: AbilityKey; damage: DamageType[]; save?: AbilityKey; half?: true; at?: string; label?: string }
   /** Bonus auf Würfe (Alleskönner, Thaumaturg, Magier der Ordnung, Unbeugsamkeit): auf Fertigkeiten (`ids` = Fertigkeiten,
    * fehlt = alle), Attributswürfe (`ids` = Attribute, gilt auch für ihre Fertigkeiten und – bei Ges – die Initiative),
    * die Initiative oder Rettungswürfe (`ids` = Attribute). `onlyUnproficient`: nur ohne Übung; `min`: mindestens so viel
@@ -397,7 +407,7 @@ export type EffectBody =
   | { t: 'checkBonus'; on: CheckTarget; ids?: string[]; amount: CheckAmount; min?: number; onlyUnproficient?: true; hint?: true }
   /** Vorteil-Zeichen an Fertigkeit, Attributswurf, Initiative, Rettungswurf, Todesrettungswurf oder Angriffswürfen;
    * `ids` wie bei 'checkBonus' (fehlt = alle); `note` = nur unter dieser Bedingung (dann ein Hinweis statt Zeichen). */
-  | { t: 'advantage'; on: RollTarget; ids?: string[]; note?: string }
+  | { t: 'advantage'; on: RollTarget; ids?: string[]; note?: string; /** Entfällt, solange die Figur kampfunfähig ist (Gefahrengespür); ältere Apps übergehen das Feld ohne Schaden. */ able?: true }
   /** Mindestwurf als Hinweis: geübte Fertigkeiten (W20 unter `min` zählt als `min`, Verlässliches Talent) bzw. Würfe
    * eines Attributs (`ids`, Attributs- oder Rettungswurf) mit dem Attributswert als Mindestergebnis (`min: 'score'`,
    * Unbändige Stärke). Rechnet nichts. */
@@ -409,7 +419,7 @@ export type EffectBody =
    * Zauberplatz ab Grad `slotMin` (`pact`: nur Paktmagie) bzw. `cost` Einheiten eines anderen Vorrats verbraucht werden
    * („… unless you expend a level 5 spell slot …“, Wilde Wiederkehr). `amount` = so viele kommen zurück (Vorgabe 1;
    * Zaubereiauffrischung: halbe Zaubererstufe). Knopf „Zurückholen“ am Zähler. Eigene Art (ältere Spieler-Apps). */
-  | { t: 'refill'; target: string; by: RefillBy; amount?: LevelAmount }
+  | { t: 'refill'; target: string; by: RefillBy; amount?: LevelAmount; /** Nur, wenn keine Nutzung mehr übrig ist – sonst ein Hinweis. */ empty?: true }
   /** Verbrauchte Zauberplätze zurückholen (Arkane Erholung, Natürliche Erholung, Magische Raffinesse): Grade zusammen bis
    * `upTo` (halbe Klassenstufe aufgerundet, Zahl, 'halfMax' = Hälfte der Höchstzahl aufgerundet, 'all' = alle), keiner
    * über `maxLevel`; `pact`: Plätze der Paktmagie; `rest` 'short' = nach einer Kurzen Rast (nur Hinweis); `uses` = Kennung
@@ -419,25 +429,33 @@ export type EffectBody =
   /** Punkte eines Vorrats (`from`, Kennung der Nutzung) und Zauberplätze ineinander umwandeln (Quelle der Magie): Platz →
    * so viele Punkte wie sein Grad; Punkte → Platz nach `table` (Grad, Kosten, Mindest-Klassenstufe als Hinweis). */
   | { t: 'convert'; from: string; to: 'slots'; table: ConvertStep[]; label?: string }
+  /** Beliebig viele Nutzungen von `from` in einen einzigen Zauberplatz umwandeln, jede zählt `grades` Grade (Naturmagier);
+   * `uses` = Kennung der eigenen Nutzung dafür (einmal je Langer Rast). Eigene Art (ältere Apps). */
+  | { t: 'usesToSlot'; from: string; grades: number; uses?: string }
   /** Bei der Initiative einen Vorrat auffüllen bis `refillTo` (Zahl oder 'all'), wenn weniger übrig sind (Überlegene
    * Inspiration, Perfekter Fokus). Knopf am Bogen; eine Initiative-Reihenfolge gibt es nicht. */
   | { t: 'onInitiative'; target: string; refillTo: number | 'all'; label?: string }
   /** Eine benannte Möglichkeit als eigene Aktion mit Preis (Metamagie, Schlaghagel, Untote vertreiben): `cost` = so viele
    * aus einem Vorrat (Kennung der Nutzung); `text` = kurzer eigener Hinweis (Kosten ohne Zähler wie „1W6 Hinterhältiger
    * Angriff“). Auch in ChoiceOption.effects: die gewählte Möglichkeit erscheint als Aktion. Eigene Art (ältere Apps). */
-  | { t: 'optionAction'; name: string; activation: Activation; cost?: PoolCost; text?: string; /** Ein waffenloser Angriff: steht mit Wurf und Schaden der Zeile „Waffenloser Angriff“ da. */ unarmed?: true }
+  | { t: 'optionAction'; name: string; activation: Activation; cost?: PoolCost; text?: string; /** Ein waffenloser Angriff: steht mit Wurf und Schaden der Zeile „Waffenloser Angriff“ da. */ unarmed?: true;
+      /** Rettungswurf des Ziels: nur Möglichkeiten mit einem zeigen dann die SG des Merkmals. Ältere Apps übergehen `save` und `takes` ohne Schaden. */ save?: AbilityKey;
+      /** So viele Würfel weniger aus dieser Spalte (Raffinierter Schlag): Knopf mit den übrigen Würfeln. */ takes?: { column: string; n: number } }
   /** Angriffe mit anderem Attribut oder Schadenswürfel (Kampfkünste, Pakt der Klinge): für die Waffen `weapons` ('monk' =
    * einfache Nahkampfwaffen und Nahkampf-Kriegswaffen mit Leicht; 'choice' = die in der Waffenwahl `choice` derselben
    * Seite gewählten; 'none' = keine) und mit `unarmed` für waffenlose Angriffe. Es zählt das beste Attribut aus dem
    * üblichen und `abilities`, und der größere Würfel aus Waffe und `dice` bzw. Spalte `column`. `unarmored`: nur ohne
-   * Rüstung und Schild. Diese und die folgenden Arten sind eigene Arten, damit ältere Apps sie in `rest` aufheben. */
-  | { t: 'attackStyle'; weapons: StyleWeapons; choice?: string; unarmed?: true; abilities: AbilityKey[]; dice?: string; column?: string; unarmored?: true }
+   * Rüstung und Schild. `conjured`: die gewählte Waffe wird beschworen (Paktwaffe) – Übung damit gehört dazu, und sie steht
+   * auch ohne Gegenstand im Inventar bei den Angriffen; ältere Apps übergehen das Feld. Diese und die folgenden Arten sind
+   * eigene Arten, damit ältere Apps sie in `rest` aufheben. */
+  | { t: 'attackStyle'; weapons: StyleWeapons; choice?: string; unarmed?: true; abilities: AbilityKey[]; dice?: string; column?: string; unarmored?: true; conjured?: true }
   /** Zusätzlicher Schaden bei Treffern (Gleißende Schläge, Hinterhältiger Angriff, Flammenzunge): Würfel (`dice` bzw. Spalte
    * `column`; mit `die` ist deren Zahl eine Anzahl Würfel) und/oder ein fester Betrag. Ohne `note` steckt er im Schaden
    * der passenden Angriffe (`on`, `weapons` = nur diese Waffen-Seiten). Mit `note` gilt er nur unter dieser Bedingung:
    * Würfel werden eine eigene Schadenszeile, ein fester Betrag ein Hinweis am Angriff. `damage` = Art (mehrere: zur
    * Wahl; fehlt = wie der Angriff). Dieselbe Wirkung auf höherer Stufe (gleicher `label`) ersetzt die frühere. */
-  | { t: 'extraDamage'; on: AttackGroup; weapons?: string[]; dice?: string; column?: string; die?: number; amount?: CheckAmount; damage?: DamageType[]; label?: string; note?: string }
+  | { t: 'extraDamage'; on: AttackGroup; weapons?: string[]; dice?: string; column?: string; die?: number; amount?: CheckAmount; damage?: DamageType[]; label?: string; note?: string;
+      /** Schadensart aus einer Wahl derselben Seite: die Art, gegen die das Gewählte resistent macht (Odemwaffe nach Abstammung). */ damageChoice?: string }
   /** Kritischer Treffer mit Waffen und waffenlos schon ab dieser Zahl (Verbesserter kritischer Treffer: 19). */
   | { t: 'critRange'; from: number }
   /** Schadenswürfel einer zweihändig geführten Nahkampfwaffe zählen mindestens so viel (Kampf mit großen Waffen: 3). */
@@ -445,13 +463,14 @@ export type EffectBody =
   /** Bonus auf eigene Zauber: Schaden, Heilung, Zauber-SG oder Zauberangriff. `perGrade`: dazu der Grad des Platzes (Jünger
    * des Lebens); `max`: Heilwürfel zählen ihr Höchstes. Eingrenzen: `cantrips` nur Zaubertricks, `classOnly` nur Zauber
    * der Klasse, zu der das Merkmal gehört, `school` nur diese Schule, `damage` nur Zauber mit dieser Schadensart,
-   * `choice` nur in dieser Zauberwahl derselben Seite Gewählte. `note`: gilt nur unter dieser Bedingung – ein Hinweis. */
-  | { t: 'spellBonus'; to: SpellBonusTarget; amount?: CheckAmount; perGrade?: true; max?: true; cantrips?: true; classOnly?: true; school?: string; damage?: DamageType[]; choice?: string; note?: string }
+   * `choice` nur in dieser Zauberwahl derselben Seite Gewählte. `note`: gilt nur unter dieser Bedingung – ein Hinweis.
+   * `uses` (nur mit `max`): gilt auch für Heilwürfel, die diesen Vorrat kosten (Göttliche Macht fokussieren). */
+  | { t: 'spellBonus'; to: SpellBonusTarget; amount?: CheckAmount; perGrade?: true; max?: true; cantrips?: true; classOnly?: true; school?: string; damage?: DamageType[]; choice?: string; note?: string; uses?: string }
   /** Einen Zauber derselben Seite ohne Zauberplatz wirken – `spell` (Seite) bzw. die in der Wahl `choice` gewählten. Ohne
    * `uses` beliebig oft (Anrufungen, Zaubermeisterschaft), sonst für `cost` Nutzungen (Stab: 3 Ladungen). `grade` = Grad,
    * mit dem er dann wirkt (fehlt = sein eigener); `note` = kurzer Zusatz („nur auf dich“). Der Zauber selbst kommt weiter
    * aus der Wirkung 'spell' bzw. der Wahl – ältere Apps zeigen ihn dann ohne diese Möglichkeit. */
-  | { t: 'spellCast'; spell?: string; choice?: string; uses?: string; cost?: number; grade?: number; note?: string }
+  | { t: 'spellCast'; spell?: string; choice?: string; /** Alle stets vorbereiteten Zauber derselben Quelle ab dem 1. Grad (Zirkelzauber). */ all?: true; uses?: string; cost?: number; grade?: number; note?: string; /** Jeder Würfel zählt mit seiner höchsten Zahl (Unholdische Vitalität). */ max?: true }
   /** Mehr Gehbewegung nur ohne Rüstung und Schild ('none', Mönch) bzw. nur ohne schwere Rüstung ('light', Barbar). */
   | { t: 'speedUnarmored'; meters: number; armor: 'none' | 'light' }
   /** Sinn um so viele Meter weiter; wer ihn sonst nicht hat, bekommt ihn mit dieser Reichweite. */
@@ -460,6 +479,63 @@ export type EffectBody =
   | { t: 'attunement'; max: number }
   /** Nur im Baustein einer Waffe: weitere Eigenschaften („Finesse“) und/oder andere Schadensart als die Grundwaffe. */
   | { t: 'weaponTraits'; properties?: string; damage?: DamageType }
+  /**
+   * „Läuft gerade“ (docs/charakterbau.md): Wirkungen, die nur gelten, solange der Eintrag `run/<Seite>/<id>` lebt –
+   * eingeschaltet durch „Einsetzen“ (Merkmal) bzw. „Wirken“ (Zauber). `id` ist auf der Seite eindeutig und Teil des
+   * Pfades – nie ändern. `by` = Name der 'optionAction', die es einschaltet (fehlt = jede andere Aktion der Seite).
+   * `minutes` = Dauer (beim Zauber fehlt sie: aus seiner Wirkungsdauer), `until`: bis zum nächsten eigenen Zug bzw. bis
+   * zum nächsten Angriffswurf. `self`: gilt immer der Figur (Zeichen des Jägers), ohne Frage „Auf mich“. `ends`: endet
+   * mit 0 TP und Kampfunfähig (Kampfrausch). `noConcentration`: Einschalten beendet eine Konzentration. `pick` = was
+   * dazu zu wählen ist (die Waffe, die Fertigkeit …) – Wirkungen ohne `ids`/`damage` meinen dann das Gewählte.
+   * `level` an einer inneren Wirkung zählt beim Zauber den Grad des Platzes. Ältere Apps heben alles in `rest` auf.
+   */
+  | {
+      t: 'while'; id: string; label?: string; by?: string; minutes?: number; until?: RunUntil; self?: true; ends?: 'incapacitated'; noConcentration?: true; pick?: RunPick;
+      /** Läuft ohne eigenen Schalter mit, solange auf dieser Seite etwas läuft (Geistloser Kampfrausch im Kampfrausch). */
+      during?: string;
+      /** Zauber gegen andere (Verderben): Wirken schaltet beim Wirker nichts ein; nur unter „Jemand hat dich verzaubert“. */
+      hostile?: true;
+      effects: Effect[];
+    }
+  /** Bonus nur für die gewählte Waffe einer laufenden Wirkung (Heilige Waffe: Angriff + Cha, mindestens +1). */
+  | { t: 'oneWeapon'; attack?: CheckAmount; damage?: CheckAmount; min?: number }
+  /** RK mindestens so hoch (Rindenhaut: 17). */
+  | { t: 'acMin'; value: number }
+  /** Die Figur hat die Gestalt des gewählten Tiers (Tiergestalt; nur in 'while' mit `pick` 'form'): RK, Bewegung, Sinne,
+   * Stärke, Geschicklichkeit, Konstitution und Angriffe aus domain/beasts; TP, Int, Wei, Cha und Übungen bleiben. */
+  | { t: 'form' }
+  /** Alle Bewegungsarten verdoppelt bzw. halbiert (Hast, Verlangsamen). */
+  | { t: 'speedFactor'; factor: 2 | 0.5 }
+  /** TP-Höchstwert höher; `perGrade`: je Grad des Platzes ab dem Grad des Zaubers noch einmal so viel (Beistand). */
+  | { t: 'hpMax'; amount: number; perGrade?: true }
+  /** Vorteil bzw. Nachteil nur auf bestimmte Angriffswürfe (Rücksichtsloser Angriff: mit Stärke; Intuitive Zauberei: Zauber
+   * dieser Klasse). */
+  | { t: 'attackMode'; way: 'advantage' | 'disadvantage'; with: AttackModeGroup; classOnly?: true }
+  /** Zusatzwürfel am W20-Wurf (Segnen +1W4, Verderben −1W4); `ids` = nur diese Fertigkeiten. */
+  | { t: 'rollDie'; on: RollDieTarget[]; ids?: SkillKey[]; dice: string; minus?: true }
+  /** Die Figur hat so lange diesen Zustand (Unsichtbarkeit). */
+  | { t: 'condition'; conditions: ConditionKey[] }
+  /** Nur auf einer Zauberseite: Wirkungsdauer in Minuten ab diesem Grad des Platzes (Verwünschung: 2. Grad 4 Stunden). */
+  | { t: 'spellDuration'; steps: { grade: number; minutes: number }[] }
+  /** Schaden unterbricht die Konzentration auf diesen Zauber nicht (Unermüdlicher Jäger). */
+  | { t: 'concentrationKeep'; spell: string }
+  /** Eine natürliche 1 auf dem W20 darf neu gewürfelt werden; das neue Ergebnis gilt (Halblingsglück). Knopf in der
+   * Meldung jedes eigenen W20-Wurfs. */
+  | { t: 'd20Reroll' }
+  /** Beim zweiten Angriff mit einer leichten Waffe zählt der Attributsmodifikator zum Schaden (Zwei-Waffen-Kampf). */
+  | { t: 'offhandMod' }
+  /** Wer die Nutzung `uses` einsetzt, bekommt den Vorrat `target` ganz zurück (Unglaublicher Stoffwechsel, Anhaltender
+   * Kampfrausch); `initiative`: gedacht für den Initiativewurf – die Meldung bietet es dann an. */
+  | { t: 'usesRefill'; uses: string; target: string; initiative?: true }
+  /** Dieser Zauber würfelt seinen Zusatzschaden mit diesem Würfel (Feindestöter: Zeichen des Jägers 1W10 statt 1W6). */
+  | { t: 'spellDie'; spell: string; dice: string }
+  /**
+   * Bei 0 TP nicht zu Boden gehen: Knopf über den Todesrettungswürfen, danach stehen die TP auf `hp` (Zahl oder das
+   * `classLevel`-Fache der Klassenstufe). `save`: nur mit diesem Rettungswurf (SG `dc`, je Einsatz seit der letzten Rast
+   * `step` mehr). `uses` = Nutzung, die das verbraucht (Durchhaltevermögen) bzw. – mit `save` – die Zählung der Einsätze;
+   * dazu braucht es keine eigene 'uses'-Wirkung. `running` = nur, solange diese laufende Wirkung ('while') bis eben lief.
+   */
+  | { t: 'zeroHp'; uses: string; hp: number | { classLevel: number }; save?: { ability: AbilityKey; dc: number; step: number }; running?: string }
   /** Was sich nicht fassen lässt: ein Hinweis zum Selbsteintragen (erscheint auf der Karte und unter „Hinweise“). */
   | { t: 'note'; text: string };
 
@@ -528,13 +604,14 @@ export const STYLE_WEAPONS: readonly { key: StyleWeapons; label: string }[] = [
 ];
 
 /** Angriffe, bei denen zusätzlicher Schaden gilt (Wirkung 'extraDamage'); 'item' = nur die Waffe dieses Gegenstands. */
-export type AttackGroup = 'feature' | 'weapon' | 'melee' | 'ranged' | 'meleeUnarmed' | 'strength' | 'item';
+export type AttackGroup = 'feature' | 'weapon' | 'melee' | 'ranged' | 'meleeUnarmed' | 'strength' | 'heavy' | 'item';
 export const ATTACK_GROUPS: readonly { key: AttackGroup; label: string }[] = [
   { key: 'weapon', label: 'alle Waffen' },
   { key: 'melee', label: 'Nahkampfwaffen' },
   { key: 'ranged', label: 'Fernkampfwaffen' },
   { key: 'meleeUnarmed', label: 'Nahkampfwaffen und waffenlos' },
   { key: 'strength', label: 'Angriffe mit Stärke' },
+  { key: 'heavy', label: 'schwere Waffen' },
   { key: 'item', label: 'diese Waffe' },
   { key: 'feature', label: 'kein Angriff, Schaden des Merkmals' },
 ];
@@ -549,8 +626,40 @@ export const SPELL_BONUS_TARGETS: readonly { key: SpellBonusTarget; label: strin
 ];
 
 /** Was eine Rast gewährt (Wirkung 'restGain'). */
-export type RestGainKind = 'inspiration';
-export const REST_GAINS: readonly { key: RestGainKind; label: string }[] = [{ key: 'inspiration', label: 'Heldische Inspiration' }];
+export type RestGainKind = 'inspiration' | 'exhaustion';
+export const REST_GAINS: readonly { key: RestGainKind; label: string }[] = [
+  { key: 'inspiration', label: 'Heldische Inspiration' },
+  { key: 'exhaustion', label: 'eine Stufe Erschöpfung weniger' },
+];
+
+/** Wann eine laufende Wirkung ohne feste Dauer endet. */
+export type RunUntil = 'turn' | 'attack';
+export const RUN_UNTILS: readonly { key: RunUntil; label: string }[] = [
+  { key: 'turn', label: 'bis zu deinem nächsten Zug' },
+  { key: 'attack', label: 'für den nächsten Angriff' },
+];
+/** Was bei einer laufenden Wirkung zu wählen ist. */
+export type RunPick = { what: 'weapon'; group: WeaponGroup } | { what: 'skill' } | { what: 'ability'; only?: AbilityKey[] } | { what: 'damage'; only?: DamageType[] } | { what: 'form'; /** Kennung der Wahl „Bekannte Gestalten“ derselben Seite (auch ihre Fortsetzungen `<choice>-2` …). */ choice: string; /** Temporäre TP beim Verwandeln: so viele je Klassenstufe. */ temp?: number };
+export const RUN_PICKS: readonly { key: RunPick['what']; label: string }[] = [
+  { key: 'weapon', label: 'Waffe' },
+  { key: 'skill', label: 'Fertigkeit' },
+  { key: 'ability', label: 'Attribut' },
+  { key: 'damage', label: 'Schadensart' },
+  { key: 'form', label: 'Gestalt' },
+];
+export type AttackModeGroup = 'all' | 'weapon' | 'strength' | 'spell';
+export const ATTACK_MODE_GROUPS: readonly { key: AttackModeGroup; label: string }[] = [
+  { key: 'all', label: 'alle Angriffe' },
+  { key: 'weapon', label: 'Waffen und waffenlos' },
+  { key: 'strength', label: 'Angriffe mit Stärke' },
+  { key: 'spell', label: 'Zauberangriffe' },
+];
+export type RollDieTarget = 'attack' | 'save' | 'check';
+export const ROLL_DIE_TARGETS: readonly { key: RollDieTarget; label: string }[] = [
+  { key: 'attack', label: 'Angriffswürfe' },
+  { key: 'save', label: 'Rettungswürfe' },
+  { key: 'check', label: 'Attributswürfe' },
+];
 
 export const EFFECT_NAMES: Record<EffectType, string> = {
   prof: 'Übung',
@@ -584,6 +693,7 @@ export const EFFECT_NAMES: Record<EffectType, string> = {
   saveDc: 'Rettungswurf-SG',
   tempHp: 'Temporäre TP',
   healFrom: 'Heilung (Spalte, Stufe, Trefferwürfel)',
+  damageFrom: 'Schaden ohne Angriff',
   checkBonus: 'Bonus auf Würfe',
   advantage: 'Vorteil',
   rollFloor: 'Mindestwurf',
@@ -591,6 +701,7 @@ export const EFFECT_NAMES: Record<EffectType, string> = {
   refill: 'Nutzung zurückholen',
   slotRecovery: 'Zauberplätze zurückholen',
   convert: 'Punkte und Plätze umwandeln',
+  usesToSlot: 'Nutzungen in einen Platz',
   onInitiative: 'Bei Initiative auffüllen',
   optionAction: 'Aktion mit Preis',
   attackStyle: 'Angriff mit anderem Attribut oder Würfel',
@@ -603,6 +714,22 @@ export const EFFECT_NAMES: Record<EffectType, string> = {
   senseAdd: 'Sinn weiter',
   attunement: 'Einstimmungen',
   weaponTraits: 'Eigenschaften dieser Waffe',
+  while: 'Solange es läuft',
+  oneWeapon: 'Bonus für die gewählte Waffe',
+  acMin: 'RK mindestens',
+  form: 'Gestalt eines Tiers',
+  speedFactor: 'Bewegung mal',
+  hpMax: 'TP-Höchstwert',
+  attackMode: 'Vorteil/Nachteil auf bestimmte Angriffe',
+  rollDie: 'Zusatzwürfel am Wurf',
+  condition: 'Zustand, solange es läuft',
+  spellDuration: 'Dauer bei höherem Grad',
+  concentrationKeep: 'Konzentration hält bei Schaden',
+  d20Reroll: 'Natürliche 1 neu würfeln',
+  offhandMod: 'Zweite Waffe mit Modifikator',
+  usesRefill: 'Einsetzen füllt einen Vorrat',
+  spellDie: 'Zauber mit anderem Würfel',
+  zeroHp: 'Bei 0 TP stehen bleiben',
   note: 'Hinweis',
 };
 
@@ -793,6 +920,9 @@ export interface MulticlassRule {
 
 /** Voreinstellung der Klassenkombination (Formular „Bei Klassenkombination“ hinzufügen). */
 export const MULTICLASS_MINIMUM = 13;
+
+/** „Stärke und Charisma“, „Stärke oder Geschicklichkeit“: Hauptattribute einer Klasse, verbunden wie in ihrer Klassenkombination. */
+export const joinPrimary = (rule: { multiclass?: MulticlassRule }, names: readonly string[]): string => names.join(rule.multiclass && !rule.multiclass.requiresAny ? ' und ' : ' oder ');
 
 /** Unterklasse: gilt ab `ClassRule.subclassLevel` der Elternklasse. */
 export interface SubclassRule extends RuleCommon {
@@ -1147,6 +1277,7 @@ export function reviveEffect(raw: unknown): Effect | null {
       if (typeof r['column'] !== 'string') return null;
       const e: EffectBody = { t: 'columnValue', column: r['column'], label: str(r['label']) };
       if (isInt(r['die']) && r['die'] >= 2 && r['die'] <= 100) e.die = r['die'];
+      if (isChoiceId(r['spend'])) e.spend = r['spend'];
       return withLevel(e, r);
     }
     case 'saveDc': {
@@ -1162,8 +1293,29 @@ export function reviveEffect(raw: unknown): Effect | null {
       const e: EffectBody = { t: 'healFrom', ...reviveGain(r) };
       if (r['half'] === true) e.half = true;
       if (r['hitDie'] === true) e.hitDie = true;
+      if (r['others'] === true) e.others = true;
       return withLevel(e, r);
     }
+    case 'damageFrom': {
+      const dice = diceOf(r['dice']);
+      if (!dice) return null;
+      const e: EffectBody = { t: 'damageFrom', dice, damage: damageTypes(r['damage']) };
+      if (isAbility(r['times'])) e.times = r['times'];
+      if (isAbility(r['bonus'])) e.bonus = r['bonus'];
+      if (isAbility(r['save'])) e.save = r['save'];
+      if (r['half'] === true) e.half = true;
+      if (typeof r['at'] === 'string' && r['at'].trim() !== '') e.at = r['at'].trim();
+      if (typeof r['label'] === 'string' && r['label'].trim() !== '') e.label = r['label'].trim();
+      return withLevel(e, r);
+    }
+    case 'usesToSlot': {
+      if (!isChoiceId(r['from'])) return null;
+      const e: EffectBody = { t: 'usesToSlot', from: r['from'], grades: isInt(r['grades']) && r['grades'] >= 1 && r['grades'] <= 9 ? r['grades'] : 1 };
+      if (isChoiceId(r['uses'])) e.uses = r['uses'];
+      return withLevel(e, r);
+    }
+    case 'form':
+      return withLevel({ t: 'form' }, r);
     case 'checkBonus': {
       if (!oneOf(r['on'], CHECK_TARGETS)) return null;
       const amount = reviveCheckAmount(r['amount']);
@@ -1181,6 +1333,7 @@ export function reviveEffect(raw: unknown): Effect | null {
       const e: EffectBody = { t: 'advantage', on: r['on'] };
       const ids = rollIds(r['on'], r['ids']);
       if (ids) e.ids = ids;
+      if (r['able'] === true) e.able = true;
       if (typeof r['note'] === 'string' && r['note'].trim() !== '') e.note = r['note'].trim();
       return withLevel(e, r);
     }
@@ -1210,6 +1363,7 @@ export function reviveEffect(raw: unknown): Effect | null {
       const e: EffectBody = { t: 'refill', target: r['target'], by };
       const amount = reviveLevelAmount(r['amount']);
       if (amount !== null && amount !== 1) e.amount = amount;
+      if (r['empty'] === true) e.empty = true;
       return withLevel(e, r);
     }
     case 'slotRecovery': {
@@ -1257,6 +1411,9 @@ export function reviveEffect(raw: unknown): Effect | null {
       if (cost) e.cost = cost;
       if (typeof r['text'] === 'string' && r['text'].trim() !== '') e.text = r['text'].trim();
       if (r['unarmed'] === true) e.unarmed = true;
+      if (isAbility(r['save'])) e.save = r['save'];
+      const takes = r['takes'];
+      if (isObj(takes) && typeof takes['column'] === 'string' && takes['column'] !== '' && isInt(takes['n']) && takes['n'] >= 1 && takes['n'] <= 20) e.takes = { column: takes['column'], n: takes['n'] };
       return withLevel(e, r);
     }
     case 'attackStyle': {
@@ -1267,6 +1424,7 @@ export function reviveEffect(raw: unknown): Effect | null {
       if (dice) e.dice = dice;
       if (typeof r['column'] === 'string' && r['column'].trim() !== '') e.column = r['column'].trim();
       if (r['unarmored'] === true) e.unarmored = true;
+      if (r['conjured'] === true) e.conjured = true;
       return withLevel(e, r);
     }
     case 'extraDamage': {
@@ -1284,6 +1442,7 @@ export function reviveEffect(raw: unknown): Effect | null {
       if (damage.length) e.damage = damage;
       if (typeof r['label'] === 'string' && r['label'].trim() !== '') e.label = r['label'].trim();
       if (typeof r['note'] === 'string' && r['note'].trim() !== '') e.note = r['note'].trim();
+      if (isChoiceId(r['damageChoice'])) e.damageChoice = r['damageChoice'];
       return withLevel(e, r);
     }
     case 'critRange':
@@ -1304,12 +1463,15 @@ export function reviveEffect(raw: unknown): Effect | null {
       if (damage.length) e.damage = damage;
       if (isChoiceId(r['choice'])) e.choice = r['choice'];
       if (typeof r['note'] === 'string' && r['note'].trim() !== '') e.note = r['note'].trim();
+      if (isChoiceId(r['uses'])) e.uses = r['uses'];
       return withLevel(e, r);
     }
     case 'spellCast': {
       const e: EffectBody = { t: 'spellCast' };
       if (typeof r['spell'] === 'string' && r['spell'] !== '') e.spell = r['spell'];
       if (isChoiceId(r['choice'])) e.choice = r['choice'];
+      if (r['all'] === true) e.all = true;
+      if (r['max'] === true) e.max = true;
       if (isChoiceId(r['uses'])) e.uses = r['uses'];
       if (isInt(r['cost']) && r['cost'] >= 0 && r['cost'] <= 100) e.cost = r['cost'];
       if (isInt(r['grade']) && r['grade'] >= 1 && r['grade'] <= 9) e.grade = r['grade'];
@@ -1330,8 +1492,118 @@ export function reviveEffect(raw: unknown): Effect | null {
       if (oneOf(r['damage'], DAMAGE_TYPES)) e.damage = r['damage'];
       return withLevel(e, r);
     }
+    case 'while': {
+      if (!isChoiceId(r['id'])) return null;
+      const e: Extract<EffectBody, { t: 'while' }> = { t: 'while', id: r['id'], effects: [] };
+      if (typeof r['label'] === 'string' && r['label'].trim() !== '') e.label = r['label'].trim();
+      if (typeof r['by'] === 'string' && r['by'].trim() !== '') e.by = r['by'].trim();
+      if (isInt(r['minutes']) && r['minutes'] >= 1) e.minutes = r['minutes'];
+      if (oneOf(r['until'], RUN_UNTILS)) e.until = r['until'];
+      if (r['self'] === true) e.self = true;
+      if (r['ends'] === 'incapacitated') e.ends = 'incapacitated';
+      if (r['noConcentration'] === true) e.noConcentration = true;
+      if (typeof r['during'] === 'string' && r['during'] !== '') e.during = r['during'];
+      if (r['hostile'] === true) e.hostile = true;
+      const pick = reviveRunPick(r['pick']);
+      if (pick) e.pick = pick;
+      e.effects = (Array.isArray(r['effects']) ? r['effects'] : []).map(reviveEffect).filter((x): x is Effect => x !== null && x.t !== 'while');
+      return withLevel(e, r);
+    }
+    case 'oneWeapon': {
+      const e: EffectBody = { t: 'oneWeapon' };
+      const attack = r['attack'] === undefined ? null : reviveCheckAmount(r['attack']);
+      if (attack !== null) e.attack = attack;
+      const damage = r['damage'] === undefined ? null : reviveCheckAmount(r['damage']);
+      if (damage !== null) e.damage = damage;
+      if (isInt(r['min']) && r['min'] >= 1 && r['min'] <= 10) e.min = r['min'];
+      return withLevel(e, r);
+    }
+    case 'acMin':
+      return isInt(r['value']) && r['value'] >= 1 && r['value'] <= 40 ? withLevel({ t: 'acMin', value: r['value'] }, r) : null;
+    case 'speedFactor':
+      return r['factor'] === 2 || r['factor'] === 0.5 ? withLevel({ t: 'speedFactor', factor: r['factor'] }, r) : null;
+    case 'hpMax': {
+      if (!isInt(r['amount'])) return null;
+      const e: EffectBody = { t: 'hpMax', amount: r['amount'] };
+      if (r['perGrade'] === true) e.perGrade = true;
+      return withLevel(e, r);
+    }
+    case 'attackMode': {
+      if (!oneOf(r['with'], ATTACK_MODE_GROUPS)) return null;
+      const e: EffectBody = { t: 'attackMode', way: r['way'] === 'disadvantage' ? 'disadvantage' : 'advantage', with: r['with'] };
+      if (r['classOnly'] === true) e.classOnly = true;
+      return withLevel(e, r);
+    }
+    case 'rollDie': {
+      const dice = diceOf(r['dice']);
+      if (!dice) return null;
+      const e: EffectBody = { t: 'rollDie', on: strs(r['on']).filter((x): x is RollDieTarget => oneOf(x, ROLL_DIE_TARGETS)), dice };
+      const ids = strs(r['ids']);
+      if (ids.length) e.ids = ids;
+      if (r['minus'] === true) e.minus = true;
+      return withLevel(e, r);
+    }
+    case 'condition':
+      return withLevel({ t: 'condition', conditions: strs(r['conditions']).filter((c): c is ConditionKey => oneOf(c, CONDITION_TYPES)) }, r);
+    case 'spellDuration': {
+      const steps = (Array.isArray(r['steps']) ? r['steps'] : [])
+        .flatMap((x) => (isObj(x) && isInt(x['grade']) && x['grade'] >= 1 && x['grade'] <= 9 && isInt(x['minutes']) && x['minutes'] >= 1 ? [{ grade: x['grade'], minutes: x['minutes'] }] : []))
+        .sort((a, b) => a.grade - b.grade);
+      return withLevel({ t: 'spellDuration', steps }, r);
+    }
+    case 'concentrationKeep':
+      return typeof r['spell'] === 'string' ? withLevel({ t: 'concentrationKeep', spell: r['spell'] }, r) : null;
+    case 'd20Reroll':
+      return withLevel({ t: 'd20Reroll' }, r);
+    case 'offhandMod':
+      return withLevel({ t: 'offhandMod' }, r);
+    case 'usesRefill': {
+      if (!isChoiceId(r['uses']) || !isChoiceId(r['target'])) return null;
+      const e: EffectBody = { t: 'usesRefill', uses: r['uses'], target: r['target'] };
+      if (r['initiative'] === true) e.initiative = true;
+      return withLevel(e, r);
+    }
+    case 'spellDie': {
+      const dice = diceOf(r['dice']);
+      return typeof r['spell'] === 'string' && dice ? withLevel({ t: 'spellDie', spell: r['spell'], dice }, r) : null;
+    }
+    case 'zeroHp': {
+      if (!isChoiceId(r['uses'])) return null;
+      const h = r['hp'];
+      const hp = isInt(h) && h >= 1 && h <= 1000 ? h : isObj(h) && isInt(h['classLevel']) && h['classLevel'] >= 1 && h['classLevel'] <= 20 ? { classLevel: h['classLevel'] } : null;
+      if (hp === null) return null;
+      const e: EffectBody = { t: 'zeroHp', uses: r['uses'], hp };
+      const save = r['save'];
+      if (isObj(save) && isAbility(save['ability']) && isInt(save['dc']) && save['dc'] >= 1 && save['dc'] <= 40)
+        e.save = { ability: save['ability'], dc: save['dc'], step: isInt(save['step']) && save['step'] >= 0 && save['step'] <= 20 ? save['step'] : 0 };
+      if (isChoiceId(r['running'])) e.running = r['running'];
+      return withLevel(e, r);
+    }
     case 'note':
       return withLevel({ t: 'note', text: str(r['text']) }, r);
+    default:
+      return null;
+  }
+}
+
+/** Wahl einer laufenden Wirkung lesen; null = keine. */
+function reviveRunPick(x: unknown): RunPick | null {
+  if (!isObj(x)) return null;
+  switch (x['what']) {
+    case 'weapon':
+      return { what: 'weapon', group: oneOf(x['group'], WEAPON_GROUPS) ? x['group'] : 'all' };
+    case 'skill':
+      return { what: 'skill' };
+    case 'ability': {
+      const only = abilities(x['only']);
+      return only.length ? { what: 'ability', only } : { what: 'ability' };
+    }
+    case 'damage': {
+      const only = damageTypes(x['only']);
+      return only.length ? { what: 'damage', only } : { what: 'damage' };
+    }
+    case 'form':
+      return isChoiceId(x['choice']) ? { what: 'form', choice: x['choice'], ...(isInt(x['temp']) && x['temp'] >= 1 && x['temp'] <= 9 ? { temp: x['temp'] } : {}) } : null;
     default:
       return null;
   }

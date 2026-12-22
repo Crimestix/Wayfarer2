@@ -658,7 +658,11 @@
      "rule": {
       "variant": "feat",
       "choices": [],
-      "effects": [],
+      "effects": [
+       {
+        "t": "offhandMod"
+       }
+      ],
       "category": "fighting-style",
       "prerequisite": "Kampfstil-Merkmal",
       "repeatable": false
@@ -802,7 +806,13 @@
         }
        }
       ],
-      "effects": [],
+      "effects": [
+       {
+        "t": "advantage",
+        "on": "attack",
+        "note": "gegen Kreaturen, die du gepackt hältst"
+       }
+      ],
       "category": "general",
       "prerequisite": "min. 4. Stufe, min. Stärke oder Geschicklichkeit 13",
       "repeatable": false,

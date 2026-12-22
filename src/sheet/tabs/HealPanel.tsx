@@ -8,6 +8,7 @@
 import { useState } from 'react';
 import { parseAmount } from '../../domain/sheet';
 import { CONDITIONS, healActionChanges, healDefaultCount, healFixedFor, healHalfText, healPlan, healResult, parseDice, rollDice, type ConditionKey } from '../../domain/sheetPlay';
+import { fillChanges } from '../../domain/sheetResources';
 import { hpPreview } from '../../domain/sheetTop';
 import { Boxes, restLabel } from '../parts/common';
 import { Panel } from '../parts/Panel';
@@ -50,6 +51,14 @@ export function HealPanel({ s, req }: PanelProps<'heal'>) {
   const tempNow = hp?.temp ?? 0;
   const preview = temp ? null : hp && hp.set && amount > 0 ? hpPreview(hp, amount).heal : null;
 
+  // Göttlicher Funke: statt Heilung auch Schaden – Arten und Rettungswurf stehen am Knopf.
+  const hurt = a.values?.find((v) => v.damage && v.roll);
+  const others = heal.mode === 'roll' && heal.others === true;
+  const throwIt = (type: string, expr: string, note?: string) => {
+    s.close();
+    s.roll(`${a.title} – ${type}`, expr, undefined, { ...(uses ? { spend: uses } : {}), ...(note ? { note } : {}) });
+  };
+
   const roll = () => {
     const expr = plan.expr ? parseDice(plan.expr) : null;
     if (!expr) return;
@@ -58,8 +67,13 @@ export function HealPanel({ s, req }: PanelProps<'heal'>) {
     setRolled(r.text);
   };
   const applyTo = (target: 'self' | 'other') => {
-    s.commit(healActionChanges({ hp, death: { ok: s.m.deathOk, fail: s.m.deathFail, stable: s.m.stable }, uses, spend: plan.spend, amount, target, cure, temp, consume: a.consume ?? null }));
+    s.commit({ ...healActionChanges({ hp, death: { ok: s.m.deathOk, fail: s.m.deathFail, stable: s.m.stable }, uses, spend: plan.spend, amount, target, cure, temp, consume: a.consume ?? null }), ...fillChanges(a) });
     s.close();
+  };
+  // Feste Heilung einer anderen Kreatur (Höchste Heilung): nichts zu würfeln, nur verbrauchen.
+  const healOther = () => {
+    s.close();
+    s.done(`${a.title}: ${fixed} TP für das Ziel.`, healActionChanges({ hp, death: { ok: s.m.deathOk, fail: s.m.deathFail, stable: s.m.stable }, uses, spend: plan.spend, amount: fixed ?? 0, target: 'other', cure: null, temp: false, consume: null }));
   };
 
   return (
@@ -67,7 +81,7 @@ export function HealPanel({ s, req }: PanelProps<'heal'>) {
       <div className="cs-rest">
         <p className="cs-muted">
           {heal.mode === 'roll'
-            ? `Heilt ${heal.formula} TP${heal.min ? ` (mindestens ${heal.min})` : ''}${heal.cost > 1 ? ` und verbraucht ${heal.cost} Nutzungen` : ''}.`
+            ? `Heilt ${others ? 'eine andere Kreatur um ' : ''}${heal.formula} TP${heal.min ? ` (mindestens ${heal.min})` : ''}${heal.maxed ? ` (${heal.maxed}: höchste Würfelwerte)` : ''}${heal.cost > 1 ? ` und verbraucht ${heal.cost} Nutzungen` : ''}.`
             : heal.mode === 'temp'
               ? `Temporäre TP: ${heal.formula}${heal.min ? ` (mindestens ${heal.min})` : ''}${heal.cost > 1 ? `, verbraucht ${heal.cost} Nutzungen` : ''}. Sie addieren sich nicht – der höhere Wert gilt.`
             : heal.mode === 'hitDie'
@@ -76,6 +90,7 @@ export function HealPanel({ s, req }: PanelProps<'heal'>) {
               ? 'Heilt so viele TP, wie du aus dem Vorrat nimmst.'
               : `Würfel aus dem Vorrat (W${heal.sides}) ausgeben${heal.perUse !== null ? `, je Einsatz höchstens ${heal.perUse}` : ''}; das Ergebnis wird geheilt.`}
         </p>
+        {a.option && a.text && <p>{a.text}</p>}
 
         {heal.mode === 'hitDie' && hitDice.length > 1 && (
           <label className="cs-rest-spend">
@@ -129,10 +144,10 @@ export function HealPanel({ s, req }: PanelProps<'heal'>) {
           </div>
         )}
 
-        {!s.readOnly && heal.mode !== 'points' && (
+        {!s.readOnly && !others && heal.mode !== 'points' && (
           <div className="cs-rest-spend">
             <span>Ergebnis</span>
-            <input className="cs-field cs-num cs-rest-roll" type="text" inputMode="numeric" enterKeyHint="done" autoComplete="off" aria-label={temp ? 'Temporäre TP' : 'Geheilte TP'} placeholder={plan.expr ?? '–'} value={result} onChange={(e) => setResult(e.target.value)} />
+            <input className="cs-field cs-num cs-rest-roll" type="text" inputMode="numeric" enterKeyHint="done" autoComplete="off" aria-label={temp ? 'Temporäre TP' : 'Geheilte TP'} placeholder="–" value={result} onChange={(e) => setResult(e.target.value)} />
             {plan.expr && (
               <button type="button" className="cs-btn" onClick={roll}>
                 {plan.expr} würfeln
@@ -143,13 +158,19 @@ export function HealPanel({ s, req }: PanelProps<'heal'>) {
         {rolled && <p className="cs-muted">{rolled}</p>}
         {halfText && <p className="cs-rest-hint">{halfText}</p>}
 
+        {(a.fills ?? []).map((t) => (
+          <p key={t.path} className="cs-muted">
+            {t.label}: danach wieder alle {t.max}
+          </p>
+        ))}
+
         {plan.hints.map((h) => (
           <p key={h} className="cs-rest-hint">
             {h}
           </p>
         ))}
 
-        {!s.readOnly && (
+        {!s.readOnly && !others && (
           <p className="cs-rest-sum" aria-live="polite">
             {a.consume ? 'Verbraucht 1 Stück' : 'Verbraucht '}
             {!a.consume && <strong>{plan.spend}</strong>}
@@ -175,13 +196,35 @@ export function HealPanel({ s, req }: PanelProps<'heal'>) {
           </p>
         )}
 
-        {!s.readOnly && (
+        {!s.readOnly && others && plan.expr && (
+          <button type="button" className="cs-btn cs-rest-go" onClick={() => throwIt('Heilung', plan.expr!)}>
+            Heilen: {plan.expr} würfeln
+          </button>
+        )}
+        {!s.readOnly && others && !plan.expr && fixed !== null && (
+          <button type="button" className="cs-btn cs-rest-go" onClick={healOther}>
+            Heilen: {fixed} TP
+          </button>
+        )}
+        {!s.readOnly && others && hurt && (
+          <>
+            <h4 className="cs-h">Oder Schaden: {hurt.damage!.save}</h4>
+            <div className="cs-rest-spend">
+              {hurt.damage!.types.map((t) => (
+                <button key={t} type="button" className="cs-btn" onClick={() => throwIt(t, hurt.roll!.expr, hurt.damage!.save)}>
+                  {hurt.roll!.expr} {t}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        {!s.readOnly && !others && (
           <>
             <button type="button" className="cs-btn cs-rest-go" disabled={needsResult && cure === null} title={needsResult ? 'Erst würfeln oder das Ergebnis eintragen' : undefined} onClick={() => applyTo('self')}>
               {a.consume ? 'Selbst trinken' : 'Auf mich anwenden'}
             </button>
             <button type="button" className="cs-btn" onClick={() => applyTo('other')} title="Verbraucht nur – die eigenen TP bleiben">
-              {a.consume ? 'Jemand anderes trinkt (nur verbrauchen)' : 'Anderes Ziel (nur verbrauchen)'}
+              {a.consume ? 'Jemand anderes trinkt' : a.option ? 'Nur verbrauchen' : 'Anderes Ziel (nur verbrauchen)'}
             </button>
           </>
         )}

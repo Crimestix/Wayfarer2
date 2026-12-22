@@ -14,6 +14,7 @@ import { Rooms } from './Blocks';
 import { CharacterBlockView } from './CharacterBlock';
 import { RuleBlockView } from './RuleBlock';
 import { EncounterBlock } from './EncounterBlock';
+import { GroupBlockView } from './GroupBlock';
 import { LevelsBlock } from './LevelsBlock';
 import { StaticDoc } from './StaticDoc';
 import { boundDef, layoutOf } from '../domain/stats';
@@ -108,6 +109,12 @@ export function InlineBlockPanel({ pageId, blockId }: { pageId: string; blockId:
       return (
         <div className="ww-block">
           <CharacterBlockView block={block} pageId={page.id} />
+        </div>
+      );
+    case 'group':
+      return (
+        <div className="ww-block">
+          <GroupBlockView block={block} pageId={page.id} />
         </div>
       );
     case 'rule':

@@ -23,6 +23,8 @@ https://weltwerk-spieler.weltwerk-dienst.workers.dev
     Weltwerk „Persönlichen Link kopieren“, ohne den Link zu sperren; danach steht hier wieder nur die Prüfsumme.
     Holt Weltwerk ihn nicht ab, fällt er nach 14 Tagen weg (dann hilft „Neuer persönlicher Link“).
   - `figur(id, spieler, daten, rev, geaendert)`: eine Zeile je Figur, `daten` sind die Einträge als JSON.
+    Dieselbe Tabelle hält unter der festen Kennung `gruppe-tisch` das gemeinsame Dokument der Gruppe (docs/gruppe.md). Es
+    zählt nirgends als Figur, wohl aber beim Auflösen, und geht nur an Verbindungen, deren `sync` das Feld `group` trug.
 
 ## Löschwege
 
@@ -69,7 +71,7 @@ Was der Dienst dafür tut:
 - push ist gebremst (`takeToken`): je Verbindung erst 30, dann 1 je Sekunde (Spielleiter 60, dann 2). Und je Tisch
   höchstens 8.000 geschriebene Figuren-Stände am Tag (`countWrite`). Was darüber kommt, wird nicht angenommen und
   nicht bestätigt – es bleibt im Ausgang des Geräts und geht später wieder hinaus.
-- Größen: Figur 400 KB, push 64 KB, Bogen 200 KB, Bild 1,8 MB.
+- Größen: Figur 400 KB, Gruppe 1 MB, push 64 KB, Bogen 200 KB, Bild 1,8 MB.
 
 Geschätzter Haushalt: 6 Spieler × 4 Stunden mit 1,5 s Bündelung ergeben höchstens einige tausend Schreibzeilen je
 Abend. Das liegt weit unter 100.000.

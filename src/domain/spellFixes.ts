@@ -11,6 +11,8 @@ import type { SpellEffect } from './rulesPackage';
 
 export interface SpellFix {
   needs: readonly string[];
+  /** Zauberangriff, den der Satzbau nicht hergibt (beschworene Kreaturen greifen mit deinem Wert an). */
+  attack?: 'melee' | 'ranged';
   /** Ersetzt den gelesenen Rettungswurf; null = keiner. */
   save?: AbilityKey | null;
   /** Ersetzt die gelesene Wirkung; null = keine. */
@@ -56,7 +58,33 @@ const FIXES: Readonly<Record<string, SpellFix>> = {
   'delayed-blast-fireball': { needs: ['12W6'], effect: { kind: 'damage', dice: '12W6', damage: 'fire', slotStep: 1, slotFrom: 7 } },
   'mass-heal': { needs: ['700'], effect: { kind: 'heal', dice: '700' } },
 
+  // Beschworene Kreaturen: ihr Angriff nutzt deinen Zauberangriff, der Schaden den Zaubergrad.
+  'find-steed': { needs: ['1W8 plus Zaubergrad'], attack: 'melee', save: null, effect: { kind: 'damage', dice: '1W8+2', slotBonus: 1, label: 'Hieb des Reittiers' } },
+  'giant-insect': { needs: ['1W6+3 plus Zaubergrad', '1W4 Giftschaden'], attack: 'melee', save: null, effect: { kind: 'damage', dice: '1W6+7', slotBonus: 1, label: 'Giftstich', also: [{ dice: '1W4', damage: 'poison' }] } },
+  'summon-dragon': { needs: ['1W6+4 + Zaubergrad', '2W6 Schaden'], attack: 'melee', effect: { kind: 'damage', dice: '1W6+9', slotBonus: 1, label: 'Zerfetzen', also: [{ dice: '2W6', note: 'Odemwaffe, Ges-Rettungswurf' }] } },
+  'animate-objects': {
+    needs: ['1W4+3', '2W6+3', '2W12+3'],
+    attack: 'melee',
+    effect: { kind: 'damage', dice: '1W4+3', damage: 'force', slotStep: 1, slotFrom: 5, also: [{ dice: '2W6+3', damage: 'force', addMod: true, slotStep: 1, slotFrom: 5, note: 'großer Gegenstand' }, { dice: '2W12+3', damage: 'force', addMod: true, slotStep: 1, slotFrom: 5, note: 'riesiger Gegenstand' }] },
+  },
+  'heroes-feast': { needs: ['2W10'], effect: { kind: 'damage', dice: '2W10', label: 'TP-Maximum' } },
+  'fire-shield': { needs: ['2W8 Feuerschaden', '2W8 Kälteschaden'], effect: { kind: 'damage', dice: '2W8', label: 'Feuer oder Kälte' } },
+
   'bestow-curse': { needs: ['1W8', 'keine Konzentration'], concentrationTo: 4 },
+};
+
+/**
+ * SRD-Zauber, mit denen man anders zuschlägt, als ihr Kopf sagt. `action`: gewirkt als Bonusaktion, der Angriff kostet
+ * danach eine Aktion (Flammen erzeugen) – mit seiner Reichweite. `weapons`: eine dieser Waffen schlägt mit dem
+ * Zauberattribut und den Würfeln des Zaubers zu (Shillelagh).
+ */
+const STRIKES: Readonly<Record<string, { action?: { range: string }; weapons?: readonly string[] }>> = {
+  'produce-flame': { action: { range: '18 m' } },
+  shillelagh: { weapons: ['srd521-equipment-club', 'srd521-equipment-quarterstaff'] },
+};
+export const spellStrike = (page: string): (typeof STRIKES)[string] | undefined => {
+  const slug = /^srd521-spells-([a-z0-9-]+)$/.exec(page)?.[1];
+  return slug === undefined ? undefined : STRIKES[slug];
 };
 
 /** Fester Eintrag eines SRD-Zaubers (Kennung der Herkunft oder der Seite), wenn sein Text noch dazu passt; sonst null. */

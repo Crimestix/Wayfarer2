@@ -7,6 +7,8 @@ import { itemChanges, removeItemChanges } from '../../domain/sheet';
 import { choiceChanges, toggleChoiceChanges } from '../../domain/character';
 import { pickedBonus } from '../../domain/itemBase';
 import { containerChoices, formatKg, itemBaseCandidates, itemBaseChanges, itemPlayChanges, ownItemChanges, parseWeight } from '../../domain/sheetPlay';
+import { isPack } from '../../domain/packs';
+import { MoveItems } from '../../group/parts';
 import { Panel } from '../parts/Panel';
 import type { PanelProps, SheetCtx } from '../parts/types';
 import { SheetInput } from '../SheetInput';
@@ -40,6 +42,12 @@ export function ItemPanel({ s, req }: PanelProps<'item'>) {
             Trinken …
           </button>
         )}
+        {!ro && isPack(item) && (
+          <button type="button" className="cs-btn cs-inv-drink" onClick={() => s.unpack(item.id)}>
+            Auspacken
+          </button>
+        )}
+        {s.toGroup && !ro && <MoveItems have={item.qty} label="In die Gruppe legen" onMove={(n) => s.toGroup?.item(item.id, n, row.name || 'Gegenstand')} />}
         <label className="cs-inv-form-row">
           <span>Name</span>
           <SheetInput className="cs-field" value={item.name} label="Name" readOnly={ro} accept={(raw) => raw.trim() !== ''} onCommit={(raw) => s.commit(itemChanges(item.id, { name: raw }))} />

@@ -48,7 +48,7 @@ export function StatTile({ label, cell, readOnly, onCommit, toRule, onRoll, clas
           {onRoll && cell.text && <RollIcon label={`${label} würfeln`} onRoll={onRoll} />}
         </span>
       ) : onRoll && cell.text ? (
-        <button type="button" className="cs-stat-value cs-rollable" title={`${label} würfeln`} onClick={onRoll}>
+        <button type="button" className="cs-stat-value cs-rollable" data-d20 title={`${label} würfeln`} onClick={onRoll}>
           {cell.text}
         </button>
       ) : (
@@ -66,36 +66,62 @@ export function StatTile({ label, cell, readOnly, onCommit, toRule, onRoll, clas
 /** Zeichen der Wurfart: „V“, „N“, „V/N“, „✕“ (scheitert), mit Stern nur unter einer Bedingung; der Hinweis nennt den Grund. */
 export function SignMark({ mode }: { mode: RollMode | undefined }) {
   const sign = rollSign(mode);
-  if (!sign) return null;
+  const dice = mode?.way === 'fail' ? [] : mode?.dice ?? [];
+  if (!sign && !dice.length) return null;
   return (
-    <span className={`cs-adv${sign.cond ? ' cs-adv-cond' : ''}`} title={sign.hint} aria-label={sign.hint}>
-      {sign.text}
-    </span>
+    <>
+      {sign && (
+        <span className={`cs-adv${sign.cond ? ' cs-adv-cond' : ''}`} title={sign.hint} aria-label={sign.hint}>
+          {sign.text}
+        </span>
+      )}
+      {dice.map((x) => (
+        <span key={x.source} className="cs-adv" title={x.source} aria-label={`${x.minus ? 'minus' : 'plus'} ${x.dice} ${x.source}`}>
+          {x.minus ? '−' : '+'}
+          {x.dice}
+        </span>
+      ))}
+    </>
   );
 }
 
 /** Kleiner Würfelknopf (W20 mit dem gezeigten Bonus). */
 export function RollIcon({ label, onRoll }: { label: string; onRoll: () => void }) {
   return (
-    <button type="button" className="cs-roll-icon" aria-label={label} title={label} onClick={onRoll}>
+    <button type="button" className="cs-roll-icon" data-d20 aria-label={label} title={label} onClick={onRoll}>
       <Dices size={14} aria-hidden />
     </button>
   );
 }
 
-export function ProfDot({ prof, readOnly, onToggle, name }: { prof: ProfCell | null; readOnly?: boolean; onToggle: (c: CharChanges) => void; name: string }) {
+/** Übungspunkt. Nur mit `edit` („Ändern“ an der Überschrift) ein Knopf – sonst verstellt ein Fehltipp neben dem Würfeln die Übung. */
+export function ProfDot({ prof, edit = false, onToggle, name }: { prof: ProfCell | null; edit?: boolean; onToggle: (c: CharChanges) => void; name: string }) {
   if (!prof) return <span className="cs-dot cs-dot-none" aria-hidden />;
   // Halbe Übung (Alleskönner) zeigt einen halben Punkt, sobald das Modell sie liefert (Stufe zwischen 0 und 1).
   const cls = prof.level >= 2 ? ' cs-expert' : prof.level >= 1 ? ' cs-on' : prof.level > 0 ? ' cs-half' : '';
+  if (!edit) return <span className={`cs-dot${cls}`} role="img" aria-label={profLabel(prof.level)} title={profLabel(prof.level)} />;
   return (
     <button
       type="button"
       className={`cs-dot${cls}`}
       aria-label={`${name}: ${profLabel(prof.level)} – umschalten`}
       title={prof.rule !== undefined ? `${profLabel(prof.level)} (Regel: ${profLabel(prof.rule)})` : profLabel(prof.level)}
-      disabled={readOnly}
       onClick={() => onToggle(profChanges(prof))}
     />
+  );
+}
+
+/** Überschrift, deren Übungspunkte sich mit „Ändern“ verstellen lassen. */
+export function ProfHead({ title, edit, onEdit }: { title: string; edit: boolean; onEdit?: ((on: boolean) => void) | undefined }) {
+  return (
+    <div className="cs-headrow">
+      <h3 className="cs-h">{title}</h3>
+      {onEdit && (
+        <button type="button" className="cs-link cs-small" aria-expanded={edit} aria-label={edit ? `${title}: fertig` : `${title}: Übung ändern`} onClick={() => onEdit(!edit)}>
+          {edit ? 'Fertig' : 'Ändern'}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -103,7 +129,7 @@ export function ProfDot({ prof, readOnly, onToggle, name }: { prof: ProfCell | n
 export function ProfRow({ name, cell, prof, readOnly, onToggle, extra, onRoll }: { name: string; cell: SheetCell | null; prof: ProfCell | null; readOnly?: boolean; onToggle: (c: CharChanges) => void; extra?: ReactNode; onRoll?: () => void }) {
   return (
     <li className="cs-row" title={cell?.hint}>
-      <ProfDot prof={prof} readOnly={readOnly} onToggle={onToggle} name={name} />
+      <ProfDot prof={prof} edit={!readOnly} onToggle={onToggle} name={name} />
       <span className="cs-row-name">{name}</span>
       {extra}
       {onRoll && cell?.text ? (

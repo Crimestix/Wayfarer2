@@ -86,6 +86,10 @@
   min-height: 44px;
 }
 
+.cs-inv-coin-group {
+  grid-column: 1 / -1;
+}
+
 .cs-inv-coin-after {
   margin: 10px 0 0;
   font-size: 14px;
@@ -245,6 +249,12 @@
 .cs-inv-c-cost,
 .cs-inv-c-note {
   display: none;
+}
+
+/* Gerade dazugekommen: kurz hinterlegt, dann wieder wie alle. */
+.cs-inv-fresh {
+  background: var(--cs-hover);
+  box-shadow: inset 2px 0 0 var(--cs-gold);
 }
 
 .cs-inv-att {

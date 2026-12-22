@@ -10,10 +10,58 @@ export interface SupersededRule {
 }
 
 export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>> = {
+ "srd-5.2.1:classes:barbarian/ability-score-improvement": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "feat",
+     "label": "Talent",
+     "count": 1,
+     "from": {
+      "from": "pages",
+      "variant": "feat",
+      "featCategory": "general"
+     }
+    }
+   ]
+  }
+ ],
  "srd-5.2.1:classes:barbarian/brutal-strike": [
   {
    "effects": [],
    "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:barbarian/danger-sense": [
+  {
+   "effects": [
+    {
+     "t": "saveNote",
+     "abilities": [
+      "dex"
+     ],
+     "text": "Vorteil, solange du nicht kampfunfähig bist"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:barbarian/epic-boon": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "feat",
+     "label": "Epische Gabe",
+     "count": 1,
+     "from": {
+      "from": "pages",
+      "variant": "feat",
+      "featCategory": "epic-boon"
+     }
+    }
+   ]
   }
  ],
  "srd-5.2.1:classes:barbarian/fast-movement": [
@@ -115,7 +163,19 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
    "choices": []
   }
  ],
+ "srd-5.2.1:classes:barbarian/path-of-the-berserker/mindless-rage": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
  "srd-5.2.1:classes:barbarian/path-of-the-berserker/retaliation": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:barbarian/persistent-rage": [
   {
    "effects": [],
    "choices": []
@@ -172,6 +232,75 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
     }
    ],
    "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "rage",
+     "label": "Kampfrausch",
+     "count": {
+      "column": "rages"
+     },
+     "rest": "long",
+     "shortRegain": 1
+    },
+    {
+     "t": "action",
+     "activation": "bonus",
+     "uses": "rage"
+    },
+    {
+     "t": "columnValue",
+     "column": "rage-damage",
+     "label": "Schadensbonus"
+    },
+    {
+     "t": "extraDamage",
+     "on": "strength",
+     "column": "rage-damage",
+     "note": "im Kampfrausch"
+    },
+    {
+     "t": "note",
+     "text": "Im Kampfrausch: resistent gegen Hieb-, Stich- und Wuchtschaden, Vorteil bei Stärke-Würfen und -Rettungswürfen, keine Zauber."
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:barbarian/reckless-attack": [
+  {
+   "effects": [
+    {
+     "t": "action",
+     "activation": "other"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:barbarian/relentless-rage": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:bard/ability-score-improvement": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "feat",
+     "label": "Talent",
+     "count": 1,
+     "from": {
+      "from": "pages",
+      "variant": "feat",
+      "featCategory": "general"
+     }
+    }
+   ]
   }
  ],
  "srd-5.2.1:classes:bard/bardic-inspiration": [
@@ -209,6 +338,21 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
     }
    ],
    "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "action",
+     "activation": "reaction",
+     "uses": "bardic-inspiration"
+    },
+    {
+     "t": "columnValue",
+     "column": "bardic-die",
+     "label": "Inspirationswürfel"
+    }
+   ],
+   "choices": []
   }
  ],
  "srd-5.2.1:classes:bard/college-of-lore/magical-discoveries": [
@@ -226,6 +370,39 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
  "srd-5.2.1:classes:bard/countercharm": [
   {
    "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:bard/epic-boon": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "feat",
+     "label": "Epische Gabe",
+     "count": 1,
+     "from": {
+      "from": "pages",
+      "variant": "feat",
+      "featCategory": "epic-boon"
+     }
+    }
+   ]
+  }
+ ],
+ "srd-5.2.1:classes:bard/font-of-inspiration": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "bardic-inspiration",
+     "label": "Bardische Inspiration",
+     "count": {
+      "ability": "cha"
+     },
+     "rest": "short"
+    }
+   ],
    "choices": []
   }
  ],
@@ -288,6 +465,23 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
   {
    "effects": [],
    "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:cleric/ability-score-improvement": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "feat",
+     "label": "Talent",
+     "count": 1,
+     "from": {
+      "from": "pages",
+      "variant": "feat",
+      "featCategory": "general"
+     }
+    }
+   ]
   }
  ],
  "srd-5.2.1:classes:cleric/blessed-strikes": [
@@ -403,6 +597,89 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
     }
    ],
    "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "channel-divinity",
+     "label": "Göttliche Macht fokussieren",
+     "count": {
+      "column": "channel-divinity"
+     },
+     "rest": "long",
+     "shortRegain": 1
+    },
+    {
+     "t": "saveDc",
+     "ability": "spell"
+    },
+    {
+     "t": "healFrom",
+     "dice": "1W8",
+     "bonus": [
+      {
+       "ability": "wis"
+      }
+     ],
+     "uses": "channel-divinity",
+     "activation": "action",
+     "label": "Göttlicher Funke"
+    },
+    {
+     "t": "healFrom",
+     "dice": "2W8",
+     "bonus": [
+      {
+       "ability": "wis"
+      }
+     ],
+     "uses": "channel-divinity",
+     "activation": "action",
+     "label": "Göttlicher Funke",
+     "level": 7
+    },
+    {
+     "t": "healFrom",
+     "dice": "3W8",
+     "bonus": [
+      {
+       "ability": "wis"
+      }
+     ],
+     "uses": "channel-divinity",
+     "activation": "action",
+     "label": "Göttlicher Funke",
+     "level": 13
+    },
+    {
+     "t": "healFrom",
+     "dice": "4W8",
+     "bonus": [
+      {
+       "ability": "wis"
+      }
+     ],
+     "uses": "channel-divinity",
+     "activation": "action",
+     "label": "Göttlicher Funke",
+     "level": 18
+    },
+    {
+     "t": "note",
+     "text": "Göttlicher Funke: derselbe Wurf geht auch als gleißender oder nekrotischer Schaden (Konstitutionsrettungswurf, Erfolg halbiert)."
+    },
+    {
+     "t": "optionAction",
+     "name": "Untote vertreiben",
+     "activation": "action",
+     "cost": {
+      "uses": "channel-divinity",
+      "n": 1
+     }
+    }
+   ],
+   "choices": []
   }
  ],
  "srd-5.2.1:classes:cleric/divine-intervention": [
@@ -472,6 +749,23 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
    ]
   }
  ],
+ "srd-5.2.1:classes:cleric/epic-boon": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "feat",
+     "label": "Epische Gabe",
+     "count": 1,
+     "from": {
+      "from": "pages",
+      "variant": "feat",
+      "featCategory": "epic-boon"
+     }
+    }
+   ]
+  }
+ ],
  "srd-5.2.1:classes:cleric/life-domain/disciple-of-life": [
   {
    "effects": [],
@@ -521,9 +815,56 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
   {
    "effects": [],
    "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "spellBonus",
+     "to": "heal",
+     "max": true
+    },
+    {
+     "t": "note",
+     "text": "Gilt auch für Göttliche Macht fokussieren."
+    }
+   ],
+   "choices": []
   }
  ],
  "srd-5.2.1:classes:cleric/sear-undead": [
+  {
+   "effects": [],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "saveDc",
+     "ability": "spell",
+     "save": "wis"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:druid/ability-score-improvement": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "feat",
+     "label": "Talent",
+     "count": 1,
+     "from": {
+      "from": "pages",
+      "variant": "feat",
+      "featCategory": "general"
+     }
+    }
+   ]
+  }
+ ],
+ "srd-5.2.1:classes:druid/archdruid": [
   {
    "effects": [],
    "choices": []
@@ -540,6 +881,36 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
      "t": "action",
      "activation": "action",
      "uses": "wild-shape"
+    },
+    {
+     "t": "saveDc",
+     "ability": "spell",
+     "save": "con"
+    }
+   ],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "healFrom",
+     "dice": "2W6",
+     "uses": "wild-shape",
+     "activation": "action"
+    },
+    {
+     "t": "healFrom",
+     "dice": "3W6",
+     "uses": "wild-shape",
+     "activation": "action",
+     "level": 10
+    },
+    {
+     "t": "healFrom",
+     "dice": "4W6",
+     "uses": "wild-shape",
+     "activation": "action",
+     "level": 14
     },
     {
      "t": "saveDc",
@@ -574,6 +945,32 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
     {
      "t": "note",
      "text": "Plätze zusammen bis zur halben Druidenstufe (aufgerundet), keiner ab dem 6. Grad."
+    }
+   ],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "natural-recovery-spell",
+     "label": "Zirkelzauber ohne Platz",
+     "count": 1,
+     "rest": "long"
+    },
+    {
+     "t": "uses",
+     "id": "natural-recovery",
+     "label": "Plätze bei Kurzer Rast",
+     "count": 1,
+     "rest": "long"
+    },
+    {
+     "t": "slotRecovery",
+     "upTo": "halfClassLevel",
+     "maxLevel": 5,
+     "rest": "short",
+     "uses": "natural-recovery"
     }
    ],
    "choices": []
@@ -627,6 +1024,23 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
         ]
        }
       ]
+     }
+    }
+   ]
+  }
+ ],
+ "srd-5.2.1:classes:druid/epic-boon": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "feat",
+     "label": "Epische Gabe",
+     "count": 1,
+     "from": {
+      "from": "pages",
+      "variant": "feat",
+      "featCategory": "epic-boon"
      }
     }
    ]
@@ -720,6 +1134,75 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
     }
    ],
    "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "wild-resurgence",
+     "label": "Tiergestalt gegen Platz 1. Grades",
+     "count": 1,
+     "rest": "long"
+    },
+    {
+     "t": "refill",
+     "target": "wild-shape",
+     "by": {
+      "slotMin": 1
+     }
+    },
+    {
+     "t": "slotRecovery",
+     "upTo": 1,
+     "maxLevel": 1,
+     "uses": "wild-resurgence",
+     "cost": {
+      "uses": "wild-shape",
+      "n": 1
+     },
+     "label": "Platz 1. Grades gegen Tiergestalt"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:druid/wild-shape": [
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "wild-shape",
+     "label": "Tiergestalt",
+     "count": {
+      "column": "wild-shape"
+     },
+     "rest": "long",
+     "shortRegain": 1
+    },
+    {
+     "t": "action",
+     "activation": "bonus",
+     "uses": "wild-shape"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:fighter/ability-score-improvement": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "feat",
+     "label": "Talent",
+     "count": 1,
+     "from": {
+      "from": "pages",
+      "variant": "feat",
+      "featCategory": "general"
+     }
+    }
+   ]
   }
  ],
  "srd-5.2.1:classes:fighter/champion/improved-critical": [
@@ -744,6 +1227,23 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
   {
    "effects": [],
    "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:fighter/epic-boon": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "feat",
+     "label": "Epische Gabe",
+     "count": 1,
+     "from": {
+      "from": "pages",
+      "variant": "feat",
+      "featCategory": "epic-boon"
+     }
+    }
+   ]
   }
  ],
  "srd-5.2.1:classes:fighter/indomitable": [
@@ -776,10 +1276,33 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
    "choices": []
   }
  ],
+ "srd-5.2.1:classes:fighter/tactical-mind": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
  "srd-5.2.1:classes:fighter/tactical-shift": [
   {
    "effects": [],
    "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:monk/ability-score-improvement": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "feat",
+     "label": "Talent",
+     "count": 1,
+     "from": {
+      "from": "pages",
+      "variant": "feat",
+      "featCategory": "general"
+     }
+    }
+   ]
   }
  ],
  "srd-5.2.1:classes:monk/deflect-attacks": [
@@ -797,11 +1320,67 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
   {
    "effects": [],
    "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "prof",
+     "what": "save",
+     "ids": [
+      "str",
+      "dex",
+      "con",
+      "int",
+      "wis",
+      "cha"
+     ]
+    },
+    {
+     "t": "action",
+     "activation": "other",
+     "uses": "focus"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:monk/epic-boon": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "feat",
+     "label": "Epische Gabe",
+     "count": 1,
+     "from": {
+      "from": "pages",
+      "variant": "feat",
+      "featCategory": "epic-boon"
+     }
+    }
+   ]
   }
  ],
  "srd-5.2.1:classes:monk/heightened-focus": [
   {
    "effects": [],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "tempHp",
+     "column": "martial-arts",
+     "rolls": 2,
+     "uses": "focus",
+     "activation": "bonus",
+     "label": "Geduldige Verteidigung"
+    },
+    {
+     "t": "note",
+     "text": "Schlaghagel: drei Angriffe; Windschritt: eine Kreatur mitnehmen."
+    }
+   ],
    "choices": []
   }
  ],
@@ -873,6 +1452,54 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
     }
    ],
    "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "focus",
+     "label": "Fokuspunkte",
+     "count": {
+      "column": "focus-points"
+     },
+     "rest": "short"
+    },
+    {
+     "t": "saveDc",
+     "ability": "wis"
+    },
+    {
+     "t": "optionAction",
+     "name": "Schlaghagel",
+     "activation": "bonus",
+     "cost": {
+      "uses": "focus",
+      "n": 1
+     },
+     "text": "zwei waffenlose Angriffe"
+    },
+    {
+     "t": "optionAction",
+     "name": "Geduldige Verteidigung",
+     "activation": "bonus",
+     "cost": {
+      "uses": "focus",
+      "n": 1
+     },
+     "text": "Rückzug und Ausweichen; ohne Punkt nur Rückzug"
+    },
+    {
+     "t": "optionAction",
+     "name": "Windschritt",
+     "activation": "bonus",
+     "cost": {
+      "uses": "focus",
+      "n": 1
+     },
+     "text": "Rückzug und Spurt, Sprung doppelt; ohne Punkt nur Spurt"
+    }
+   ],
+   "choices": []
   }
  ],
  "srd-5.2.1:classes:monk/perfect-focus": [
@@ -901,6 +1528,21 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
     }
    ],
    "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "action",
+     "activation": "other",
+     "uses": "focus"
+    },
+    {
+     "t": "saveDc",
+     "ability": "wis",
+     "save": "con"
+    }
+   ],
+   "choices": []
   }
  ],
  "srd-5.2.1:classes:monk/superior-defense": [
@@ -917,6 +1559,21 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
     {
      "t": "note",
      "text": "Kostet 3 Fokuspunkte – selbst abziehen."
+    }
+   ],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "optionAction",
+     "name": "Überlegene Verteidigung",
+     "activation": "other",
+     "cost": {
+      "uses": "focus",
+      "n": 3
+     },
+     "text": "resistent gegen alles außer Energieschaden"
     }
    ],
    "choices": []
@@ -1010,9 +1667,46 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
     }
    ],
    "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "uncanny-metabolism",
+     "label": "Unglaublicher Stoffwechsel",
+     "count": 1,
+     "rest": "long"
+    },
+    {
+     "t": "healFrom",
+     "column": "martial-arts",
+     "bonus": [
+      {
+       "classLevel": 1
+      }
+     ],
+     "uses": "uncanny-metabolism"
+    },
+    {
+     "t": "columnValue",
+     "column": "martial-arts",
+     "label": "Kampfkunst-Würfel"
+    },
+    {
+     "t": "note",
+     "text": "Bei der Initiative: dazu alle Fokuspunkte zurück."
+    }
+   ],
+   "choices": []
   }
  ],
  "srd-5.2.1:classes:monk/warrior-of-the-open-hand/fleet-step": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:monk/warrior-of-the-open-hand/open-hand-technique": [
   {
    "effects": [],
    "choices": []
@@ -1086,9 +1780,36 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
    "choices": []
   }
  ],
+ "srd-5.2.1:classes:paladin/ability-score-improvement": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "feat",
+     "label": "Talent",
+     "count": 1,
+     "from": {
+      "from": "pages",
+      "variant": "feat",
+      "featCategory": "general"
+     }
+    }
+   ]
+  }
+ ],
  "srd-5.2.1:classes:paladin/abjure-foes": [
   {
    "effects": [],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "action",
+     "activation": "action",
+     "uses": "channel-divinity"
+    }
+   ],
    "choices": []
   }
  ],
@@ -1144,12 +1865,111 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
     }
    ],
    "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "channel-divinity",
+     "label": "Göttliche Macht fokussieren",
+     "count": {
+      "column": "channel-divinity"
+     },
+     "rest": "long",
+     "shortRegain": 1
+    },
+    {
+     "t": "saveDc",
+     "ability": "spell"
+    },
+    {
+     "t": "optionAction",
+     "name": "Göttliches Gespür",
+     "activation": "bonus",
+     "cost": {
+      "uses": "channel-divinity",
+      "n": 1
+     }
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:paladin/epic-boon": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "feat",
+     "label": "Epische Gabe",
+     "count": 1,
+     "from": {
+      "from": "pages",
+      "variant": "feat",
+      "featCategory": "epic-boon"
+     }
+    }
+   ]
   }
  ],
  "srd-5.2.1:classes:paladin/faithful-steed": [
   {
    "effects": [],
    "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:paladin/fighting-style": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "style",
+     "label": "Kampfstil",
+     "count": 1,
+     "from": {
+      "from": "list",
+      "options": [
+       {
+        "id": "feat",
+        "label": "Kampfstil-Talent",
+        "effects": [],
+        "choices": [
+         {
+          "id": "style-feat",
+          "label": "Kampfstil",
+          "count": 1,
+          "from": {
+           "from": "pages",
+           "variant": "feat",
+           "featCategory": "fighting-style"
+          }
+         }
+        ]
+       },
+       {
+        "id": "blessed-warrior",
+        "label": "Gesegneter Krieger",
+        "effects": [],
+        "choices": [
+         {
+          "id": "blessed-cantrips",
+          "label": "Zaubertricks",
+          "count": 2,
+          "from": {
+           "from": "spells",
+           "classPage": "srd-5.2.1:classes:cleric",
+           "minLevel": 0,
+           "maxLevel": 0,
+           "mode": "known",
+           "ability": "cha"
+          }
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
   }
  ],
  "srd-5.2.1:classes:paladin/oath-of-devotion/aura-of-devotion": [
@@ -1183,6 +2003,30 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
     }
    ],
    "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "holy-nimbus",
+     "label": "Heiliger Nimbus",
+     "count": 1,
+     "rest": "long"
+    },
+    {
+     "t": "action",
+     "activation": "bonus",
+     "uses": "holy-nimbus"
+    },
+    {
+     "t": "refill",
+     "target": "holy-nimbus",
+     "by": {
+      "slotMin": 5
+     }
+    }
+   ],
+   "choices": []
   }
  ],
  "srd-5.2.1:classes:paladin/oath-of-devotion/sacred-weapon": [
@@ -1196,6 +2040,20 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
      "t": "action",
      "activation": "other",
      "uses": "channel-divinity"
+    }
+   ],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "action",
+     "activation": "other",
+     "uses": "channel-divinity"
+    },
+    {
+     "t": "note",
+     "text": "Zehn Minuten: Angriffswürfe mit der Waffe + Cha (mindestens +1), Schaden auf Wunsch gleißend."
     }
    ],
    "choices": []
@@ -1219,7 +2077,101 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
    "choices": []
   }
  ],
+ "srd-5.2.1:classes:ranger/ability-score-improvement": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "feat",
+     "label": "Talent",
+     "count": 1,
+     "from": {
+      "from": "pages",
+      "variant": "feat",
+      "featCategory": "general"
+     }
+    }
+   ]
+  }
+ ],
+ "srd-5.2.1:classes:ranger/epic-boon": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "feat",
+     "label": "Epische Gabe",
+     "count": 1,
+     "from": {
+      "from": "pages",
+      "variant": "feat",
+      "featCategory": "epic-boon"
+     }
+    }
+   ]
+  }
+ ],
  "srd-5.2.1:classes:ranger/feral-senses": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:ranger/fighting-style": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "style",
+     "label": "Kampfstil",
+     "count": 1,
+     "from": {
+      "from": "list",
+      "options": [
+       {
+        "id": "feat",
+        "label": "Kampfstil-Talent",
+        "effects": [],
+        "choices": [
+         {
+          "id": "style-feat",
+          "label": "Kampfstil",
+          "count": 1,
+          "from": {
+           "from": "pages",
+           "variant": "feat",
+           "featCategory": "fighting-style"
+          }
+         }
+        ]
+       },
+       {
+        "id": "druidic-warrior",
+        "label": "Druidischer Krieger",
+        "effects": [],
+        "choices": [
+         {
+          "id": "druidic-cantrips",
+          "label": "Zaubertricks",
+          "count": 2,
+          "from": {
+           "from": "spells",
+           "classPage": "srd-5.2.1:classes:druid",
+           "minLevel": 0,
+           "maxLevel": 0,
+           "mode": "known",
+           "ability": "wis"
+          }
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "srd-5.2.1:classes:ranger/foe-slayer": [
   {
    "effects": [],
    "choices": []
@@ -1262,9 +2214,49 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
   {
    "effects": [],
    "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "action",
+     "activation": "reaction"
+    }
+   ],
+   "choices": []
   }
  ],
  "srd-5.2.1:classes:ranger/natures-veil": [
+  {
+   "effects": [],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "natures-veil",
+     "label": "Naturschleier",
+     "count": {
+      "ability": "wis"
+     },
+     "rest": "long"
+    },
+    {
+     "t": "action",
+     "activation": "bonus",
+     "uses": "natures-veil"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:ranger/precise-hunter": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:ranger/relentless-hunter": [
   {
    "effects": [],
    "choices": []
@@ -1324,6 +2316,49 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
     }
    ],
    "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "tireless",
+     "label": "Temporäre TP",
+     "count": {
+      "ability": "wis"
+     },
+     "rest": "long"
+    },
+    {
+     "t": "tempHp",
+     "dice": "1W8",
+     "bonus": [
+      {
+       "ability": "wis"
+      }
+     ],
+     "min": 1,
+     "uses": "tireless",
+     "activation": "action"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:rogue/ability-score-improvement": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "feat",
+     "label": "Talent",
+     "count": 1,
+     "from": {
+      "from": "pages",
+      "variant": "feat",
+      "featCategory": "general"
+     }
+    }
+   ]
   }
  ],
  "srd-5.2.1:classes:rogue/cunning-strike": [
@@ -1344,12 +2379,84 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
     }
    ],
    "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "columnValue",
+     "column": "sneak-attack",
+     "label": "Hinterhältiger Angriff"
+    },
+    {
+     "t": "saveDc",
+     "ability": "dex"
+    },
+    {
+     "t": "optionAction",
+     "name": "Fällen",
+     "activation": "other",
+     "text": "kostet 1W6 Hinterhältiger Angriff"
+    },
+    {
+     "t": "optionAction",
+     "name": "Gift",
+     "activation": "other",
+     "text": "kostet 1W6 Hinterhältiger Angriff"
+    },
+    {
+     "t": "optionAction",
+     "name": "Zurückziehen",
+     "activation": "other",
+     "text": "kostet 1W6 Hinterhältiger Angriff"
+    }
+   ],
+   "choices": []
   }
  ],
  "srd-5.2.1:classes:rogue/devious-strikes": [
   {
    "effects": [],
    "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "optionAction",
+     "name": "Irritieren",
+     "activation": "other",
+     "text": "kostet 2W6 Hinterhältiger Angriff"
+    },
+    {
+     "t": "optionAction",
+     "name": "Lahmlegen",
+     "activation": "other",
+     "text": "kostet 6W6 Hinterhältiger Angriff"
+    },
+    {
+     "t": "optionAction",
+     "name": "Verdunkeln",
+     "activation": "other",
+     "text": "kostet 3W6 Hinterhältiger Angriff"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:rogue/epic-boon": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "feat",
+     "label": "Epische Gabe",
+     "count": 1,
+     "from": {
+      "from": "pages",
+      "variant": "feat",
+      "featCategory": "epic-boon"
+     }
+    }
+   ]
   }
  ],
  "srd-5.2.1:classes:rogue/reliable-talent": [
@@ -1384,6 +2491,15 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
   {
    "effects": [],
    "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "action",
+     "activation": "bonus"
+    }
+   ],
+   "choices": []
   }
  ],
  "srd-5.2.1:classes:rogue/stroke-of-luck": [
@@ -1393,6 +2509,12 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
   }
  ],
  "srd-5.2.1:classes:rogue/thief/fast-hands": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:rogue/thief/supreme-sneak": [
   {
    "effects": [],
    "choices": []
@@ -1411,6 +2533,23 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
     }
    ],
    "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:sorcerer/ability-score-improvement": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "feat",
+     "label": "Talent",
+     "count": 1,
+     "from": {
+      "from": "pages",
+      "variant": "feat",
+      "featCategory": "general"
+     }
+    }
+   ]
   }
  ],
  "srd-5.2.1:classes:sorcerer/draconic-sorcery/dragon-companion": [
@@ -1441,6 +2580,31 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
     {
      "t": "note",
      "text": "Auch neu nutzbar gegen 3 Zaubereipunkte."
+    }
+   ],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "dragon-wings",
+     "label": "Drachenflügel",
+     "count": 1,
+     "rest": "long"
+    },
+    {
+     "t": "action",
+     "activation": "bonus",
+     "uses": "dragon-wings"
+    },
+    {
+     "t": "refill",
+     "target": "dragon-wings",
+     "by": {
+      "uses": "sorcery-points",
+      "cost": 3
+     }
     }
    ],
    "choices": []
@@ -1532,6 +2696,23 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
    ]
   }
  ],
+ "srd-5.2.1:classes:sorcerer/epic-boon": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "feat",
+     "label": "Epische Gabe",
+     "count": 1,
+     "from": {
+      "from": "pages",
+      "variant": "feat",
+      "featCategory": "epic-boon"
+     }
+    }
+   ]
+  }
+ ],
  "srd-5.2.1:classes:sorcerer/font-of-magic": [
   {
    "effects": [
@@ -1566,6 +2747,30 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
      "t": "action",
      "activation": "bonus",
      "uses": "innate-sorcery"
+    }
+   ],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "innate-sorcery",
+     "label": "Intuitive Zauberei",
+     "count": 2,
+     "rest": "long"
+    },
+    {
+     "t": "action",
+     "activation": "bonus",
+     "uses": "innate-sorcery"
+    },
+    {
+     "t": "spellBonus",
+     "to": "dc",
+     "amount": 1,
+     "classOnly": true,
+     "note": "solange Intuitive Zauberei wirkt; dazu Vorteil auf Zauberangriffe"
     }
    ],
    "choices": []
@@ -1658,6 +2863,29 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
     }
    ],
    "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:sorcerer/sorcery-incarnate": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:warlock/ability-score-improvement": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "feat",
+     "label": "Talent",
+     "count": 1,
+     "from": {
+      "from": "pages",
+      "variant": "feat",
+      "featCategory": "general"
+     }
+    }
+   ]
   }
  ],
  "srd-5.2.1:classes:warlock/contact-patron": [
@@ -2347,12 +3575,496 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
      }
     }
    ]
+  },
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "invocations",
+     "label": "Schauerliche Anrufungen",
+     "count": {
+      "column": "invocations"
+     },
+     "from": {
+      "from": "list",
+      "options": [
+       {
+        "id": "aufsteigender-schritt",
+        "label": "Aufsteigender Schritt",
+        "effects": [
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:levitate",
+          "mode": "prepared"
+         },
+         {
+          "t": "spellCast",
+          "spell": "srd-5.2.1:spells:levitate",
+          "note": "nur auf dich"
+         }
+        ],
+        "text": "Voraussetzung: Ab 5. Hexenmeisterstufe"
+       },
+       {
+        "id": "ausserweltlicher-sprung",
+        "label": "Außerweltlicher Sprung",
+        "effects": [
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:jump",
+          "mode": "prepared"
+         },
+         {
+          "t": "spellCast",
+          "spell": "srd-5.2.1:spells:jump",
+          "note": "nur auf dich"
+         }
+        ],
+        "text": "Voraussetzung: Ab 2. Hexenmeisterstufe"
+       },
+       {
+        "id": "duerstende-klinge",
+        "label": "Dürstende Klinge",
+        "effects": [
+         {
+          "t": "extraAttack",
+          "count": 2
+         },
+         {
+          "t": "note",
+          "text": "Zwei Angriffe nur mit der Paktwaffe."
+         }
+        ],
+        "text": "Voraussetzung: Ab 5. Hexenmeisterstufe, Anrufung Pakt der Klinge"
+       },
+       {
+        "id": "gabe-der-beschuetzer",
+        "label": "Gabe der Beschützer",
+        "effects": [],
+        "text": "Voraussetzung: Ab 9. Hexenmeisterstufe, Anrufung Pakt des Buches"
+       },
+       {
+        "id": "gabe-des-kettenmeisters",
+        "label": "Gabe des Kettenmeisters",
+        "effects": [
+         {
+          "t": "saveDc",
+          "ability": "spell"
+         }
+        ],
+        "text": "Voraussetzung: Ab 5. Hexenmeisterstufe, Anrufung Pakt der Kette"
+       },
+       {
+        "id": "gabe-der-tiefen",
+        "label": "Gabe der Tiefen",
+        "effects": [
+         {
+          "t": "speedEqual",
+          "mode": "swim",
+          "factor": 1
+         },
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:water-breathing",
+          "mode": "prepared",
+          "uses": "water-breathing"
+         },
+         {
+          "t": "uses",
+          "id": "water-breathing",
+          "label": "Wasser atmen ohne Platz",
+          "count": 1,
+          "rest": "long"
+         }
+        ],
+        "text": "Voraussetzung: Ab 5. Hexenmeisterstufe"
+       },
+       {
+        "id": "gedankenblick",
+        "label": "Gedankenblick",
+        "effects": [],
+        "text": "Voraussetzung: Ab 5. Hexenmeisterstufe"
+       },
+       {
+        "id": "grabesfluestern",
+        "label": "Grabesflüstern",
+        "effects": [
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:speak-with-dead",
+          "mode": "prepared"
+         },
+         {
+          "t": "spellCast",
+          "spell": "srd-5.2.1:spells:speak-with-dead"
+         }
+        ],
+        "text": "Voraussetzung: Ab 7. Hexenmeisterstufe"
+       },
+       {
+        "id": "hexensicht",
+        "label": "Hexensicht",
+        "effects": [
+         {
+          "t": "sense",
+          "sense": "truesight",
+          "meters": 9
+         }
+        ],
+        "text": "Voraussetzung: Ab 15. Hexenmeisterstufe"
+       },
+       {
+        "id": "lebenstrinker",
+        "label": "Lebenstrinker",
+        "effects": [
+         {
+          "t": "extraDamage",
+          "on": "weapon",
+          "dice": "1W6",
+          "damage": [
+           "radiant",
+           "necrotic",
+           "psychic"
+          ],
+          "label": "Lebenstrinker",
+          "note": "einmal pro Zug bei einem Treffer mit der Paktwaffe; dazu einen Trefferwürfel + Kon heilen"
+         }
+        ],
+        "text": "Voraussetzung: Ab 9. Hexenmeisterstufe, Anrufung Pakt der Klinge"
+       },
+       {
+        "id": "lektionen-der-aeltesten",
+        "label": "Lektionen der Ältesten",
+        "effects": [],
+        "text": "Voraussetzung: Ab 2. Hexenmeisterstufe",
+        "repeatable": true,
+        "choices": [
+         {
+          "id": "lessons-feat",
+          "label": "Herkunftstalent",
+          "count": 1,
+          "from": {
+           "from": "pages",
+           "variant": "feat",
+           "featCategory": "origin"
+          }
+         }
+        ]
+       },
+       {
+        "id": "maske-der-vielen-gesichter",
+        "label": "Maske der vielen Gesichter",
+        "effects": [
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:disguise-self",
+          "mode": "prepared"
+         },
+         {
+          "t": "spellCast",
+          "spell": "srd-5.2.1:spells:disguise-self"
+         }
+        ],
+        "text": "Voraussetzung: Ab 2. Hexenmeisterstufe"
+       },
+       {
+        "id": "meister-der-myriaden-formen",
+        "label": "Meister der myriaden Formen",
+        "effects": [
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:alter-self",
+          "mode": "prepared"
+         },
+         {
+          "t": "spellCast",
+          "spell": "srd-5.2.1:spells:alter-self"
+         }
+        ],
+        "text": "Voraussetzung: Ab 5. Hexenmeisterstufe"
+       },
+       {
+        "id": "mit-den-schatten-verschmelzen",
+        "label": "Mit den Schatten verschmelzen",
+        "effects": [
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:invisibility",
+          "mode": "prepared"
+         },
+         {
+          "t": "spellCast",
+          "spell": "srd-5.2.1:spells:invisibility",
+          "note": "nur auf dich, in dämmrigem Licht oder Dunkelheit"
+         }
+        ],
+        "text": "Voraussetzung: Ab 5. Hexenmeisterstufe"
+       },
+       {
+        "id": "neblige-visionen",
+        "label": "Neblige Visionen",
+        "effects": [
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:silent-image",
+          "mode": "prepared"
+         },
+         {
+          "t": "spellCast",
+          "spell": "srd-5.2.1:spells:silent-image"
+         }
+        ],
+        "text": "Voraussetzung: Ab 2. Hexenmeisterstufe"
+       },
+       {
+        "id": "pakt-des-buches",
+        "label": "Pakt des Buches",
+        "effects": [],
+        "choices": [
+         {
+          "id": "tome-cantrips",
+          "label": "Zaubertricks im Buch",
+          "count": 3,
+          "from": {
+           "from": "spells",
+           "anyClass": true,
+           "minLevel": 0,
+           "maxLevel": 0,
+           "mode": "known",
+           "ability": "cha"
+          }
+         },
+         {
+          "id": "tome-rituals",
+          "label": "Rituale im Buch (1. Grad)",
+          "count": 2,
+          "from": {
+           "from": "spells",
+           "anyClass": true,
+           "ritual": true,
+           "minLevel": 1,
+           "maxLevel": 1,
+           "mode": "prepared",
+           "ability": "cha"
+          }
+         }
+        ]
+       },
+       {
+        "id": "pakt-der-kette",
+        "label": "Pakt der Kette",
+        "effects": [
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:find-familiar",
+          "mode": "known"
+         },
+         {
+          "t": "spellCast",
+          "spell": "srd-5.2.1:spells:find-familiar",
+          "note": "als Aktion"
+         }
+        ]
+       },
+       {
+        "id": "pakt-der-klinge",
+        "label": "Pakt der Klinge",
+        "effects": [
+         {
+          "t": "attackStyle",
+          "weapons": "choice",
+          "choice": "pact-weapon",
+          "abilities": [
+           "cha"
+          ]
+         },
+         {
+          "t": "note",
+          "text": "Schaden der Paktwaffe auf Wunsch gleißend, nekrotisch oder psychisch."
+         }
+        ],
+        "choices": [
+         {
+          "id": "pact-weapon",
+          "label": "Paktwaffe",
+          "count": 1,
+          "from": {
+           "from": "weapons",
+           "melee": true
+          }
+         }
+        ]
+       },
+       {
+        "id": "qualvoller-strahl",
+        "label": "Qualvoller Strahl",
+        "effects": [
+         {
+          "t": "spellBonus",
+          "to": "damage",
+          "amount": {
+           "ability": "cha"
+          },
+          "choice": "agonizing"
+         }
+        ],
+        "text": "Voraussetzung: Ab 2. Hexenmeisterstufe, ein Hexenmeisterzaubertrick, der Schaden bewirkt",
+        "repeatable": true,
+        "choices": [
+         {
+          "id": "agonizing",
+          "label": "Zaubertrick",
+          "count": 1,
+          "from": {
+           "from": "spells",
+           "minLevel": 0,
+           "maxLevel": 0,
+           "mode": "known",
+           "owned": true
+          }
+         }
+        ]
+       },
+       {
+        "id": "schattenruestung",
+        "label": "Schattenrüstung",
+        "effects": [
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:mage-armor",
+          "mode": "prepared"
+         },
+         {
+          "t": "spellCast",
+          "spell": "srd-5.2.1:spells:mage-armor",
+          "note": "nur auf dich"
+         }
+        ]
+       },
+       {
+        "id": "schauerliches-niederstrecken",
+        "label": "Schauerliches Niederstrecken",
+        "effects": [],
+        "text": "Voraussetzung: Ab 5. Hexenmeisterstufe, Anrufung Pakt der Klinge"
+       },
+       {
+        "id": "schauerlicher-verstand",
+        "label": "Schauerlicher Verstand",
+        "effects": [
+         {
+          "t": "saveNote",
+          "abilities": [
+           "con"
+          ],
+          "text": "Vorteil beim Aufrechterhalten der Konzentration"
+         }
+        ]
+       },
+       {
+        "id": "teufelssicht",
+        "label": "Teufelssicht",
+        "effects": [
+         {
+          "t": "sense",
+          "sense": "darkvision",
+          "meters": 36
+         },
+         {
+          "t": "note",
+          "text": "Normale Sicht auch in magischer Dunkelheit."
+         }
+        ],
+        "text": "Voraussetzung: Ab 2. Hexenmeisterstufe"
+       },
+       {
+        "id": "unheimlicher-speer",
+        "label": "Unheimlicher Speer",
+        "effects": [],
+        "text": "Voraussetzung: Ab 2. Hexenmeisterstufe, ein Hexenmeisterzaubertrick, der Schaden bewirkt",
+        "repeatable": true
+       },
+       {
+        "id": "unholdische-vitalitaet",
+        "label": "Unholdische Vitalität",
+        "effects": [
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:false-life",
+          "mode": "prepared"
+         },
+         {
+          "t": "spellCast",
+          "spell": "srd-5.2.1:spells:false-life",
+          "note": "nur auf dich, höchstes Würfelergebnis"
+         }
+        ],
+        "text": "Voraussetzung: Ab 2. Hexenmeisterstufe"
+       },
+       {
+        "id": "verschlingende-klinge",
+        "label": "Verschlingende Klinge",
+        "effects": [
+         {
+          "t": "extraAttack",
+          "count": 3
+         },
+         {
+          "t": "note",
+          "text": "Drei Angriffe nur mit der Paktwaffe."
+         }
+        ],
+        "text": "Voraussetzung: Ab 12. Hexenmeisterstufe, Anrufung Dürstende Klinge"
+       },
+       {
+        "id": "visionen-von-fernen-gefilden",
+        "label": "Visionen von fernen Gefilden",
+        "effects": [
+         {
+          "t": "spell",
+          "spell": "srd-5.2.1:spells:arcane-eye",
+          "mode": "prepared"
+         },
+         {
+          "t": "spellCast",
+          "spell": "srd-5.2.1:spells:arcane-eye"
+         }
+        ],
+        "text": "Voraussetzung: Ab 9. Hexenmeisterstufe"
+       },
+       {
+        "id": "zurueckdraengender-strahl",
+        "label": "Zurückdrängender Strahl",
+        "effects": [],
+        "text": "Voraussetzung: Ab 2. Hexenmeisterstufe, ein Hexenmeisterzaubertrick, der Schaden über einen Angriffswurf bewirkt",
+        "repeatable": true
+       }
+      ]
+     }
+    }
+   ]
   }
  ],
  "srd-5.2.1:classes:warlock/eldritch-master": [
   {
    "effects": [],
    "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:warlock/epic-boon": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "feat",
+     "label": "Epische Gabe",
+     "count": 1,
+     "from": {
+      "from": "pages",
+      "variant": "feat",
+      "featCategory": "epic-boon"
+     }
+    }
+   ]
   }
  ],
  "srd-5.2.1:classes:warlock/fiend-patron/dark-ones-blessing": [
@@ -2424,6 +4136,36 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
     }
    ],
    "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "hurl-through-hell",
+     "label": "Schlund des Wahnsinns",
+     "count": 1,
+     "rest": "long"
+    },
+    {
+     "t": "action",
+     "activation": "other",
+     "uses": "hurl-through-hell"
+    },
+    {
+     "t": "refill",
+     "target": "hurl-through-hell",
+     "by": {
+      "slotMin": 1,
+      "pact": true
+     }
+    },
+    {
+     "t": "saveDc",
+     "ability": "spell",
+     "save": "cha"
+    }
+   ],
+   "choices": []
   }
  ],
  "srd-5.2.1:classes:warlock/magical-cunning": [
@@ -2440,6 +4182,23 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
    "choices": []
   }
  ],
+ "srd-5.2.1:classes:wizard/ability-score-improvement": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "feat",
+     "label": "Talent",
+     "count": 1,
+     "from": {
+      "from": "pages",
+      "variant": "feat",
+      "featCategory": "general"
+     }
+    }
+   ]
+  }
+ ],
  "srd-5.2.1:classes:wizard/arcane-recovery": [
   {
    "effects": [
@@ -2454,7 +4213,30 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
    "choices": []
   }
  ],
+ "srd-5.2.1:classes:wizard/epic-boon": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "feat",
+     "label": "Epische Gabe",
+     "count": 1,
+     "from": {
+      "from": "pages",
+      "variant": "feat",
+      "featCategory": "epic-boon"
+     }
+    }
+   ]
+  }
+ ],
  "srd-5.2.1:classes:wizard/evoker/empowered-evocation": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:classes:wizard/evoker/evocation-savant": [
   {
    "effects": [],
    "choices": []
@@ -2555,6 +4337,27 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
        "int",
        "wis",
        "cha"
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "srd-5.2.1:feats:grappler": [
+  {
+   "effects": [],
+   "choices": [
+    {
+     "id": "ability",
+     "label": "Attributswert",
+     "count": 1,
+     "from": {
+      "from": "abilities",
+      "amount": 1,
+      "max": 20,
+      "only": [
+       "str",
+       "dex"
       ]
      }
     }
@@ -2689,6 +4492,12 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
      }
     }
    ]
+  }
+ ],
+ "srd-5.2.1:feats:two-weapon-fighting": [
+  {
+   "effects": [],
+   "choices": []
   }
  ],
  "srd-5.2.1:magicItems:animated-shield": [
@@ -4559,6 +6368,23 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
   {
    "effects": [],
    "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "draconic-flight",
+     "label": "Drakonischer Flug",
+     "count": 1,
+     "rest": "long"
+    },
+    {
+     "t": "action",
+     "activation": "bonus",
+     "uses": "draconic-flight"
+    }
+   ],
+   "choices": []
   }
  ],
  "srd-5.2.1:species:dragonborn#odemwaffe": [
@@ -4616,11 +6442,89 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
     }
    ],
    "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "breath-weapon",
+     "label": "Odemwaffe",
+     "count": {
+      "pb": true
+     },
+     "rest": "long"
+    },
+    {
+     "t": "action",
+     "activation": "action",
+     "uses": "breath-weapon"
+    },
+    {
+     "t": "note",
+     "text": "Ersetzt einen Angriff der Angriffsaktion."
+    },
+    {
+     "t": "saveDc",
+     "ability": "con",
+     "save": "dex"
+    },
+    {
+     "t": "extraDamage",
+     "on": "feature",
+     "dice": "1W10",
+     "label": "Odemwaffe",
+     "note": "Schadensart deiner Abstammung; bei Erfolg halber Schaden"
+    },
+    {
+     "t": "extraDamage",
+     "on": "feature",
+     "dice": "2W10",
+     "label": "Odemwaffe",
+     "note": "Schadensart deiner Abstammung; bei Erfolg halber Schaden",
+     "level": 5
+    },
+    {
+     "t": "extraDamage",
+     "on": "feature",
+     "dice": "3W10",
+     "label": "Odemwaffe",
+     "note": "Schadensart deiner Abstammung; bei Erfolg halber Schaden",
+     "level": 11
+    },
+    {
+     "t": "extraDamage",
+     "on": "feature",
+     "dice": "4W10",
+     "label": "Odemwaffe",
+     "note": "Schadensart deiner Abstammung; bei Erfolg halber Schaden",
+     "level": 17
+    }
+   ],
+   "choices": []
   }
  ],
  "srd-5.2.1:species:dwarf#steingespuer": [
   {
    "effects": [],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "stonecunning",
+     "label": "Steingespür",
+     "count": {
+      "pb": true
+     },
+     "rest": "long"
+    },
+    {
+     "t": "action",
+     "activation": "bonus",
+     "uses": "stonecunning"
+    }
+   ],
    "choices": []
   }
  ],
@@ -5283,6 +7187,29 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
   {
    "effects": [],
    "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "large-form",
+     "label": "Große Gestalt",
+     "count": 1,
+     "rest": "long"
+    },
+    {
+     "t": "action",
+     "activation": "bonus",
+     "uses": "large-form"
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "srd-5.2.1:species:goliath#kraeftiger-koerperbau": [
+  {
+   "effects": [],
+   "choices": []
   }
  ],
  "srd-5.2.1:species:goliath#riesische-abstammung": [
@@ -5467,6 +7394,12 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
    ]
   }
  ],
+ "srd-5.2.1:species:halfling#halblingsglueck": [
+  {
+   "effects": [],
+   "choices": []
+  }
+ ],
  "srd-5.2.1:species:halfling#tapferkeit": [
   {
    "effects": [],
@@ -5505,6 +7438,23 @@ export const SRD_SUPERSEDED: Readonly<Record<string, readonly SupersededRule[]>>
  "srd-5.2.1:species:orc#durchhaltevermoegen": [
   {
    "effects": [],
+   "choices": []
+  },
+  {
+   "effects": [
+    {
+     "t": "uses",
+     "id": "relentless-endurance",
+     "label": "Durchhaltevermögen",
+     "count": 1,
+     "rest": "long"
+    },
+    {
+     "t": "action",
+     "activation": "other",
+     "uses": "relentless-endurance"
+    }
+   ],
    "choices": []
   }
  ],

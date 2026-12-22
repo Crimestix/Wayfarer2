@@ -56,6 +56,35 @@ export function spendCoins(have: Purse, cost: Purse): Purse | null {
   return out;
 }
 
+const UNITS: Readonly<Record<string, CoinKind>> = { km: 'cp', sm: 'sp', em: 'ep', gm: 'gp', pm: 'pp', cp: 'cp', sp: 'sp', ep: 'ep', gp: 'gp', pp: 'pp' };
+
+/**
+ * Listenpreis lesen („50 GM“, „1.500 GM“, „0,5 GM“, „1 GM je 20“ für volle Bündel), mal Menge. Alles andere („Variiert“, „ab 50 GM“, ohne Münzsorte,
+ * 0) = null: dann gibt es keinen festen Preis.
+ */
+export function priceOf(text: string, qty = 1): Purse | null {
+  const pack = /^(.+?)\s+je\s+(\d{1,4})$/i.exec(text.trim());
+  if (pack) return Number(pack[2]) > 0 && qty % Number(pack[2]) === 0 ? priceOf(pack[1]!, qty / Number(pack[2])) : null;
+  const m = /^(\d{1,3}(?:\.\d{3})+|\d{1,7})(?:,(\d{1,2}))?\s*(KM|SM|EM|GM|PM|cp|sp|ep|gp|pp)$/i.exec(text.trim());
+  const kind = m ? UNITS[m[3]!.toLowerCase()] : undefined;
+  if (!m || !kind || qty < 1) return null;
+  const out: Purse = { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 };
+  out[kind] = Number(m[1]!.replaceAll('.', '')) * qty;
+  // Bruchteile in Kupfer („0,5 GM“ = 5 SM).
+  let rest = Math.round(Number(`0.${m[2] ?? '0'}`) * COIN_VALUE[kind] * qty);
+  for (const k of ['gp', 'sp', 'cp'] as const) {
+    const n = Math.floor(rest / COIN_VALUE[k]);
+    out[k] += n;
+    rest -= n * COIN_VALUE[k];
+  }
+  return purseValue(out) > 0 ? out : null;
+}
+
+/** Bezahltes zurück: steht die Börse noch wie nach dem Bezahlen, wieder genau wie davor; sonst kommt der Preis dazu. */
+export function refundChanges(before: Purse, paid: Purse, now: Purse, price: Purse): CharChanges {
+  return purseChanges(now, KINDS.every((k) => now[k] === paid[k]) ? before : addCoins(now, price));
+}
+
 /** Änderungen vom alten zum neuen Stand (0 löscht). */
 export function purseChanges(have: Purse, next: Purse): CharChanges {
   const out: CharChanges = {};

@@ -11,21 +11,28 @@
  * Regeln (D&D 5E 2024, SRD 5.2.1) stehen bei den Funktionen. Was das Regelwerk nicht strukturiert hergibt (eine Waffe
  * ohne Werte-Block, ein Zauber ohne erkennbaren Angriff), bleibt leer bzw. wird ein Hinweis – geraten wird nicht.
  */
+import { ammoFits, ammoInfo, ammoText, itemAmmo, weaponAmmo, type AmmoKind } from './ammo';
 import { BASE_SOURCE } from './build';
-import type { AttackStyle, CheckBy, ExtraDamage, FreeCast, SpellBonus, AdvantageMod, CheckMod, ChoiceState, Derived, DerivedItem, FeatureValueSpec, FloorMod, GainResolved, ResourceSpec, SheetDerived, UseCountBy } from './character';
+import type { FightExtras, AttackModeMod, OneWeaponMod, RollDieMod, AttackStyle, CheckBy, ExtraDamage, FreeCast, SpellBonus, AdvantageMod, CheckMod, ChoiceState, Derived, DerivedItem, FeatureValueSpec, FloorMod, GainResolved, ResourceSpec, SheetDerived, UseCountBy } from './character';
+import { beastById, type Beast } from './beasts';
 import { P, type CharEntries, type InventoryItem } from './charDoc';
+import { spellStrike } from './spellFixes';
 import { isAmmo, itemBaseKindOf, itemBaseOptions, BONUS_PICK } from './itemBase';
 import { classCasting, multiclassSlots, pactSlots } from './multiclass';
 import {
-  CONDITION_TYPES, DAMAGE_TYPES, isHeadVariant, sameSchool, SIZES, SPEED_MODES, usesKey,
-  type AbilityKey, type Activation, type ConditionKey, type DamageType, type HealSpec, type ItemBaseKind, type RestGainKind, type RestKind, type SizeKey, type SpeedMode, type WeaponGroup,
+  CONDITION_TYPES, DAMAGE_TYPES, isHeadVariant, RUN_PICKS, RUN_UNTILS, sameSchool, SIZES, SPEED_MODES, usesKey,
+  type AbilityKey, type Activation, type ConditionKey, type DamageType, type HealSpec, type ItemBaseKind, type RestGainKind, type RestKind, type RunPick, type SizeKey, type SpeedMode, type WeaponGroup,
   scaledCount,
 } from './ruleBlocks';
 import type { RulesLookup, RulesPage, SpellEffect } from './rulesPackage';
 import {
-  ABILITIES, addItemChanges, healChanges, hpSetChanges, rollMode, speedZeroReasons, STATE, tempHpGainChanges,
+  ABILITIES, addItemChanges, healChanges, hpSetChanges, INCAPACITATING, rollMode, SKILLS, sheetModel, speedZeroReasons, STATE, tempHpGainChanges,
   type CharChanges, type DeathState, type HpState, type RollMark, type RollMode, type RollModeInput, type RollPenalty, type RollWay, type SheetModel,
 } from './sheet';
+
+import {
+  castRuns, concentrationGrade, durationMinutes, openChecks, restRunEnds, RUN, runAlive, settleRuns, spellMinutes, type RunState,
+} from './running';
 
 export type { Activation, ConditionKey, RestKind };
 
@@ -180,7 +187,7 @@ export interface DerivedPlay {
   /** Kritischer Treffer mit Waffen und waffenlos ab dieser Zahl. Fehlt = 20. */
   critFrom?: number;
   /** Fähigkeiten mit Aktivierung (Wirkung 'action') – erscheinen im Reiter Aktionen unter ihrer Art. */
-  actions: { source: string; page: string; title: string; activation: Activation; usesId?: string; heal?: HealSpec; classLevel?: number; block?: string | null; gain?: GainResolved; cost?: number; text?: string; option?: true; unarmed?: true; consume?: string }[];
+  actions: { source: string; page: string; title: string; activation: Activation; usesId?: string; heal?: HealSpec; classLevel?: number; block?: string | null; gain?: GainResolved; cost?: number; text?: string; option?: true; unarmed?: true; consume?: string; save?: AbilityKey; roll?: string }[];
   /** Zurückholen, Umwandeln, bei Initiative auffüllen. Fehlt bei älteren Ableitungen. */
   resources?: ResourceSpec[];
   /** Werte der Merkmale (Spalte der Klassentabelle, Rettungswurf-SG). Fehlt bei älteren Ableitungen. */
@@ -219,6 +226,17 @@ export interface DerivedPlay {
   advantages?: AdvantageMod[];
   /** Mindestwürfe als Hinweis (Verlässliches Talent …). Fehlt bei älteren Ableitungen. */
   floors?: FloorMod[];
+  /** „Läuft gerade“ und was es an Würfen ändert (domain/running). Fehlen bei älteren Ableitungen bzw. wenn nichts da ist. */
+  runs?: RunState[];
+  attackModes?: AttackModeMod[];
+  rollDice?: RollDieMod[];
+  oneWeapons?: OneWeaponMod[];
+  runConditions?: { key: ConditionKey; source: string }[];
+  concentrationKeep?: Record<string, string>;
+  /** Angenommene Tiergestalt: Seite des Merkmals und Kennung des Tiers (domain/beasts). */
+  form?: { page: string; id: string };
+  /** Neu würfeln, zweite Waffe, Auffüllen beim Einsetzen, bei 0 TP stehen bleiben. Fehlt = nichts davon. */
+  fight?: FightExtras;
   /** Gegenstände mit Baustein 'item' (wirkt/wirkt nicht, Grundgegenstand, Bonus, Kurzzeile, Wahlen). Fehlt bei älteren Ableitungen. */
   items?: PlayItem[];
   hints: string[];
@@ -364,6 +382,14 @@ export function derivePlay(d: Derived, rules: RulesLookup): DerivedPlay {
     advantages: d.play.advantages.map((x) => ({ ...x, ...(x.ids ? { ids: [...x.ids] } : {}) })),
     floors: d.play.floors.map((x) => ({ ...x, ...(x.ids ? { ids: [...x.ids] } : {}) })),
     items: d.items.map((x) => ({ ...x })),
+    ...(d.play.runs ? { runs: d.play.runs.map((x) => ({ ...x })) } : {}),
+    ...(d.play.attackModes ? { attackModes: d.play.attackModes.map((x) => ({ ...x })) } : {}),
+    ...(d.play.rollDice ? { rollDice: d.play.rollDice.map((x) => ({ ...x })) } : {}),
+    ...(d.play.oneWeapons ? { oneWeapons: d.play.oneWeapons.map((x) => ({ ...x })) } : {}),
+    ...(d.play.runConditions ? { runConditions: d.play.runConditions.map((x) => ({ ...x })) } : {}),
+    ...(d.play.concentrationKeep ? { concentrationKeep: { ...d.play.concentrationKeep } } : {}),
+    ...(d.play.form ? { form: { ...d.play.form } } : {}),
+    ...(d.play.fight ? { fight: { ...d.play.fight } } : {}),
     hints,
   };
 }
@@ -450,6 +476,12 @@ export interface AttackRow {
   rider?: true;
   /** Jeder Schadenswürfel zählt mindestens so viel (Kampf mit großen Waffen): drittes Argument von rollDice. */
   dieMin?: number;
+  /** Zweiter Angriff mit einer leichten Waffe (eigene Zeile derselben Waffe). */
+  offhand?: true;
+  /** Andere Schadenswürfe dieser Waffe im Fenster: zweihändig, mit einem Bonus unter einer Bedingung. */
+  more?: { label: string; damage: string; dieMin?: number }[];
+  /** Geschosse im Inventar: ein Angriff verbraucht eins. Fehlt = Waffe ohne Geschosse oder keine im Inventar. */
+  ammo?: { id: string; kind: AmmoKind; qty: number };
 }
 
 export interface ActionRow {
@@ -470,6 +502,28 @@ export interface ActionRow {
   text?: string;
   /** Verbraucht ein Stück dieses Gegenstands (Trank): `consume` von healActionChanges. */
   consume?: { id: string; qty: number };
+  /** Schaltet eine laufende Wirkung ein („Einsetzen“, domain/sheetResources: optionUsePlan); `entry` = sie läuft schon. */
+  run?: RunState;
+  /** Einsetzen füllt diese Vorräte ganz auf (Unglaublicher Stoffwechsel: Fokuspunkte). */
+  fills?: Tracker[];
+  /** Gedacht für den Initiativewurf: dessen Meldung bietet es an. */
+  initiative?: true;
+  /** Eigener Würfelknopf der Möglichkeit: die übrigen Würfel („Hinterhältiger Angriff“, „2W6“). */
+  roll?: { label: string; dice: string };
+}
+
+/** Bei 0 TP stehen bleiben (Durchhaltevermögen, Unbändiger Kampfrausch) – nur da, wenn es gerade geht. */
+export interface ZeroHpRow {
+  page: string;
+  title: string;
+  /** TP danach. */
+  hp: number;
+  /** Zähler der Nutzung bzw. der Einsätze seit der letzten Rast. */
+  uses: Pick<Tracker, 'path' | 'used'>;
+  /** Nur mit diesem Rettungswurf (SG schon mit den bisherigen Einsätzen). */
+  save?: { ability: AbilityKey; dc: number };
+  /** Endet, wenn es misslingt (Kampfrausch). */
+  run?: RunState;
 }
 
 /**
@@ -477,9 +531,9 @@ export interface ActionRow {
  * in domain/sheetResources; `key` ist stabil je Darstellung.
  */
 export type ResourceRow =
-  | { kind: 'refill'; key: string; page: string; title: string; target: Tracker; amount: number; slotMin?: number; pact?: true; pool: Tracker | null; cost: number; /** `pool` ist die eigene Nutzung dieses Merkmals: eigene Zeile, nicht am Zähler `target`. */ own?: true }
+  | { kind: 'refill'; key: string; page: string; title: string; target: Tracker; amount: number; slotMin?: number; pact?: true; pool: Tracker | null; cost: number; /** Eigentlich erst, wenn keine Nutzung mehr übrig ist. */ empty?: true; /** `pool` ist die eigene Nutzung dieses Merkmals: eigene Zeile, nicht am Zähler `target`. */ own?: true }
   | { kind: 'recover'; key: string; page: string; title: string; budget: number; maxLevel: number; pact?: true; uses: Tracker | null; pool: Tracker | null; cost: number; rest?: 'short' }
-  | { kind: 'convert'; key: string; page: string; title: string; pool: Tracker | null; table: { level: number; cost: number; minLevel?: number }[]; classLevel: number }
+  | { kind: 'convert'; key: string; page: string; title: string; pool: Tracker | null; table: { level: number; cost: number; minLevel?: number }[]; classLevel: number; /** Nur in Plätze; verbraucht dazu eine Nutzung von `uses`. */ oneWay?: true; uses?: Tracker | null }
   | { kind: 'initiative'; key: string; page: string; title: string; target: Tracker; refillTo: number };
 
 /** Ein Wert eines Merkmals am Bogen: `label` und `text` für die Karte, `short` für die Zeile der Aktion. */
@@ -487,6 +541,12 @@ export interface FeatureValue {
   label: string;
   text: string;
   short: string;
+  /** Zum Würfeln: Würfel und Art („4W8“, „Gleißend“). */
+  roll?: { expr: string; type: string };
+  /** Der Spieler würfelt selbst: das verbraucht eine Nutzung (Schneidende Worte). */
+  spend?: Tracker;
+  /** Schaden eines Merkmals: Arten zur Wahl und der Rettungswurf („SG 15 Kon, Erfolg halb“; '' = keiner). */
+  damage?: { types: string[]; save: string };
 }
 
 /**
@@ -500,7 +560,7 @@ export interface FeatureValue {
  * `half` = heilt höchstens bis zur Hälfte der Höchst-TP (Leben erhalten).
  */
 export type HealModel =
-  | { mode: 'roll'; dice: string; bonus: number; formula: string; cost: number; min?: number; half?: true }
+  | { mode: 'roll'; dice: string; bonus: number; formula: string; cost: number; min?: number; half?: true; /** Heilt nur andere. */ others?: true; /** Jeder Würfel zählt sein Höchstes: Quelle; die Menge steht dann fest. */ maxed?: string }
   | { mode: 'temp'; dice: string; bonus: number; formula: string; cost: number; min: number }
   | { mode: 'hitDie'; bonus: number; min: number }
   | { mode: 'points'; cure: { conditions: ConditionKey[]; cost: number } | null }
@@ -543,6 +603,8 @@ export interface SpellRow {
   aliases?: string[];
   /** Konzentration nur bis zu diesem Platzgrad; fehlt = auf jedem. */
   concentrationTo?: number;
+  /** Laufende Wirkungen, die das Wirken einschaltet; `self` = gilt immer dem Wirker. Fehlt = keine. */
+  runs?: { id: string; self: boolean }[];
   /** Titel der Quellen (Klasse, Talent, Spezies, „von Hand“). */
   source: string;
   /** „+5“ bzw. „SG 13 Wei“ – null, wenn der Zauber weder Angriff noch Rettungswurf hat (oder unbekannt). */
@@ -558,12 +620,14 @@ export interface SpellRow {
   views?: Record<number, SpellEffectView>;
   /** Auf höherem Grad ändert sich etwas, das sich nicht rechnen lässt (Ziele, Geschosse, Dauer …): Regeltext lesen. */
   upcastNote?: true;
+  /** Wirkung ohne Schadensart, für die ein Bonus nur bei bestimmten Arten gilt: „Bei Feuer +4 (Elementare Affinität)“; fehlt = keine. */
+  maybe?: string[];
   /** Eigene Nutzung (Zauber aus Merkmalen: „1 Mal / Lange Rast“). */
   uses: Tracker | null;
   /** Alle eigenen Nutzungen mit Quelle, wenn es mehrere sind oder eine feste SG gilt (Zauberstab); fehlt = nur `uses`. */
   useList?: { tracker: Tracker; source: string; note?: string; /** Preis in Nutzungen (Vorgabe 1). */ cost?: number; /** Grad, mit dem er so wirkt. */ grade?: number }[];
   /** Beliebig oft ohne Zauberplatz (Anrufung, Zaubermeisterschaft); `note` = kurzer Zusatz („nur auf dich“). */
-  atWill?: { note?: string; grade?: number };
+  atWill?: { note?: string; grade?: number; /** Würfel zählen mit ihrer höchsten Zahl. */ max?: true };
   /** Boni in der Wirkung, zum Nachlesen („Verstärkte Zaubertricks +4“); fehlt = keine. */
   bonuses?: string[];
   /** Wirkung ohne Zauberplatz (Ladungen, eigene Nutzung), wenn ein Bonus nur mit Platz gilt (Jünger des Lebens): `without` =
@@ -584,6 +648,8 @@ export interface ConcentrationState {
   duration: string;
   /** Hält länger als eine Stunde – eine Kurze Rast beendet sie nicht. */
   long: boolean;
+  /** Offene Rettungswürfe (SG je Schaden, der älteste zuerst) – gespeichert, also auch nach Neuladen und auf anderen Geräten. */
+  checks: number[];
 }
 
 export interface SpellsModel {
@@ -667,6 +733,25 @@ export interface ConditionsModel {
   speedPenalty: number;
   /** Bewegungsrate 0 durch diese Zustände („Gepackt“); fehlt = keiner. Gilt für jede Bewegungsart. */
   speedZero?: string[];
+  /** Eingeschaltet, aber ohne Wirkung: die Figur ist immun („Aura der Tapferkeit“). Zählt nicht in `active`. */
+  muted?: Partial<Record<ConditionKey, string>>;
+  /** Kommt von etwas, das gerade läuft (Unsichtbarkeit); zählt in `active`. */
+  byRun?: Partial<Record<ConditionKey, string>>;
+}
+
+/** Eine Zeile „Läuft“ am Bogen. */
+export interface RunRow {
+  run: RunState;
+  title: string;
+  /** „bis zu deinem nächsten Zug“, sonst ''. */
+  when: string;
+  /** Gilt der Figur. */
+  me: boolean;
+  /** Der Spieler darf wählen, ob es ihm gilt (Berührung, Ziel). */
+  askMe: boolean;
+  /** Was zu wählen ist: Name, jetzige Wahl ('' = keine) und Möglichkeiten; fehlt = nichts. */
+  pick?: { label: string; value: string; options: { key: string; label: string }[] };
+  note: string;
 }
 
 export interface SheetPlay {
@@ -688,6 +773,23 @@ export interface SheetPlay {
   penalties?: RollPenalty[];
   /** Vorteil auf Angriffswürfe (SheetModel.attackAdv) – für eigene Angriffe und Zauber. */
   attackAdv?: RollMark[];
+  /** Was gerade läuft (Zeile „Läuft“). Fehlt = nichts. */
+  running?: RunRow[];
+  /** Werte der angenommenen Tiergestalt; fehlt = keine. */
+  form?: Beast;
+  /** Alles, was laufen kann oder läuft – für settleRuns und die Rast. */
+  runs?: RunState[];
+  /** Zusatzwürfel am W20 und Vorteil/Nachteil auf bestimmte Angriffe, solange etwas läuft. */
+  rollDice?: RollDieMod[];
+  attackModes?: AttackModeMod[];
+  /** Schaden unterbricht die Konzentration auf diese Zauber nicht (Seite → Merkmal). */
+  concentrationKeep?: Record<string, string>;
+  /** Eine natürliche 1 darf neu gewürfelt werden: Titel des Merkmals (Halblingsglück). */
+  reroll?: string;
+  /** Was die Figur bei 0 TP stehen lässt, wenn sie es gerade einsetzen kann. */
+  zeroHp?: ZeroHpRow[];
+  /** Zähler, die ohne eigene Kästchen seit der letzten Rast mitzählen (SG des Unbändigen Kampfrauschs). */
+  restCounts?: string[];
   /** Konzentration auf einen Zauber; null = keine. Fehlt bei älteren Modellen. */
   concentration?: ConcentrationState | null;
   /** Todesrettungswürfe: stabil (3 Erfolge) – bis zur nächsten Heilung oder zum nächsten Schaden. */
@@ -784,15 +886,25 @@ export function sheetPlay(input: PlayInput): SheetPlay {
   };
 
   // Zustände und Erschöpfung.
-  const active = CONDITIONS.filter((c) => e[PLAY.condition(c.key)]?.v === true).map((c) => c.key);
+  const set = CONDITIONS.filter((c) => e[PLAY.condition(c.key)]?.v === true).map((c) => c.key);
+  const byRun: Partial<Record<ConditionKey, string>> = Object.fromEntries((dp?.runConditions ?? []).map((x) => [x.key, x.source]));
+  // Immun dagegen (Aura der Tapferkeit): eingeschaltet bleibt es sichtbar, rechnet aber nicht mit.
+  const muted: Partial<Record<ConditionKey, string>> = Object.fromEntries((dp?.defenses ?? []).filter((x) => x.kind === 'condition' && set.includes(x.key as ConditionKey)).map((x) => [x.key, x.source]));
+  const active = CONDITIONS.map((c) => c.key).filter((k) => (set.includes(k) || byRun[k] !== undefined) && muted[k] === undefined);
   const exhaustion = Math.min(EXHAUSTION_MAX, used(PLAY.exhaustion));
   if (exhaustion >= EXHAUSTION_MAX) hints.push('Erschöpfung Stufe 6: Die Figur stirbt.');
   const conditions: ConditionsModel = { active, exhaustion, d20Penalty: 2 * exhaustion, speedPenalty: 1.5 * exhaustion };
   const speedZero = speedZeroReasons(active);
   if (speedZero.length) conditions.speedZero = speedZero;
+  if (Object.keys(muted).length) conditions.muted = muted;
+  if (Object.keys(byRun).length) conditions.byRun = byRun;
   const penalties = dp?.penalties ?? [];
-  const attackRoll = (ability: AbilityKey | null, disadvantage: readonly string[] = []): RollMode =>
-    rollMode({ kind: 'attack', active, penalties, marks: m.attackAdv ?? [], disadvantage, ...(ability ? { ability } : {}) });
+  const rollDice = dp?.rollDice ?? [];
+  const attackModes = dp?.attackModes ?? [];
+  const attackRoll = (ability: AbilityKey | null, disadvantage: readonly string[] = [], spell?: { classPage: string | null }): RollMode => {
+    const extra = attackModesFor(attackModes, ability, spell);
+    return rollMode({ kind: 'attack', active, penalties, dice: rollDice, marks: [...(m.attackAdv ?? []), ...extra.marks], disadvantage: [...disadvantage, ...extra.disadvantage], ...(ability ? { ability } : {}) });
+  };
 
   // Zauberwerte je Zauberklasse und Quelle.
   const casting: SpellcastingRow[] = [];
@@ -875,10 +987,16 @@ export function sheetPlay(input: PlayInput): SheetPlay {
       uses: useList[0]?.tracker ?? null,
     };
     if (useList.length > 1 || useList[0]?.note || useList[0]?.cost !== undefined || useList[0]?.grade) row.useList = useList;
-    if (atWill) row.atWill = { ...(atWill.note ? { note: atWill.note } : {}), ...(atWill.grade ? { grade: atWill.grade } : {}) };
+    if (atWill) row.atWill = { ...(atWill.note ? { note: atWill.note } : {}), ...(atWill.grade ? { grade: atWill.grade } : {}), ...(atWill.max ? { max: true as const } : {}) };
     // Ein Betrag auf Heilung gilt nicht für Zaubertricks (boostView) – dann steht er auch nicht als eingerechnet da.
-    const mine = (main.boosts ?? []).flatMap((i) => (boosts[i] ? [boosts[i]!] : [])).filter((b) => info?.level !== 0 || b.to !== 'heal' || b.max);
+    // Shillelagh: den Schaden macht der Waffenangriff, nicht der Zaubertrick – Boni auf Zauberschaden zählen dort nicht.
+    const mine = (main.boosts ?? []).flatMap((i) => (boosts[i] ? [boosts[i]!] : [])).filter((b) => (info?.level !== 0 || b.to !== 'heal' || b.max) && !(b.to === 'damage' && spellStrike(id)?.weapons));
     if (mine.length) row.bonuses = mine.map((b) => spellBonusLabel(b, amountOf(b)));
+    // Bonus nur auf bestimmte Schadensarten, der Zauber lässt die Art aber offen (Chromatische Kugel): ein Hinweis.
+    if (info?.effect?.kind === 'damage' && !info.effect.damage) {
+      const open = boosts.filter((b) => !b.note && b.to === 'damage' && b.damage?.length && !mine.includes(b) && spellBonusFits({ ...b, damage: [] }, { page: id, source: '' }, info));
+      if (open.length) row.maybe = open.map((b) => `Bei ${b.damage!.map((k) => labelOf(DAMAGE_TYPES, k)).join(' oder ')} ${signed(amountOf(b))} (${b.source})`);
+    }
     if (others.length)
       row.otherSources = others.flatMap((x) => {
         const c = castOf(x.ability);
@@ -888,9 +1006,16 @@ export function sheetPlay(input: PlayInput): SheetPlay {
       });
     if (p?.aliases?.length) row.aliases = [...p.aliases];
     if (info?.concentrationTo !== undefined) row.concentrationTo = info.concentrationTo;
-    if (row.toHit) row.roll = attackRoll(cast?.ability ?? null);
+    // Shillelagh: der Zauberangriff steht dabei, auch wenn ihn die Waffe führt.
+    if (!row.toHit && cast && info && spellStrike(id)?.weapons) row.toHit = cast.attack;
+    if (row.toHit) row.roll = attackRoll(cast?.ability ?? null, [], { classPage: cast?.classPage ?? null });
+    // Eingeschaltet wird nur, was der Bogen auch rechnen kann (eine Figur ohne Charakterbau hat keine Ableitung).
+    const whiles = dp ? castRuns(p) : [];
+    if (whiles.length) row.runs = whiles;
     if (info?.effect) {
-      const { effect: eff, level: grade } = info;
+      const { level: grade } = info;
+      const die = dp?.fight?.spellDice?.[id];
+      const eff = die ? { ...info.effect, dice: die } : info.effect;
       const effects = (list: readonly SpellBonus[]): Pick<SpellRow, 'effect' | 'views' | 'upcast'> => {
         const views: Record<number, SpellEffectView> = {};
         for (let g = grade; g <= (grade === 0 ? 0 : 9); g++) views[g] = boostView(spellEffectView(eff, grade, level, effMod, g), list.map((b) => ({ ...b, amount: amountOf(b) })), grade, g);
@@ -958,11 +1083,22 @@ export function sheetPlay(input: PlayInput): SheetPlay {
   // Waffenboni (Bogenschießen …) nur für Waffen – waffenlose und natürliche Angriffe sind keine Waffen (SRD 5.2.1).
   const weaponBonuses = dp?.weaponBonuses ?? [];
   const attacks: AttackRow[] = [];
+  const oneWeapon = oneWeaponsOf(dp?.oneWeapons ?? [], m.inventory, page, new Map((dp?.items ?? []).map((x) => [x.item, x])), mods, pb);
   const extras: ResolvedExtra[] = (dp?.extraDamage ?? []).map((x) => ({ ...x, flat: x.by ? x.flat - x.amountRuled + modByAmount(x.by, mods, pb) : x.flat }));
   const styles = dp?.attackStyles ?? [];
   const floor = dp?.damageFloor;
   const inv = m.inventory;
   const invIds = new Set(inv.map((i) => i.id));
+  /** Geschosse im Inventar für diese Waffe: die ersten, von denen noch welche da sind; magische zuletzt. */
+  const ammoFor = (kind: AmmoKind | null): AttackRow['ammo'] => {
+    if (!kind) return undefined;
+    const fits = inv.filter((it) => ammoFits(itemAmmoOf(it, page), kind)).sort((a, b) => Number(itemOf.get(a.id)?.ammo === true) - Number(itemOf.get(b.id)?.ammo === true));
+    const it = fits.find((x) => x.qty > 0) ?? fits[0];
+    return it ? { id: it.id, kind, qty: Math.max(0, it.qty) } : undefined;
+  };
+  // Zwei leichte Waffen in der Hand (SRD 5.2.1 „Leicht“): ein zweiter Angriff als Bonusaktion.
+  const light: { it: InventoryItem; mean: number; row: () => AttackRow }[] = [];
+  const shieldOn = (): boolean => inv.some((it) => it.equipped && (page(it.ref)?.item?.armor ?? page(itemOf.get(it.id)?.base ?? it.base ?? null)?.item?.armor)?.type === 'shield');
   const critFrom = dp?.critFrom !== undefined && dp.critFrom < 20 ? { critFrom: dp.critFrom } : {};
   const score = (k: AbilityKey): number | null => numberIn(m.abilities.find((a) => a.key === k)?.score?.text);
   const weapons = inv.filter((it) => (it.ref !== null || it.base !== undefined) && (it.container === null || !invIds.has(it.container)));
@@ -990,29 +1126,88 @@ export function sheetPlay(input: PlayInput): SheetPlay {
     }
     if (!w) continue;
     const own = di?.traits ? { ...w, properties: [w.properties, di.traits.properties].filter(Boolean).join(', '), damage: di.traits.damage ? `${splitDamage(w.damage).dice} ${labelOf(DAMAGE_TYPES, di.traits.damage)}` : w.damage } : w;
-    const row = weaponAttack(it, basePage ?? p, own, { mods, pb, profs: weaponProfs, masteries, bonuses: weaponBonuses, styles, extras, ...(floor ? { floor } : {}), ...(di?.weapon ? { magic: di.weapon } : {}) });
+    const known = { mods, pb, profs: weaponProfs, masteries, bonuses: weaponBonuses, styles, extras, ...(floor ? { floor } : {}), ...(di?.weapon ? { magic: di.weapon } : {}), one: oneWeapon.get(it.id) ?? [] };
+    const row = weaponAttack(it, basePage ?? p, own, known);
     const tr = weaponTraits(own.properties);
+    const ammo = tr.ammunition ? ammoFor(weaponAmmo(own.properties, (basePage ?? p).title)) : undefined;
     // Schwere Waffe (SRD 5.2.1): Nachteil im Nahkampf unter Stärke 13, im Fernkampf unter Geschicklichkeit 13.
     const need: AbilityKey = w.ranged ? 'dex' : 'str';
     const has = score(need);
     const heavy = tr.heavy && has !== null && has < 13 ? [`schwere Waffe (${ABILITIES.find((a) => a.key === need)!.label} unter 13)`] : [];
-    attacks.push({
-      ...row,
+    const finish = (r: AttackRow): AttackRow => ({
+      ...r,
       ...(basePage ? { page: p.id } : {}),
-      name: di?.title || row.name,
-      hints: tr.ammunition ? [...row.hints, ...ammoHints] : row.hints,
-      roll: attackRoll(row.ability ?? null, heavy),
+      name: di?.title || r.name,
+      hints: [...(ammo ? [ammoText(ammo.kind, ammo.qty)] : []), ...r.hints, ...(tr.ammunition ? ammoHints : [])],
+      roll: attackRoll(r.ability ?? null, heavy),
       ...critFrom,
+      ...(ammo ? { ammo } : {}),
     });
+    const full = finish(row);
+    if (tr.twoHanded && it.equipped && shieldOn()) full.hints = ['braucht zwei Hände – der Schild zählt dann nicht', ...full.hints];
+    attacks.push(full);
+    if (tr.light && it.equipped)
+      light.push({ it, mean: diceMean(splitDamage(own.damage).dice), row: () => finish(weaponAttack(it, basePage ?? p, own, { ...known, offhand: dp?.fight?.offhandMod ? 'mod' : 'plain' })) });
+  }
+  if (light.length >= 2 || light.some((x) => x.it.qty >= 2)) {
+    // Die stärkere Waffe greift zuerst an; jede weitere leichte steht als zweite da (eine einzelne Zeile bei zwei gleichen).
+    const main = light.length >= 2 ? [...light].sort((a, b) => b.mean - a.mean)[0]! : null;
+    for (const x of light) {
+      if (x === main) continue;
+      const r = x.row();
+      // Einkerben (SRD 5.2.1 „Nick“): der zweite Angriff gehört zur Angriffsaktion.
+      const nick = r.mastery !== null && /^(?:einkerben|nick)$/i.test(r.mastery);
+      const mod = dp?.fight?.offhandMod;
+      attacks.push({ ...r, name: `${r.name} (zweite Waffe)`, activation: nick ? 'action' : 'bonus', offhand: true, hints: [nick ? 'gehört zur Angriffsaktion, einmal je Zug' : 'nach einem Angriff mit einer anderen leichten Waffe', ...(mod ? [`${mod}: mit Modifikator`] : []), ...r.hints] });
+    }
+  }
+  // Beschworene Waffe (Paktwaffe), die nicht im Inventar liegt: ein Angriff ohne Gegenstand.
+  const owned = new Set(ordered.flatMap((it) => [it.ref, itemOf.get(it.id)?.base ?? it.base ?? null]));
+  for (const id of new Set(styles.flatMap((x) => (x.conjured && x.weapons !== 'monk' ? x.weapons : [])))) {
+    const p = page(id);
+    if (owned.has(id) || !p?.item?.weapon) continue;
+    const label = styles.find((x) => x.conjured && x.weapons.includes(id))!.source;
+    const it: InventoryItem = { id: '', ref: id, name: '', qty: 1, equipped: true, attuned: false, container: null, weight: null, cost: '', note: '' };
+    const row = weaponAttack(it, p, p.item.weapon, { mods, pb, profs: weaponProfs, masteries, bonuses: weaponBonuses, styles, extras, ...(floor ? { floor } : {}) });
+    attacks.push({ ...row, itemId: null, name: `${p.title} (beschworen)`, hints: [label, ...row.hints], roll: attackRoll(row.ability ?? null), ...critFrom });
+  }
+  // Shillelagh: Knüppel und Kampfstab ein zweites Mal, mit Zauberattribut und den Würfeln des Zaubers.
+  for (const r of spellRows) {
+    const bases = spellStrike(r.page)?.weapons;
+    const dice = r.views?.[0]?.dice;
+    const ab = castOf((dp?.spells ?? []).find((x) => x.page === r.page)?.ability ?? null)?.ability;
+    if (!bases || !dice || !ab) continue;
+    for (const it of ordered) {
+      const di = itemOf.get(it.id);
+      const p = page(it.ref ?? di?.base ?? it.base ?? null);
+      const basePage = !p?.item?.weapon && di?.base ? page(di.base) : p;
+      const w = basePage?.item?.weapon;
+      if (!basePage || !w || !bases.includes(basePage.id)) continue;
+      // Die Würfel des Zaubers gelten mit einer wie mit zwei Händen: „Vielseitig“ entfällt.
+      const traits = w.properties.replace(/,?\s*Vielseitig \([^)]*\)/i, '').replace(/^,\s*/, '');
+      // Die Würfel des Zaubers ohne seinen Modifikator – den bringt die Waffe selbst mit.
+      const die = dice.replace(/[+−-]\d+$/, '');
+      const row = weaponAttack(it, basePage, { ...w, properties: traits, damage: `${die} ${splitDamage(w.damage).type}` }, { mods, pb, profs: weaponProfs, masteries, bonuses: weaponBonuses, styles: [...styles, { weapons: [basePage.id], abilities: [ab], source: r.title }], extras, ...(floor ? { floor } : {}), ...(di?.weapon ? { magic: di.weapon } : {}), one: oneWeapon.get(it.id) ?? [] });
+      attacks.push({ ...row, ...(p && p !== basePage ? { page: p.id } : {}), name: `${di?.title || row.name} (${r.title})`, damageType: `${row.damageType} oder Energie`, hints: [`solange ${r.title} läuft`, ...row.hints], roll: attackRoll(row.ability ?? null), ...critFrom });
+    }
   }
   mergeAttacks(attacks);
+  // Tiergestalt: die Angriffe des Tiers zuerst.
+  const beast = beastById(dp?.form?.id);
+  if (beast)
+    attacks.unshift(
+      ...beast.attacks.map((a): AttackRow => {
+        const roll = attackRoll(a.ranged ? 'dex' : 'str');
+        return { itemId: null, page: null, name: a.name, kindLabel: beast.name, activation: 'action', range: a.range, toHit: signed(a.toHit), save: null, damage: a.damage, damageType: a.type, properties: [], mastery: null, masteryPage: null, proficient: true, hints: a.note ? [a.note] : [], roll, ...critFrom };
+      }),
+    );
   // Waffenloser Angriff (jede Figur).
   {
     const mine = styles.filter((s) => s.unarmed);
     const ab = bestAbility(['str', ...mine.flatMap((s) => s.abilities)], mods);
     const mod = mods[ab];
     const die = mine.reduce((best, s) => (s.dice && diceMean(s.dice) > diceMean(best) ? s.dice : best), '');
-    const plus = extraFor(extras, { kind: 'unarmed', ability: ab, page: null, item: null });
+    const plus = extraFor(extras, { kind: 'unarmed', ability: ab, page: null, item: null, heavy: false });
     const flat = mod + plus.flat + (die ? 0 : 1);
     const damage = [die, ...plus.dice].filter(Boolean).join('+');
     const unarmed = page(UNARMED_PAGE);
@@ -1034,30 +1229,75 @@ export function sheetPlay(input: PlayInput): SheetPlay {
     attacks.push({ itemId: null, page: null, name: n.name, kindLabel: 'Natürlich', activation: 'action', range: n.range || '1,5 m', toHit: signed(mods[ab] + pb), save: null, damage: dice ? withMod(dice, mods[ab]) : '', damageType: type, properties: [], mastery: null, masteryPage: null, proficient: true, hints: n.source && n.source !== n.name ? [n.source] : [], ability: ab, roll: attackRoll(ab) });
   }
   for (const r of spellRows) {
-    if (r.level !== 0 || (!r.toHit && !r.save)) continue;
+    const strike = spellStrike(r.page);
+    if (r.level !== 0 || (!r.toHit && !r.save) || strike?.weapons) continue;
     const v = r.views?.[0];
     const shots = v?.shots;
-    attacks.push({ itemId: null, page: r.page, name: r.title, kindLabel: 'Zaubertrick', activation: r.activation, range: r.range, toHit: r.toHit, save: r.save, damage: v?.dice ?? '', damageType: v?.type ?? '', properties: [], mastery: null, masteryPage: null, proficient: true, hints: [...(shots ? [`${shots.label}, je ein Angriffswurf`] : []), ...(r.bonuses ?? [])], ...(r.roll ? { roll: r.roll } : {}), ...(shots ? { shots: shots.count } : {}) });
+    attacks.push({ itemId: null, page: r.page, name: r.title, kindLabel: 'Zaubertrick', activation: strike?.action ? 'action' : r.activation, range: strike?.action?.range ?? r.range, toHit: r.toHit, save: r.save, damage: v?.dice ?? '', damageType: v?.type ?? '', properties: [], mastery: null, masteryPage: null, proficient: true, hints: [...(shots ? [`${shots.label}, je ein Angriffswurf`] : []), ...(r.bonuses ?? []), ...(r.maybe ?? [])], ...(r.roll ? { roll: r.roll } : {}), ...(shots ? { shots: shots.count } : {}) });
   }
 
+  const valueOf = (v: FeatureValueSpec): FeatureValue => {
+    const out = featureValue(v, mods, pb);
+    const t = v.kind === 'column' ? useOf(v.spend) : null;
+    return t ? { ...out, spend: t } : out;
+  };
   // Werte der Merkmale: SG mit den Werten des Bogens nachgerechnet (eigene gehen vor).
   const valuesOf = (pageId: string, block: string | null | undefined): FeatureValue[] =>
-    (dp?.values ?? []).filter((v) => v.page === pageId && (block === undefined || v.block === null || block === null || v.block === block)).map((v) => featureValue(v, mods, pb));
+    (dp?.values ?? []).filter((v) => v.page === pageId && (block === undefined || v.block === null || block === null || v.block === block)).map(valueOf);
+
+  /** Werte an einer Aktion: die ihres Merkmals ohne das, was bei einer anderen steht, dazu Schaden, der zu ihr gehört. */
+  const valuesAt = (a: { page: string; title: string; block?: string | null }): FeatureValue[] =>
+    (dp?.values ?? []).filter((v) => (v.kind === 'damage' && v.at !== undefined ? v.at === a.title : v.page === a.page && (a.block === undefined || v.block === null || a.block === null || v.block === a.block))).map(valueOf);
 
   // Aktionen: aus Merkmalen, Zauber mit Bonusaktion/Reaktion, Nutzungen ohne Aktion, dann die Grundaktionen.
   const actions: ActionRow[] = [];
   const usedIds = new Set<string>();
-  for (const a of dp?.actions ?? []) {
+  // Was eine Aktion einschaltet: die genannte Möglichkeit, sonst die erste schlichte Aktion des Merkmals.
+  const runs = dp?.runs ?? [];
+  const startable = new Set(runs.filter((r) => !r.spell));
+  const startOf = (a: DerivedPlay['actions'][number]): RunState | undefined => {
+    const r = [...startable].find((x) => x.page === a.page && (x.by !== undefined ? a.option === true && x.by === a.title : !a.option && !a.gain && !a.heal && (x.block ?? null) === (a.block ?? null)));
+    if (r) startable.delete(r);
+    return r;
+  };
+  const list = dp?.actions ?? [];
+  // Ein geteilter Vorrat (Fokuspunkte, Zaubereipunkte) hat eine eigene Zeile mit Kästchen, sobald Möglichkeiten aus ihm zahlen.
+  const shared = new Set(list.flatMap((a) => (a.option && a.usesId ? [a.usesId] : [])));
+  const ownPool = (a: DerivedPlay['actions'][number]): boolean => !a.option && !(a.gain && shared.has(a.usesId!) && uses.get(a.usesId!)?.source !== a.page);
+  // Nennt eine Möglichkeit ihren Rettungswurf, zeigen nur diese die SG des Merkmals (Fällen ja, Zurückziehen nein).
+  const saving = new Set(list.flatMap((a) => (a.option && a.save ? [`${a.page}|${a.block ?? ''}`] : [])));
+  const fills = dp?.fight?.refills ?? [];
+  // Bringt ein späteres Merkmal zu einer Möglichkeit temporäre TP dazu (Geduldige Verteidigung ab Stufe 10): eine Zeile,
+  // ein Preis – der Knopf der Möglichkeit öffnet dann das Fenster mit den TP.
+  const withGain = new Map<DerivedPlay['actions'][number], DerivedPlay['actions'][number]>();
+  for (const g of list) {
+    if (!g.gain?.temp || !g.usesId) continue;
+    const o = list.find((x) => x.option && x.title === g.title && x.usesId === g.usesId && x.activation === g.activation && !withGain.has(x));
+    if (o) withGain.set(o, g);
+  }
+  const joined = new Set(withGain.values());
+  for (const a of list) {
     if (a.unarmed && !a.usesId) continue; // steht bei den Angriffen
-    if (a.usesId) usedIds.add(a.usesId);
+    if (joined.has(a)) continue;
+    if (a.usesId && ownPool(a)) usedIds.add(a.usesId);
     const row: ActionRow = { page: a.page, title: a.title, activation: a.activation, source: page(a.source)?.title ?? a.source, uses: useOf(a.usesId) };
     if (a.heal) row.heal = healModel(a.heal, mods, a.classLevel ?? level);
     if (a.gain) row.heal = gainModel(a.gain, mods, pb);
+    // Höchste Heilung gilt auch für Heilwürfel aus diesem Vorrat (Göttlicher Funke).
+    const top = a.usesId ? boosts.find((b) => b.to === 'heal' && b.max && !b.note && b.uses === a.usesId) : undefined;
+    if (top && row.heal) row.heal = maxedHeal(row.heal, top.source);
     if (a.option) {
       row.option = true;
       if (a.usesId) row.cost = a.cost ?? 1;
     }
+    const plus = withGain.get(a)?.gain;
+    if (plus) {
+      const h = gainModel(plus, mods, pb);
+      row.heal = h.mode === 'temp' ? { ...h, cost: row.cost ?? 1 } : h;
+    }
     if (a.text) row.text = a.text;
+    const run = startOf(a);
+    if (run) row.run = run;
     if (a.consume) {
       const it = inv.find((x) => x.id === a.consume);
       // Aufgebraucht: kein Knopf mehr (der Gegenstand bleibt im Inventar stehen).
@@ -1065,10 +1305,26 @@ export function sheetPlay(input: PlayInput): SheetPlay {
       row.consume = { id: it.id, qty: it.qty };
       row.text = `noch ${formatQty(it.qty)}`;
     }
-    const vals = valuesOf(a.page, a.block);
+    // Zweiter Eintrag am selben Vorrat, der nur mehr Zustände entfernt (Erquickende Berührung): dieselbe Zeile.
+    const heal = row.heal;
+    const same = heal?.mode === 'points' && row.uses ? actions.find((x) => x.heal?.mode === 'points' && x.uses?.path === row.uses!.path && x.activation === row.activation && (!x.heal.cure || !heal.cure || x.heal.cure.cost === heal.cure.cost)) : undefined;
+    if (same?.heal?.mode === 'points' && heal?.mode === 'points') {
+      if (heal.cure) same.heal = { mode: 'points', cure: { cost: heal.cure.cost, conditions: [...new Set([...(same.heal.cure?.conditions ?? []), ...heal.cure.conditions])] } };
+      continue;
+    }
+    const mine = a.usesId ? fills.filter((x) => x.uses === a.usesId) : [];
+    if (mine.length) {
+      row.fills = mine.flatMap((x) => useOf(x.target) ?? []);
+      if (mine.some((x) => x.initiative)) row.initiative = true;
+    }
+    if (a.roll) row.roll = { label: valuesOf(a.page, a.block).find((v) => !/^SG /.test(v.short))?.label ?? 'Schaden', dice: a.roll };
+    const all = valuesAt(a);
+    const vals = (a.option && saving.has(`${a.page}|${a.block ?? ''}`) ? (a.save ? all.map((v) => savedBy(v, a.save!)) : all.filter((v) => !/^SG /.test(v.short))) : all).filter((v) => v.label !== row.roll?.label); // steht schon auf dem Knopf
     if (vals.length) row.values = vals;
     actions.push(row);
   }
+  // Ohne eigene Aktion (Rücksichtsloser Angriff): eine Zeile unter „Andere“.
+  for (const r of startable) actions.push({ page: r.page, title: r.title, activation: 'other', source: (dp?.features ?? []).find((f) => f.page === r.page && f.block === r.block)?.source ?? r.title, uses: null, run: r });
   for (const r of spellRows) {
     if (r.mode === 'ritual' || (r.activation !== 'bonus' && r.activation !== 'reaction')) continue;
     actions.push({ page: r.page, title: r.title, activation: r.activation, source: r.source, uses: r.uses });
@@ -1088,6 +1344,7 @@ export function sheetPlay(input: PlayInput): SheetPlay {
       const row: ResourceRow = { kind: 'refill', key, page: r.page, title: r.title, target, amount: r.amount, pool: r.pool ? useOf(r.pool) : null, cost: r.cost ?? 0 };
       if (r.slotMin) row.slotMin = r.slotMin;
       if (r.pact) row.pact = true;
+      if (r.empty) row.empty = true;
       if (r.pool && !row.pool) missing('Vorrat');
       // Eigene Nutzung als Preis („einmal je Langer Rast 5 Punkte zurück“): eine Zeile mit ihrem Kästchen und dem Knopf.
       if (r.pool && row.pool && uses.get(r.pool)?.source === r.page && !usedIds.has(r.pool)) {
@@ -1106,7 +1363,8 @@ export function sheetPlay(input: PlayInput): SheetPlay {
     } else {
       const pool = useOf(r.pool);
       if (!pool) missing('Vorrat');
-      resources.push({ kind: 'convert', key, page: r.page, title: r.title, pool, table: r.table.map((x) => ({ ...x })), classLevel: r.classLevel });
+      resources.push({ kind: 'convert', key, page: r.page, title: r.title, pool, table: r.table.map((x) => ({ ...x })), classLevel: r.classLevel, ...(r.oneWay ? { oneWay: true as const, uses: useOf(r.usesId) } : {}) });
+      if (r.usesId) usedIds.add(r.usesId);
     }
   });
   const spellUses = new Set(spellRows.flatMap((r) => (r.useList ? r.useList.map((u) => u.tracker.path) : r.uses ? [r.uses.path] : [])));
@@ -1151,6 +1409,19 @@ export function sheetPlay(input: PlayInput): SheetPlay {
     return { mode: x.mode, label: labelOf(SPEED_MODES, x.mode), text: `${labelOf(SPEED_MODES, x.mode)} ${formatMeters(meters)}` };
   });
 
+  const zeroHp = (dp?.fight?.zeroHp ?? []).flatMap((z): ZeroHpRow[] => {
+    const run = z.running ? runs.find((r) => r.page === z.page && r.id === z.running) ?? runs.find((r) => r.id === z.running) : undefined;
+    if (z.running && !run?.entry) return [];
+    const t = useOf(z.usesId);
+    const path = t?.path ?? PLAY.uses(z.page, z.id);
+    const n = used(path);
+    if (t && n >= t.max) return [];
+    return [{ page: z.page, title: z.title, hp: z.hp, uses: { path, used: n }, ...(z.save ? { save: { ability: z.save.ability, dc: z.save.dc + z.save.step * n } } : {}), ...(run ? { run } : {}) }];
+  });
+  // Zähler ohne Kästchen (nur die Einsätze seit der letzten Rast) kennt sonst niemand – die Kurze Rast setzt sie zurück.
+  const restCounts = (dp?.fight?.zeroHp ?? []).flatMap((z) => (z.save && !useOf(z.usesId) ? [PLAY.uses(z.page, z.id)] : []));
+  const concentration = concentrationOf(e, spellRows, page);
+  const running = runs.filter((r) => runAlive(r, concentration?.id ?? null)).map((r) => runRow(r, inv.flatMap((it) => (oneWeapon.fits(it, r.pick) ? [{ key: it.id, label: itemOf.get(it.id)?.title || it.name.trim() || page(it.ref)?.title || 'Waffe', on: it.equipped }] : []))));
   const trackers: Tracker[] = [...[...uses.values()].map(plainTracker), ...[...slots.values()], ...(pact ? [pact] : []), ...hitDice.map((h) => plainTracker(h))];
 
   return {
@@ -1167,7 +1438,16 @@ export function sheetPlay(input: PlayInput): SheetPlay {
     ...(idleTrackers.length ? { idleTrackers } : {}),
     ...(penalties.length ? { penalties: penalties.map((x) => ({ ...x })) } : {}),
     ...(m.attackAdv ? { attackAdv: m.attackAdv.map((x) => ({ ...x })) } : {}),
-    concentration: concentrationOf(e, spellRows, page),
+    concentration,
+    ...(beast ? { form: beast } : {}),
+    ...(runs.length ? { runs } : {}),
+    ...(running.length ? { running } : {}),
+    ...(rollDice.length ? { rollDice } : {}),
+    ...(attackModes.length ? { attackModes } : {}),
+    ...(dp?.concentrationKeep ? { concentrationKeep: dp.concentrationKeep } : {}),
+    ...(dp?.fight?.reroll ? { reroll: dp.fight.reroll } : {}),
+    ...(zeroHp.length ? { zeroHp } : {}),
+    ...(restCounts.length ? { restCounts } : {}),
     stable: e[`st/${STATE.stable}`]?.v === true,
     restGains: (dp?.restGains ?? []).map((g) => ({ ...g })),
     resources,
@@ -1200,8 +1480,78 @@ function mergeAttacks(rows: AttackRow[]): void {
 }
 
 /** Wurfart mit dem Stand des Bogens (Zustände, Rüstung) – siehe rollMode in domain/sheet. */
-export const playRollMode = (play: Pick<SheetPlay, 'conditions' | 'penalties'>, roll: Omit<RollModeInput, 'active' | 'penalties'>): RollMode =>
-  rollMode({ ...roll, active: play.conditions.active, penalties: play.penalties ?? [] });
+export const playRollMode = (play: Pick<SheetPlay, 'conditions' | 'penalties' | 'rollDice'>, roll: Omit<RollModeInput, 'active' | 'penalties' | 'dice'>): RollMode =>
+  rollMode({ ...roll, active: play.conditions.active, penalties: play.penalties ?? [], dice: play.rollDice ?? [] });
+
+/** Vorteile und Nachteile aus Laufendem, die für diesen Angriff gelten; `spell` = Zauberangriff (dieser Klasse). */
+export function attackModesFor(modes: readonly AttackModeMod[], ability: AbilityKey | null, spell?: { classPage: string | null }): { marks: RollMark[]; disadvantage: string[] } {
+  const fits = modes.filter((x) => {
+    if (x.sources && !(spell?.classPage && x.sources.includes(spell.classPage))) return false;
+    return x.with === 'all' || (x.with === 'spell' ? spell !== undefined : spell === undefined && (x.with === 'weapon' || ability === 'str'));
+  });
+  return { marks: fits.filter((x) => x.way === 'advantage').map((x) => ({ source: x.source })), disadvantage: fits.filter((x) => x.way === 'disadvantage').map((x) => x.source) };
+}
+
+/** Welche Geschosse ein Gegenstand im Inventar ist – ein Zauberfokus oder magischer Gegenstand nie. */
+function itemAmmoOf(it: InventoryItem, page: (id: string | null) => RulesPage | undefined): AmmoKind | null {
+  const p = page(it.ref);
+  return itemAmmo(it.name.trim() || p?.title || '', p?.item ? { kind: p.item.kind, isAmmo: isAmmo(p.item.category ?? '', p.id) } : null);
+}
+
+/** Boni auf eine gewählte Waffe je Gegenstand; ohne (gültige) Wahl gilt die erste passende, angelegte zuerst. */
+function oneWeaponsOf(
+  mods1: readonly OneWeaponMod[],
+  inv: readonly InventoryItem[],
+  page: (id: string | null) => RulesPage | undefined,
+  items: ReadonlyMap<string, PlayItem>,
+  mods: Record<AbilityKey, number>,
+  pb: number,
+): Map<string, { attack: number; damage: number; source: string }[]> & { fits: (it: InventoryItem, pick: RunPick | undefined) => boolean } {
+  const weaponOf = (it: InventoryItem): WeaponInfo | undefined => {
+    const base = items.get(it.id)?.base ?? it.base ?? null;
+    const p = page(it.ref ?? base);
+    if (items.get(it.id)?.ammo || (p && isAmmo(p.item?.category ?? '', p.id))) return undefined;
+    return p?.item?.weapon ?? page(base)?.item?.weapon;
+  };
+  const inGroup = (it: InventoryItem, group: WeaponGroup): boolean => {
+    const w = weaponOf(it);
+    return w !== undefined && (group === 'all' || (group === 'ranged') === w.ranged);
+  };
+  const now = (n: number, by: CheckBy | undefined, min: number | undefined): number => (by ? Math.max(min ?? -99, modByAmount(by, mods, pb)) : n);
+  const out = Object.assign(new Map<string, { attack: number; damage: number; source: string }[]>(), { fits: (it: InventoryItem, pick: RunPick | undefined): boolean => pick?.what === 'weapon' && inGroup(it, pick.group) });
+  for (const x of mods1) {
+    const fit = inv.filter((it) => inGroup(it, x.group));
+    const it = fit.find((y) => y.id === x.pick) ?? fit.find((y) => y.equipped) ?? fit[0];
+    if (!it) continue;
+    const b = { attack: now(x.attack, x.attackBy, x.min), damage: now(x.damage, x.damageBy, x.min), source: x.source };
+    const list = out.get(it.id) ?? [];
+    const same = list.find((y) => y.source === b.source);
+    if (same) Object.assign(same, { attack: same.attack + b.attack, damage: same.damage + b.damage });
+    else out.set(it.id, [...list, b]);
+  }
+  return out;
+}
+
+/** Laufendes als Zeile am Bogen, mit den Möglichkeiten zur Wahl. */
+function runRow(r: RunState, weapons: readonly { key: string; label: string; on: boolean }[]): RunRow {
+  const beast = r.pick?.what === 'form' ? r.forms?.find((x) => x.id === r.entry?.pick) : undefined;
+  const row: RunRow = { run: r, title: beast ? beast.label : r.title, when: r.until ? labelOf(RUN_UNTILS, r.until) : '', me: r.entry?.me ?? true, askMe: r.spell === true && !r.self && r.entry?.other !== true, note: r.note };
+  // Die Gestalt wird beim Verwandeln gewählt (eigenes Fenster), nicht in der Zeile.
+  if (r.pick && r.pick.what !== 'form') {
+    const p = r.pick;
+    const options =
+      p.what === 'weapon'
+        ? weapons.map(({ key, label }) => ({ key, label }))
+        : p.what === 'skill'
+          ? SKILLS.map((s) => ({ key: s.key as string, label: s.name as string })).sort((a, b) => a.label.localeCompare(b.label, 'de'))
+          : p.what === 'ability'
+            ? ABILITIES.filter((a) => !p.only || p.only.includes(a.key)).map((a) => ({ key: a.key as string, label: a.label as string }))
+            : DAMAGE_TYPES.filter((d) => !p.only || p.only.includes(d.key)).map((d) => ({ key: d.key as string, label: d.label }));
+    const picked = options.some((o) => o.key === r.entry?.pick) ? r.entry!.pick! : p.what === 'weapon' ? (weapons.find((w) => w.on) ?? weapons[0])?.key ?? '' : '';
+    row.pick = { label: labelOf(RUN_PICKS, p.what), value: picked, options };
+  }
+  return row;
+}
 
 function tracker(path: string, label: string, max: number, usedRaw: number, rest: RestKind | null, shortRegain?: number, regain?: string): Tracker {
   const t: Tracker = { path, label, max: Math.max(0, max), used: max > 0 ? Math.min(usedRaw, max) : usedRaw, rest };
@@ -1263,11 +1613,30 @@ function abilityMods(m: SheetModel): Record<AbilityKey, number> {
  * des Bogens („Rettungswurf-SG“ „14 (Wei-RW)“, kurz „SG 14 Wei“). Rein.
  */
 export function featureValue(v: FeatureValueSpec, mods: Record<AbilityKey, number>, pb: number): FeatureValue {
-  if (v.kind === 'column') return { label: v.label, text: v.text, short: `${v.label} ${v.text}` };
+  if (v.kind === 'column') {
+    // Reine Würfel lassen sich antippen und würfeln.
+    const dice = /^\d*W\d+$/i.test(v.text.trim()) ? { roll: { expr: v.text.trim(), type: '' } } : {};
+    return { label: v.label, text: v.text, short: `${v.label} ${v.text}`, ...dice };
+  }
+  if (v.kind === 'damage') {
+    const m = /^(\d+)W(\d+)$/.exec(v.dice);
+    const dice = m && v.times ? `${Number(m[1]) * Math.max(1, mods[v.times])}W${m[2]}` : v.dice;
+    const expr = withMod(dice, v.bonus ? mods[v.bonus] : 0);
+    const types = v.types.map((t) => labelOf(DAMAGE_TYPES, t));
+    const type = types.join(' oder ');
+    const save = v.save && v.dc ? `SG ${8 + mods[v.dc] + pb} ${abilityShort(v.save)}${v.half ? ', Erfolg halb' : ''}` : '';
+    return { label: v.label, text: [`${expr} ${type}`.trim(), save].filter(Boolean).join(' · '), short: `${expr} ${type}`.trim(), roll: { expr, type }, damage: { types, save } };
+  }
   const dc = 8 + mods[v.ability] + pb;
   const save = v.save ? abilityShort(v.save) : '';
   return { label: v.label, text: `${dc}${save ? ` (${save}-RW)` : ''}`, short: `SG ${dc}${save ? ` ${save}` : ''}` };
 }
+
+/** Die SG des Merkmals mit dem Rettungswurf einer einzelnen Möglichkeit (Fällen Ges, Gift Kon); andere Werte bleiben. */
+const savedBy = (v: FeatureValue, save: AbilityKey): FeatureValue => {
+  const n = /^SG (\d+)/.exec(v.short)?.[1];
+  return n === undefined ? v : { label: v.label, text: `${n} (${abilityShort(save)}-RW)`, short: `SG ${n} ${abilityShort(save)}` };
+};
 
 export function activationOf(castingTime: string): Activation {
   const t = castingTime.trim().toLowerCase();
@@ -1363,7 +1732,7 @@ export function weaponAttack(
   it: InventoryItem,
   p: RulesPage,
   w: WeaponInfo,
-  c: { mods: Record<AbilityKey, number>; pb: number; profs: ReadonlySet<string> | null; masteries: ReadonlySet<string>; bonuses?: readonly WeaponBonus[]; /** Bonus dieser Waffe selbst (Waffe +1 …). */ magic?: { attack: number; damage: number }; /** Andere Attribute und Würfel, zusätzlicher Schaden, Mindestwurf beim Schaden. */ styles?: readonly AttackStyle[]; extras?: readonly ResolvedExtra[]; floor?: { min: number; source: string } },
+  c: { mods: Record<AbilityKey, number>; pb: number; profs: ReadonlySet<string> | null; masteries: ReadonlySet<string>; bonuses?: readonly WeaponBonus[]; /** Bonus dieser Waffe selbst (Waffe +1 …). */ magic?: { attack: number; damage: number }; /** Boni einer laufenden Wirkung auf diese Waffe (Heilige Waffe). */ one?: readonly { attack: number; damage: number; source: string }[]; /** Andere Attribute und Würfel, zusätzlicher Schaden, Mindestwurf beim Schaden. */ styles?: readonly AttackStyle[]; extras?: readonly ResolvedExtra[]; floor?: { min: number; source: string }; /** Zweiter Angriff mit leichter Waffe: der Modifikator zählt beim Schaden nur mit 'mod' (ein negativer immer). */ offhand?: 'mod' | 'plain' },
 ): AttackRow {
   const tr = weaponTraits(w.properties);
   const ranged = w.ranged;
@@ -1371,14 +1740,15 @@ export function weaponAttack(
   const base: AbilityKey[] = tr.finesse ? (ranged ? ['dex', 'str'] : ['str', 'dex']) : [ranged ? 'dex' : 'str'];
   const ability = bestAbility([...base, ...styles.flatMap((s) => s.abilities)], c.mods);
   const mod = c.mods[ability];
-  const proficient = c.profs === null || c.profs.has(w.category) || c.profs.has(p.id);
+  const proficient = c.profs === null || c.profs.has(w.category) || c.profs.has(p.id) || styles.some((s) => s.conjured);
   const printed = splitDamage(w.damage);
   const bigger = (d: string): string => styles.reduce((best, s) => (s.dice && diceMean(s.dice) > diceMean(best) ? s.dice : best), d);
   const dice = printed.dice === '' ? '' : bigger(printed.dice);
-  const extra = extraFor(c.extras ?? [], { kind: ranged ? 'ranged' : 'melee', ability, page: p.id, item: it.id });
+  const extra = extraFor(c.extras ?? [], { kind: ranged ? 'ranged' : 'melee', ability, page: p.id, item: it.id, heavy: tr.heavy });
   const type = [printed.type, ...extra.types].filter(Boolean).join(' + ');
   /** Würfel der Waffe, dann die festen Zusatzwürfel, dann alle Boni. */
-  const damageOf = (d: string): string => withMod([d, ...extra.dice].join('+'), mod + bonus.damage + extra.flat);
+  const own = c.offhand === 'plain' ? Math.min(0, mod) : mod;
+  const damageOf = (d: string, plus = 0): string => withMod([d, ...extra.dice].join('+'), own + bonus.damage + extra.flat + plus);
   const hints: string[] = [];
   if (!proficient) hints.push('nicht geübt');
   if (!it.equipped) hints.push('nicht angelegt');
@@ -1387,7 +1757,9 @@ export function weaponAttack(
   const plus = (n: number): string => signed(n);
   const magicHint =
     magic.attack === magic.damage ? (magic.attack === 0 ? [] : [`magisch ${plus(magic.attack)}`]) : [...(magic.attack ? [`magisch ${plus(magic.attack)} Angriff`] : []), ...(magic.damage ? [`magisch ${plus(magic.damage)} Schaden`] : [])];
-  const bonus = { attack: others.attack + magic.attack, damage: others.damage + magic.damage, hints: [...others.hints, ...magicHint] };
+  const one = c.one ?? [];
+  const oneHints = one.map((x) => `${x.source}: ${[x.attack ? `${plus(x.attack)} Angriff` : '', x.damage ? `${plus(x.damage)} Schaden` : ''].filter(Boolean).join(', ')}`);
+  const bonus = { attack: others.attack + magic.attack + one.reduce((n, x) => n + x.attack, 0), damage: others.damage + magic.damage + one.reduce((n, x) => n + x.damage, 0), hints: [...others.hints, ...magicHint, ...oneHints] };
   // Zweihändig gilt derselbe Schadensbonus wie einhändig (magische Waffe, Kampfstil …).
   const big = tr.versatile ? bigger(tr.versatile) : null;
   const floored = c.floor && !ranged ? ` (${c.floor.source}: Würfel zählen mindestens ${c.floor.min})` : '';
@@ -1398,6 +1770,11 @@ export function weaponAttack(
   const range = ranged ? (tr.range ? fmt(tr.range) : '') : tr.thrown && tr.range ? `${melee} · Wurf ${fmt(tr.range)}` : melee;
   const mastery = c.masteries.has(p.id) && w.mastery ? w.mastery : null;
   hints.push(...bonus.hints, ...extra.hints);
+  // Weitere Würfe im Fenster: zweihändig geführt, mit einem Bonus unter einer Bedingung (Kampf mit schweren Waffen).
+  const min = c.floor && !ranged ? { dieMin: c.floor.min } : {};
+  const more: NonNullable<AttackRow['more']> = [];
+  if (big && (big !== dice || floored) && !c.offhand) more.push({ label: 'zweihändig', damage: damageOf(big), ...min });
+  if (dice) for (const x of extra.sometimes) more.push({ label: `mit ${x.label}`, damage: damageOf(dice, x.flat), ...(tr.twoHanded ? min : {}) });
   return {
     itemId: it.id,
     page: p.id,
@@ -1416,6 +1793,7 @@ export function weaponAttack(
     hints,
     ability,
     ...(c.floor && !ranged && tr.twoHanded ? { dieMin: c.floor.min } : {}),
+    ...(more.length ? { more } : {}),
   };
 }
 
@@ -1435,16 +1813,19 @@ function diceMean(dice: string): number {
 }
 
 /** Was an zusätzlichem Schaden zu einem Angriff gehört: feste Würfel und Beträge, Bedingtes als Hinweis. */
-function extraFor(extras: readonly ResolvedExtra[], at: { kind: 'melee' | 'ranged' | 'unarmed'; ability: AbilityKey; page: string | null; item: string | null }): { dice: string[]; types: string[]; flat: number; hints: string[] } {
-  const out: { dice: string[]; types: string[]; flat: number; hints: string[] } = { dice: [], types: [], flat: 0, hints: [] };
+function extraFor(extras: readonly ResolvedExtra[], at: { kind: 'melee' | 'ranged' | 'unarmed'; ability: AbilityKey; page: string | null; item: string | null; heavy: boolean }): { dice: string[]; types: string[]; flat: number; hints: string[]; /** Feste Beträge unter einer Bedingung. */ sometimes: { label: string; flat: number }[] } {
+  const out: ReturnType<typeof extraFor> = { dice: [], types: [], flat: 0, hints: [], sometimes: [] };
   for (const x of extras) {
     const fits =
-      x.on === 'item' ? x.item === at.item : x.on === 'strength' ? at.ability === 'str' : x.on === 'meleeUnarmed' ? at.kind !== 'ranged' : x.on === 'weapon' ? at.kind !== 'unarmed' : x.on === at.kind;
+      x.on === 'item' ? x.item === at.item : x.on === 'strength' ? at.ability === 'str' : x.on === 'meleeUnarmed' ? at.kind !== 'ranged' : x.on === 'weapon' ? at.kind !== 'unarmed' : x.on === 'heavy' ? at.heavy : x.on === at.kind;
     if (!fits || (x.weapons && !(at.page && x.weapons.includes(at.page)))) continue;
     const amount = x.dice ? withMod(x.dice, x.flat) : signed(x.flat);
     if (x.note) {
       // Würfel unter einer Bedingung haben ihre eigene Zeile.
-      if (!x.dice && x.flat !== 0) out.hints.push(`${amount} Schaden ${x.note}`);
+      if (!x.dice && x.flat !== 0) {
+        out.hints.push(`${amount} Schaden ${x.note}`);
+        out.sometimes.push({ label: x.label, flat: x.flat });
+      }
       continue;
     }
     if (!x.dice && x.flat === 0) continue;
@@ -1489,6 +1870,13 @@ export function boostView(view: SpellEffectView, boosts: readonly SpellBonus[], 
   }
   if (boosts.some((b) => b.to === 'heal' && b.max)) dice = maxDice(dice);
   const out: SpellEffectView = { ...view, dice, more };
+  out.text = effectLine(out);
+  return out;
+}
+
+/** Dieselbe Wirkung mit dem höchsten Ergebnis jedes Würfels („2W4+4“ → „12“). */
+export function maxView(view: SpellEffectView): SpellEffectView {
+  const out = { ...view, dice: maxDice(view.dice) };
   out.text = effectLine(out);
   return out;
 }
@@ -1540,7 +1928,7 @@ export function spellEffectView(eff: SpellEffect, spellLevel: number, charLevel:
   const over = (from: number | undefined): number => (spellLevel > 0 ? Math.max(0, Math.min(9, castLevel) - Math.max(spellLevel, from ?? spellLevel)) : 0);
   const partOf = (x: { dice: string; slotStep?: number; slotFrom?: number; addMod?: boolean }): string => {
     const d = growDice(x.dice, over(x.slotFrom) * (x.slotStep ?? 0));
-    return x.addMod ? withMod(d, mod) : d;
+    return x.addMod ? addFlat(d, mod) : d;
   };
   const typeOf = (d: DamageType | undefined): string => (d ? labelOf(DAMAGE_TYPES, d) : '');
   const base = spellLevel === 0 ? (eff.tiers ? eff.tiers[tier] ?? '' : growDice(eff.dice, tier * (eff.cantripStep ?? 0))) : addFlat(eff.dice, over(undefined) * (eff.slotBonus ?? 0));
@@ -1599,7 +1987,7 @@ function inventoryModel(inv: readonly InventoryItem[], page: (id: string | null)
     if (c) kids.set(c, [...(kids.get(c) ?? []), it]);
   }
   // Eigenes Gewicht, sonst das der Seite, sonst das des Grundgegenstands (Rüstung +1 wiegt wie ihre Grundrüstung).
-  const each = (it: InventoryItem): number | null => it.weight ?? page(it.ref)?.item?.weight ?? page(items.get(it.id)?.base ?? it.base ?? null)?.item?.weight ?? null;
+  const each = (it: InventoryItem): number | null => it.weight ?? page(it.ref)?.item?.weight ?? page(items.get(it.id)?.base ?? it.base ?? null)?.item?.weight ?? (itemAmmoOf(it, page) ? ammoInfo(it.name)?.weight : undefined) ?? null;
   const fixed = (it: InventoryItem): boolean => page(it.ref)?.item?.fixedWeight === true;
   const total = (it: InventoryItem, depth = 0): number => {
     const own = (each(it) ?? 0) * Math.max(0, it.qty);
@@ -1621,7 +2009,7 @@ function inventoryModel(inv: readonly InventoryItem[], page: (id: string | null)
       kindLabel: info ? ITEM_KIND_LABELS[info.kind === 'armor' && info.armor?.type === 'shield' ? 'shield' : info.kind] : ownKind ? ITEM_KIND_LABELS[ownKind] : '',
       weight: each(it),
       totalWeight: round2(total(it)),
-      cost: it.cost.trim() || info?.cost || '',
+      cost: it.cost.trim() || (info?.weight == null && itemAmmoOf(it, page) ? ammoInfo(it.name)?.cost : undefined) || info?.cost || '',
       needsAttunement: info?.attunement === true,
       container: container.get(it.id) ?? null,
       isContainer: kids.has(it.id) || fixed(it) || (it.box ?? (CONTAINER_WORDS.test(it.name) || CONTAINER_WORDS.test(p?.title ?? ''))),
@@ -1642,6 +2030,10 @@ function inventoryModel(inv: readonly InventoryItem[], page: (id: string | null)
   hints.push(...own);
   return { rows, carried, capacity, attuned, attuneMax, hints: own };
 }
+
+/** Zeilen eines Inventars ohne Figur (Gruppe): Namen, Gewichte und Behälter wie auf dem Bogen, ohne Wirkung und Traglast. */
+export const plainInventoryRows = (inv: readonly InventoryItem[], rules: Pick<RulesLookup, 'page'> | null): InventoryRow[] =>
+  inventoryModel(inv, (id) => (id ? rules?.page(id) : undefined), sheetModel(null, {}), []).rows;
 
 const ITEM_KIND_LABELS: Record<'weapon' | 'armor' | 'shield' | 'tool' | 'gear' | 'magic', string> = {
   weapon: 'Waffe',
@@ -1664,15 +2056,12 @@ const OWN_CONC = /^own:(.+)$/;
 const NO_SLOT_LABEL = /^ohne zauberplatz/i;
 
 /** Hält eine Wirkungsdauer länger als eine Stunde („bis zu 8 Stunden“, „1 Tag“)? Unbekanntes zählt als länger. */
-function outlastsHour(duration: string): boolean {
-  if (/\b(?:runden?|minuten?|rounds?|minutes?)\b/i.test(duration)) return false;
-  const h = /(\d+)\s*(?:stunden?|hours?)/i.exec(duration);
-  return h ? Number(h[1]) > 1 : true;
-}
+const outlastsHour = (minutes: number | null): boolean => (minutes ?? Infinity) > 60;
 
 function concentrationOf(e: CharEntries, rows: readonly SpellRow[], page: (id: string | null) => RulesPage | undefined): ConcentrationState | null {
   const id = e[CONC_PATH]?.v;
   if (typeof id !== 'string' || id === '') return null;
+  const checks = openChecks(e);
   const ownId = OWN_CONC.exec(id)?.[1] ?? null;
   if (ownId !== null) {
     const part = (k: string): string => {
@@ -1680,12 +2069,12 @@ function concentrationOf(e: CharEntries, rows: readonly SpellRow[], page: (id: s
       return typeof v === 'string' ? v : '';
     };
     const duration = part('dur');
-    return { id, title: part('name') || 'Eigener Zauber', page: null, ownId, duration, long: outlastsHour(duration) };
+    return { id, title: part('name') || 'Eigener Zauber', page: null, ownId, duration, long: outlastsHour(durationMinutes(duration)), checks };
   }
   const row = rows.find((r) => r.page === id);
   const p = page(id);
   const duration = row?.duration ?? p?.spell?.duration ?? '';
-  return { id, title: row?.title ?? p?.title ?? 'Zauber', page: id, ownId: null, duration, long: outlastsHour(duration) };
+  return { id, title: row?.title ?? p?.title ?? 'Zauber', page: id, ownId: null, duration, long: outlastsHour(p?.spell ? spellMinutes(p, concentrationGrade(e)) : durationMinutes(duration)), checks };
 }
 
 /** Braucht dieser Zauber auf diesem Grad Konzentration? */
@@ -1693,9 +2082,13 @@ export function spellConcentrates(r: Pick<SpellRow, 'concentration' | 'concentra
   return r.concentration && (r.concentrationTo === undefined || level <= r.concentrationTo);
 }
 
-/** Sich auf einen Zauber konzentrieren (ersetzt eine frühere Konzentration). */
-export function concentrateChanges(spell: { page: string; ownId: string | null }): CharChanges {
-  return { [CONC_PATH]: spell.ownId !== null ? `own:${spell.ownId}` : spell.page };
+/**
+ * Sich auf einen Zauber konzentrieren (ersetzt eine frühere Konzentration). Der Grad wird nur über dem des Zaubers
+ * gemerkt (Dauer bei höherem Grad); was von der früheren übrig ist, räumt settleRuns beim Speichern weg.
+ */
+export function concentrateChanges(spell: { page: string; ownId: string | null }, grade?: number): CharChanges {
+  const id = spell.ownId !== null ? `own:${spell.ownId}` : spell.page;
+  return { [CONC_PATH]: id, ...(grade !== undefined && spell.ownId === null ? { [RUN.concGrade]: { p: id, g: grade } } : {}) };
 }
 
 /** Konzentration beenden (jederzeit, ohne Aktion). */
@@ -1708,21 +2101,65 @@ export function concentrationDc(damage: number): number {
   return Math.min(30, Math.max(10, Math.floor(damage / 2)));
 }
 
-/** Zustände, in denen die Figur kampfunfähig ist (SRD 5.2.1). */
-const INCAPACITATING: readonly ConditionKey[] = ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious'];
-
 /**
  * Änderungen, die die Konzentration beenden, um ihr Ende ergänzen: 0 TP oder ein Zustand, der kampfunfähig macht. Für die
  * eine Stelle, an der der Bogen speichert – alles Übrige bleibt unverändert.
  */
 export function withConcentrationEnd(changes: CharChanges, play: Pick<SheetPlay, 'concentration'>, hp: HpState | null): CharChanges {
   if (!play.concentration || CONC_PATH in changes) return changes;
+  return goesDown(changes, hp) ? { ...changes, ...endConcentrationChanges() } : changes;
+}
+
+/**
+ * Was bei 0 TP noch einen Rettungswurf frei hat (Unbändiger Kampfrausch), endet nicht mit den TP: der Kampfrausch läuft,
+ * bis der Knopf benutzt wird, der erste Todesrettungswurf fällt oder ein Zustand kampfunfähig macht. Drei Fehlschläge
+ * (sofort tot) lassen nichts offen.
+ */
+function runsThatEnd(changes: CharChanges, play: Pick<SheetPlay, 'runs' | 'zeroHp'>, hp: HpState | null): readonly RunState[] {
+  const runs = play.runs ?? [];
+  const waiting = new Set((play.zeroHp ?? []).flatMap((z) => (z.run ? [z.run.path] : [])));
+  if (!waiting.size || !hp || INCAPACITATING.some((k) => changes[`st/cond-${k}`] === true) || changes[P.state(STATE.deathFail)] !== undefined) return runs;
+  return runs.filter((r) => !waiting.has(r.path));
+}
+
+/** Lag die Figur schon bei 0 TP und nutzte die Rettung nicht (Todesrettungswurf, Heilung durch andere), endet, was darauf wartete. */
+function gaveUpChanges(changes: CharChanges, play: Pick<SheetPlay, 'zeroHp'>, hp: HpState | null): CharChanges {
+  if (!hp?.set || hp.cur > 0) return {};
+  const next = changes[P.value(hp.field.id)];
+  const cur = typeof next === 'object' && next !== null && !Array.isArray(next) ? next['cur'] : undefined;
+  const saved = [STATE.deathOk, STATE.deathFail, STATE.stable].some((k) => (changes[P.state(k)] ?? null) !== null);
+  if (!saved && !(typeof cur === 'number' && cur > 0)) return {};
+  return Object.fromEntries((play.zeroHp ?? []).flatMap((z) => (z.run && !(z.uses.path in changes) ? [[z.run.path, null]] : [])));
+}
+
+/** Kann die Figur gerade stehen bleiben, statt zu Boden zu gehen? Nur bei 0 TP und solange kein Todesrettungswurf fiel. */
+export const zeroHpNow = (play: Pick<SheetPlay, 'zeroHp'>, hp: HpState | null, death: DeathState): ZeroHpRow[] =>
+  hp?.set && hp.cur <= 0 && death.ok === 0 && death.fail === 0 && !death.stable ? play.zeroHp ?? [] : [];
+
+/** Stehen bleiben: der Einsatz zählt; ohne Rettungswurf oder bei Erfolg stehen die TP auf `hp`, sonst endet, was daran hing. */
+export function zeroHpChanges(row: ZeroHpRow, hp: HpState, death: DeathState, held = true): CharChanges {
+  return {
+    ...trackerChanges(row.uses, row.uses.used + 1),
+    ...(held ? healChanges(hp, Math.max(1, row.hp - hp.cur), death) : row.run ? { [row.run.path]: null } : {}),
+  };
+}
+
+/** Knopf dazu: „Kon-Rettung SG 10 → 22 TP“, „Durchhaltevermögen: 1 TP“. */
+export const zeroHpText = (row: ZeroHpRow): string => (row.save ? `${abilityShort(row.save.ability)}-Rettung SG ${row.save.dc} → ${row.hp} TP` : `${row.title}: ${row.hp} TP`);
+
+/** Bringt diese Änderung die Figur auf 0 TP oder macht sie kampfunfähig? */
+export function goesDown(changes: CharChanges, hp: HpState | null): boolean {
   const next = hp ? changes[P.value(hp.field.id)] : undefined;
   const cur = typeof next === 'object' && next !== null && !Array.isArray(next) ? next['cur'] : undefined;
-  const down = typeof cur === 'number' && cur <= 0;
-  const out = INCAPACITATING.some((k) => changes[PLAY.condition(k)] === true);
-  return down || out ? { ...changes, ...endConcentrationChanges() } : changes;
+  return (typeof cur === 'number' && cur <= 0) || INCAPACITATING.some((k) => changes[`st/cond-${k}`] === true);
 }
+
+/**
+ * Die eine Stelle vor dem Speichern am Bogen: was mit einer Änderung endet, kommt dazu – die Konzentration (0 TP,
+ * kampfunfähig) und alles, was an ihr oder an der Handlungsfähigkeit hängt (domain/running: settleRuns).
+ */
+export const settledChanges = (changes: CharChanges, e: CharEntries, play: Pick<SheetPlay, 'concentration' | 'runs' | 'zeroHp'>, hp: HpState | null): CharChanges =>
+  settleRuns(withConcentrationEnd({ ...changes, ...gaveUpChanges(changes, play, hp) }, play, hp), e, runsThatEnd(changes, play, hp), goesDown(changes, hp));
 
 /**
  * „Rückgängig“ (Wirken, verlorene Konzentration): stellt es eine Konzentration wieder her, obwohl die Figur inzwischen bei
@@ -1731,7 +2168,7 @@ export function withConcentrationEnd(changes: CharChanges, play: Pick<SheetPlay,
 export function undoWithoutConcentration(undo: CharChanges, now: { hp: HpState | null; conditions: Pick<SheetPlay['conditions'], 'active'> }): CharChanges {
   if ((undo[CONC_PATH] ?? null) === null) return undo;
   const down = now.hp !== null && now.hp.set && now.hp.cur <= 0;
-  if (!down && !INCAPACITATING.some((k) => now.conditions.active.includes(k))) return undo;
+  if (!down && !INCAPACITATING.some((k) => (now.conditions.active as readonly string[]).includes(k))) return undo;
   return { ...undo, ...endConcentrationChanges() };
 }
 
@@ -1788,6 +2225,11 @@ export function restInspiration(play: Pick<SheetPlay, 'restGains'>, rest: RestKi
   return [...new Set((play.restGains ?? []).filter((g) => g.what === 'inspiration' && (g.rest === 'short' || rest === 'long')).map((g) => g.source))];
 }
 
+/** Quellen, die nach dieser Rast eine Stufe Erschöpfung nehmen (Unermüdlichkeit); die Lange Rast nimmt sie ohnehin. */
+export function restExhaustion(play: Pick<SheetPlay, 'restGains'>, rest: RestKind): string[] {
+  return [...new Set((play.restGains ?? []).filter((g) => g.what === 'exhaustion' && g.rest === rest).map((g) => g.source))];
+}
+
 /**
  * Heilung aus einer Kurzen Rast (SRD 5.2.1 „Kurze Rast“: je verbrauchtem Trefferpunktewürfel Wurf + Kon-Mod, je Würfel
  * mindestens 1).
@@ -1814,6 +2256,8 @@ export function shortRestChanges(input: ShortRestInput): CharChanges {
     Object.assign(out, trackerChanges({ path: PLAY.hitDice(s.classPage) }, (hd?.used ?? 0) + take.length));
   }
   if (hp && rolls.length) Object.assign(out, healChanges(hp, shortRestHeal(rolls, conMod), death));
+  if (restExhaustion(play, 'short').length && play.conditions.exhaustion > 0) Object.assign(out, exhaustionChanges(play.conditions.exhaustion - 1));
+  for (const path of play.restCounts ?? []) out[path] = null;
   for (const t of play.trackers) {
     if (t.used <= 0 || t.path.startsWith('hd/')) continue;
     if (t.rest === 'short') Object.assign(out, trackerChanges(t, t.used - regainOf(t, input.regained)));
@@ -1821,6 +2265,7 @@ export function shortRestChanges(input: ShortRestInput): CharChanges {
   }
   // Die Kurze Rast dauert eine Stunde: was höchstens so lange hält, ist danach vorbei.
   if (play.concentration && !play.concentration.long) Object.assign(out, endConcentrationChanges());
+  for (const r of restRunEnds(play.runs ?? [], 'short')) out[r.path] = null;
   return out;
 }
 
@@ -1843,6 +2288,8 @@ export function longRestChanges(input: { hp: HpState | null; play: SheetPlay; en
     out[`st/${STATE.hpMaxMod}`] = null;
   } else if (hp && hp.set && hp.cur < hp.max) Object.assign(out, hpSetChanges(hp, { cur: hp.max }));
   for (const k of [STATE.tempHp, STATE.deathOk, STATE.deathFail, STATE.stable, STATE.concentration]) if (live(`st/${k}`)) out[`st/${k}`] = null;
+  for (const path of [RUN.concGrade, RUN.concChecks]) if (live(path)) out[path] = null;
+  for (const r of restRunEnds(input.play.runs ?? [], 'long')) out[r.path] = null;
   const special = new Map([...input.play.trackers, ...(input.play.idleTrackers ?? [])].filter((t) => t.rest === null || t.regain).map((t) => [t.path, t]));
   for (const path of Object.keys(e)) {
     if (!/^(use|slot|hd)\//.test(path) || !live(path)) continue;
@@ -2053,7 +2500,7 @@ export function rollDice(expr: DiceExpr, rand: () => number, dieMin = 1): RollRe
 }
 
 /** Zwei W20 (Würfel `i`), der höhere bzw. niedrigere zählt („W20+5 (Vorteil): 7 | 14 → 14 + 5 = 19“); er steht vorn in `rolls`. */
-function rollTwo(expr: DiceExpr, i: number, way: 'advantage' | 'disadvantage', rand: () => number): RollResult {
+function rollTwo(expr: DiceExpr, i: number, way: 'advantage' | 'disadvantage', rand: () => number): RollResult & { other: number } {
   const a = 1 + Math.floor(rand() * 20);
   const b = 1 + Math.floor(rand() * 20);
   const keep = way === 'advantage' ? Math.max(a, b) : Math.min(a, b);
@@ -2063,12 +2510,16 @@ function rollTwo(expr: DiceExpr, i: number, way: 'advantage' | 'disadvantage', r
   const bonus = expr.bonus === 0 ? '' : expr.bonus > 0 ? `+${expr.bonus}` : `−${-expr.bonus}`;
   const others = rest.rolls.length ? ` + ${rest.rolls.join(' + ')}` : '';
   const calc = expr.bonus === 0 && !others ? `${total}` : `${keep}${others}${expr.bonus === 0 ? '' : ` ${expr.bonus > 0 ? '+' : '−'} ${Math.abs(expr.bonus)}`} = ${total}`;
-  return { rolls: [keep, ...rest.rolls], total, text: `${name}${bonus} (${way === 'advantage' ? 'Vorteil' : 'Nachteil'}): ${a} | ${b} → ${calc}` };
+  return { rolls: [keep, ...rest.rolls], total, text: `${name}${bonus} (${way === 'advantage' ? 'Vorteil' : 'Nachteil'}): ${a} | ${b} → ${calc}`, other: keep === a ? b : a };
 }
 
 export interface D20Roll extends RollResult {
   /** Der W20, der zählt (ohne Boni); null = kein W20 im Wurf oder automatisch gescheitert. */
   d20: number | null;
+  /** Schon neu geworfen (Halblingsglück gilt je Wurf einmal). */
+  again?: true;
+  /** Vorteil bzw. Nachteil: der andere W20. */
+  other?: number;
   way: RollWay;
   /** Angriff: kritischer Treffer (W20 ab `critFrom`). */
   crit: boolean;
@@ -2080,7 +2531,20 @@ export interface D20Roll extends RollResult {
  * Einen W20 werfen, wie rollMode es sagt: Vorteil der höhere, Nachteil der niedrigere von zweien, 'fail' ohne Wurf.
  * `crit`/`miss` lesen den nackten W20 und gelten nur für Angriffe (`critFrom`, Vorgabe 20). Rein.
  */
-export function rollD20(expr: DiceExpr, way: RollWay, rand: () => number, critFrom = 20): D20Roll {
+export function rollD20(expr: DiceExpr, way: RollWay, rand: () => number, critFrom = 20, dice: RollMode['dice'] = []): D20Roll {
+  const plain = rollPlainD20(expr, way, rand, critFrom);
+  if (way === 'fail' || plain.d20 === null || !dice.length) return plain;
+  // Zusatzwürfel (Segnen +1W4) kommen nach dem W20 dazu und stehen im Text hinter seinem Ergebnis.
+  return dice.reduce<D20Roll>((out, x) => {
+    const d = parseDice(x.dice);
+    if (!d) return out;
+    const n = rollDice(d, rand).total * (x.minus ? -1 : 1);
+    const total = out.total + n;
+    return { ...out, total, text: `${out.text} · ${x.minus ? '−' : '+'}${Math.abs(n)} (${x.dice}) = ${total}` };
+  }, plain);
+}
+
+function rollPlainD20(expr: DiceExpr, way: RollWay, rand: () => number, critFrom: number): D20Roll {
   if (way === 'fail') return { rolls: [], total: 0, text: 'scheitert automatisch', d20: null, way, crit: false, miss: false };
   const i = expr.dice.findIndex((d) => d.sides === 20 && d.count >= 1);
   if (i < 0) return { ...rollDice(expr, rand), d20: null, way: 'normal', crit: false, miss: false };
@@ -2092,6 +2556,22 @@ export function rollD20(expr: DiceExpr, way: RollWay, rand: () => number, critFr
   const r = rollTwo(expr, i, way, rand);
   const d20 = r.rolls[0]!;
   return { ...r, d20, way, crit: d20 >= critFrom, miss: d20 === 1 };
+}
+
+/**
+ * Die natürliche 1 noch einmal werfen (Halblingsglück): nur der Würfel, der zählt; das neue Ergebnis gilt. Bei Nachteil
+ * bleibt der andere Würfel liegen und kann nun der niedrigere sein. Boni und Zusatzwürfel bleiben, wie sie fielen.
+ */
+export function rerollD20(old: D20Roll, rand: () => number, critFrom = 20): D20Roll {
+  if (old.d20 === null) return old;
+  const fresh = 1 + Math.floor(rand() * 20);
+  const other = old.other ?? null;
+  const d20 = old.way === 'disadvantage' && other !== null ? Math.min(fresh, other) : old.way === 'advantage' && other !== null ? Math.max(fresh, other) : fresh;
+  const total = old.total - old.d20 + d20;
+  const bonus = total - d20;
+  const kept = d20 === fresh ? '' : ` | ${other} → ${d20}`;
+  const calc = bonus === 0 ? '' : ` ${bonus > 0 ? '+' : '−'} ${Math.abs(bonus)} = ${total}`;
+  return { ...old, rolls: [d20, ...old.rolls.slice(1)], d20, total, text: `W20 neu: ${fresh}${kept}${calc}`, crit: d20 >= critFrom, miss: d20 === 1, again: true };
 }
 
 /** Schaden eines kritischen Treffers (SRD 5.2.1): alle Würfel doppelt, Boni einfach – „1W8+3“ → „2W8+3“, „2W6+1W4+2“ → „4W6+2W4+2“. */
@@ -2125,12 +2605,19 @@ export function gainModel(g: GainResolved, mods: Record<AbilityKey, number>, pb:
   if (g.hitDie) return { mode: 'hitDie', bonus, min: g.min };
   const formula = g.dice ? withMod(g.dice, bonus) : String(Math.max(g.min, bonus));
   if (g.temp) return { mode: 'temp', dice: g.dice, bonus, formula, cost: g.cost, min: g.min };
-  return { mode: 'roll', dice: g.dice, bonus, formula, cost: g.cost, ...(g.min ? { min: g.min } : {}), ...(g.half ? { half: true as const } : {}) };
+  return { mode: 'roll', dice: g.dice, bonus, formula, cost: g.cost, ...(g.min ? { min: g.min } : {}), ...(g.half ? { half: true as const } : {}), ...(g.others ? { others: true as const } : {}) };
+}
+
+/** Dieselbe Heilung mit dem höchsten Ergebnis jedes Würfels (Höchste Heilung): eine feste Menge. */
+export function maxedHeal(heal: HealModel, source: string): HealModel {
+  if (heal.mode !== 'roll' || heal.dice === '') return heal;
+  const formula = maxDice(heal.formula);
+  return { ...heal, dice: '', bonus: Number(formula), formula, maxed: source };
 }
 
 /** Beschriftung des Knopfes am Bogen. */
 export function healButtonLabel(heal: HealModel): string {
-  return heal.mode === 'temp' ? 'Temporäre TP …' : heal.mode === 'hitDie' ? 'Trefferwürfel …' : 'Heilen …';
+  return heal.mode === 'roll' && heal.others ? 'Einsetzen …' : heal.mode === 'temp' ? 'Temporäre TP …' : heal.mode === 'hitDie' ? 'Trefferwürfel …' : 'Heilen …';
 }
 
 /** Feste Menge ohne Würfel (nur Summanden); null = es wird gewürfelt bzw. die Menge frei gewählt. */

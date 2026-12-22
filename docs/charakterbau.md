@@ -621,7 +621,8 @@ geht überall; nichts ist Pflicht.
   Dunkelsicht, Attribute/Talent/Fertigkeiten/Werkzeug/Ausrüstung der Hintergründe, Kategorie/Voraussetzung/wiederholbar
   der Talente) und die Angaben in `regelbausteine-daten.mjs`: Kampfstil (Seiten der Kategorie fighting-style; Paladin
   und Waldläufer mit der Alternative Gesegneter/Druidischer Krieger), Waffenmeisterschaft (Spalte oder gedruckte Anzahl),
-  Expertise, Attributswerterhöhung (Talent allgemein; das Talent selbst: zwei Attribute, höchstens 2 auf eines),
+  Expertise, Attributswerterhöhung (jedes Talent, dessen Voraussetzung erfüllt ist: Die Wahl steht nach Art gebündelt,
+  `ChoiceOptionView.group`; Kampfstile nur mit dem Merkmal Kampfstil; das Talent selbst: zwei Attribute, höchstens 2 auf eines),
   Zaubertricks und vorbereitete Zauber (Spalten), Göttliche/Urtümliche Ordnung, Druidisch, Diebessprache, Ungerüstete
   Verteidigung, Anrufungen und Metamagie (Optionen aus den Überschriften), Zirkel des Landes, Abstammungen der Elfen,
   Gnome, Tieflinge und Drachenblütigen, Riesische Abstammung, Scharfe Sinne, Geschickt, Vielseitig, Zwergische
@@ -707,7 +708,11 @@ Was der Bogen dort zeigt und kann:
     Zauberfenster (Grad, Schule, Wirken mit Gradwahl, Zeit, Reichweite, Komponenten, Dauer, Text, höhere Grade).
   - **Inventar:** „Mein Inventar“ (und Gruppeninventar), getragenes Gewicht/Belastung, Münzen (5 Arten), Suche, Filter
     Alle/Ausrüstung/Rucksack/Einstimmung/Sonstiges; Tabelle Aktiv (angelegt) · Name+Art · Gewicht · Menge · Kosten ·
-    Hinweise; Behälter mit eigener Liste; Einstimmung (höchstens 3).
+    Hinweise; Behälter mit eigener Liste; Einstimmung (höchstens 3). Neues meldet sich („liegt jetzt im Inventar“) mit
+    „Rückgängig“, die Zeile wird gezeigt und kurz hervorgehoben; mit festem Listenpreis, für den das Geld reicht, steht
+    „… bezahlen“ daneben (`ctx.addItem`, `priceOf`). Ausrüstungspakete lassen sich auspacken (`domain/packs`,
+    `ctx.unpack`): Rucksack bzw. Truhe als Behälter, der Inhalt einzeln darin.
+  - **Übungspunkte** (Fertigkeiten, Rettungswürfe) zeigen nur; verstellen lassen sie sich nach „Ändern“ an der Überschrift.
   - **Merkmale:** Filter Klassenmerkmale/Spezies/Talente; je Merkmal Name, Herkunft, Text, getroffene Wahlen, Nutzungen
     mit Kästchen und Rast.
   - **Hintergrund:** Hintergrund mit Merkmal; Eigenschaften (Gesinnung, Geschlecht, Augen, Größe, Körpergröße, Glaube,
@@ -768,7 +773,7 @@ enden mit der Langen Rast. Belastung gibt es 2024 nicht mehr, nur die **Traglast
 | Hintergrund: Hintergrund, Gesinnung, Aussehen, Persönlichkeit, Ideale, Bindungen, Makel | haben | Merkmal des Hintergrunds (Talent) zeigen · C |
 | Hintergrund: Eigenschaften (Geschlecht, Alter, Körpergröße, Gewicht, Augen, Haare, Haut, Glaube) | fehlt | Pfade `st/trait-*` stehen · C |
 | Notizen: Organisationen, Verbündete, Feinde, Vorgeschichte, Sonstiges | teilweise | heute ein Feld; Pfade `st/note-*` stehen · C |
-| Extras (Begleiter, Vertraute, Tiergestalten) | fehlt | **bewusst offen**: braucht Werteblöcke von Wesen im Regelpaket (das Bestiarium geht nicht zu den Spielern) |
+| Extras (Begleiter, Vertraute) | fehlt | **bewusst offen**: braucht Werteblöcke von Wesen im Regelpaket (das Bestiarium geht nicht zu den Spielern). Tiergestalten gibt es, siehe „Zauber und Zauberklassen“ |
 | Handy: dieselben Bereiche als Reiter | haben | Reiter Grundwerte und Fertigkeiten nur schmal (Gerüst) |
 | Rechner: drei Spalten | Gerüst | Gitter steht (sheet.css) |
 
@@ -1485,6 +1490,7 @@ allocRows(rules, e, base): AllocRow[]                   // „Kämpfer 3 → 7�
 hpRows(rules, e, from, to): HpRow[]                     // Zeilen der TP-Liste, Kon-Mod je Stufe
 missingHpLevels(e, from = 2): number[]
 hpRollAllChanges(rules, e, levels, rand): CharChanges   // „Alle würfeln“, eine Änderung
+hpExtraLines(d): string[]                               // „Dazu +2 TP je Stufe durch Zäh.“
 levelJumpPlan(rules, e, from, to): LevelJumpPlan        // levelUpPlan je Stufe + Summen, spellClasses, summary
 undoJumpChanges(rules, fields, e, base): CharChanges    // ganzer Sprung zurück, TP-Vorrat folgt (withHpFollow)
 ```
@@ -1827,3 +1833,170 @@ Wirkungen übersetzt, steht in `einfuege-import.md` („Zusätzlicher Schaden un
 - `optionAction.unarmed`: die Zeile steht als Angriff da, mit Wurf und Schaden des waffenlosen Angriffs (Mönch,
   „Waffenloser Bonusangriff“).
 - Kurztexte nennen Vorräte und Spalten beim Namen (domain/ruleNames, `TitleOf.names`).
+
+## Zauber und Zauberklassen (22. 12. 2026)
+
+Neue Wirkungsarten (ältere Apps behalten sie unverändert im Rest und zeigen sie nicht):
+
+- `damageFrom` { dice, times?, bonus?, damage[], save?, half?, at?, label? } – Schaden eines Merkmals als Würfelknopf.
+  `times`/`bonus` = Attribut (mindestens ein Würfel); `at` = Titel der Aktion, an der er steht (Untote versengen an „Untote
+  vertreiben“, Göttlicher Funke neben der Heilung).
+- `usesToSlot` { from, grades, uses? } – Nutzungen in genau einen Zauberplatz (Naturmagier: 2 Grade je Tiergestalt).
+- `form` in einer laufenden Wirkung (`while`) – Tiergestalt. Die Wahl `{ what: 'form', choice, temp? }` nennt die Wahlen, deren
+  Möglichkeiten Gestalten sind (Kennung = Tier in `domain/beastData.ts`).
+
+Neue Felder: `columnValue.spend` (würfeln verbraucht diesen Zähler: Schneidende Worte), `healFrom.others` (heilt nur andere:
+kein „Auf mich anwenden“), `refill.empty` (nur, wenn nichts mehr frei ist – Hinweis, keine Sperre), `spellCast.all` (alle
+immer vorbereiteten Zauber der Unterklasse ab Grad 1: Natürliche Erholung) und `spellCast.max` (Würfel zählen voll:
+Unholdische Vitalität).
+
+**Tiergestalt.** Die Tiere kommen nur aus dem mitgelieferten SRD: `node scripts/srd/tiergestalten.mjs` erzeugt
+`domain/beastData.ts` (Tiere bis HG 1, etwa 6 KB gepackt, Teil der App) – das Regelpaket trägt nur Kennung und Name. Nie aus Seiten der
+Kampagne: kein Text und keine Gegner des Spielleiters gehen hinaus. „Verwandeln …“ öffnet `FormPanel`; Antippen verbraucht
+eine Nutzung, setzt temporäre TP in Höhe der Druidenstufe und schaltet die Wirkung ein (`transformPlan`). Während sie läuft:
+RK, Bewegung, Sinne, Größe, Stä/Ges/Kon und die Angriffe des Tiers; eigene TP, Trefferwürfel, Int/Wei/Cha, Merkmale und
+Übungen bleiben, Rettungswürfe und Fertigkeiten des Tiers gelten, wenn sie höher sind. Dass man dabei nicht zaubert, ist ein Hinweis.
+
+**Zauber.** Heilzauber und temporäre TP: nach „Wirken“ bietet die Meldung den Wurf an, danach „Auf mich“; feste Beträge
+gleich „Auf mich (12)“ (`castGain`, `gainKind` in `sheetRolls.ts`). Shillelagh hat eine eigene Angriffszeile, wenn Knüppel oder
+Kampfstab im Inventar ist, Flammen erzeugen seinen Wurf unter „Aktion“ (`spellStrike` in `spellFixes.ts`). Bonus nur bei einer
+Schadensart, die der Zauber offen lässt: Hinweis „Bei Feuer +4 (Elementare Affinität)“. Klassenkombination: beim selben Grad
+steht die Paktmagie vorn, solange sie frei ist. Beschworene Kreaturen (Reittier finden …) nennen Angriff und Schaden nach Zaubergrad.
+Tests: `domain/zauberklassen.test.ts` (auch der Durchlauf über alle SRD-Zauber mit den benannten Ausnahmen).
+
+## Läuft gerade (Vertrag 22. 12. 2026)
+
+Was man einschaltet, rechnet mit, solange es läuft: Kampfrausch, Heilige Waffe, Magierrüstung, Segnen. Eingeschaltet
+wird durch „Einsetzen“ oder „Wirken“, beendet mit einem Tipp in der Zeile „Läuft“. Nichts sperrt, eigene Werte gewinnen.
+Ohne Charakterbau (keine Ableitung) gibt es keine Läufe. Kern: `src/domain/running.ts`, Tests `running.test.ts`.
+
+### 1. Pfade (alle bestehen `isCharPath`, der Dienst bleibt unverändert)
+
+| Pfad | Wert |
+|---|---|
+| `run/<Seite>/<id>` | `true` oder `{ g?, me?, pick?, o? }`; null = aus. `id` = Kennung der Wirkung `while` auf dieser Seite |
+| `st/conc` | Konzentration wie bisher (Seite oder `own:<id>`) |
+| `st/concgrade` | `{ p: Seite, g: Grad }`, wenn über dem Grundgrad gewirkt; gilt nur, wenn `p` zu `st/conc` passt |
+| `st/concchecks` | `{ id, dcs: number[] }`, offene Rettungswürfe; gilt nur, wenn `id` zu `st/conc` passt |
+
+`g` = Grad des gewirkten Platzes, `me: false` = gilt nicht der Figur, `pick` = Gewähltes (Waffe als Zeile des Angriffs,
+Fertigkeit, Attribut, Schadensart), `o: true` = jemand anderes hat gewirkt (hängt nicht an der eigenen Konzentration).
+Nur über `readRun`/`runValue` lesen und schreiben. Ältere Apps übergehen die Pfade, ohne sie zu verlieren.
+
+### 2. Wirkungsarten im Regelbaustein (`src/domain/ruleBlocks.ts`)
+
+- `while { id, label?, by?, minutes?, until?, self?, ends?, noConcentration?, pick?, during?, hostile?, effects }`: die
+  inneren `effects` gelten, solange es läuft. `id` je Seite eindeutig und danach fest (steht im Pfad).
+  - `by`: Kennung der `optionAction`, die einschaltet; ohne Angabe die Aktion der Seite.
+  - `minutes`: Dauer. `until: 'turn'` = bis zum nächsten Zug, `'attack'` = endet mit dem eigenen Angriffswurf.
+  - `self`: Zauber gilt immer dem Wirker (Reichweite „Selbst“ gilt von allein). `ends: 'incapacitated'`: endet bei 0 TP
+    und kampfunfähig. `noConcentration`: Einschalten beendet die Konzentration.
+  - `pick { what: 'weapon' | 'skill' | 'ability' | 'damage', … }`: Wahl in der Zeile. Eine innere Wirkung ohne eigene
+    Angabe meint das Gewählte; ohne Wahl gilt sie nicht.
+  - `during`: hat keinen eigenen Schalter, läuft mit, solange auf der genannten Seite etwas läuft (Geistloser
+    Kampfrausch). `hostile`: gegen andere (Verderben); Wirken schaltet beim Wirker nichts ein, wohl aber
+    „Jemand hat dich verzaubert?“ beim Betroffenen.
+  - Bei Zaubern zählt `level` in inneren Wirkungen den Grad des Platzes.
+- `oneWeapon`: Bonus nur für die gewählte Waffe. `acMin`: RK mindestens. `speedFactor`: Bewegung mal. `hpMax`:
+  TP-Höchstwert dazu (die aktuellen TP folgen, `levelUp`). `attackMode`: Vorteil/Nachteil auf eigene Angriffe.
+  `rollDie`: Zusatzwürfel (`+1W4`, `−1W4`) an Angriff, Rettung oder Attributswurf. `condition`: Zustand, solange es läuft.
+  `spellDuration { steps: [{ grade, minutes }] }`: Dauer nach Grad. `concentrationKeep`: Schaden bricht die
+  Konzentration nicht. `advantage.able`: gilt nur, wenn die Figur nicht kampfunfähig ist.
+- Zauberseiten tragen dafür Bausteine der Art `feature` (`levels: [1]`). Quelle `SPELL_RULES` in
+  `scripts/srd/regelbausteine-daten.mjs`. Bestehende Kampagnen bekommen sie über „Regeln auffrischen“
+  (`planRuleBackfill`/`planRulesRepair`), geänderte Bausteine bleiben. Nach einer Änderung an mitgelieferten Bausteinen
+  den früheren Stand mit `scripts/srd/fruehere-staende.mjs` in `srdSuperseded.ts` festhalten.
+
+### 3. Reine Funktionen
+
+- `running.ts`: `startRunChanges`, `endRunChanges`, `runMeChanges`, `runPickChanges`, `castRunChanges`,
+  `otherRunChanges`/`otherSpellRuns` (von anderen gewirkt), `restRunEnds`, `attackRunEnds`, `openChecks`,
+  `openCheckChanges`, `spellMinutes(Seite, Grad)`, `settleRuns`.
+- `Deriver.runs()` (character.ts) setzt laufende Wirkungen wie gewöhnliche ein; `DerivedExtras` trägt `runs`,
+  `attackModes`, `rollDice`, `oneWeapons`, `runConditions`, `concentrationKeep`. Magierrüstung mit angelegter Rüstung
+  rechnet nicht und sagt es als Hinweis.
+- `sheetPlay`: `play.running` (Zeilen der Leiste, `RunRow`), `play.runs` (alle möglichen), `ActionRow.run`,
+  `SpellRow.runs`, `ConditionsState.byRun`/`muted`.
+- **`settledChanges(changes, e, play, hp)`** gehört um jede Änderung am Bogen (die Oberfläche tut es in `commit` bzw.
+  `ctx.settle`): sie beendet, was mit der Änderung endet (Konzentration gewechselt, 0 TP, kampfunfähig). „Rückgängig“
+  wird aus den ergänzten Änderungen gebildet (`revertChanges`), sonst kommt der Lauf nicht zurück.
+- Kurze Rast beendet, was höchstens 1 Stunde hält, Lange Rast bis 8 Stunden, dazu alles mit `until`. Die Konzentration
+  richtet sich nach der Dauer auf ihrem Grad.
+
+### 4. Wurfmodus
+
+- `withOwnWay(mode, way)` (sheet.ts) verrechnet die eigene Wahl mit dem, was gilt: Vorteil und Nachteil heben sich auf.
+  Der Bogen ruft `ctx.ownMode(mode)`; die Wahl gilt für einen Wurf.
+- Knöpfe, die einen W20 werfen, tragen `data-d20`: langes Drücken (oder Rechtsklick) bietet „Mit Vorteil“ und „Mit
+  Nachteil“. Sichtbar dazu der Umschalter W20 → Vorteil → Nachteil in der TP-Zeile (`parts/RollWay.tsx`).
+- `rollD20(expr, way, rand, critFrom, dice)` würfelt Zusatzwürfel mit; der natürliche W20 entscheidet weiter über
+  Kritisch und Patzer.
+- `passiveValues(m, play)`: passive Werte ±5 bei Vorteil/Nachteil mit Grund; ein eigener Wert bleibt.
+
+### 5. Offene Rettungswürfe zur Konzentration
+
+`damageWithCheck` schreibt den SG mit dem Schaden in einem Schritt (`st/concchecks`); dadurch übersteht der offene Wurf
+das Neuladen und steht auf jedem Gerät. Mehrere Treffer sammeln sich. `checkDoneChanges` nimmt den vordersten weg
+(Wurf oder „Geschafft“), misslungen endet die Konzentration. Rückgängig nimmt Schaden und Wurf zusammen zurück.
+
+### 6. Zauber mit fester Wirkung und was fehlt
+
+Enthalten: Attribut verbessern, Beistand, Bewegungsfreiheit, Dunkelsicht, Feuerschild, Heldenmahl, Flug,
+Gasförmige Gestalt, Gedankenleere, Göttliche Führung, Göttliche Gunst, Hast, Heldenmut, Heilige Aura, Lange Schritte,
+Aura des Lebens, Leuchtfeuer der Hoffnung, Unsichtbarkeit und Mächtige Unsichtbarkeit, Magierrüstung, Magische Waffe,
+Rindenhaut, Schild, Schild des Glaubens, Schutz vor Energie, Schutz vor Gift, Schützendes Band, Segnen,
+Spinnenklettern, Steinhaut, Verderben, Vergrößern, Verlangsamen, Verwünschung, Voraussicht, Wahrer Blick, Windwandeln,
+Zeichen des Jägers. Nur die Dauer nach Grad: Fluch, Tier/Person/Monster beherrschen.
+
+Bewusst nicht, weil der Bogen die Lage nicht kennt oder ein ganzer Wertekasten nötig wäre: Widerstand (−1W4 Schaden),
+Schutz vor Gut und Böse, Verschwimmen, Gutes und Böses bannen, Spiegelbilder, Flimmern, Schutzgeister, Beschwörungen,
+Shillelagh (eigene Angriffszeile), Zielsicherer Schlag, Flammenklinge, Drachenodem, Schwächestrahl, Fluch als Opfer, Feenfeuer, Verkleinern,
+Sprung, Schweben, Zungen, Unsichtbares sehen, Rascher Rückzug, Ätherische Gestalten, Thaumaturgie, Gestalt verändern,
+Verwandlung, Gestaltwandel, Magisches Gefäß. Heldenmahl (2W10 TP) und Heldenmut (temporäre TP je Zug) stehen
+als Hinweis an der Zeile. Dauer nach Grad fehlt bei Zaubern ohne Konzentration und ohne Lauf (Geas, Einflüsterung für viele).
+
+## Kampf (22. 12. 2026)
+
+Neue Wirkungen; ältere Apps übergehen sie:
+
+- `d20Reroll`: eine natürliche 1 darf neu gewürfelt werden (Halblingsglück). Knopf in der Meldung jedes eigenen
+  W20-Wurfs, auch bei Todesrettung und Konzentration; das neue Ergebnis ersetzt das alte.
+- `offhandMod`: der Attributsmodifikator zählt auch beim zweiten Angriff (Zwei-Waffen-Kampf).
+- `usesRefill { uses, target, initiative? }`: wer `uses` einsetzt, bekommt `target` ganz zurück. Mit `initiative` bietet
+  es die Meldung nach dem Initiativewurf an, solange etwas fehlt (Unglaublicher Stoffwechsel, Anhaltender Kampfrausch).
+- `spellDie { spell, dice }`: anderer Würfel für den Zusatzschaden eines Zaubers (Feindestöter).
+- `zeroHp { uses, hp, save?, running? }`: Knopf bei 0 TP (Durchhaltevermögen; Unerbittlicher Kampfrausch mit Rettungswurf,
+  dessen SG mit jedem Einsatz steigt).
+- `optionAction.save`: nur solche Möglichkeiten zeigen den SG des Merkmals. `optionAction.takes`: Knopf mit den Würfeln,
+  die nach dem Preis übrig bleiben (Raffinierter Schlag).
+- `extraDamage.damageChoice`: Schadensart aus einer Wahl (Odemwaffe). Waffengruppe `heavy`. Rast-Zugewinn `exhaustion`.
+
+**Zweite Waffe:** Sind zwei leichte Waffen (oder zwei Stück derselben) angelegt, steht eine Zeile „… (zweite Waffe)“ als
+Bonusaktion da, mit Einkerben bei der Aktion; ein positiver Modifikator zählt nur mit `offhandMod`, ein negativer immer.
+Vielseitige Waffen haben im Fenster einen zweiten Schadensknopf „zweihändig“. Eine zweihändige Waffe mit angelegtem
+Schild bekommt einen Hinweis; der Bogen sperrt nichts.
+
+**Geschosse** (`domain/ammo.ts`): Ein Schuss zählt den passenden Posten im Inventar herunter (Pfeile, Bolzen, Kugeln,
+Nadeln), „Pfeil zurück“ in der Meldung nimmt es zurück. Ohne Posten oder bei 0 wird trotzdem gewürfelt. Startpfeile
+bekommen beim Wählen der Startausrüstung die Seite „Geschosse“; Startwaffen liegen gleich an (die erste Nahkampfwaffe, bei einer leichten auch die zweite).
+
+## Nachgespielt (22. 12. 2026)
+
+- **Neue Felder der Wirkungen** (ältere Apps übergehen sie): `attackStyle.conjured` = die Waffe wird beschworen (Pakt der
+  Klinge): Sie steht auch ohne Gegenstand im Inventar unter den Angriffen, „… (beschworen)“. `spellBonus.uses` = der Bonus
+  gilt auch für Heilung aus diesem Zähler (Höchste Heilung am Göttlichen Funken); eine feste Heilung würfelt nicht.
+- **Tiergestalt:** Bewegungen aus „Läuft gerade“ (Lange Schritte, Fliegen) kommen auf die Bewegung der Gestalt, Zuschläge aus
+  Klasse und Spezies nicht.
+- **Shillelagh:** Der Schaden kommt aus dem Waffenangriff; Verstärkte Zaubertricks zählt weder dort noch beim Zauber.
+- **Gleiche Möglichkeit mit Preis und temporären TP** (Geduldige Verteidigung ab Mönch 10) ist eine Zeile und kostet einmal.
+- **Zauberfokus ist kein Geschoss:** „Arkaner Fokus (Kugel)“ und „Kugel der/des/von …“ (`itemAmmo`).
+- **Resistenz:** neben „Schaden“ nennt eine Zeile die Resistenzen samt Quelle und bietet „Halber Schaden“ an (abgerundet,
+  `resistanceText`, `halfDamage`). Nie von selbst: Welche Art ein Treffer hat, weiß nur der Spieler.
+- **Einsetzen** hat dieselben Knöpfe in der Zeile und im Fenster des Merkmals (`parts/UseButtons`); die Meldung unten nennt es
+  und bietet „Rückgängig“.
+- **„Alle Werte einzeln“** in Weltwerk zeigt Rechnungsfelder gebauter Figuren wie der Bogen, mit Boni aus Gegenständen und
+  Merkmalen (`sheetResults`). Nur Anzeige: gespeichert oder gesendet wird davon nichts.
+- **Eingehendes wartet nur**, solange der Cursor in einem Feld steht, das es ändern könnte (Bogen, Gruppe, Bausteine im Text,
+  Seitentitel). Mitschrift, Suche und andere Felder halten nichts auf.
+- **Fenster der Figur am Spieltisch:** der Kopf des Bogens (`CharacterSheet head`): TP, Bewegung, Initiative, RK, Zustände,
+  was läuft. Fenster und Meldungen des Bogens erscheinen in einem offenen `<dialog>` darin (`parts/portal`).

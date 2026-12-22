@@ -5,7 +5,7 @@
  * nichts (Regeln rein in domain/draftField). Escape nimmt den Entwurf zurück –
  * außer in einem Seitenfenster: dort schließt Escape das Fenster, und das Geschriebene wird vorher gespeichert.
  */
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { textRoom } from '../domain/charTexts';
 import { draftFlush, draftReceived, draftReset, draftTyped, fieldDraft, type FieldDraft } from '../domain/draftField';
 
@@ -49,7 +49,23 @@ export function SheetInput({ value, onCommit, label, className, placeholder, inp
     setDraft(next.draft);
   }, []);
 
-  useEffect(() => show(draftReceived(field.current, value)), [value, show]);
+  // Kommt von außen Text dazu, während die Schreibmarke im Feld steht, bleibt sie an ihrer Stelle (sonst spränge sie ans Ende).
+  const input = useRef<HTMLTextAreaElement | null>(null);
+  const caret = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (caret.current !== null) input.current?.setSelectionRange(caret.current, caret.current);
+    caret.current = null;
+  }, [draft]);
+
+  useEffect(() => {
+    const el = input.current;
+    const next = draftReceived(field.current, value);
+    if (el && document.activeElement === el && next.draft !== field.current.draft) {
+      const at = el.selectionStart;
+      if (next.draft.slice(0, at) === field.current.draft.slice(0, at)) caret.current = at;
+    }
+    show(next);
+  }, [value, show]);
 
   const flush = useCallback(() => {
     if (timer.current !== null) {
@@ -110,7 +126,7 @@ export function SheetInput({ value, onCommit, label, className, placeholder, inp
   const room = multiline ? textRoom(draft) : 'ok';
   return multiline ? (
     <>
-      <textarea {...common} onChange={(e) => change(e.target.value)} rows={textRows(draft)} />
+      <textarea {...common} ref={input} onChange={(e) => change(e.target.value)} rows={textRows(draft)} />
       {room !== 'ok' && (
         <span className="cs-hint" role="status">
           {room === 'over' ? 'Zu lang für den Tisch: Dieser Text bleibt nur auf diesem Gerät. Kürze ihn oder teile ihn auf mehrere Felder auf.' : 'Dieser Text ist fast so lang, wie der Tisch annimmt.'}

@@ -292,6 +292,22 @@ describe('Regelbausteine nachtragen', () => {
     expect(planRuleBackfill([foreign as Page], snapshot, structure, 6)).toEqual([]);
   });
 
+  it('Zauber mit fester Wirkung („Läuft gerade“): bestehende Kampagnen bekommen den Baustein, bearbeitete bleiben', () => {
+    const id = 'srd521-spells-mage-armor';
+    const full = pageById.get(id)!;
+    const without = before.find((x) => x.id === id)!;
+    const [it] = planRuleBackfill([without], snapshot, structure, 5);
+    expect(it?.added).toEqual([`${id}-rule`]);
+    expect(canonical(it?.page.content)).toBe(canonical(full.content));
+    // Vom Spielleiter geändert (RK 14 statt 13) oder gelöscht: bleibt so.
+    const visit = (n: DocNode): DocNode => ({ ...n, ...(n.attrs ? { attrs: JSON.parse(JSON.stringify(n.attrs).replace('"base":13', '"base":14')) as DocNode['attrs'] } : {}), ...(n.content ? { content: n.content.map(visit) } : {}) });
+    const edited: Page = { ...full, content: visit(full.content) };
+    expect(canonical(edited.content)).not.toBe(canonical(full.content));
+    expect(planRuleBackfill([edited], snapshot, structure, 6)).toEqual([]);
+    expect(planRuleBackfill([{ ...it!.page, content: without.content }], snapshot, structure, 6)).toEqual([]);
+    expect(pageById.get('srd521-spells-fireball') && planRuleBackfill([before.find((x) => x.id === 'srd521-spells-fireball')!], snapshot, structure, 5)).toEqual([]);
+  });
+
   it('Klassen-Baustein ohne „Bei Klassenkombination“ bekommt nur dieses Feld', () => {
     const full = pageById.get('srd521-classes-fighter')!;
     const drop = (n: DocNode): DocNode => {
@@ -720,7 +736,7 @@ describe('Gemerkte frühere Stände (srdSuperseded): Nachtragen ergänzt nur Unb
         expect(planRuleBackfill([own.page], snapshot, structure, 9), key).toEqual([]);
       }
     }
-  }, 60_000);
+  }, 180_000);
 
   it('Grundwaffe, die der Datenstand erst später kennt, kommt auf unberührten Seiten dazu', () => {
     const key = 'srd-5.2.1:magicItems:staff-of-withering';

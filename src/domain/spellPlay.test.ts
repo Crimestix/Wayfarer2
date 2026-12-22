@@ -193,7 +193,7 @@ describe('Konzentration', () => {
 
   it('eigener Zauber mit Name', () => {
     const e = apply(e0, { 'own/ab1/kind': 'spell', 'own/ab1/name': 'Nebelruf', 'own/ab1/dur': 'bis zu 8 Stunden', 'st/conc': 'own:ab1' });
-    expect(sheetOf(e).p.concentration).toEqual({ id: 'own:ab1', title: 'Nebelruf', page: null, ownId: 'ab1', duration: 'bis zu 8 Stunden', long: true });
+    expect(sheetOf(e).p.concentration).toEqual({ id: 'own:ab1', title: 'Nebelruf', page: null, ownId: 'ab1', duration: 'bis zu 8 Stunden', long: true, checks: [] });
   });
 
   it('SG bei Schaden: 10 oder der halbe Schaden, höchstens 30', () => {
@@ -225,7 +225,7 @@ describe('Zaubereipunkte am Bogen', () => {
   it('die Wiederherstellung hat ihre eigene Zeile mit einem Kästchen; Möglichkeiten mit Preis nennen den Rest', () => {
     const { p } = sheetOf(hero('sorcerer', 11));
     const rows = actionsView(p, [], CTX, 'all').sections.flatMap((s) => s.rows);
-    const refill = rows.filter((r) => r.res?.some((x) => x.kind === 'refill'));
+    const refill = rows.filter((r) => r.res?.some((x) => x.kind === 'refill' && x.target.label === 'Zaubereipunkte'));
     expect(refill).toHaveLength(1);
     expect(refill[0]!.page).toBe(cls('sorcerer/sorcerous-restoration'));
     expect(refill[0]!.uses?.max).toBe(1);

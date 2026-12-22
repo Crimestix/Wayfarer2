@@ -362,6 +362,19 @@
         "t": "action",
         "activation": "bonus",
         "uses": "draconic-flight"
+       },
+       {
+        "t": "while",
+        "id": "draconic-flight",
+        "minutes": 10,
+        "ends": "incapacitated",
+        "effects": [
+         {
+          "t": "speedEqual",
+          "mode": "fly",
+          "factor": 1
+         }
+        ]
        }
       ],
       "levels": [
@@ -431,14 +444,16 @@
         "on": "feature",
         "dice": "1W10",
         "label": "Odemwaffe",
-        "note": "Schadensart deiner Abstammung; bei Erfolg halber Schaden"
+        "damageChoice": "ancestry",
+        "note": "bei Erfolg halber Schaden"
        },
        {
         "t": "extraDamage",
         "on": "feature",
         "dice": "2W10",
         "label": "Odemwaffe",
-        "note": "Schadensart deiner Abstammung; bei Erfolg halber Schaden",
+        "damageChoice": "ancestry",
+        "note": "bei Erfolg halber Schaden",
         "level": 5
        },
        {
@@ -446,7 +461,8 @@
         "on": "feature",
         "dice": "3W10",
         "label": "Odemwaffe",
-        "note": "Schadensart deiner Abstammung; bei Erfolg halber Schaden",
+        "damageChoice": "ancestry",
+        "note": "bei Erfolg halber Schaden",
         "level": 11
        },
        {
@@ -454,7 +470,8 @@
         "on": "feature",
         "dice": "4W10",
         "label": "Odemwaffe",
-        "note": "Schadensart deiner Abstammung; bei Erfolg halber Schaden",
+        "damageChoice": "ancestry",
+        "note": "bei Erfolg halber Schaden",
         "level": 17
        }
       ],
@@ -1427,6 +1444,26 @@
         "t": "action",
         "activation": "bonus",
         "uses": "large-form"
+       },
+       {
+        "t": "while",
+        "id": "large-form",
+        "minutes": 10,
+        "effects": [
+         {
+          "t": "speed",
+          "mode": "walk",
+          "meters": 3,
+          "op": "add"
+         },
+         {
+          "t": "advantage",
+          "on": "ability",
+          "ids": [
+           "str"
+          ]
+         }
+        ]
        }
       ],
       "levels": [
@@ -1439,7 +1476,12 @@
      "rule": {
       "variant": "feature",
       "choices": [],
-      "effects": [],
+      "effects": [
+       {
+        "t": "note",
+        "text": "Vorteil auf Würfe, um Gepackt zu beenden."
+       }
+      ],
       "levels": [
        1
       ]
@@ -1734,7 +1776,11 @@
      "rule": {
       "variant": "feature",
       "choices": [],
-      "effects": [],
+      "effects": [
+       {
+        "t": "d20Reroll"
+       }
+      ],
       "levels": [
        1
       ]
@@ -2032,6 +2078,11 @@
         "t": "action",
         "activation": "other",
         "uses": "relentless-endurance"
+       },
+       {
+        "t": "zeroHp",
+        "uses": "relentless-endurance",
+        "hp": 1
        }
       ],
       "levels": [
@@ -2664,6 +2715,22 @@
         "t": "action",
         "activation": "bonus",
         "uses": "stonecunning"
+       },
+       {
+        "t": "while",
+        "id": "stonecunning",
+        "minutes": 10,
+        "effects": [
+         {
+          "t": "sense",
+          "sense": "tremorsense",
+          "meters": 18
+         },
+         {
+          "t": "note",
+          "text": "Nur auf oder an Stein."
+         }
+        ]
        }
       ],
       "levels": [

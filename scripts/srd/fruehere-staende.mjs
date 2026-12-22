@@ -33,7 +33,7 @@ function blocks(dir) {
       out.set(key, { variant: r.rule.variant, effects: r.rule.effects ?? [], choices: r.rule.choices ?? [] });
     }
   };
-  for (const name of ['classes', 'species', 'backgrounds', 'feats']) {
+  for (const name of ['classes', 'species', 'backgrounds', 'feats', 'spells']) {
     const path = resolve(dir, `${name}.json`);
     if (!existsSync(path)) continue;
     for (const e of JSON.parse(readFileSync(path, 'utf8')).entries) {

@@ -9,6 +9,7 @@ import { FEATURE_TEXTS, textChanges } from '../../domain/sheet';
 import { trackerMaxChanges, type FeatureCard } from '../../domain/sheetPlay';
 import { Boxes, restLabel } from '../parts/common';
 import type { PartProps, SheetCtx } from '../parts/types';
+import { ValueRoll } from '../parts/ValueRolls';
 import { SheetInput } from '../SheetInput';
 
 type FeatureFilter = 'all' | FeatureCard['group'];
@@ -120,7 +121,7 @@ export function FeatureDetails({ s, f, editMax }: { s: SheetCtx; f: FeatureCard;
           {f.values.map((v) => (
             <div key={`${v.label}:${v.text}`} className="cs-ft-pick">
               <dt>{v.label}</dt>
-              <dd>{v.text}</dd>
+              <dd>{v.roll ? <ValueRoll s={s} title={f.title} v={v} text={v.text} /> : v.text}</dd>
             </div>
           ))}
         </dl>

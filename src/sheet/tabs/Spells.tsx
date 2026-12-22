@@ -14,7 +14,7 @@ import type { AbilityKey } from '../../domain/ruleBlocks';
 import { castTimeShort, hitRollExpr, levelShort, lineCast, ownEntries, playCtx, spellCandidates, spellMeta, spellNotes, spellPages, spellsView, type SpellItem } from '../../domain/sheetActions';
 import { deriveCharacter } from '../../domain/character';
 import { ownSpellChanges, playRollMode } from '../../domain/sheetPlay';
-import { effectRolls } from '../../domain/sheetRolls';
+import { effectRolls, gainKind } from '../../domain/sheetRolls';
 import { isSpellChoice } from '../../domain/spellPick';
 import { Boxes, restLabel, SignMark } from '../parts/common';
 import type { PartProps, SheetCtx } from '../parts/types';
@@ -60,7 +60,7 @@ export function Spells({ s }: PartProps) {
                   <span className="cs-sp-stat-label">Zaubermod</span>
                 </div>
                 <div className="cs-sp-stat">
-                  <button type="button" className="cs-sp-stat-value cs-sp-roll" aria-label={`Zauberangriff ${c.attack} würfeln`} onClick={() => s.attack('Zauber', c.attack, attackMode(c.ability))}>
+                  <button type="button" className="cs-sp-stat-value cs-sp-roll" data-d20 aria-label={`Zauberangriff ${c.attack} würfeln`} onClick={() => s.attack('Zauber', c.attack, attackMode(c.ability))}>
                     <span className="cs-hit">
                       {c.attack}
                       <SignMark mode={attackMode(c.ability)} />
@@ -234,7 +234,7 @@ function SpellLine({ s, it, onOpen }: { s: SheetCtx; it: SpellItem; onOpen: () =
       </span>
       <span className="cs-sp-c-hit" role="cell">
         {canHit ? (
-          <button type="button" className="cs-sp-roll" aria-label={`${r.title}: Angriff ${r.toHit} würfeln`} onClick={() => s.attack(r.title, r.toHit, r.roll, { damage: critExpr })}>
+          <button type="button" className="cs-sp-roll" data-d20 aria-label={`${r.title}: Angriff ${r.toHit} würfeln`} onClick={() => s.attack(r.title, r.toHit, r.roll, { damage: critExpr })}>
             <span className="cs-hit">
               {r.toHit}
               <SignMark mode={r.roll} />
@@ -248,7 +248,7 @@ function SpellLine({ s, it, onOpen }: { s: SheetCtx; it: SpellItem; onOpen: () =
         {rolls.length === 0 && <span className="cs-sp-val cs-sp-eff">–</span>}
         {rolls.map((x, i) =>
           x.expr ? (
-            <button key={i} type="button" className="cs-sp-roll cs-sp-eff" title={x.note || undefined} aria-label={`${r.title}: ${x.text} ${x.type} würfeln${x.note ? ` (${x.note})` : ''}`} onClick={() => (x === main && critExpr ? s.attackDamage(r.title, critExpr) : s.roll(`${r.title} – ${x.type || 'Wirkung'}${x.note ? ` (${x.note})` : ''}`, x.expr!))}>
+            <button key={i} type="button" className="cs-sp-roll cs-sp-eff" title={x.note || undefined} aria-label={`${r.title}: ${x.text} ${x.type} würfeln${x.note ? ` (${x.note})` : ''}`} onClick={() => (x === main && critExpr ? s.attackDamage(r.title, critExpr) : s.roll(`${r.title} – ${x.type || 'Wirkung'}${x.note ? ` (${x.note})` : ''}`, x.expr!, undefined, { gain: gainKind(x.type) }))}>
               {i > 0 ? `+ ${x.text}` : x.text}
               {x.type && <span className="cs-sp-type">{x.type}</span>}
             </button>

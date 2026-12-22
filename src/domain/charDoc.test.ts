@@ -177,6 +177,9 @@ describe('Pfade und Ansicht', () => {
     expect(isCharPath('lvl/1')).toBe(true);
     expect(isCharPath('../x')).toBe(false);
     expect(isCharPath('Name')).toBe(false);
+    // Steht an jedem Objekt schon da; der Dienst stürzte darüber.
+    expect(isCharPath('constructor')).toBe(false);
+    expect(mergeEntries({}, { constructor: { v: 1, s: { at: 1, n: 0, by: 'x' } } } as unknown as CharEntries).changed).toEqual(['constructor']);
   });
 
   it('zeigt Name, Bild, Notizen, Werte, Inventar und Laufendes – Unbekanntes wird übergangen', () => {

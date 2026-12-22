@@ -86,7 +86,7 @@ export function mergeEntries(a: CharEntries, b: CharEntries): { merged: CharEntr
   const lost: LostValue[] = [];
   const changed: string[] = [];
   for (const [path, eb] of Object.entries(b)) {
-    const ea = a[path];
+    const ea = Object.hasOwn(a, path) ? a[path] : undefined;
     if (!ea) {
       merged[path] = eb;
       changed.push(path);
@@ -107,7 +107,7 @@ export function mergeEntries(a: CharEntries, b: CharEntries): { merged: CharEntr
 export function entriesSince(e: CharEntries, acked: Record<string, Stamp>): CharEntries {
   const out: CharEntries = {};
   for (const [path, entry] of Object.entries(e)) {
-    const a = acked[path];
+    const a = Object.hasOwn(acked, path) ? acked[path] : undefined;
     if (!a || compareStamp(entry.s, a) > 0) out[path] = entry;
   }
   return out;
@@ -174,8 +174,11 @@ export function clampEntries(e: CharEntries, serverNow: number): CharEntries {
 const PATH = /^[a-z]{1,12}(\/[A-Za-z0-9_-]{1,80}){0,3}$/;
 export const PATH_MAX = 200;
 
-/** Ist das ein gültiger Pfad? Der Dienst prüft nur die Gestalt, nicht die Bedeutung (die kennt nur der Bogen). */
-export const isCharPath = (path: string): boolean => path.length <= PATH_MAX && PATH.test(path);
+/**
+ * Ist das ein gültiger Pfad? Der Dienst prüft nur die Gestalt, nicht die Bedeutung (die kennt nur der Bogen).
+ * „constructor“ passt zur Gestalt, steht aber an jedem Objekt schon da – das ist kein Eintrag.
+ */
+export const isCharPath = (path: string): boolean => path.length <= PATH_MAX && PATH.test(path) && !(path in Object.prototype);
 
 /** Teile eines Gegenstands: Seite, Name, Menge, angelegt, eingestimmt, Notiz, Behälter (`in`), Gewicht je Stück in kg
  * (`wt`), Kosten als Text (`cost`). */

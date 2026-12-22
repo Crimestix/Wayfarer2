@@ -26,7 +26,8 @@ import {
 } from '../domain/desk';
 import { areaFirst } from '../domain/areas';
 import { inlineBlock } from '../domain/blocks';
-import { freshOffers } from '../domain/charLink';
+import { freshOffers, ownCharBlock } from '../domain/charLink';
+import { isGroupPageId } from '../domain/groupPage';
 import { keyLabel } from '../domain/keys';
 import { setPartyAtPin } from '../domain/map';
 import { displayTitle as title, makeId, validTab } from '../domain/pages';
@@ -40,6 +41,7 @@ import { journal } from '../domain/sessions';
 import { writeInlineBlock } from '../editor/inlineWrite';
 import { flushEditors } from '../editor/flush';
 import { fieldSetsOf } from '../editor/fieldSets';
+import { CharacterBlockView } from '../editor/CharacterBlock';
 import { StatsBlock } from '../editor/StatsBlock';
 import { readLocal, useApp, useWorkspace, writeLocal } from './context';
 import { SaveIndicator } from './SaveIndicator';
@@ -256,7 +258,7 @@ export function LiveDesk(props: Props) {
       return [...new Set([...(scene ? [scene] : []), ...[...pool.here, ...pool.anytime, ...pool.elsewhere].map((i) => i.page), ...story.filter((p) => p.storyKind === 'scene'), ...story])];
     }
     // Seiten der Gruppe zuerst – nur ein Hinweis, alle anderen bleiben wählbar.
-    if (dialog?.kind === 'party') return [...new Set([...party, ...offers, ...areaFirst(all.filter((p) => !p.story), 'party')])];
+    if (dialog?.kind === 'party') return [...new Set([...party, ...offers, ...areaFirst(all.filter((p) => !p.story && !isGroupPageId(p.id)), 'party')])];
     if (dialog?.kind === 'place') return [...new Set([...goals, ...all.filter((p) => !p.story && mapTabOf(p)), ...all.filter((p) => !p.story)])];
     return [];
   })();
@@ -286,6 +288,7 @@ export function LiveDesk(props: Props) {
 
   const sets = fieldSetsOf(ws);
   const member = dialog?.kind === 'member' ? get(dialog.id) : undefined;
+  const memberChar = member ? ownCharBlock(member) : undefined;
   const memberLife = member ? lifeOfPage(member, sets) : null;
   const memberStats = member && memberLife?.write.kind === 'stats' ? inlineBlock(member, memberLife.write.blockId) : undefined;
   const brief = place ? placeBrief(place) : '';
@@ -569,7 +572,7 @@ export function LiveDesk(props: Props) {
           {props.theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
         </button>
       </footer>
-      <dialog className="ld-dialog" ref={modal} onCancel={() => setDialog(null)}>
+      <dialog className={`ld-dialog${memberChar ? ' ld-dialog-char' : ''}`} ref={modal} onCancel={() => setDialog(null)}>
         <div className="ld-bar">
           <b>{member ? title(member) : dialog && dialog.kind !== 'member' ? DIALOG_TITLES[dialog.kind] : ''}</b>
           <span />
@@ -602,7 +605,13 @@ export function LiveDesk(props: Props) {
         {dialog?.kind === 'events' && <TableEvents />}
         {member && (
           <>
-            <Avatar p={member} />
+            {!memberChar && <Avatar p={member} />}
+            {memberChar && (
+              // Der Kopf ihres Bogens: TP, RK, Zustände und was läuft – dieselben Teile wie auf ihrer Seite.
+              <div className="ww-block">
+                <CharacterBlockView block={memberChar} pageId={member.id} head />
+              </div>
+            )}
             {memberLife?.write.kind === 'meter' ? (
               <Sidebar page={member} only={memberLife.write.blockId} />
             ) : memberStats?.kind === 'stats' ? (
@@ -615,7 +624,7 @@ export function LiveDesk(props: Props) {
                   blockId={memberStats.id}
                 />
               </div>
-            ) : (
+            ) : memberChar ? null : (
               <form
                 onSubmit={(e) => {
                   e.preventDefault();

@@ -354,6 +354,14 @@ run changes nothing (`--check` exits 1 if it would). Hand-read facts live in `sc
 - Existing campaigns: "Regelbausteine nachtragen" in the import dialog (`planRuleBackfill`): only pages with an SRD
   `origin`, not in the trash, lacking the block (a head/feature block only if the page has no block of that variant at
   all); text otherwise unchanged; untouched pages get a new `origin.hash`; a second run plans nothing.
+- Wild Shape: the options of `forms`/`forms-2` are generated from `creatures.json` (beasts up to CR 1) by
+  `scripts/srd/tiergestalten.mjs`, which also writes `src/domain/beastData.ts` (`--check` compares). Option id = slug of the beast.
+- Spells (2024-12-22): a spell with a fixed effect on the sheet carries `rules` too (`feature` blocks with effect `while`,
+  hand table `SPELL_RULES`; contract: docs/charakterbau.md, "Läuft gerade"). `levels` is `[1]`; `level` inside `while`
+  counts the slot grade. Import and backfill treat them like any other rule block.
+- Fight effects (2024-12-22): `d20Reroll`, `offhandMod`, `usesRefill`, `spellDie`, `zeroHp`; fields `optionAction.save`,
+  `optionAction.takes`, `extraDamage.damageChoice`; attack group `heavy`; rest gain `exhaustion`. Contract:
+  docs/charakterbau.md, "Kampf". After changing a shipped block run `fruehere-staende.mjs` so campaigns get it.
 - Validation: `validateSrdRules(snapshot)` (src/domain/srdRules.ts): every block survives `reviveRuleBlock` unchanged,
   one head per page, choice ids unique per page, slugs name a trait, columns exist, skill/tool/language keys known;
   `checkSrdLinks` also covers ids inside `rules`. Test: `src/domain/srdRules.test.ts` over the real snapshot.

@@ -9,6 +9,7 @@
  * Bogen nicht kennt, steht unter „Weitere Werte“. Gerechnet wird nur über `formulaResults` – Ergebnisse werden nie
  * gespeichert. Laufendes (temporäre TP, Todesrettungswürfe, Inspiration, Münzen) liegt unter `st/…`.
  */
+import { BEAST_DATA } from './beastData';
 import type { AdvantageMod, CheckBy, SheetDerived, UseCountBy } from './character';
 import { P, viewOf, type CharEntries, type CharView, type InventoryItem, type Json, type Stamp } from './charDoc';
 import { dropDerived, formatNumber, formulaResults, shownValue, type FormulaResult } from './formula';
@@ -194,6 +195,8 @@ export interface SkillRow {
 export interface RollMark {
   source: string;
   note?: string;
+  /** Entfällt, solange die Figur kampfunfähig ist (Gefahrengespür). */
+  able?: true;
 }
 
 /** Hat die Liste einen Vorteil ohne Bedingung? (Dann würfelt der Bogen zweimal und nimmt den höheren.) */
@@ -226,6 +229,18 @@ export interface RollModeInput {
   penalties?: readonly RollPenalty[];
   /** Weitere Nachteile nur dieses Wurfs („Schwer: Stärke unter 13“). */
   disadvantage?: readonly string[];
+  /** Zusatzwürfel, solange etwas läuft (Segnen +1W4); hier wird ausgewählt, welche zu diesem Wurf gehören. */
+  dice?: readonly RollExtraDie[];
+}
+
+/** Zusatzwürfel am W20-Wurf; `on` = Angriffe, Rettungswürfe (auch gegen den Tod), Attributswürfe (auch Initiative). */
+export interface RollExtraDie {
+  on: readonly ('attack' | 'save' | 'check')[];
+  /** Nur diese Fertigkeiten. */
+  ids?: readonly string[];
+  dice: string;
+  minus?: true;
+  source: string;
 }
 
 /** Ergebnis von rollMode: Wurfart mit Gründen je Seite. */
@@ -241,7 +256,12 @@ export interface RollMode {
   suffix: string;
   /** Ein Satz für den Hinweis („Nachteil: Vergiftet, Kettenpanzer“); '' = nichts. */
   hint: string;
+  /** Zusatzwürfel dieses Wurfs („1W4“), von rollD20 mitgeworfen; fehlt = keine. */
+  dice?: { dice: string; minus?: true; source: string }[];
 }
+
+/** Zustände, in denen die Figur kampfunfähig ist (SRD 5.2.1). */
+export const INCAPACITATING: readonly string[] = ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious'];
 
 type ConditionRolls = {
   label: string;
@@ -299,7 +319,9 @@ export function rollMode(input: RollModeInput): RollMode {
   const disadvantage = new Set<string>(input.disadvantage ?? []);
   const fail = new Set<string>();
   const notes = new Set<string>();
+  const out = (input.active ?? []).some((k) => INCAPACITATING.includes(k));
   for (const m of input.marks ?? []) {
+    if (m.able && out) continue;
     if (m.note) notes.add(`${m.source}: Vorteil (${m.note})`);
     else advantage.add(m.source);
   }
@@ -315,9 +337,13 @@ export function rollMode(input: RollModeInput): RollMode {
   for (const p of input.penalties ?? []) {
     if (p.on === 'stealth' ? kind === 'check' && skill === 'stealth' : kind !== 'death' && (ability === 'str' || ability === 'dex')) disadvantage.add(p.on === 'stealth' ? p.source : `${p.source} ohne Übung`);
   }
-  const adv = [...advantage];
-  const dis = [...disadvantage];
-  const failed = [...fail];
+  const of = kind === 'death' ? 'save' : kind === 'initiative' ? 'check' : kind;
+  const dice = (input.dice ?? []).filter((x) => x.on.includes(of) && (!x.ids?.length || (skill !== undefined && x.ids.includes(skill)))).map((x) => ({ dice: x.dice, ...(x.minus ? { minus: true as const } : {}), source: x.source }));
+  return finishMode([...advantage], [...disadvantage], [...fail], [...notes], dice);
+}
+
+/** Aus den Gründen je Seite die Wurfart mit Aufschrift und Hinweis. */
+function finishMode(adv: string[], dis: string[], failed: string[], notes: string[], dice: NonNullable<RollMode['dice']>): RollMode {
   const way: RollWay = failed.length ? 'fail' : adv.length && !dis.length ? 'advantage' : dis.length && !adv.length ? 'disadvantage' : 'normal';
   const even = way === 'normal' && adv.length > 0;
   const suffix = way === 'fail' ? ' (scheitert automatisch)' : way === 'advantage' ? ' (Vorteil)' : way === 'disadvantage' ? ' (Nachteil)' : even ? ' (Vorteil und Nachteil heben sich auf)' : '';
@@ -328,7 +354,21 @@ export function rollMode(input: RollModeInput): RollMode {
     if (dis.length) parts.push(`Nachteil: ${dis.join(', ')}`);
     if (even) parts.push('heben sich auf');
   }
-  return { way, advantage: adv, disadvantage: dis, fail: failed, notes: [...notes], suffix, hint: [parts.join(' · '), ...notes].filter((x) => x !== '').join('; ') };
+  const extra = failed.length ? '' : dice.map((x) => `${x.minus ? '−' : '+'}${x.dice} ${x.source}`).join(', ');
+  return { way, advantage: adv, disadvantage: dis, fail: failed, notes, suffix, hint: [[...parts, extra].filter((x) => x !== '').join(' · '), ...notes].filter((x) => x !== '').join('; '), ...(dice.length ? { dice } : {}) };
+}
+
+/** Grund für selbst gewählten Vorteil oder Nachteil. */
+export const OWN_WAY = 'selbst gewählt';
+
+/**
+ * Vorteil oder Nachteil, den der Spieler für diesen Wurf selbst gewählt hat: ein Grund mehr auf seiner Seite, verrechnet
+ * wie jeder andere (hebt sich mit der Gegenseite auf). null = nichts gewählt, die Wurfart bleibt, wie sie ist.
+ */
+export function withOwnWay(mode: RollMode | undefined, way: 'advantage' | 'disadvantage' | null): RollMode | undefined {
+  if (!way) return mode;
+  const m = mode ?? { advantage: [], disadvantage: [], fail: [], notes: [] };
+  return finishMode(way === 'advantage' ? [...m.advantage, OWN_WAY] : [...m.advantage], way === 'disadvantage' ? [...m.disadvantage, OWN_WAY] : [...m.disadvantage], [...m.fail], [...m.notes], mode?.dice ?? []);
 }
 
 /** Zustände, durch die die Bewegungsrate 0 ist (SRD 5.2.1), mit Namen; leer = keiner. */
@@ -468,6 +508,21 @@ function profOf(stats: Stats, field: StatField, layers: Layers = NO_LAYERS): Pro
 }
 
 /**
+ * Ergebnisse der Rechnungen, wie der Bogen sie zeigt (mit Boni aus dem Charakterbau: Umhang des Schutzes, Alleskönner …),
+ * für „Alle Werte einzeln“ in Weltwerk. Nur zum Ansehen: Es entsteht kein Eintrag und kein eigener Wert.
+ */
+export function sheetResults(results: Record<string, FormulaResult>, m: SheetModel): Record<string, FormulaResult> {
+  const out = { ...results };
+  const cells = [...Object.values(m.singles), ...m.abilities.flatMap((a) => [a.mod, a.save]), ...m.skills.map((s) => s.value)];
+  for (const c of cells) {
+    if (!c || !out[c.field.id]) continue;
+    const n = Number(c.text.trim().replace('−', '-').replace(',', '.'));
+    if (c.text.trim() !== '' && Number.isFinite(n)) out[c.field.id] = { value: n };
+  }
+  return out;
+}
+
+/**
  * Was der Bogen zeigt. Ohne Feldliste (`fieldSet` null) bleiben Kopf, TP-freie Teile, Inventar und Notizen – die
  * Werte fehlen dann, nichts geht verloren (sie stehen weiter in den Einträgen).
  */
@@ -524,7 +579,7 @@ export function sheetModel(fieldSet: CharacterFieldSet | null, e: CharEntries, d
   const advantages = play?.advantages ?? [];
   const floors = play?.floors ?? [];
   const forAbility = (ids: readonly string[] | undefined, k: string): boolean => !ids?.length || ids.includes(k);
-  const marks = (list: readonly AdvantageMod[]): RollMark[] => list.map((a) => (a.note ? { source: a.source, note: a.note } : { source: a.source }));
+  const marks = (list: readonly AdvantageMod[]): RollMark[] => list.map((a) => ({ source: a.source, ...(a.note ? { note: a.note } : {}), ...(a.able ? { able: true as const } : {}) }));
   const signed = (n: number): string => `${n < 0 ? '−' : '+'}${Math.abs(n)}`;
 
   // Initiative-Boni aus dem Charakterbau (Wachsam, Alleskönner …) kommen auf die Rechnung; ein eigener Wert geht weiter vor.
@@ -537,7 +592,8 @@ export function sheetModel(fieldSet: CharacterFieldSet | null, e: CharEntries, d
     const fid = singles.initiative.field.id;
     singles.initiative = withInitiativeBonus(singles.initiative, bonuses, ruleResultOf(fid), layers.own[fid]);
   }
-  const initAdv = advantages.filter((a) => a.on === 'initiative' || (a.on === 'ability' && forAbility(a.ids, 'dex')));
+  // Ein Vorteil unter einer Bedingung meint seinen eigenen Wurf („um Gepackt zu beenden“), nicht die Initiative.
+  const initAdv = advantages.filter((a) => a.on === 'initiative' || (a.on === 'ability' && !a.note && forAbility(a.ids, 'dex')));
   if (singles.initiative && initAdv.length) {
     const why = advantageText(marks(initAdv));
     singles.initiative = { ...singles.initiative, hint: singles.initiative.hint ? `${singles.initiative.hint} · ${why}` : why };
@@ -568,6 +624,15 @@ export function sheetModel(fieldSet: CharacterFieldSet | null, e: CharEntries, d
     if (checkNotes.length) row.checkNotes = checkNotes;
   }
 
+  // Tiergestalt: Rettungswürfe und Fertigkeiten des Tiers gelten, wenn sie höher sind; eigene Werte gehen vor.
+  const formId = play?.form?.id;
+  const beast = formId === undefined ? undefined : BEAST_DATA.find((b) => b.id === formId);
+  const atLeast = (c: SheetCell | null, n: number | undefined): SheetCell | null => {
+    if (!c || !beast || n === undefined || layers.own[c.field.id] !== undefined || n <= (num(c.text) ?? -99)) return c;
+    return { ...c, text: signed(n), input: signed(n), hint: `${beast.name} ${signed(n)}` };
+  };
+  if (beast) for (const row of abilities) row.save = atLeast(row.save, beast.saves?.[row.key]);
+
   const short = (k: AbilityKey) => ABILITIES.find((a) => a.key === k)?.short ?? '';
   const skills: SkillRow[] = SKILLS.map((s) => {
     let value = cell(findField(fields, `skill-${s.key}`, [s.name]));
@@ -577,6 +642,7 @@ export function sheetModel(fieldSet: CharacterFieldSet | null, e: CharEntries, d
     const proficient = (p?.level ?? 0) > 0;
     const list = checks.filter((c) => !c.hint && applies(c) && !(c.onlyUnproficient && proficient)).map((c) => ({ source: c.source, amount: c.now }));
     if (value && list.length) value = withInitiativeBonus(value, list, ruleResultOf(value.field.id), layers.own[value.field.id]);
+    value = atLeast(value, beast?.skills?.[s.key]);
     const row: SkillRow = {
       key: s.key,
       name: value?.field.name.trim() || s.name,
@@ -808,7 +874,8 @@ export function deathSaveRollChanges(roll: number, death: DeathState, hp: HpStat
     if (death.stable) changes[P.state(STATE.stable)] = null;
     return { changes, outcome: 'revived' };
   }
-  if (r > 1 && r - Math.max(0, Math.floor(penalty)) >= 10) {
+  // Ein Zusatzwürfel (Segnen) kommt als negativer Abzug.
+  if (r > 1 && r - Math.floor(penalty) >= 10) {
     const ok = death.ok + 1;
     if (ok >= 3) return { changes: { [P.state(STATE.deathOk)]: null, [P.state(STATE.deathFail)]: null, [P.state(STATE.stable)]: true }, outcome: 'stable' };
     return { changes: { [P.state(STATE.deathOk)]: ok }, outcome: 'success' };

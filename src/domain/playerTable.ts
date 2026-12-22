@@ -9,6 +9,8 @@ import { clampEntries, compareStamp, jsonBytes, mergeEntries, type CharDoc, type
 import {
   CHAR_LIMIT,
   CHARS_PER_PLAYER,
+  GROUP_DOC,
+  GROUP_LIMIT,
   isToken,
   PLAYER_LIMIT,
   PLAYER_NAME_MAX,
@@ -90,11 +92,15 @@ const later = (a: Stamp, b: Stamp): Stamp => (compareStamp(a, b) >= 0 ? a : b);
  *   kommt nur ein ack.
  * - Das ack bestätigt je Pfad den späteren von gesendetem und gespeichertem Stempel – so leert das Gerät seinen
  *   Ausgang auch dann, wenn sein Stempel gekürzt wurde oder ein anderer gewann.
+ * - Die Gruppe (GROUP_DOC) gehört allen: jeder Spieler und der Spielleiter schreiben alles, angelegt wird sie mit dem
+ *   ersten Eintrag von selbst. `gm/*` bleibt auch dort dem Spielleiter vorbehalten.
  */
 export function acceptPush(stored: CharDoc | null, push: PushMessage, who: Who, now: number, owned = 0): PushResult {
   if (jsonBytes(push.e) > PUSH_LIMIT) return refuse(stored, push, 'size');
   let base: CharDoc;
-  if (!stored) {
+  const group = isGroup(push.char);
+  if (group) base = stored ?? { id: GROUP_DOC, owner: GROUP_DOC, rev: 0, e: {} };
+  else if (!stored) {
     if (!push.create) return refuse(null, push, 'missing');
     if (who.role === 'player') {
       if (owned >= CHARS_PER_PLAYER) return refuse(null, push, 'limit');
@@ -119,10 +125,11 @@ export function acceptPush(stored: CharDoc | null, push: PushMessage, who: Who, 
   }
   const incoming = clampEntries(push.e, now);
   const { merged, changed, lost } = mergeEntries(base.e, incoming);
-  const created = !stored;
+  // Eine leere Gruppe wird nie gespeichert (sie zählte sonst beim Auflösen).
+  const created = !stored && !group;
   const grows = changed.length > 0 || created;
   const next: CharDoc = grows ? { ...base, rev: base.rev + 1, e: merged } : base;
-  if (grows && jsonBytes(next) > CHAR_LIMIT) return refuse(stored, push, 'size');
+  if (grows && jsonBytes(next) > (group ? GROUP_LIMIT : CHAR_LIMIT)) return refuse(stored, push, 'size');
   const acked: Record<string, Stamp> = {};
   for (const [path, entry] of Object.entries(push.e)) {
     const kept = merged[path];
@@ -150,8 +157,33 @@ export function acceptPush(stored: CharDoc | null, push: PushMessage, who: Who, 
   return result;
 }
 
-/** Darf diese Seite die Figur sehen? Spielleiter alle, Spieler nur eigene. */
-export const maySee = (who: Who, doc: Pick<CharDoc, 'owner'>): boolean => who.role === 'sl' || doc.owner === who.id;
+/** Ist das die Gruppe und keine Figur? */
+export const isGroup = (id: string): boolean => id === GROUP_DOC;
+
+/** Darf diese Seite die Figur sehen? Spielleiter alle, Spieler nur eigene. Die Gruppe steht nie unter den Figuren. */
+export const maySee = (who: Who, doc: Pick<CharDoc, 'owner'>): boolean => doc.owner !== GROUP_DOC && (who.role === 'sl' || doc.owner === who.id);
+
+/**
+ * Antwort auf `sync` mit `group`: die Gruppe ganz, wenn das Gerät einen anderen Stand kennt. „Anderen“, nicht „älteren“:
+ * Weltwerk kann von einem früheren Tisch einen höheren mitbringen.
+ */
+export function groupReply(known: number, doc: CharDoc | null): CharMessage | null {
+  if (!doc || !isGroup(doc.id) || doc.rev === known) return null;
+  return { t: 'char', char: doc.id, owner: doc.owner, rev: doc.rev, e: doc.e, full: true };
+}
+
+/**
+ * Bekommt diese Verbindung Nachrichten über die Gruppe? Nur Spielleiter und persönliche Spieler, deren `sync` nach ihr
+ * fragte – ein altes Weltwerk, eine alte App und Gäste mit dem Code erfahren nie etwas.
+ */
+export const hearsGroup = (a: { role: 'sl' | 'spieler'; player?: string | null; group?: boolean }): boolean => a.group === true && (a.role === 'sl' || !!a.player);
+
+/** Warum der Tisch (noch) nicht aufgelöst werden darf; `open` = Kennungen, die Weltwerk noch nicht gesichert hat. */
+export function dissolveBlock(open: readonly string[]): string {
+  return open.length > 0 && open.every(isGroup)
+    ? 'Weltwerk hat Inventar, Quests und Notizen der Gruppe noch nicht gesichert. Weltwerk aktualisieren und mit dem Tisch verbinden, dann löschen.'
+    : 'Weltwerk hat noch nicht alle Figuren gesichert. Erst abholen, dann löschen.';
+}
 
 /** Antwort auf sync: jede sichtbare Figur ganz, deren rev höher ist als bekannt. */
 export function syncReply(known: Record<string, number>, docs: readonly CharDoc[], who: Who): CharMessage[] {
@@ -176,6 +208,8 @@ export function helloMessage(input: {
   fieldSet: CharacterFieldSet | null;
   /** Freigegebenes Regelwerk; fehlt = keines. */
   rules?: RulesRelease | null;
+  /** Stand der Gruppe; fehlt = nicht ankündigen (Gäste). */
+  group?: { rev: number; players?: number };
 }): HelloMessage {
   return {
     t: 'hello',
@@ -187,6 +221,7 @@ export function helloMessage(input: {
     chars: charMetas(input.docs, input.who),
     fieldSet: input.fieldSet,
     rules: input.rules ?? null,
+    ...(input.group ? { group: input.group } : {}),
   };
 }
 

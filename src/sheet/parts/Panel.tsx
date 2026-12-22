@@ -10,6 +10,7 @@ import { X } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useBackClose } from '../backClose';
+import { portalRoot } from './portal';
 import type { PanelProps } from './types';
 
 export function Panel({ title, sub, onClose, children }: { title: string; sub?: string; onClose: () => void; children: ReactNode }) {
@@ -19,8 +20,11 @@ export function Panel({ title, sub, onClose, children }: { title: string; sub?: 
   useBackClose(onClose);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeRef.current();
-      else if (e.key === 'Tab') trapTab(e, ref.current);
+      if (e.key === 'Escape') {
+        // Liegt der Bogen selbst in einem Fenster (Spieltisch), bleibt das offen.
+        e.preventDefault();
+        closeRef.current();
+      } else if (e.key === 'Tab') trapTab(e, ref.current);
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
@@ -52,7 +56,7 @@ export function Panel({ title, sub, onClose, children }: { title: string; sub?: 
         </div>
       </div>
     </div>,
-    document.body,
+    portalRoot(),
   );
 }
 

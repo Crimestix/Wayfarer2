@@ -25,9 +25,14 @@ const LABELS: Readonly<Record<string, string>> = {
 };
 
 const ownTextOf = (path: string): string | null => /^own\/([^/]+)\/text$/.exec(path)?.[1] ?? null;
+/** Text einer Notiz bzw. Quest der Gruppe (domain/group). */
+const groupTextOf = (path: string): { head: 'note' | 'quest'; id: string } | null => {
+  const m = /^(note|quest)\/([^/]+)\/text$/.exec(path);
+  return m ? { head: m[1] as 'note' | 'quest', id: m[2]! } : null;
+};
 const itemOf = (path: string): string | null => /^inv\/([^/]+)\/note$/.exec(path)?.[1] ?? null;
 
-/** Name eines Textfeldes, wie er im Bogen steht; null = kein Textfeld. */
+/** Name eines Textfeldes, wie er im Bogen bzw. in der Gruppe steht; null = kein Textfeld. */
 export function textLabel(path: string, e: CharEntries): string | null {
   const known = LABELS[path];
   if (known) return known;
@@ -35,6 +40,12 @@ export function textLabel(path: string, e: CharEntries): string | null {
   if (own !== null) {
     const title = e[`own/${own}/name`]?.v;
     return `Text zu ${typeof title === 'string' && title.trim() ? title.trim() : 'eigener Aktion'}`;
+  }
+  const shared = groupTextOf(path);
+  if (shared) {
+    const title = e[`${shared.head}/${shared.id}/title`]?.v;
+    const named = typeof title === 'string' && title.trim() ? `: ${title.trim()}` : '';
+    return `${shared.head === 'note' ? 'Gruppennotiz' : 'Quest'}${named}`;
   }
   const item = itemOf(path);
   if (item === null) return null;
@@ -49,6 +60,41 @@ export function appendText(current: string, mine: string): string {
   if (missing.length === 0) return current;
   const base = current.trimEnd();
   return base === '' ? missing.join('\n') : `${base}\n\n${missing.join('\n')}`;
+}
+
+/**
+ * Zwei gleichzeitig geschriebene Texte zu einem: `now` bleibt, aus `other` kommen die fehlenden Zeilen darunter. Eine Zeile,
+ * die nur der Anfang einer anderen ist (jemand tippte noch, alle Sekunden wird gespeichert), geht in der längeren auf.
+ */
+export function joinTexts(now: string, other: string): string {
+  const lines = now.split('\n');
+  const rest: string[] = [];
+  for (const line of other.split('\n')) {
+    const l = line.trim();
+    if (l === '' || lines.some((x) => x.trim().startsWith(l))) continue;
+    const at = lines.findIndex((x) => x.trim().length > 2 && l.startsWith(x.trim()));
+    if (at >= 0) lines[at] = line;
+    else rest.push(line);
+  }
+  return appendText(lines.join('\n'), rest.join('\n'));
+}
+
+/**
+ * In der Gruppe schreiben alle an denselben Texten: Ein verdrängter kommt gleich unter den jetzigen, statt dass jemand gefragt
+ * wird. `rest` = passt zusammen nicht mehr durch die Leitung, darüber entscheidet der Spieler.
+ */
+export function joinedTexts(list: readonly TextConflict[], textAt: (path: string) => string): { changes: CharChanges; rest: TextConflict[] } {
+  const changes: CharChanges = {};
+  const rest: TextConflict[] = [];
+  for (const c of list) {
+    const had = changes[c.path];
+    const now = typeof had === 'string' ? had : textAt(c.path);
+    const next = joinTexts(now, c.mine);
+    if (next === now) continue;
+    if (textRoom(next) === 'over') rest.push(c);
+    else changes[c.path] = next;
+  }
+  return { changes, rest };
 }
 
 /**

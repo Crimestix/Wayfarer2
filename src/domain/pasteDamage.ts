@@ -134,6 +134,7 @@ function conditionNote(sentence: string, scope: string, unit: DamageUnit, kind: 
     take(/\bmissing any (?:of its )?Hit Points\b|\bbelow (?:its|their) Hit Point maximum\b|\bdoesn[’']t have all its Hit Points\b|\bif it is Bloodied\b|\bnicht mehr all seine Trefferpunkte\b/i, 'Ziel schon verletzt');
     take(/\bBloodied\b/, 'Ziel höchstens bei halben TP');
     take(/\b(?:creature|target)s? (?:that (?:has|have)|with|under) the ([A-Z]\w+) condition\b/, (m) => `Ziel ist ${(r.conditionsIn(m[1]!)[0] ?? m[1]!).toLocaleLowerCase('de')}`);
+    rest = rest.replace(HEAVY, ' '); // steht schon in der Gruppe
     take(/\bHeavy property\b|\bHeavy weapon\b/i, 'mit schwerer Waffe');
     take(/\bas part of the Attack action\b/i, 'bei der Aktion Angriff');
     take(/\bWild Shape\b[^,.;]*|\bin Tiergestalt\b/, 'in Tiergestalt');
@@ -155,10 +156,14 @@ function conditionNote(sentence: string, scope: string, unit: DamageUnit, kind: 
   return [...new Set(out)].join(', ');
 }
 
+/** „a weapon that has the Heavy property“ – die Eigenschaft Schwer. */
+const HEAVY = /\b(?:with|using) (?:a |an )?(?:\w+ )?(?:weapons? (?:that (?:has|have)|with) the Heavy property|Heavy weapons?)\b|\bmit einer (?:schweren Waffe|Waffe mit der Eigenschaft Schwer)\b/i;
+
 /** Bei welchen Angriffen der Zusatzschaden gilt. */
 function groupOf(s: string): AttackGroup {
   if (/\bWild Shape\b|\bcasting a spell\b|\bTiergestalt\b/i.test(s)) return 'feature';
   if (/\bStrength-based attack\b|\battack[^.;]*?\busing Strength\b|\bstärkebasiert/i.test(s)) return 'strength';
+  if (HEAVY.test(s)) return 'heavy';
   const unarmed = /\bUnarmed Strikes?\b|\bwaffenlosen? Angriff/i.test(s);
   if (/\bmelee\b|\bNahkampf/i.test(s)) return unarmed ? 'meleeUnarmed' : 'melee';
   if (/\branged\b|\bAmmunition\b|\bFernkampf/i.test(s)) return 'ranged';

@@ -3,12 +3,12 @@
  * kurze Zeichen daneben steht, und was eine Wirkung zum Würfeln ergibt (mehrere Schadensteile, Strahlen, Geschosse).
  * Die Teile in src/sheet zeigen nur; geworfen wird in CharacterSheet mit rollD20 und rollDice. Rein.
  */
-import { P } from './charDoc';
-import { SKILLS, type AbilityRow, type CharChanges, type HpState, type RollMark, type RollMode, type SkillRow } from './sheet';
-import { damageRollExpr, effectParts, effectViewAt } from './sheetActions';
-import { concentrationDc, parseDice, playRollMode, type AttackRow, type D20Roll, type SheetPlay, type SpellRow } from './sheetPlay';
+import { openCheckChanges } from './running';
+import { SKILLS, type AbilityRow, type CharChanges, type HpState, type RollMark, type RollMode, type SheetModel, type SkillRow } from './sheet';
+import { damageRollExpr, effectParts, effectViewAt, rowForCast, type CastOption } from './sheetActions';
+import { concentrationDc, parseDice, playRollMode, type AttackRow, type ConcentrationState, type D20Roll, type SheetPlay, type SpellRow } from './sheetPlay';
 
-type Play = Pick<SheetPlay, 'conditions' | 'penalties'>;
+type Play = Pick<SheetPlay, 'conditions' | 'penalties' | 'rollDice'>;
 
 export const abilityRollMode = (play: Play, row: Pick<AbilityRow, 'key' | 'checkAdv'>): RollMode => playRollMode(play, { kind: 'check', ability: row.key, marks: row.checkAdv ?? [] });
 
@@ -27,9 +27,12 @@ export function concentrationRollMode(play: Play, row: Pick<AbilityRow, 'key' | 
   return playRollMode(play, { kind: 'save', ability: row.key, marks });
 }
 
-/** SG des Rettungswurfs, den dieser Schaden verlangt; null = keine Konzentration, kein Schaden oder ohnehin 0 TP. */
-export function concentrationCheck(play: Pick<SheetPlay, 'concentration'>, hp: HpState | null, damage: number): number | null {
-  if (!play.concentration || damage <= 0 || !hp || hp.cur + hp.temp - damage <= 0) return null;
+/**
+ * SG des Rettungswurfs, den dieser Schaden verlangt; null = keine Konzentration, kein Schaden, ohnehin 0 TP oder ein
+ * Merkmal hält diese Konzentration gegen Schaden (Unermüdlicher Jäger beim Zeichen des Jägers).
+ */
+export function concentrationCheck(play: Pick<SheetPlay, 'concentration' | 'concentrationKeep'>, hp: HpState | null, damage: number): number | null {
+  if (!play.concentration || play.concentrationKeep?.[play.concentration.id] !== undefined || damage <= 0 || !hp || hp.cur + hp.temp - damage <= 0) return null;
   return concentrationDc(damage);
 }
 
@@ -91,6 +94,22 @@ export function effectRolls(row: Pick<SpellRow, 'views' | 'level' | 'effect' | '
   return out;
 }
 
+/** Heilung bzw. temporäre TP als Wirkung – dann bietet der Wurf „Auf mich“ an. */
+export type GainKind = 'heal' | 'temp';
+export const gainKind = (type: string): GainKind | null => (/^Heilung/.test(type) ? 'heal' : /^temporäre TP/.test(type) ? 'temp' : null);
+
+/**
+ * Was ein gerade gewirkter Heilzauber der eigenen Figur geben kann, so wie er gewirkt wurde (Grad, ohne Platz): Würfel
+ * (`expr`) oder eine feste Zahl (`amount`, Unholdische Vitalität 12); null = keine Heilung.
+ */
+export function castGain(row: SpellRow, opt: CastOption): { kind: GainKind; text: string; expr: string | null; amount: number | null } | null {
+  const main = effectRolls(rowForCast(row, opt), opt.level)[0];
+  const kind = main && main.note === '' ? gainKind(main.type) : null;
+  if (!main || !kind) return null;
+  const amount = /^\d+$/.test(main.text) ? Number(main.text) : null;
+  return { kind, text: main.text, expr: amount === null ? main.expr : null, amount };
+}
+
 /** Schaden eines Angriffs, der bei einem kritischen Treffer doppelte Würfel hat (nicht: Rettungswurf, Odem, fester Schaden). */
 export const canCrit = (row: Pick<AttackRow, 'toHit' | 'rider' | 'kindLabel' | 'damage'>): boolean => damageRollExpr(row.damage) !== null && (row.toHit !== null || (row.rider === true && row.kindLabel !== 'Schaden'));
 
@@ -100,19 +119,35 @@ export const canCrit = (row: Pick<AttackRow, 'toHit' | 'rider' | 'kindLabel' | '
  */
 export const concentrationCheckText = (open: readonly number[]): string => (open.length ? `Kon-Rettung SG ${open[0]}${open.length > 1 ? ` (noch ${open.length - 1})` : ''}` : '');
 
-/** Offene Rettungswürfe, die zu einer Konzentration gehören (`id` wie ConcentrationState.id). */
-export interface OpenChecks {
-  id: string;
-  open: readonly number[];
+/** Schaden nehmen samt dem Rettungswurf, den er verlangt – die offenen Würfe werden gespeichert (Neuladen, zweites Gerät). */
+export function damageWithCheck(play: Pick<SheetPlay, 'concentration' | 'concentrationKeep'>, hp: HpState, amount: number, changes: CharChanges): CharChanges {
+  const dc = concentrationCheck(play, hp, amount);
+  return dc === null || !play.concentration ? changes : { ...changes, ...openCheckChanges(play.concentration.id, [...play.concentration.checks, dc]) };
 }
 
-/**
- * „Rückgängig“ bringt eine Konzentration zurück: dann kommen auch ihre noch offenen Rettungswürfe wieder. null = nichts
- * wiederherzustellen (es kommt keine Konzentration zurück, sie besteht schon, oder es war nichts offen).
- */
-export function checksAfterUndo(undo: CharChanges, concentrating: string | null, open: readonly number[]): OpenChecks | null {
-  const id = undo[P.state('conc')];
-  return typeof id === 'string' && id !== '' && id !== concentrating && open.length > 0 ? { id, open } : null;
+/** Der älteste offene Rettungswurf ist erledigt (gehalten, am Tisch geworfen oder erlassen). */
+export const checkDoneChanges = (now: Pick<ConcentrationState, 'id' | 'checks'>): CharChanges => openCheckChanges(now.id, now.checks.slice(1));
+
+/** Ein passiver Wert mit dem, was Vorteil und Nachteil daran ändern (SRD 5.2.1: +5 bzw. −5). */
+export interface PassiveValue {
+  key: string;
+  label: string;
+  text: string;
+  /** „−5 Vergiftet“; '' = nichts. */
+  why: string;
+}
+
+/** Die drei passiven Werte; eine eigene Passive Wahrnehmung bleibt, wie eingetragen. */
+export function passiveValues(m: Pick<SheetModel, 'senses' | 'skills' | 'singles' | 'view'>, play: Play): PassiveValue[] {
+  return m.senses.map((x) => {
+    const own = x.key === 'perception' && m.singles.passive && m.singles.passive.field.type !== 'formula' && m.view.values[m.singles.passive.field.id] !== undefined;
+    const row = m.skills.find((s) => s.key === x.key);
+    const n = /^\d+$/.test(x.text) ? Number(x.text) : null;
+    const mode = row && !own && n !== null ? skillRollMode(play, row) : null;
+    if (!mode || n === null || (mode.way !== 'advantage' && mode.way !== 'disadvantage')) return { ...x, why: '' };
+    const up = mode.way === 'advantage';
+    return { ...x, text: String(n + (up ? 5 : -5)), why: `${up ? '+5' : '−5'} ${(up ? mode.advantage : mode.disadvantage).join(', ')}` };
+  });
 }
 
 export const concentrationHeld = (roll: Pick<D20Roll, 'way' | 'total'>, dc: number): boolean => roll.way !== 'fail' && roll.total >= dc;

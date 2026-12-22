@@ -4,8 +4,9 @@
  *
  * Erst ein ack leert den Ausgang; ein Stand vom Dienst erledigt nur, was dort schon gleich oder später steht.
  */
-import { compareStamp, entriesSince, jsonBytes, mergeEntries, sameJson, stampsOf, type CharEntries, type Stamp } from './charDoc';
-import { PUSH_LIMIT, type AckMessage, type CharMessage, type PushMessage, type RefusedMessage } from './playerProtocol';
+import type { Given } from './group';
+import { compareStamp, entriesSince, jsonBytes, mergeEntries, sameJson, stampsOf, type CharEntries, type Json, type Stamp } from './charDoc';
+import { GROUP_DOC, PUSH_LIMIT, type AckMessage, type CharMessage, type PushMessage, type RefusedMessage } from './playerProtocol';
 
 /** Eine Figur, wie das Gerät sie kennt. */
 export interface LocalChar {
@@ -24,12 +25,58 @@ export interface LocalChar {
   stuck?: Record<string, Stamp>;
   /** Der Tisch nahm die neue Figur nicht an (zu viele): sie liegt ganz auf diesem Gerät und wartet auf einen Platz. */
   held?: boolean;
+  /** Menge oder Münzen, auf denen die offene eigene Änderung aufbaut (Pfad → Stand davor); siehe charCounts. */
+  from?: Record<string, CountBase>;
+  /** Offene Züge in die Gruppe: Pfad der Menge auf dem Bogen bzw. GIVEN_COINS → was hineinging. */
+  given?: Record<string, Given[]>;
   /** Stand eines Textes, auf dem die offene eigene Änderung aufbaut (Pfad → Stempel; NEVER = es gab keinen). */
   base?: Record<string, Stamp>;
 }
 
+/** Zahl vor der offenen Änderung. `parts`: was der ganz entfernte Gegenstand war (falls er doch bleibt). */
+export interface CountBase {
+  n: number;
+  s: Stamp;
+  parts?: Record<string, Json>;
+  /** Eigene Zwischenstände seither: Fehlte eine Bestätigung, steckt vielleicht schon einer davon im fremden Stand. */
+  log?: { n: number; s: Stamp }[];
+}
+
+/**
+ * Marke eines Geräts an der Figur, mit jeder Änderung an Mengen und Münzen neu gestempelt: Ihr Stempel beim Dienst sagt, bis
+ * wohin die Änderungen dieses Geräts dort angekommen sind, auch wenn die Bestätigung verloren ging.
+ */
+export const deviceMark = (device: string): string => `dev/${device}`;
+const LOG_MAX = 60;
+
+const COIN_COUNT = /^st\/(cp|sp|ep|gp|pp)$/;
+const ITEM_COUNT = /^(inv\/[^/]+\/)qty$/;
+export const isCoinCount = (path: string): boolean => COIN_COUNT.test(path);
+/** `inv/<id>/` zur Menge eines Gegenstands, sonst null. */
+export const itemOfCount = (path: string): string | null => ITEM_COUNT.exec(path)?.[1] ?? null;
+
+/** Menge bzw. Münzen an diesem Pfad: Entferntes zählt 0, ein Gegenstand ohne eigene Menge 1. */
+export function countAt(e: CharEntries, path: string): number {
+  const v = e[path]?.v;
+  if (typeof v === 'number') return v;
+  const item = itemOfCount(path);
+  if (v !== undefined || item === null) return 0;
+  return Object.entries(e).some(([p, x]) => p.startsWith(item) && x.v !== null) ? 1 : 0;
+}
+
+/** Stand davor festhalten, wenn eine Zahl zum ersten Mal seit der letzten Bestätigung geändert wird. */
+function countBase(c: LocalChar, path: string, v: Json): CountBase | null {
+  const item = itemOfCount(path);
+  if ((item === null && !isCoinCount(path)) || isGroupDoc(c)) return null;
+  const parts = item !== null && v === null ? Object.entries(c.e).flatMap(([p, x]): [string, Json][] => (p.startsWith(item) && p !== path && x.v !== null ? [[p, x.v]] : [])) : [];
+  return { n: countAt(c.e, path), s: c.e[path]?.s ?? NEVER, ...(parts.length ? { parts: Object.fromEntries(parts) } : {}) };
+}
+
+/** Münzen eines Zugs in `given` (dieselbe Kennung wie in domain/group). */
+const GIVEN_COINS = 'coin';
+
 /** Stempel vor jedem echten: „hier stand noch nichts“. */
-const NEVER: Stamp = { at: 0, n: 0, by: '-' };
+export const NEVER: Stamp = { at: 0, n: 0, by: '-' };
 
 export const hasOutbox = (c: LocalChar): boolean => Object.keys(c.outbox).length > 0;
 
@@ -39,17 +86,37 @@ export const awaitsAck = (c: LocalChar): boolean => hasOutbox(c) && !c.held;
 /** Eigene Änderung einarbeiten: in den Stand und in den Ausgang. */
 export function withLocal(c: LocalChar, entries: CharEntries): LocalChar {
   const base: Record<string, Stamp> = { ...c.base };
+  const from: Record<string, CountBase> = { ...c.from };
   for (const [path, entry] of Object.entries(entries)) {
     if (typeof entry.v === 'string' && !(path in c.outbox) && !base[path]) base[path] = c.e[path]?.s ?? NEVER;
+    const count = countBase(c, path, entry.v);
+    if (!count) continue;
+    const had = path in c.outbox ? from[path] : count;
+    if (!had) continue;
+    const log = [...(had.log ?? []), { n: typeof entry.v === 'number' ? entry.v : 0, s: entry.s }].slice(-LOG_MAX);
+    from[path] = { ...had, ...(count.parts ? { parts: count.parts } : {}), log };
   }
-  return withBase({ ...c, e: mergeEntries(c.e, entries).merged, outbox: mergeEntries(c.outbox, entries).merged }, base);
+  return withBase({ ...c, e: mergeEntries(c.e, entries).merged, outbox: mergeEntries(c.outbox, entries).merged, from }, base);
 }
 
 /** Den gemeinsamen Stand nur für das behalten, was noch offen ist oder nur auf diesem Gerät liegt. */
 function withBase(c: LocalChar, base: Record<string, Stamp> | undefined): LocalChar {
-  const { base: _old, ...rest } = c;
-  const left = Object.entries(base ?? {}).filter(([p]) => p in c.outbox || c.stuck?.[p] !== undefined);
-  return left.length ? { ...rest, base: Object.fromEntries(left) } : rest;
+  const { base: _old, from, given, ...rest } = c;
+  const open = (p: string): boolean => p in c.outbox || c.stuck?.[p] !== undefined;
+  const keep = <T,>(all: Record<string, T> | undefined, is: (p: string) => boolean): Record<string, T> | undefined => {
+    const left = Object.entries(all ?? {}).filter(([p]) => is(p));
+    return left.length ? Object.fromEntries(left) : undefined;
+  };
+  const [b, f, g] = [keep(base, open), keep(from, open), keep(given, (p) => (p === GIVEN_COINS ? Object.keys(c.outbox).some(isCoinCount) : open(p)))];
+  return { ...rest, ...(b ? { base: b } : {}), ...(f ? { from: f } : {}), ...(g ? { given: g } : {}) };
+}
+
+/** Offene Züge in die Gruppe dazumerken. */
+export function withGiven(c: LocalChar, given: Record<string, Given> | undefined): LocalChar {
+  if (!given || Object.keys(given).length === 0) return c;
+  const all: Record<string, Given[]> = { ...c.given };
+  for (const [p, g] of Object.entries(given)) all[p] = [...(all[p] ?? []), g];
+  return withBase({ ...c, given: all }, c.base);
 }
 
 /** Der Tisch hat die Figur: sie wartet nicht mehr auf einen Platz. */
@@ -139,6 +206,8 @@ export const probeOf = (c: LocalChar): PushMessage => ({ t: 'push', char: c.id, 
  * damit sie nicht endlos wiederholt werden.
  */
 export function withRefused(c: LocalChar, r: RefusedMessage): LocalChar {
+  // Die Gruppe gehört allen und fehlt nie: nur „zu groß“ und Felder des Spielleiters können ihr passieren.
+  if (isGroupDoc(c) && r.reason !== 'size' && r.reason !== 'level') return c;
   if (r.reason === 'missing') return reupload(c);
   if (r.reason === 'owner') return { ...accepted(c), owner: '' };
   if (r.reason === 'limit') return { ...c, known: false, held: true };
@@ -162,6 +231,23 @@ export function withRefused(c: LocalChar, r: RefusedMessage): LocalChar {
 export function reupload(c: LocalChar): LocalChar {
   return { ...c, known: false, outbox: mergeEntries(c.outbox, c.e).merged };
 }
+
+/** Die Gruppe (domain/group) läuft durch denselben Ausgang wie die Figuren, ist aber keine. */
+export const isGroupDoc = (c: Pick<LocalChar, 'id'>): boolean => c.id === GROUP_DOC;
+
+/** Die Gruppe auf einem Gerät, das noch nichts von ihr hat. `known`: Der Dienst legt sie von selbst an. */
+export const emptyLocalGroup = (): LocalChar => ({ id: GROUP_DOC, owner: GROUP_DOC, rev: 0, e: {}, outbox: {}, known: true });
+
+/**
+ * Begrüßung: Der Dienst nennt seinen Stand der Gruppe. Ist er kleiner als der hiesige (neuer Tisch, geleert), geht alles
+ * noch einmal hinaus und kommt ganz wieder her – Verschmelzen ist wiederholbar.
+ */
+export function groupAtHello(c: LocalChar, rev: number): LocalChar {
+  return rev >= c.rev ? c : { ...c, rev: 0, outbox: mergeEntries(c.outbox, c.e).merged };
+}
+
+/** Was der Dienst (ganzer Stand `server`) von `own` noch nicht hat – gehört in den Ausgang (Weltwerk an einem anderen Tisch). */
+export const lackingAt = (own: CharEntries, server: CharEntries): CharEntries => entriesSince(own, stampsOf(server));
 
 /**
  * Eine Figur, die der Dienst noch nicht hat, geht immer ganz hinaus: Fehlt im Ausgang etwas (ältere Fassungen leerten ihn
@@ -216,6 +302,7 @@ export function latestStamp(chars: readonly LocalChar[]): Stamp | null {
 /** Notfallkopie des Ausgangs einarbeiten (doppelt schadet nicht); fehlt die Figur ganz, entsteht sie aus der Kopie. */
 export function withRescued(c: LocalChar | undefined, id: string, item: { owner: string; outbox: CharEntries }): LocalChar {
   if (c) return { ...c, e: mergeEntries(c.e, item.outbox).merged, outbox: mergeEntries(c.outbox, item.outbox).merged };
+  if (id === GROUP_DOC) return { ...emptyLocalGroup(), e: item.outbox, outbox: item.outbox };
   return { id, owner: item.owner, rev: 0, e: item.outbox, outbox: item.outbox, known: false };
 }
 
@@ -248,6 +335,8 @@ export function mergeSaved(saved: LocalChar | null, before: LocalChar | null, af
     e: joinOutbox(saved.e, after.e, goneSince(before?.e, after.e)),
     outbox: joinOutbox(saved.outbox, after.outbox, goneSince(before?.outbox, after.outbox)),
     known: before?.known && !after.known ? false : saved.known || after.known,
+    from: { ...saved.from, ...after.from },
+    given: after.given ?? saved.given ?? {},
   };
   if (Object.keys(stuck).length) out.stuck = stuck;
   if (!out.known && (after.held || (saved.held && !before?.held))) out.held = true;

@@ -2,7 +2,7 @@
  * Blöcke einer Seite – in der Seitenleiste und im Text (`wwBlock`, Skala). Eine Regel für Einbetten, Auswählen und
  * „Als eigene Fläche“ am Tisch, damit alle Wege dieselben Blöcke finden.
  */
-import type { CharDoc, CharEntries, LostValue } from './charDoc';
+import type { CharDoc, CharEntries, LostValue, Stamp } from './charDoc';
 import { pageDocs } from './pages';
 import type { Encounter } from './encounter';
 import type { Levels } from './levels';
@@ -29,6 +29,12 @@ export type BlockData =
    * neuestes zuerst) und der Ausgang (`outbox`: Änderungen des Spielleiters, die der Dienst noch nicht bestätigt hat).
    */
   | { kind: 'character'; id: string; char: CharDoc; owner: string; history: LostValue[]; outbox?: CharEntries }
+  /**
+   * Die Gruppe (gemeinsames Inventar, Kasse, Quests, Notizen; siehe domain/groupPage): Einträge mit Stempeln (`group`),
+   * der Tisch, an dem ihr Stand gilt (`table`), Verdrängtes (`history`), der Ausgang (`outbox`) und was der Dienst als zu
+   * groß ablehnte (`stuck`: Pfad → Stempel).
+   */
+  | { kind: 'group'; id: string; group: CharDoc; table: string; history: LostValue[]; outbox?: CharEntries; stuck?: Record<string, Stamp> }
   /**
    * Regelbaustein (Klasse, Unterklasse, Spezies, Hintergrund, Talent, Fähigkeit) für den Charakterbau – siehe
    * domain/ruleBlocks und docs/charakterbau.md („Vertrag Charakterbau“). Lesen immer über reviveRuleBlock.

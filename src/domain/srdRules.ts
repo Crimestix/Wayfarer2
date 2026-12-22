@@ -84,6 +84,7 @@ export function srdRuleBlocks(entry: SrdEntry): SrdRuleBlockOut[] {
       break;
     case 'backgrounds':
     case 'feats':
+    case 'spells':
       add(entry.id, entry.rules);
       break;
     case 'equipment':
@@ -184,7 +185,7 @@ export function validateSrdRules(snapshot: SrdSnapshot): SrdProblem[] {
           for (const f of s.features) checkPage(f.id, f.rules, sub);
         }
       } else if (e.category === 'species') checkPage(e.id, e.rules, null, e.traits);
-      else if (e.category === 'backgrounds' || e.category === 'feats') checkPage(e.id, e.rules, null);
+      else if (e.category === 'backgrounds' || e.category === 'feats' || e.category === 'spells') checkPage(e.id, e.rules, null);
     }
   }
   return out;

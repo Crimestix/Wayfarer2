@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Entry, Json } from './charDoc';
 import { mergeSaved, withAck, withLocal, withRefused, withServer, type LocalChar } from './charOutbox';
-import { appendText, byOwnFirst, displacedTexts, joinConflicts, stillMissing, textLabel, textRoom, unseenTexts, withoutContinued } from './charTexts';
+import { GROUP_DOC } from './playerProtocol';
+import { appendText, byOwnFirst, displacedTexts, joinConflicts, joinedTexts, joinTexts, stillMissing, textLabel, textRoom, unseenTexts, withoutContinued } from './charTexts';
 import type { CharMessage } from './playerProtocol';
 
 const en = (v: Json, at: number, by = 'dev1'): Entry => ({ v, s: { at, n: 0, by } });
@@ -57,6 +58,20 @@ describe('charTexts', () => {
     expect(appendText('a\nb', 'b')).toBe('a\nb');
   });
 
+  it('Texte der Gruppe: Notiz und Quest mit Titel, Zahlen und Buchungen nie', () => {
+    const e = { 'note/n1/title': { v: 'Der Wirt', s: { at: 1, n: 0, by: 'a' } }, 'note/n1/text': { v: 'alt', s: { at: 1, n: 0, by: 'a' } } };
+    expect(textLabel('note/n1/text', e)).toBe('Gruppennotiz: Der Wirt');
+    expect(textLabel('note/n2/text', e)).toBe('Gruppennotiz');
+    expect(textLabel('quest/q1/text', { 'quest/q1/title': { v: 'Der Turm', s: { at: 1, n: 0, by: 'a' } } })).toBe('Quest: Der Turm');
+    expect(textLabel('mv/a/b', e)).toBeNull();
+    expect(textLabel('note/n1/title', e)).toBeNull();
+    // Ohne Netz geschrieben, ein anderer war später: der eigene Text wird angeboten.
+    const group: LocalChar = { id: GROUP_DOC, owner: GROUP_DOC, rev: 1, e, outbox: {}, known: true };
+    const mine = withLocal(group, { 'note/n1/text': { v: 'meins', s: { at: 5, n: 0, by: 'a' } } });
+    const theirs = { t: 'char' as const, char: GROUP_DOC, owner: GROUP_DOC, rev: 2, full: false, e: { 'note/n1/text': { v: 'ihrs', s: { at: 6, n: 0, by: 'b' } } } };
+    expect(displacedTexts(mine, theirs)).toEqual([{ char: GROUP_DOC, path: 'note/n1/text', mine: 'meins' }]);
+  });
+
   it('nennt die Felder wie der Bogen', () => {
     expect(textLabel('notes', {})).toBe('Notizen');
     expect(textLabel('st/note-allies', {})).toBe('Verbündete');
@@ -102,5 +117,16 @@ describe('charTexts', () => {
     expect(stillMissing(at('B: ei'), 'A\nB: eins')).toBe(false);
     expect(stillMissing(at('B: ei'), 'A')).toBe(true);
     expect(stillMissing(at('Wir ge', false), 'Wir gehen')).toBe(true);
+  });
+
+  it('zwei Texte zu einem: angefangene Zeilen gehen in der fertigen auf, nichts steht doppelt', () => {
+    expect(joinTexts('Ben: im Keller', 'Anna: am Brunnen')).toBe('Ben: im Keller\n\nAnna: am Brunnen');
+    expect(joinTexts('Ben: im Keller\n\nAnna: am', 'Anna: am Brunnen\nBen: im')).toBe('Ben: im Keller\n\nAnna: am Brunnen');
+    expect(joinTexts('', 'Hallo')).toBe('Hallo');
+    const c = (mine: string) => ({ char: GROUP_DOC, path: 'note/a/text', mine });
+    expect(joinedTexts([c('eins'), c('zwei')], () => 'null')).toEqual({ changes: { 'note/a/text': 'null\n\neins\n\nzwei' }, rest: [] });
+    expect(joinedTexts([c('null')], () => 'null')).toEqual({ changes: {}, rest: [] });
+    // Zu lang für die Leitung: dann entscheidet der Spieler.
+    expect(joinedTexts([c('x'.repeat(40_000))], () => 'y'.repeat(40_000)).rest).toHaveLength(1);
   });
 });

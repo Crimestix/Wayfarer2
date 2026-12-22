@@ -436,10 +436,13 @@ function hpFollow(rules: RulesLookup, fields: readonly StatField[], e: CharEntri
   if (!field) return changes;
   const path = P.value(field.id);
   const keys = Object.keys(changes);
-  if (!keys.length || path in changes || keys.every((k) => HP_NEUTRAL.test(k))) return changes;
+  if (!keys.length || keys.every((k) => HP_NEUTRAL.test(k) || k === path)) return changes;
+  // Setzt die Änderung die TP selbst (Lange Rast), folgt der neue Stand nur dem, was dabei zu laufen aufhört (Beistand).
+  const given = path in changes ? hpPoolOf(changes[path]) : null;
+  if (path in changes && (build || !given || !keys.some((k) => k.startsWith('run/')))) return changes;
   const max = deriveCharacter(rules, entriesAfter(e, changes)).hp.max;
   if (max <= 0) return changes;
-  const own = e[path]?.v ?? null;
+  const own = given ?? e[path]?.v ?? null;
   // Die Stufen zuerst, dann der TP-Vorrat – beim Teilen des Ausgangs kommen Stufen zuerst.
   if (own === null) return build ? { ...changes, [path]: field.type === 'pool' ? { cur: max, max } : max } : changes;
   const before = deriveCharacter(rules, e).hp.max;

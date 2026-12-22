@@ -1,5 +1,5 @@
 import { pageDocs } from './pages';
-import { plainText } from './links';
+import { groupItemRefs, plainText } from './links';
 import type { Page } from './types';
 
 /** Kleinbuchstaben, ohne Akzente; ß bleibt erkennbar als „ss“. */
@@ -40,13 +40,13 @@ function snippetAround(text: string, normText: string, q: string): string {
  * Text einer Seite zum Durchsuchen, einmal je Stand der Seite (Seiten sind unveränderliche Objekte) – so bleibt die
  * Suche auch mit einem übernommenen Regelwerk (über 1.500 Seiten) bei jedem Tastendruck schnell.
  */
-const textCache = new WeakMap<Page, { content: Page['content']; tabs: Page['tabs']; summary: string; text: string; normText: string }>();
-function pageText(page: Page): { text: string; normText: string } {
+const textCache = new WeakMap<Page, { content: Page['content']; tabs: Page['tabs']; summary: string; text: string; normText: string; refs: string[] }>();
+function pageText(page: Page): { text: string; normText: string; refs: string[] } {
   const hit = textCache.get(page);
   if (hit && hit.content === page.content && hit.tabs === page.tabs && hit.summary === page.summary) return hit;
   // Die Kurzfassung (Geschichte) zählt wie Text.
   const text = [page.summary, ...pageDocs(page).map((d) => plainText(d, { stats: true }))].filter((t) => t !== '').join(' ');
-  const entry = { content: page.content, tabs: page.tabs, summary: page.summary, text, normText: normalize(text) };
+  const entry = { content: page.content, tabs: page.tabs, summary: page.summary, text, normText: normalize(text), refs: pageDocs(page).flatMap(groupItemRefs) };
   textCache.set(page, entry);
   return entry;
 }
@@ -57,6 +57,7 @@ export function searchPages(pages: Iterable<Page>, query: string, limit = 30): S
   if (words.length === 0) return [];
   const full = words.join(' ');
   const hits: SearchHit[] = [];
+  let titles: Map<string, string> | null = null;
   for (const page of pages) {
     if (page.deletedAt !== null) continue;
     const title = normalize(page.title);
@@ -77,7 +78,15 @@ export function searchPages(pages: Iterable<Page>, query: string, limit = 30): S
     }
     if (score === 0) {
       const names = normalize(page.aliases.join(' '));
-      const { text, normText } = pageText(page);
+      let { text, normText } = pageText(page);
+      const refs = pageText(page).refs;
+      if (refs.length) {
+        // Gegenstände der Gruppe, die nur auf eine Regelseite verweisen, heißen wie diese.
+        titles ??= new Map([...pages].map((p) => [p.id, p.title]));
+        const names = refs.flatMap((id) => titles?.get(id) ?? []);
+        text = [text, ...names].join(' ');
+        normText = normalize(text);
+      }
       const haystack = `${title} ${names} ${normText}`;
       if (words.every((w) => haystack.includes(w))) {
         score = 10;

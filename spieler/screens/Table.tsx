@@ -1,7 +1,6 @@
 /**
- * Am Tisch: drei Reiter unten – „Bogen“ (die eigene Figur), „Regeln“ (nachschlagen) und „Gezeigt“ (was der Spielleiter
- * zeigt). Zeigt der
- * Spielleiter etwas Neues, wechselt die App dorthin – außer man schreibt gerade, dann leuchtet nur der Reiter.
+ * Am Tisch: vier Bereiche unten – „Bogen“ (die eigene Figur), „Gruppe“ (gemeinsames Inventar, Quests, Notizen), „Regeln“
+ * (nachschlagen) und „Gezeigt“ (was der Spielleiter zeigt). Zeigt der Spielleiter etwas Neues, wechselt die App dorthin – außer man schreibt gerade, dann leuchtet nur der Reiter.
  */
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -13,13 +12,17 @@ import { archiveChanges, newFigureBlock, shownFigure, splitFigures } from '../..
 import { resumeLevelUpRange, type LevelRange } from '../../src/domain/levelJump';
 import { levelUpButton } from '../../src/domain/levelUpButton';
 import { charName } from '../../src/domain/playerTable';
-import { dismissHomeHint, homeHintPending, readStored, writeStored, type PlayerInvite } from '../session';
+import { foreignMark } from '../../src/group/format';
+import type { GroupTextNote } from '../../src/group/types';
+import { isGroupDoc } from '../../src/domain/charOutbox';
+import { deviceId, dismissHomeHint, homeHintPending, readStored, writeStored, type PlayerInvite } from '../session';
 import { useRules } from '../rulesCache';
 import { useTable } from '../useTable';
 import { enableBackClose, useBackClose } from '../../src/sheet/backClose';
 import { UnseenText } from '../../src/sheet/SheetInput';
 import { Build } from './Build';
 import { Figures } from './Figures';
+import { bookingName, Group, groupMoves } from './Group';
 import { LevelUp } from './LevelUp';
 import { HomeHint, PasteInvite } from './Join';
 import { Rules } from './Rules';
@@ -27,7 +30,7 @@ import { CreateChar, Sheet } from './Sheet';
 import { Shown } from './Shown';
 import { TextConflict } from './TextConflict';
 
-type Tab = 'sheet' | 'rules' | 'shown';
+type Tab = 'sheet' | 'group' | 'rules' | 'shown';
 type Mode = 'build' | 'sheet' | 'levelup';
 
 // Zurück-Taste und -Geste schließen Fenster, Bau und Aufstieg statt der ganzen App.
@@ -39,14 +42,14 @@ const editing = (): boolean => {
 };
 
 export function Table({ invite, onInvite, onRefused }: { invite: PlayerInvite; onInvite: (i: Invite) => void; onRefused?: () => boolean }) {
-  const { state, pending, stuck, conflict, change, replacing, create, dismissNotice, showNotice } = useTable(invite);
+  const { state, group, groupReady, pending, stuck, conflict, change, changeGroup, transfer, replacing, create, dismissNotice, dismissJoined, showNotice } = useTable(invite);
   const [fallingBack, setFallingBack] = useState(false);
   const [tab, setTab] = useState<Tab>('sheet');
   const [unseen, setUnseen] = useState(false);
   const [hint, setHint] = useState(homeHintPending);
   const selectKey = `weltwerk.spieler.figur.${invite.table}`;
   const [selected, setSelected] = useState<string | null>(() => readStored<string>(selectKey));
-  const scroll = useRef<Record<Tab, number>>({ sheet: 0, rules: 0, shown: 0 });
+  const scroll = useRef<Record<Tab, number>>({ sheet: 0, group: 0, rules: 0, shown: 0 });
   const [figures, setFigures] = useState(false);
   const [creating, setCreating] = useState(false);
   const seenCount = useRef(0);
@@ -102,7 +105,18 @@ export function Table({ invite, onInvite, onRefused }: { invite: PlayerInvite; o
     // Auslösen soll allein eine neue Freigabe.
   }, [rules.updated, rules.release?.index]);
 
-  // Zurück-Taste in „Regeln“ und „Gezeigt“: erst zum Bogen, statt dort unsichtbar Bau oder Aufstieg zu schließen.
+  // Punkt an „Gruppe“: andere haben etwas geändert, während man woanders war (gemerkt über das Schließen hinweg).
+  const groupKey = `weltwerk.spieler.gruppe.gesehen.${invite.table}`;
+  const [groupSeen, setGroupSeen] = useState(() => readStored<string>(groupKey) ?? '');
+  const groupMark = useMemo(() => foreignMark(group.e, deviceId()), [group.e]);
+  useEffect(() => {
+    if (!state.ready || tab !== 'group') return;
+    setGroupSeen(groupMark);
+    writeStored(groupKey, groupMark);
+  }, [state.ready, tab, groupMark, groupKey]);
+  const groupNews = tab !== 'group' && groupMark !== '' && groupMark !== groupSeen;
+
+  // Zurück-Taste in „Gruppe“, „Regeln“ und „Gezeigt“: erst zum Bogen, statt dort unsichtbar Bau oder Aufstieg zu schließen.
   useBackClose(() => go('sheet'), tab !== 'sheet');
 
   const mineAll = state.chars.filter((c) => c.owner === invite.player);
@@ -178,6 +192,17 @@ export function Table({ invite, onInvite, onRefused }: { invite: PlayerInvite; o
           : 'Ohne Verbindung – versuche es wieder …'
         : 'Verbinde …';
 
+  const who = bookingName(char, state.player?.name);
+  const moves = char ? groupMoves(char, who, transfer, rules, state.fieldSet) : null;
+
+  // Zwei schrieben zugleich an einem Text der Gruppe: Der Hinweis steht im offenen Fenster, nicht dahinter.
+  const textNote: GroupTextNote | null =
+    conflict && isGroupDoc({ id: conflict.conflict.char })
+      ? { path: conflict.conflict.path, node: <TextConflict {...conflict} /> }
+      : state.joined !== null
+        ? { path: state.joined, onSeen: dismissJoined }
+        : null;
+
   // Der Knopf nennt, was ansteht; die Zielstufe stellt der Spieler im Assistenten frei bis 20 ein.
   const levelUp = char ? levelUpButton(char.e, jumpStart(char.id)) : null;
   let sheet;
@@ -213,9 +238,11 @@ export function Table({ invite, onInvite, onRefused }: { invite: PlayerInvite; o
         fieldSet={state.fieldSet}
         derived={derived}
         rules={rules}
+        visible={tab === 'sheet'}
         onChange={(c) => change(char.id, c)}
         onNotice={showNotice}
         onBuild={() => setMode(char.id, 'build')}
+        {...(moves && groupReady === 'ok' ? { group: moves.sheet } : {})}
         {...(levelUp ? { onLevelUp: () => openLevelUp(char.id, char.e), levelUp } : {})}
       />
     );
@@ -266,6 +293,11 @@ export function Table({ invite, onInvite, onRefused }: { invite: PlayerInvite; o
         <div className="pane" hidden={tab !== 'sheet'}>
           <UnseenText.Provider value={replacing}>{sheet}</UnseenText.Provider>
         </div>
+        <div className="pane" hidden={tab !== 'group'}>
+          <UnseenText.Provider value={replacing}>
+            {state.ready && <Group table={invite.table} group={group} ready={groupReady} offline={state.status !== 'online'} who={who} char={moves?.char ?? null} rules={rules} active={tab === 'group'} parts={state.groupPlayers} textNote={textNote} onChange={changeGroup} />}
+          </UnseenText.Provider>
+        </div>
         <div className="pane" hidden={tab !== 'rules'}>
           <Rules rules={rules} />
         </div>
@@ -276,6 +308,10 @@ export function Table({ invite, onInvite, onRefused }: { invite: PlayerInvite; o
       <nav className="tabs" aria-label="Bereiche">
         <button type="button" className={tab === 'sheet' ? 'on' : ''} aria-current={tab === 'sheet'} onClick={() => go('sheet')}>
           Bogen
+        </button>
+        <button type="button" className={tab === 'group' ? 'on' : ''} aria-current={tab === 'group'} onClick={() => go('group')}>
+          Gruppe
+          {groupNews && <span className="tab-dot" role="img" aria-label="Neues" />}
         </button>
         <button type="button" className={tab === 'rules' ? 'on' : ''} aria-current={tab === 'rules'} onClick={() => go('rules')}>
           Regeln

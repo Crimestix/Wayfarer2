@@ -5,11 +5,11 @@ import { hpToRuleChanges } from './sheetTop';
 import { EMPTY_PLAY, undoWithoutConcentration, type SheetPlay, type SpellEffectView } from './sheetPlay';
 import type { ConditionKey } from './ruleBlocks';
 import type { HpState } from './sheet';
-import { checksAfterUndo, abilityRollMode, canCrit, concentrationCheck, concentrationCheckText, concentrationHeld, concentrationRollMode, effectRolls, initiativeRollMode, rollSign, rollText, saveRollMode, skillRollMode, timesDice } from './sheetRolls';
+import { abilityRollMode, canCrit, checkDoneChanges, concentrationCheck, concentrationCheckText, concentrationHeld, concentrationRollMode, damageWithCheck, effectRolls, initiativeRollMode, rollSign, rollText, saveRollMode, skillRollMode, timesDice } from './sheetRolls';
 
 const play = (active: ConditionKey[] = [], more: Partial<SheetPlay> = {}): SheetPlay => ({ ...EMPTY_PLAY, conditions: { ...EMPTY_PLAY.conditions, active }, ...more });
 const hp = (cur: number, temp = 0): HpState => ({ field: { id: 'hp', name: 'TP', type: 'pool' }, set: true, cur, max: 40, temp });
-const conc = { id: 'z', title: 'Nebelband', page: 'z', ownId: null, duration: '1 Minute', long: false };
+const conc = { id: 'z', title: 'Nebelband', page: 'z', ownId: null, duration: '1 Minute', long: false, checks: [] };
 
 describe('sheetRolls – Wurfart und Zeichen', () => {
   it('Zustände und Rüstung geben Nachteil mit Grund', () => {
@@ -60,15 +60,13 @@ describe('sheetRolls – Wurfart und Zeichen', () => {
     expect(undoWithoutConcentration(undo, { hp: hp(5), conditions: play(['stunned']).conditions })[P.state('conc')]).toBeNull();
     expect(undoWithoutConcentration({ 'slot/3': null }, { hp: hp(0), conditions: calm })).toEqual({ 'slot/3': null });
   });
-  it('„Rückgängig“ bringt mit der Konzentration ihre übrigen offenen Rettungswürfe zurück', () => {
-    const conc = P.state('conc');
-    expect(checksAfterUndo({ [conc]: 'segnen' }, null, [10, 14])).toEqual({ id: 'segnen', open: [10, 14] });
-    expect(checksAfterUndo({ [conc]: 'segnen' }, 'schweben', [10])).toEqual({ id: 'segnen', open: [10] });
-    // Nichts offen, keine Konzentration zurück (0 TP) oder sie besteht schon wieder: nichts merken.
-    expect(checksAfterUndo({ [conc]: 'segnen' }, null, [])).toBeNull();
-    expect(checksAfterUndo({ 'slot/3': null, [conc]: null }, null, [10])).toBeNull();
-    expect(checksAfterUndo({ 'slot/3': null }, null, [10])).toBeNull();
-    expect(checksAfterUndo({ [conc]: 'segnen' }, 'segnen', [10])).toBeNull();
+  it('offene Rettungswürfe werden gespeichert, der älteste zuerst erledigt', () => {
+    const p = play([], { concentration: { ...conc, checks: [10] } });
+    expect(damageWithCheck(p, hp(40), 24, {})).toEqual({ 'st/concchecks': { id: 'z', dcs: [10, 12] } });
+    expect(checkDoneChanges({ id: 'z', checks: [10, 12] })).toEqual({ 'st/concchecks': { id: 'z', dcs: [12] } });
+    expect(checkDoneChanges({ id: 'z', checks: [12] })).toEqual({ 'st/concchecks': null });
+    // Unermüdlicher Jäger: für diesen Zauber verlangt Schaden keinen Wurf.
+    expect(damageWithCheck({ ...p, concentrationKeep: { z: 'Unermüdlicher Jäger' } }, hp(40), 24, {})).toEqual({});
   });
 });
 

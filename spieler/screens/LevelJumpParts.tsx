@@ -241,7 +241,7 @@ export interface HpTotalProps {
   onTotal: (max: number | null) => void;
 }
 
-export function HpList({ rows, onRoll, onSet, title = 'Trefferpunkte', total }: { rows: readonly HpRow[]; onRoll: (levels: number[]) => void; onSet: (level: number, roll: number | null) => void; title?: string; total?: HpTotalProps }) {
+export function HpList({ rows, onRoll, onSet, title = 'Trefferpunkte', total, extra = [] }: { rows: readonly HpRow[]; onRoll: (levels: number[]) => void; /** Was der Höchstwert je Stufe sonst noch wächst („Dazu +2 TP je Stufe durch Zäh.“). */ extra?: readonly string[]; onSet: (level: number, roll: number | null) => void; title?: string; total?: HpTotalProps }) {
   const { faces, roll } = useRolling();
   // Bildschirmleser: nur eine Ansage mit den Ergebnissen, nie die rollenden Zahlen.
   const [said, setSaid] = useState<number[]>([]);
@@ -270,13 +270,20 @@ export function HpList({ rows, onRoll, onSet, title = 'Trefferpunkte', total }: 
       <div className="lj-hp-head">
         <h3 className="bw-h">{title}</h3>
         {missing.length > 0 && (
-          <button type="button" className="main-btn lj-roll-all" onClick={() => rollRows(missing)}>
-            <Dices size={18} aria-hidden />
-            Alle würfeln ({missing.length})
-          </button>
+          <div className="lj-hp-ways">
+            <button type="button" className="main-btn lj-roll-all" onClick={() => rollRows(missing)}>
+              <Dices size={18} aria-hidden />
+              {missing.length === 1 ? 'Würfeln' : `Alle würfeln (${missing.length})`}
+            </button>
+          </div>
         )}
       </div>
       <p className="bw-summary">Je Stufe der Trefferwürfel der Klasse plus Konstitutionsmodifikator, mindestens 1. Würfle hier oder trage deinen echten Wurf ein.</p>
+      {extra.map((x) => (
+        <p key={x} className="bw-line">
+          {x}
+        </p>
+      ))}
       {total && !box && (
         <button type="button" className="text-btn lj-total-open" onClick={() => setAsking(true)}>
           Würfe nicht mehr bekannt? TP-Höchstwert insgesamt eintragen

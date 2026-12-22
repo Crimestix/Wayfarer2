@@ -41,6 +41,11 @@ describe('Zusätzlicher Schaden', () => {
     ]);
     expect(extra(P('Once per turn, when you hit a creature with a weapon, you can deal an extra 1d6 Acid damage to it. This damage increases by 1d6 when you reach Fighter levels 9 (2d6) and 16 (3d6).')).map((e) => (e.t === 'extraDamage' ? [e.dice, e.level] : null))).toEqual([['1W6', undefined], ['2W6', 9], ['3W6', 16]]);
   });
+  it('Schwere Waffen: der Zusatz gilt nur für Waffen mit der Eigenschaft Schwer', () => {
+    const e = extra(P('When you hit a creature with a weapon that has the Heavy property as part of the Attack action on your turn, you can cause the weapon to deal extra damage to the target. The extra damage equals your Proficiency Bonus.'));
+    expect(e).toHaveLength(1);
+    expect(e[0]).toMatchObject({ t: 'extraDamage', on: 'heavy' });
+  });
   it('Nur zeitweise oder mit Vorrat: nie ohne Bedingung', () => {
     const e = extra(P('When you take the Attack action, you can kindle one Melee weapon. For 10 minutes, you deal extra Fire damage equal to your Charisma modifier whenever you hit a target with that weapon.'));
     expect(e).toEqual([{ t: 'extraDamage', on: 'weapon', amount: { ability: 'cha' }, damage: ['fire'], label: 'Glass Beak', note: 'nur zeitweise' }]);

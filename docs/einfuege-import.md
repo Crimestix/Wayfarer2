@@ -926,6 +926,7 @@ keiner, fällt die Wirkung weg (nie verwaist gespeichert).
   nächsten Absatz. Jede Bedingung steht als `note` dabei („einmal pro Zug, im Kampfrausch“, „kostet eine Nutzung“,
   „nur zeitweise“; nicht Erkanntes: „Bedingung siehe Text“) – ohne `note` rechnet der Bogen dauerhaft, das gibt es nur
   bei einem Satz ganz ohne Bedingung. Schaden von Begleitern und Verbündeten wird nie einer der Figur.
+  „mit einer Waffe mit der Eigenschaft Schwer“ wird die Waffengruppe `heavy` und zählt nur bei solchen Waffen.
 - `critRange` (gegen ein bestimmtes Ziel oder zeitweise nur Hinweis), `spellBonus` (Schaden, Heilung, SG, Angriff),
   `attunement`, `damageFloor`, `attackStyle` (waffenlos mit anderem Attribut), `senseAdd`.
 

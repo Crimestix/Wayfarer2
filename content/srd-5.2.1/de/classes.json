@@ -532,14 +532,44 @@
           "label": "Schadensbonus"
          },
          {
-          "t": "extraDamage",
-          "on": "strength",
-          "column": "rage-damage",
-          "note": "im Kampfrausch"
-         },
-         {
-          "t": "note",
-          "text": "Im Kampfrausch: resistent gegen Hieb-, Stich- und Wuchtschaden, Vorteil bei Stärke-Würfen und -Rettungswürfen, keine Zauber."
+          "t": "while",
+          "id": "rage",
+          "minutes": 10,
+          "ends": "incapacitated",
+          "noConcentration": true,
+          "effects": [
+           {
+            "t": "extraDamage",
+            "on": "strength",
+            "column": "rage-damage"
+           },
+           {
+            "t": "advantage",
+            "on": "ability",
+            "ids": [
+             "str"
+            ]
+           },
+           {
+            "t": "advantage",
+            "on": "save",
+            "ids": [
+             "str"
+            ]
+           },
+           {
+            "t": "resist",
+            "damage": [
+             "bludgeoning",
+             "piercing",
+             "slashing"
+            ]
+           },
+           {
+            "t": "note",
+            "text": "Du kannst keine Zauber wirken."
+           }
+          ]
          }
         ],
         "levels": [
@@ -659,11 +689,12 @@
         "choices": [],
         "effects": [
          {
-          "t": "saveNote",
-          "abilities": [
+          "t": "advantage",
+          "on": "save",
+          "ids": [
            "dex"
           ],
-          "text": "Vorteil, solange du nicht kampfunfähig bist"
+          "able": true
          }
         ],
         "levels": [
@@ -698,6 +729,22 @@
          {
           "t": "action",
           "activation": "other"
+         },
+         {
+          "t": "while",
+          "id": "reckless",
+          "until": "turn",
+          "effects": [
+           {
+            "t": "attackMode",
+            "way": "advantage",
+            "with": "strength"
+           },
+           {
+            "t": "note",
+            "text": "Angriffe gegen dich sind ebenfalls im Vorteil."
+           }
+          ]
          }
         ],
         "levels": [
@@ -824,8 +871,7 @@
           "count": 1,
           "from": {
            "from": "pages",
-           "variant": "feat",
-           "featCategory": "general"
+           "variant": "feat"
           }
          }
         ],
@@ -1106,7 +1152,21 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "zeroHp",
+          "uses": "relentless-rage",
+          "hp": {
+           "classLevel": 2
+          },
+          "save": {
+           "ability": "con",
+           "dc": 10,
+           "step": 5
+          },
+          "running": "rage"
+         }
+        ],
         "levels": [
          11
         ]
@@ -1192,7 +1252,31 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "uses",
+          "id": "persistent-rage",
+          "label": "Anhaltender Kampfrausch",
+          "count": 1,
+          "rest": "long"
+         },
+         {
+          "t": "optionAction",
+          "name": "Kampfrausch auffüllen",
+          "activation": "other",
+          "cost": {
+           "uses": "persistent-rage",
+           "n": 1
+          },
+          "text": "beim Auswürfeln der Initiative"
+         },
+         {
+          "t": "usesRefill",
+          "uses": "persistent-rage",
+          "target": "rage",
+          "initiative": true
+         }
+        ],
         "levels": [
          15
         ]
@@ -1302,8 +1386,7 @@
           "count": 1,
           "from": {
            "from": "pages",
-           "variant": "feat",
-           "featCategory": "epic-boon"
+           "variant": "feat"
           }
          }
         ],
@@ -1477,7 +1560,22 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "while",
+            "id": "mindless",
+            "during": "srd-5.2.1:classes:barbarian/rage",
+            "effects": [
+             {
+              "t": "conditionImmune",
+              "conditions": [
+               "charmed",
+               "frightened"
+              ]
+             }
+            ]
+           }
+          ],
           "levels": [
            6
           ]
@@ -2625,8 +2723,7 @@
           "count": 1,
           "from": {
            "from": "pages",
-           "variant": "feat",
-           "featCategory": "general"
+           "variant": "feat"
           }
          }
         ],
@@ -2677,6 +2774,13 @@
            "ability": "cha"
           },
           "rest": "short"
+         },
+         {
+          "t": "refill",
+          "target": "bardic-inspiration",
+          "by": {
+           "slotMin": 1
+          }
          }
         ],
         "levels": [
@@ -2853,8 +2957,7 @@
           "count": 1,
           "from": {
            "from": "pages",
-           "variant": "feat",
-           "featCategory": "epic-boon"
+           "variant": "feat"
           }
          }
         ],
@@ -2997,7 +3100,8 @@
            {
             "t": "columnValue",
             "column": "bardic-die",
-            "label": "Inspirationswürfel"
+            "label": "Inspirationswürfel",
+            "spend": "bardic-inspiration"
            }
           ],
           "levels": [
@@ -4497,7 +4601,853 @@
       {
        "rule": {
         "variant": "feature",
-        "choices": [],
+        "choices": [
+         {
+          "id": "forms",
+          "label": "Bekannte Gestalten",
+          "count": 4,
+          "at": [
+           2
+          ],
+          "from": {
+           "from": "list",
+           "options": [
+            {
+             "id": "eagle",
+             "label": "Adler",
+             "text": "HG 0 · RK 12 · 3 m, Fliegen 18 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "blood-hawk",
+             "label": "Blutfalke",
+             "text": "HG 1/8 · RK 12 · 3 m, Fliegen 18 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "brown-bear",
+             "label": "Braunbär",
+             "text": "HG 1 · RK 11 · 12 m, Klettern 9 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "badger",
+             "label": "Dachs",
+             "text": "HG 0 · RK 11 · 6 m, Graben 1,5 m",
+             "effects": []
+            },
+            {
+             "id": "mastiff",
+             "label": "Dogge",
+             "text": "HG 1/8 · RK 12 · 12 m",
+             "effects": []
+            },
+            {
+             "id": "boar",
+             "label": "Eber",
+             "text": "HG 1/4 · RK 11 · 12 m",
+             "effects": []
+            },
+            {
+             "id": "lizard",
+             "label": "Eidechse",
+             "text": "HG 0 · RK 10 · 6 m, Klettern 6 m",
+             "effects": []
+            },
+            {
+             "id": "elk",
+             "label": "Elch",
+             "text": "HG 1/4 · RK 10 · 15 m",
+             "effects": []
+            },
+            {
+             "id": "owl",
+             "label": "Eule",
+             "text": "HG 0 · RK 11 · 1,5 m, Fliegen 18 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "hawk",
+             "label": "Falke",
+             "text": "HG 0 · RK 13 · 3 m, Fliegen 18 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "bat",
+             "label": "Fledermaus",
+             "text": "HG 0 · RK 12 · 1,5 m, Fliegen 9 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "frog",
+             "label": "Frosch",
+             "text": "HG 0 · RK 11 · 6 m, Schwimmen 6 m",
+             "effects": []
+            },
+            {
+             "id": "vulture",
+             "label": "Geier",
+             "text": "HG 0 · RK 10 · 3 m, Fliegen 15 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "venomous-snake",
+             "label": "Giftschlange",
+             "text": "HG 1/8 · RK 12 · 9 m, Schwimmen 9 m",
+             "effects": []
+            },
+            {
+             "id": "hyena",
+             "label": "Hyäne",
+             "text": "HG 0 · RK 11 · 15 m",
+             "effects": []
+            },
+            {
+             "id": "camel",
+             "label": "Kamel",
+             "text": "HG 1/8 · RK 10 · 15 m",
+             "effects": []
+            },
+            {
+             "id": "cat",
+             "label": "Katze",
+             "text": "HG 0 · RK 12 · 12 m, Klettern 12 m",
+             "effects": []
+            },
+            {
+             "id": "crab",
+             "label": "Krabbe",
+             "text": "HG 0 · RK 11 · 6 m, Schwimmen 6 m",
+             "effects": []
+            },
+            {
+             "id": "crocodile",
+             "label": "Krokodil",
+             "text": "HG 1/2 · RK 12 · 6 m, Schwimmen 9 m",
+             "effects": [],
+             "minLevel": 4
+            },
+            {
+             "id": "lion",
+             "label": "Löwe",
+             "text": "HG 1 · RK 12 · 15 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "mule",
+             "label": "Maultier",
+             "text": "HG 1/8 · RK 10 · 12 m",
+             "effects": []
+            },
+            {
+             "id": "ape",
+             "label": "Menschenaffe",
+             "text": "HG 1/2 · RK 12 · 9 m, Klettern 9 m",
+             "effects": [],
+             "minLevel": 4
+            },
+            {
+             "id": "octopus",
+             "label": "Oktopus",
+             "text": "HG 0 · RK 12 · 1,5 m, Schwimmen 9 m",
+             "effects": []
+            },
+            {
+             "id": "panther",
+             "label": "Panther",
+             "text": "HG 1/4 · RK 13 · 15 m, Klettern 12 m",
+             "effects": []
+            },
+            {
+             "id": "baboon",
+             "label": "Pavian",
+             "text": "HG 0 · RK 12 · 9 m, Klettern 9 m",
+             "effects": []
+            },
+            {
+             "id": "piranha",
+             "label": "Piranha",
+             "text": "HG 0 · RK 13 · 1,5 m, Schwimmen 12 m",
+             "effects": []
+            },
+            {
+             "id": "pony",
+             "label": "Pony",
+             "text": "HG 1/8 · RK 10 · 12 m",
+             "effects": []
+            },
+            {
+             "id": "pteranodon",
+             "label": "Pteranodon",
+             "text": "HG 1/4 · RK 13 · 3 m, Fliegen 18 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "raven",
+             "label": "Rabe",
+             "text": "HG 0 · RK 12 · 3 m, Fliegen 15 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "rat",
+             "label": "Ratte",
+             "text": "HG 0 · RK 10 · 6 m, Klettern 6 m",
+             "effects": []
+            },
+            {
+             "id": "deer",
+             "label": "Reh",
+             "text": "HG 0 · RK 13 · 15 m",
+             "effects": []
+            },
+            {
+             "id": "riding-horse",
+             "label": "Reitpferd",
+             "text": "HG 1/4 · RK 11 · 18 m",
+             "effects": []
+            },
+            {
+             "id": "giant-badger",
+             "label": "Riesendachs",
+             "text": "HG 1/4 · RK 13 · 9 m, Graben 3 m",
+             "effects": []
+            },
+            {
+             "id": "giant-lizard",
+             "label": "Rieseneidechse",
+             "text": "HG 1/4 · RK 12 · 12 m, Klettern 12 m",
+             "effects": []
+            },
+            {
+             "id": "giant-fire-beetle",
+             "label": "Riesenfeuerkäfer",
+             "text": "HG 0 · RK 13 · 9 m, Klettern 9 m",
+             "effects": []
+            },
+            {
+             "id": "giant-bat",
+             "label": "Riesenfledermaus",
+             "text": "HG 1/4 · RK 13 · 3 m, Fliegen 18 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "giant-frog",
+             "label": "Riesenfrosch",
+             "text": "HG 1/4 · RK 11 · 9 m, Schwimmen 9 m",
+             "effects": []
+            },
+            {
+             "id": "giant-venomous-snake",
+             "label": "Riesengiftschlange",
+             "text": "HG 1/4 · RK 14 · 12 m, Schwimmen 12 m",
+             "effects": []
+            },
+            {
+             "id": "giant-hyena",
+             "label": "Riesenhyäne",
+             "text": "HG 1 · RK 12 · 15 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "giant-crab",
+             "label": "Riesenkrabbe",
+             "text": "HG 1/8 · RK 15 · 9 m, Schwimmen 9 m",
+             "effects": []
+            },
+            {
+             "id": "giant-toad",
+             "label": "Riesenkröte",
+             "text": "HG 1 · RK 11 · 9 m, Schwimmen 9 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "giant-octopus",
+             "label": "Riesenoktopus",
+             "text": "HG 1 · RK 11 · 3 m, Schwimmen 18 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "giant-rat",
+             "label": "Riesenratte",
+             "text": "HG 1/8 · RK 13 · 9 m, Klettern 9 m",
+             "effects": []
+            },
+            {
+             "id": "giant-seahorse",
+             "label": "Riesenseepferdchen",
+             "text": "HG 1/2 · RK 14 · 1,5 m, Schwimmen 12 m",
+             "effects": [],
+             "minLevel": 4
+            },
+            {
+             "id": "giant-spider",
+             "label": "Riesenspinne",
+             "text": "HG 1 · RK 14 · 9 m, Klettern 9 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "giant-centipede",
+             "label": "Riesentausendfüßler",
+             "text": "HG 1/4 · RK 14 · 9 m, Klettern 9 m",
+             "effects": []
+            },
+            {
+             "id": "giant-wasp",
+             "label": "Riesenwespe",
+             "text": "HG 1/2 · RK 13 · 3 m, Fliegen 15 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "giant-weasel",
+             "label": "Riesenwiesel",
+             "text": "HG 1/8 · RK 13 · 12 m, Klettern 9 m",
+             "effects": []
+            },
+            {
+             "id": "giant-wolf-spider",
+             "label": "Riesenwolfsspinne",
+             "text": "HG 1/4 · RK 13 · 12 m, Klettern 12 m",
+             "effects": []
+            },
+            {
+             "id": "giant-goat",
+             "label": "Riesenziege",
+             "text": "HG 1/2 · RK 11 · 12 m, Klettern 9 m",
+             "effects": [],
+             "minLevel": 4
+            },
+            {
+             "id": "reef-shark",
+             "label": "Riffhai",
+             "text": "HG 1/2 · RK 12 · 1,5 m, Schwimmen 9 m",
+             "effects": [],
+             "minLevel": 4
+            },
+            {
+             "id": "jackal",
+             "label": "Schakal",
+             "text": "HG 0 · RK 12 · 12 m",
+             "effects": []
+            },
+            {
+             "id": "dire-wolf",
+             "label": "Schreckenswolf",
+             "text": "HG 1 · RK 14 · 15 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "black-bear",
+             "label": "Schwarzbär",
+             "text": "HG 1/2 · RK 11 · 9 m, Klettern 9 m, Schwimmen 9 m",
+             "effects": [],
+             "minLevel": 4
+            },
+            {
+             "id": "seahorse",
+             "label": "Seepferdchen",
+             "text": "HG 0 · RK 12 · 1,5 m, Schwimmen 6 m",
+             "effects": []
+            },
+            {
+             "id": "scorpion",
+             "label": "Skorpion",
+             "text": "HG 0 · RK 11 · 3 m",
+             "effects": []
+            },
+            {
+             "id": "spider",
+             "label": "Spinne",
+             "text": "HG 0 · RK 12 · 6 m, Klettern 6 m",
+             "effects": []
+            },
+            {
+             "id": "warhorse",
+             "label": "Streitross",
+             "text": "HG 1/2 · RK 11 · 18 m",
+             "effects": [],
+             "minLevel": 4
+            },
+            {
+             "id": "tiger",
+             "label": "Tiger",
+             "text": "HG 1 · RK 13 · 12 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "weasel",
+             "label": "Wiesel",
+             "text": "HG 0 · RK 13 · 9 m, Klettern 9 m",
+             "effects": []
+            },
+            {
+             "id": "wolf",
+             "label": "Wolf",
+             "text": "HG 1/4 · RK 12 · 12 m",
+             "effects": []
+            },
+            {
+             "id": "constrictor-snake",
+             "label": "Würgeschlange",
+             "text": "HG 1/4 · RK 13 · 9 m, Schwimmen 9 m",
+             "effects": []
+            },
+            {
+             "id": "goat",
+             "label": "Ziege",
+             "text": "HG 0 · RK 10 · 12 m, Klettern 9 m",
+             "effects": []
+            },
+            {
+             "id": "draft-horse",
+             "label": "Zugpferd",
+             "text": "HG 1/4 · RK 10 · 12 m",
+             "effects": []
+            }
+           ]
+          }
+         },
+         {
+          "id": "forms-2",
+          "label": "Bekannte Gestalten (weitere)",
+          "count": 2,
+          "at": [
+           4,
+           8
+          ],
+          "from": {
+           "from": "list",
+           "options": [
+            {
+             "id": "eagle",
+             "label": "Adler",
+             "text": "HG 0 · RK 12 · 3 m, Fliegen 18 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "blood-hawk",
+             "label": "Blutfalke",
+             "text": "HG 1/8 · RK 12 · 3 m, Fliegen 18 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "brown-bear",
+             "label": "Braunbär",
+             "text": "HG 1 · RK 11 · 12 m, Klettern 9 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "badger",
+             "label": "Dachs",
+             "text": "HG 0 · RK 11 · 6 m, Graben 1,5 m",
+             "effects": []
+            },
+            {
+             "id": "mastiff",
+             "label": "Dogge",
+             "text": "HG 1/8 · RK 12 · 12 m",
+             "effects": []
+            },
+            {
+             "id": "boar",
+             "label": "Eber",
+             "text": "HG 1/4 · RK 11 · 12 m",
+             "effects": []
+            },
+            {
+             "id": "lizard",
+             "label": "Eidechse",
+             "text": "HG 0 · RK 10 · 6 m, Klettern 6 m",
+             "effects": []
+            },
+            {
+             "id": "elk",
+             "label": "Elch",
+             "text": "HG 1/4 · RK 10 · 15 m",
+             "effects": []
+            },
+            {
+             "id": "owl",
+             "label": "Eule",
+             "text": "HG 0 · RK 11 · 1,5 m, Fliegen 18 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "hawk",
+             "label": "Falke",
+             "text": "HG 0 · RK 13 · 3 m, Fliegen 18 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "bat",
+             "label": "Fledermaus",
+             "text": "HG 0 · RK 12 · 1,5 m, Fliegen 9 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "frog",
+             "label": "Frosch",
+             "text": "HG 0 · RK 11 · 6 m, Schwimmen 6 m",
+             "effects": []
+            },
+            {
+             "id": "vulture",
+             "label": "Geier",
+             "text": "HG 0 · RK 10 · 3 m, Fliegen 15 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "venomous-snake",
+             "label": "Giftschlange",
+             "text": "HG 1/8 · RK 12 · 9 m, Schwimmen 9 m",
+             "effects": []
+            },
+            {
+             "id": "hyena",
+             "label": "Hyäne",
+             "text": "HG 0 · RK 11 · 15 m",
+             "effects": []
+            },
+            {
+             "id": "camel",
+             "label": "Kamel",
+             "text": "HG 1/8 · RK 10 · 15 m",
+             "effects": []
+            },
+            {
+             "id": "cat",
+             "label": "Katze",
+             "text": "HG 0 · RK 12 · 12 m, Klettern 12 m",
+             "effects": []
+            },
+            {
+             "id": "crab",
+             "label": "Krabbe",
+             "text": "HG 0 · RK 11 · 6 m, Schwimmen 6 m",
+             "effects": []
+            },
+            {
+             "id": "crocodile",
+             "label": "Krokodil",
+             "text": "HG 1/2 · RK 12 · 6 m, Schwimmen 9 m",
+             "effects": [],
+             "minLevel": 4
+            },
+            {
+             "id": "lion",
+             "label": "Löwe",
+             "text": "HG 1 · RK 12 · 15 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "mule",
+             "label": "Maultier",
+             "text": "HG 1/8 · RK 10 · 12 m",
+             "effects": []
+            },
+            {
+             "id": "ape",
+             "label": "Menschenaffe",
+             "text": "HG 1/2 · RK 12 · 9 m, Klettern 9 m",
+             "effects": [],
+             "minLevel": 4
+            },
+            {
+             "id": "octopus",
+             "label": "Oktopus",
+             "text": "HG 0 · RK 12 · 1,5 m, Schwimmen 9 m",
+             "effects": []
+            },
+            {
+             "id": "panther",
+             "label": "Panther",
+             "text": "HG 1/4 · RK 13 · 15 m, Klettern 12 m",
+             "effects": []
+            },
+            {
+             "id": "baboon",
+             "label": "Pavian",
+             "text": "HG 0 · RK 12 · 9 m, Klettern 9 m",
+             "effects": []
+            },
+            {
+             "id": "piranha",
+             "label": "Piranha",
+             "text": "HG 0 · RK 13 · 1,5 m, Schwimmen 12 m",
+             "effects": []
+            },
+            {
+             "id": "pony",
+             "label": "Pony",
+             "text": "HG 1/8 · RK 10 · 12 m",
+             "effects": []
+            },
+            {
+             "id": "pteranodon",
+             "label": "Pteranodon",
+             "text": "HG 1/4 · RK 13 · 3 m, Fliegen 18 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "raven",
+             "label": "Rabe",
+             "text": "HG 0 · RK 12 · 3 m, Fliegen 15 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "rat",
+             "label": "Ratte",
+             "text": "HG 0 · RK 10 · 6 m, Klettern 6 m",
+             "effects": []
+            },
+            {
+             "id": "deer",
+             "label": "Reh",
+             "text": "HG 0 · RK 13 · 15 m",
+             "effects": []
+            },
+            {
+             "id": "riding-horse",
+             "label": "Reitpferd",
+             "text": "HG 1/4 · RK 11 · 18 m",
+             "effects": []
+            },
+            {
+             "id": "giant-badger",
+             "label": "Riesendachs",
+             "text": "HG 1/4 · RK 13 · 9 m, Graben 3 m",
+             "effects": []
+            },
+            {
+             "id": "giant-lizard",
+             "label": "Rieseneidechse",
+             "text": "HG 1/4 · RK 12 · 12 m, Klettern 12 m",
+             "effects": []
+            },
+            {
+             "id": "giant-fire-beetle",
+             "label": "Riesenfeuerkäfer",
+             "text": "HG 0 · RK 13 · 9 m, Klettern 9 m",
+             "effects": []
+            },
+            {
+             "id": "giant-bat",
+             "label": "Riesenfledermaus",
+             "text": "HG 1/4 · RK 13 · 3 m, Fliegen 18 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "giant-frog",
+             "label": "Riesenfrosch",
+             "text": "HG 1/4 · RK 11 · 9 m, Schwimmen 9 m",
+             "effects": []
+            },
+            {
+             "id": "giant-venomous-snake",
+             "label": "Riesengiftschlange",
+             "text": "HG 1/4 · RK 14 · 12 m, Schwimmen 12 m",
+             "effects": []
+            },
+            {
+             "id": "giant-hyena",
+             "label": "Riesenhyäne",
+             "text": "HG 1 · RK 12 · 15 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "giant-crab",
+             "label": "Riesenkrabbe",
+             "text": "HG 1/8 · RK 15 · 9 m, Schwimmen 9 m",
+             "effects": []
+            },
+            {
+             "id": "giant-toad",
+             "label": "Riesenkröte",
+             "text": "HG 1 · RK 11 · 9 m, Schwimmen 9 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "giant-octopus",
+             "label": "Riesenoktopus",
+             "text": "HG 1 · RK 11 · 3 m, Schwimmen 18 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "giant-rat",
+             "label": "Riesenratte",
+             "text": "HG 1/8 · RK 13 · 9 m, Klettern 9 m",
+             "effects": []
+            },
+            {
+             "id": "giant-seahorse",
+             "label": "Riesenseepferdchen",
+             "text": "HG 1/2 · RK 14 · 1,5 m, Schwimmen 12 m",
+             "effects": [],
+             "minLevel": 4
+            },
+            {
+             "id": "giant-spider",
+             "label": "Riesenspinne",
+             "text": "HG 1 · RK 14 · 9 m, Klettern 9 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "giant-centipede",
+             "label": "Riesentausendfüßler",
+             "text": "HG 1/4 · RK 14 · 9 m, Klettern 9 m",
+             "effects": []
+            },
+            {
+             "id": "giant-wasp",
+             "label": "Riesenwespe",
+             "text": "HG 1/2 · RK 13 · 3 m, Fliegen 15 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "giant-weasel",
+             "label": "Riesenwiesel",
+             "text": "HG 1/8 · RK 13 · 12 m, Klettern 9 m",
+             "effects": []
+            },
+            {
+             "id": "giant-wolf-spider",
+             "label": "Riesenwolfsspinne",
+             "text": "HG 1/4 · RK 13 · 12 m, Klettern 12 m",
+             "effects": []
+            },
+            {
+             "id": "giant-goat",
+             "label": "Riesenziege",
+             "text": "HG 1/2 · RK 11 · 12 m, Klettern 9 m",
+             "effects": [],
+             "minLevel": 4
+            },
+            {
+             "id": "reef-shark",
+             "label": "Riffhai",
+             "text": "HG 1/2 · RK 12 · 1,5 m, Schwimmen 9 m",
+             "effects": [],
+             "minLevel": 4
+            },
+            {
+             "id": "jackal",
+             "label": "Schakal",
+             "text": "HG 0 · RK 12 · 12 m",
+             "effects": []
+            },
+            {
+             "id": "dire-wolf",
+             "label": "Schreckenswolf",
+             "text": "HG 1 · RK 14 · 15 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "black-bear",
+             "label": "Schwarzbär",
+             "text": "HG 1/2 · RK 11 · 9 m, Klettern 9 m, Schwimmen 9 m",
+             "effects": [],
+             "minLevel": 4
+            },
+            {
+             "id": "seahorse",
+             "label": "Seepferdchen",
+             "text": "HG 0 · RK 12 · 1,5 m, Schwimmen 6 m",
+             "effects": []
+            },
+            {
+             "id": "scorpion",
+             "label": "Skorpion",
+             "text": "HG 0 · RK 11 · 3 m",
+             "effects": []
+            },
+            {
+             "id": "spider",
+             "label": "Spinne",
+             "text": "HG 0 · RK 12 · 6 m, Klettern 6 m",
+             "effects": []
+            },
+            {
+             "id": "warhorse",
+             "label": "Streitross",
+             "text": "HG 1/2 · RK 11 · 18 m",
+             "effects": [],
+             "minLevel": 4
+            },
+            {
+             "id": "tiger",
+             "label": "Tiger",
+             "text": "HG 1 · RK 13 · 12 m",
+             "effects": [],
+             "minLevel": 8
+            },
+            {
+             "id": "weasel",
+             "label": "Wiesel",
+             "text": "HG 0 · RK 13 · 9 m, Klettern 9 m",
+             "effects": []
+            },
+            {
+             "id": "wolf",
+             "label": "Wolf",
+             "text": "HG 1/4 · RK 12 · 12 m",
+             "effects": []
+            },
+            {
+             "id": "constrictor-snake",
+             "label": "Würgeschlange",
+             "text": "HG 1/4 · RK 13 · 9 m, Schwimmen 9 m",
+             "effects": []
+            },
+            {
+             "id": "goat",
+             "label": "Ziege",
+             "text": "HG 0 · RK 10 · 12 m, Klettern 9 m",
+             "effects": []
+            },
+            {
+             "id": "draft-horse",
+             "label": "Zugpferd",
+             "text": "HG 1/4 · RK 10 · 12 m",
+             "effects": []
+            }
+           ]
+          }
+         }
+        ],
         "effects": [
          {
           "t": "uses",
@@ -4513,6 +5463,69 @@
           "t": "action",
           "activation": "bonus",
           "uses": "wild-shape"
+         },
+         {
+          "t": "while",
+          "id": "wild-shape",
+          "minutes": 60,
+          "ends": "incapacitated",
+          "pick": {
+           "what": "form",
+           "choice": "forms",
+           "temp": 1
+          },
+          "effects": [
+           {
+            "t": "form"
+           },
+           {
+            "t": "note",
+            "text": "Keine Zauber wirken; die Konzentration bleibt."
+           }
+          ],
+          "level": 2
+         },
+         {
+          "t": "while",
+          "id": "wild-shape",
+          "minutes": 120,
+          "ends": "incapacitated",
+          "pick": {
+           "what": "form",
+           "choice": "forms",
+           "temp": 1
+          },
+          "effects": [
+           {
+            "t": "form"
+           },
+           {
+            "t": "note",
+            "text": "Keine Zauber wirken; die Konzentration bleibt."
+           }
+          ],
+          "level": 4
+         },
+         {
+          "t": "while",
+          "id": "wild-shape",
+          "minutes": 540,
+          "ends": "incapacitated",
+          "pick": {
+           "what": "form",
+           "choice": "forms",
+           "temp": 1
+          },
+          "effects": [
+           {
+            "t": "form"
+           },
+           {
+            "t": "note",
+            "text": "Zauber gehen, außer mit teurer oder verbrauchter Materialkomponente."
+           }
+          ],
+          "level": 18
          }
         ],
         "levels": [
@@ -4644,8 +5657,7 @@
           "count": 1,
           "from": {
            "from": "pages",
-           "variant": "feat",
-           "featCategory": "general"
+           "variant": "feat"
           }
          }
         ],
@@ -4700,7 +5712,8 @@
           "target": "wild-shape",
           "by": {
            "slotMin": 1
-          }
+          },
+          "empty": true
          },
          {
           "t": "slotRecovery",
@@ -4985,8 +5998,7 @@
           "count": 1,
           "from": {
            "from": "pages",
-           "variant": "feat",
-           "featCategory": "epic-boon"
+           "variant": "feat"
           }
          }
         ],
@@ -5052,7 +6064,26 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "onInitiative",
+          "target": "wild-shape",
+          "refillTo": 1
+         },
+         {
+          "t": "uses",
+          "id": "nature-magician",
+          "label": "Naturmagier",
+          "count": 1,
+          "rest": "long"
+         },
+         {
+          "t": "usesToSlot",
+          "from": "wild-shape",
+          "grades": 2,
+          "uses": "nature-magician"
+         }
+        ],
         "levels": [
          20
         ]
@@ -5681,6 +6712,35 @@
             "level": 14
            },
            {
+            "t": "damageFrom",
+            "dice": "2W6",
+            "damage": [
+             "necrotic"
+            ],
+            "save": "con",
+            "half": true
+           },
+           {
+            "t": "damageFrom",
+            "dice": "3W6",
+            "damage": [
+             "necrotic"
+            ],
+            "save": "con",
+            "half": true,
+            "level": 10
+           },
+           {
+            "t": "damageFrom",
+            "dice": "4W6",
+            "damage": [
+             "necrotic"
+            ],
+            "save": "con",
+            "half": true,
+            "level": 14
+           },
+           {
             "t": "saveDc",
             "ability": "spell",
             "save": "con"
@@ -5724,9 +6784,15 @@
            {
             "t": "uses",
             "id": "natural-recovery-spell",
-            "label": "Zirkelzauber ohne Platz",
+            "label": "Zirkelzauber ohne Zauberplatz",
             "count": 1,
             "rest": "long"
+           },
+           {
+            "t": "spellCast",
+            "all": true,
+            "uses": "natural-recovery-spell",
+            "note": "Natürliche Erholung"
            },
            {
             "t": "uses",
@@ -7991,7 +9057,8 @@
                "choice": "pact-weapon",
                "abilities": [
                 "cha"
-               ]
+               ],
+               "conjured": true
               },
               {
                "t": "note",
@@ -8110,7 +9177,8 @@
               {
                "t": "spellCast",
                "spell": "srd-5.2.1:spells:false-life",
-               "note": "nur auf dich, höchstes Würfelergebnis"
+               "note": "nur auf dich, höchstes Würfelergebnis",
+               "max": true
               }
              ],
              "text": "Voraussetzung: Ab 2. Hexenmeisterstufe"
@@ -8279,8 +9347,7 @@
           "count": 1,
           "from": {
            "from": "pages",
-           "variant": "feat",
-           "featCategory": "general"
+           "variant": "feat"
           }
          }
         ],
@@ -8566,8 +9633,7 @@
           "count": 1,
           "from": {
            "from": "pages",
-           "variant": "feat",
-           "featCategory": "epic-boon"
+           "variant": "feat"
           }
          }
         ],
@@ -9183,6 +10249,15 @@
             "t": "saveDc",
             "ability": "spell",
             "save": "cha"
+           },
+           {
+            "t": "extraDamage",
+            "on": "feature",
+            "dice": "8W10",
+            "damage": [
+             "psychic"
+            ],
+            "note": "bei misslungenem Rettungswurf, nicht gegen Unholde"
            }
           ],
           "levels": [
@@ -10002,7 +11077,18 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "optionAction",
+          "name": "Attributswurf verbessern",
+          "activation": "other",
+          "cost": {
+           "uses": "second-wind",
+           "n": 1
+          },
+          "text": "nach einem Misserfolg +1W10; scheitert er trotzdem, bleibt die Nutzung"
+         }
+        ],
         "levels": [
          2
         ]
@@ -10135,8 +11221,7 @@
           "count": 1,
           "from": {
            "from": "pages",
-           "variant": "feat",
-           "featCategory": "general"
+           "variant": "feat"
           }
          }
         ],
@@ -10463,8 +11548,7 @@
           "count": 1,
           "from": {
            "from": "pages",
-           "variant": "feat",
-           "featCategory": "epic-boon"
+           "variant": "feat"
           }
          }
         ],
@@ -11883,7 +12967,8 @@
           ],
           "uses": "channel-divinity",
           "activation": "action",
-          "label": "Göttlicher Funke"
+          "label": "Göttlicher Funke",
+          "others": true
          },
          {
           "t": "healFrom",
@@ -11896,6 +12981,7 @@
           "uses": "channel-divinity",
           "activation": "action",
           "label": "Göttlicher Funke",
+          "others": true,
           "level": 7
          },
          {
@@ -11909,6 +12995,7 @@
           "uses": "channel-divinity",
           "activation": "action",
           "label": "Göttlicher Funke",
+          "others": true,
           "level": 13
          },
          {
@@ -11922,11 +13009,63 @@
           "uses": "channel-divinity",
           "activation": "action",
           "label": "Göttlicher Funke",
+          "others": true,
           "level": 18
          },
          {
-          "t": "note",
-          "text": "Göttlicher Funke: derselbe Wurf geht auch als gleißender oder nekrotischer Schaden (Konstitutionsrettungswurf, Erfolg halbiert)."
+          "t": "damageFrom",
+          "dice": "1W8",
+          "bonus": "wis",
+          "damage": [
+           "radiant",
+           "necrotic"
+          ],
+          "save": "con",
+          "half": true,
+          "at": "Göttlicher Funke",
+          "label": "Göttlicher Funke"
+         },
+         {
+          "t": "damageFrom",
+          "dice": "2W8",
+          "bonus": "wis",
+          "damage": [
+           "radiant",
+           "necrotic"
+          ],
+          "save": "con",
+          "half": true,
+          "at": "Göttlicher Funke",
+          "label": "Göttlicher Funke",
+          "level": 7
+         },
+         {
+          "t": "damageFrom",
+          "dice": "3W8",
+          "bonus": "wis",
+          "damage": [
+           "radiant",
+           "necrotic"
+          ],
+          "save": "con",
+          "half": true,
+          "at": "Göttlicher Funke",
+          "label": "Göttlicher Funke",
+          "level": 13
+         },
+         {
+          "t": "damageFrom",
+          "dice": "4W8",
+          "bonus": "wis",
+          "damage": [
+           "radiant",
+           "necrotic"
+          ],
+          "save": "con",
+          "half": true,
+          "at": "Göttlicher Funke",
+          "label": "Göttlicher Funke",
+          "level": 18
          },
          {
           "t": "optionAction",
@@ -12010,8 +13149,7 @@
           "count": 1,
           "from": {
            "from": "pages",
-           "variant": "feat",
-           "featCategory": "general"
+           "variant": "feat"
           }
          }
         ],
@@ -12049,9 +13187,14 @@
         "choices": [],
         "effects": [
          {
-          "t": "saveDc",
-          "ability": "spell",
-          "save": "wis"
+          "t": "damageFrom",
+          "dice": "1W8",
+          "times": "wis",
+          "damage": [
+           "radiant"
+          ],
+          "at": "Untote vertreiben",
+          "label": "Untote versengen"
          }
         ],
         "levels": [
@@ -12329,8 +13472,7 @@
           "count": 1,
           "from": {
            "from": "pages",
-           "variant": "feat",
-           "featCategory": "epic-boon"
+           "variant": "feat"
           }
          }
         ],
@@ -12739,11 +13881,8 @@
            {
             "t": "spellBonus",
             "to": "heal",
-            "max": true
-           },
-           {
-            "t": "note",
-            "text": "Gilt auch für Göttliche Macht fokussieren."
+            "max": true,
+            "uses": "channel-divinity"
            }
           ],
           "levels": [
@@ -14003,8 +15142,7 @@
           "count": 1,
           "from": {
            "from": "pages",
-           "variant": "feat",
-           "featCategory": "general"
+           "variant": "feat"
           }
          }
         ],
@@ -14186,8 +15324,7 @@
           "count": 1,
           "from": {
            "from": "pages",
-           "variant": "feat",
-           "featCategory": "epic-boon"
+           "variant": "feat"
           }
          }
         ],
@@ -14359,7 +15496,50 @@
         {
          "rule": {
           "variant": "feature",
-          "choices": [],
+          "choices": [
+           {
+            "id": "spellbook",
+            "label": "Zauberbuch (Hervorrufungsmagie)",
+            "count": 2,
+            "at": [
+             3
+            ],
+            "from": {
+             "from": "spells",
+             "classPage": "srd-5.2.1:classes:wizard",
+             "minLevel": 1,
+             "maxLevel": 2,
+             "mode": "known",
+             "schools": [
+              "Hervorrufungsmagie"
+             ]
+            }
+           },
+           {
+            "id": "spellbook-2",
+            "label": "Zauberbuch (Hervorrufungsmagie, neuer Grad)",
+            "count": 1,
+            "at": [
+             5,
+             7,
+             9,
+             11,
+             13,
+             15,
+             17
+            ],
+            "from": {
+             "from": "spells",
+             "classPage": "srd-5.2.1:classes:wizard",
+             "minLevel": 1,
+             "maxLevel": 9,
+             "mode": "known",
+             "schools": [
+              "Hervorrufungsmagie"
+             ]
+            }
+           }
+          ],
           "effects": [],
           "levels": [
            3
@@ -15522,10 +16702,6 @@
           "rest": "short"
          },
          {
-          "t": "saveDc",
-          "ability": "wis"
-         },
-         {
           "t": "optionAction",
           "name": "Schlaghagel",
           "activation": "bonus",
@@ -15673,8 +16849,14 @@
           "label": "Kampfkunst-Würfel"
          },
          {
+          "t": "usesRefill",
+          "uses": "uncanny-metabolism",
+          "target": "focus",
+          "initiative": true
+         },
+         {
           "t": "note",
-          "text": "Bei der Initiative: dazu alle Fokuspunkte zurück."
+          "text": "Beim Auswürfeln der Initiative."
          }
         ],
         "levels": [
@@ -15799,8 +16981,7 @@
           "count": 1,
           "from": {
            "from": "pages",
-           "variant": "feat",
-           "featCategory": "general"
+           "variant": "feat"
           }
          }
         ],
@@ -15878,9 +17059,14 @@
         "choices": [],
         "effects": [
          {
-          "t": "action",
+          "t": "optionAction",
+          "name": "Betäubender Schlag",
           "activation": "other",
-          "uses": "focus"
+          "cost": {
+           "uses": "focus",
+           "n": 1
+          },
+          "text": "einmal pro Zug nach einem Treffer"
          },
          {
           "t": "saveDc",
@@ -16136,8 +17322,18 @@
           "label": "Geduldige Verteidigung"
          },
          {
+          "t": "optionAction",
+          "name": "Schlaghagel",
+          "activation": "bonus",
+          "cost": {
+           "uses": "focus",
+           "n": 1
+          },
+          "text": "drei waffenlose Angriffe"
+         },
+         {
           "t": "note",
-          "text": "Schlaghagel: drei Angriffe; Windschritt: eine Kreatur mitnehmen."
+          "text": "Windschritt: mit Fokuspunkt eine bereitwillige Kreatur mitnehmen."
          }
         ],
         "levels": [
@@ -16252,9 +17448,14 @@
           ]
          },
          {
-          "t": "action",
+          "t": "optionAction",
+          "name": "Rettungswurf wiederholen",
           "activation": "other",
-          "uses": "focus"
+          "cost": {
+           "uses": "focus",
+           "n": 1
+          },
+          "text": "nach einem Misserfolg; das neue Ergebnis gilt"
          }
         ],
         "levels": [
@@ -16334,6 +17535,32 @@
            "n": 3
           },
           "text": "resistent gegen alles außer Energieschaden"
+         },
+         {
+          "t": "while",
+          "id": "superior-defense",
+          "by": "Überlegene Verteidigung",
+          "minutes": 1,
+          "ends": "incapacitated",
+          "effects": [
+           {
+            "t": "resist",
+            "damage": [
+             "acid",
+             "bludgeoning",
+             "cold",
+             "fire",
+             "lightning",
+             "necrotic",
+             "piercing",
+             "poison",
+             "psychic",
+             "radiant",
+             "slashing",
+             "thunder"
+            ]
+           }
+          ]
          }
         ],
         "levels": [
@@ -16370,8 +17597,7 @@
           "count": 1,
           "from": {
            "from": "pages",
-           "variant": "feat",
-           "featCategory": "epic-boon"
+           "variant": "feat"
           }
          }
         ],
@@ -16541,7 +17767,32 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "saveDc",
+            "ability": "wis"
+           },
+           {
+            "t": "optionAction",
+            "name": "Verdattern",
+            "activation": "other",
+            "text": "nach einem Treffer mit Schlaghagel"
+           },
+           {
+            "t": "optionAction",
+            "name": "Stoßen",
+            "activation": "other",
+            "text": "nach einem Treffer mit Schlaghagel, bis 4,5 m weg",
+            "save": "str"
+           },
+           {
+            "t": "optionAction",
+            "name": "Umstoßen",
+            "activation": "other",
+            "text": "nach einem Treffer mit Schlaghagel",
+            "save": "dex"
+           }
+          ],
           "levels": [
            3
           ]
@@ -17554,7 +18805,7 @@
              "choices": [
               {
                "id": "style-feat",
-               "label": "Kampfstil",
+               "label": "Talent",
                "count": 1,
                "from": {
                 "from": "pages",
@@ -17707,10 +18958,6 @@
           "shortRegain": 1
          },
          {
-          "t": "saveDc",
-          "ability": "spell"
-         },
-         {
           "t": "optionAction",
           "name": "Göttliches Gespür",
           "activation": "bonus",
@@ -17824,8 +19071,7 @@
           "count": 1,
           "from": {
            "from": "pages",
-           "variant": "feat",
-           "featCategory": "general"
+           "variant": "feat"
           }
          }
         ],
@@ -18046,9 +19292,18 @@
         "choices": [],
         "effects": [
          {
-          "t": "action",
+          "t": "optionAction",
+          "name": "Gegner verdammen",
           "activation": "action",
-          "uses": "channel-divinity"
+          "cost": {
+           "uses": "channel-divinity",
+           "n": 1
+          }
+         },
+         {
+          "t": "saveDc",
+          "ability": "spell",
+          "save": "wis"
          }
         ],
         "levels": [
@@ -18242,8 +19497,7 @@
           "count": 1,
           "from": {
            "from": "pages",
-           "variant": "feat",
-           "featCategory": "epic-boon"
+           "variant": "feat"
           }
          }
         ],
@@ -18439,13 +19693,36 @@
           "choices": [],
           "effects": [
            {
-            "t": "action",
+            "t": "optionAction",
+            "name": "Heilige Waffe",
             "activation": "other",
-            "uses": "channel-divinity"
+            "cost": {
+             "uses": "channel-divinity",
+             "n": 1
+            }
            },
            {
-            "t": "note",
-            "text": "Zehn Minuten: Angriffswürfe mit der Waffe + Cha (mindestens +1), Schaden auf Wunsch gleißend."
+            "t": "while",
+            "id": "sacred-weapon",
+            "by": "Heilige Waffe",
+            "minutes": 10,
+            "pick": {
+             "what": "weapon",
+             "group": "melee"
+            },
+            "effects": [
+             {
+              "t": "oneWeapon",
+              "attack": {
+               "ability": "cha"
+              },
+              "min": 1
+             },
+             {
+              "t": "note",
+              "text": "Schaden auf Wunsch gleißend."
+             }
+            ]
            }
           ],
           "levels": [
@@ -18730,6 +20007,18 @@
             "by": {
              "slotMin": 5
             }
+           },
+           {
+            "t": "while",
+            "id": "holy-nimbus",
+            "minutes": 10,
+            "effects": [
+             {
+              "t": "advantage",
+              "on": "save",
+              "note": "gegen Unholde und Untote"
+             }
+            ]
            }
           ],
           "levels": [
@@ -19567,6 +20856,22 @@
          {
           "t": "action",
           "activation": "bonus"
+         },
+         {
+          "t": "while",
+          "id": "steady-aim",
+          "until": "attack",
+          "effects": [
+           {
+            "t": "attackMode",
+            "way": "advantage",
+            "with": "all"
+           },
+           {
+            "t": "note",
+            "text": "Bewegung 0 bis zum Ende des Zugs."
+           }
+          ]
          }
         ],
         "levels": [
@@ -19613,8 +20918,7 @@
           "count": 1,
           "from": {
            "from": "pages",
-           "variant": "feat",
-           "featCategory": "general"
+           "variant": "feat"
           }
          }
         ],
@@ -19710,19 +21014,33 @@
           "t": "optionAction",
           "name": "Fällen",
           "activation": "other",
-          "text": "kostet 1W6 Hinterhältiger Angriff"
+          "text": "kostet 1W6 Hinterhältiger Angriff",
+          "save": "dex",
+          "takes": {
+           "column": "sneak-attack",
+           "n": 1
+          }
          },
          {
           "t": "optionAction",
           "name": "Gift",
           "activation": "other",
-          "text": "kostet 1W6 Hinterhältiger Angriff"
+          "text": "kostet 1W6 Hinterhältiger Angriff",
+          "save": "con",
+          "takes": {
+           "column": "sneak-attack",
+           "n": 1
+          }
          },
          {
           "t": "optionAction",
           "name": "Zurückziehen",
           "activation": "other",
-          "text": "kostet 1W6 Hinterhältiger Angriff"
+          "text": "kostet 1W6 Hinterhältiger Angriff",
+          "takes": {
+           "column": "sneak-attack",
+           "n": 1
+          }
          }
         ],
         "levels": [
@@ -19969,22 +21287,41 @@
         "choices": [],
         "effects": [
          {
+          "t": "saveDc",
+          "ability": "dex"
+         },
+         {
           "t": "optionAction",
           "name": "Irritieren",
           "activation": "other",
-          "text": "kostet 2W6 Hinterhältiger Angriff"
+          "text": "kostet 2W6 Hinterhältiger Angriff",
+          "save": "con",
+          "takes": {
+           "column": "sneak-attack",
+           "n": 2
+          }
          },
          {
           "t": "optionAction",
           "name": "Lahmlegen",
           "activation": "other",
-          "text": "kostet 6W6 Hinterhältiger Angriff"
+          "text": "kostet 6W6 Hinterhältiger Angriff",
+          "save": "con",
+          "takes": {
+           "column": "sneak-attack",
+           "n": 6
+          }
          },
          {
           "t": "optionAction",
           "name": "Verdunkeln",
           "activation": "other",
-          "text": "kostet 3W6 Hinterhältiger Angriff"
+          "text": "kostet 3W6 Hinterhältiger Angriff",
+          "save": "dex",
+          "takes": {
+           "column": "sneak-attack",
+           "n": 3
+          }
          }
         ],
         "levels": [
@@ -20088,8 +21425,7 @@
           "count": 1,
           "from": {
            "from": "pages",
-           "variant": "feat",
-           "featCategory": "epic-boon"
+           "variant": "feat"
           }
          }
         ],
@@ -20346,7 +21682,18 @@
          "rule": {
           "variant": "feature",
           "choices": [],
-          "effects": [],
+          "effects": [
+           {
+            "t": "optionAction",
+            "name": "Heimlicher Angriff",
+            "activation": "other",
+            "text": "kostet 1W6 Hinterhältiger Angriff",
+            "takes": {
+             "column": "sneak-attack",
+             "n": 1
+            }
+           }
+          ],
           "levels": [
            9
           ]
@@ -21409,7 +22756,7 @@
              "choices": [
               {
                "id": "style-feat",
-               "label": "Kampfstil",
+               "label": "Talent",
                "count": 1,
                "from": {
                 "from": "pages",
@@ -21516,8 +22863,7 @@
           "count": 1,
           "from": {
            "from": "pages",
-           "variant": "feat",
-           "featCategory": "general"
+           "variant": "feat"
           }
          }
         ],
@@ -21762,6 +23108,11 @@
           "min": 1,
           "uses": "tireless",
           "activation": "action"
+         },
+         {
+          "t": "restGain",
+          "rest": "short",
+          "what": "exhaustion"
          }
         ],
         "levels": [
@@ -21798,7 +23149,12 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "concentrationKeep",
+          "spell": "srd-5.2.1:spells:hunters-mark"
+         }
+        ],
         "levels": [
          13
         ]
@@ -21847,6 +23203,19 @@
           "t": "action",
           "activation": "bonus",
           "uses": "natures-veil"
+         },
+         {
+          "t": "while",
+          "id": "natures-veil",
+          "until": "turn",
+          "effects": [
+           {
+            "t": "condition",
+            "conditions": [
+             "invisible"
+            ]
+           }
+          ]
          }
         ],
         "levels": [
@@ -21883,7 +23252,13 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "advantage",
+          "on": "attack",
+          "note": "gegen das Ziel von Zeichen des Jägers"
+         }
+        ],
         "levels": [
          17
         ]
@@ -21953,8 +23328,7 @@
           "count": 1,
           "from": {
            "from": "pages",
-           "variant": "feat",
-           "featCategory": "epic-boon"
+           "variant": "feat"
           }
          }
         ],
@@ -21993,7 +23367,13 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "spellDie",
+          "spell": "srd-5.2.1:spells:hunters-mark",
+          "dice": "1W10"
+         }
+        ],
         "levels": [
          20
         ]
@@ -22314,6 +23694,20 @@
            {
             "t": "action",
             "activation": "reaction"
+           },
+           {
+            "t": "while",
+            "id": "superior-hunters-defense",
+            "until": "turn",
+            "pick": {
+             "what": "damage"
+            },
+            "effects": [
+             {
+              "t": "resist",
+              "damage": []
+             }
+            ]
            }
           ],
           "levels": [
@@ -23301,11 +24695,23 @@
           "uses": "innate-sorcery"
          },
          {
-          "t": "spellBonus",
-          "to": "dc",
-          "amount": 1,
-          "classOnly": true,
-          "note": "solange Intuitive Zauberei wirkt; dazu Vorteil auf Zauberangriffe"
+          "t": "while",
+          "id": "innate-sorcery",
+          "minutes": 1,
+          "effects": [
+           {
+            "t": "spellBonus",
+            "to": "dc",
+            "amount": 1,
+            "classOnly": true
+           },
+           {
+            "t": "attackMode",
+            "way": "advantage",
+            "with": "spell",
+            "classOnly": true
+           }
+          ]
          }
         ],
         "levels": [
@@ -24040,8 +25446,7 @@
           "count": 1,
           "from": {
            "from": "pages",
-           "variant": "feat",
-           "featCategory": "general"
+           "variant": "feat"
           }
          }
         ],
@@ -24175,7 +25580,17 @@
        "rule": {
         "variant": "feature",
         "choices": [],
-        "effects": [],
+        "effects": [
+         {
+          "t": "refill",
+          "target": "innate-sorcery",
+          "by": {
+           "uses": "sorcery-points",
+           "cost": 2
+          },
+          "empty": true
+         }
+        ],
         "levels": [
          7
         ]
@@ -24210,8 +25625,7 @@
           "count": 1,
           "from": {
            "from": "pages",
-           "variant": "feat",
-           "featCategory": "epic-boon"
+           "variant": "feat"
           }
          }
         ],
@@ -24732,6 +26146,19 @@
              "uses": "sorcery-points",
              "cost": 3
             }
+           },
+           {
+            "t": "while",
+            "id": "dragon-wings",
+            "minutes": 60,
+            "effects": [
+             {
+              "t": "speed",
+              "mode": "fly",
+              "meters": 18,
+              "op": "set"
+             }
+            ]
            }
           ],
           "levels": [

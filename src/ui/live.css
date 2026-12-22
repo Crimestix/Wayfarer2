@@ -494,6 +494,8 @@
   margin: 0 4px;
 }
 .ld-party .save-state {
+  /* Nicht mitwachsen: der freie Platz gehört den Figuren. */
+  flex: none;
   font-size: 12px;
   white-space: nowrap;
 }
@@ -528,6 +530,13 @@
   width: 88px;
   height: 88px;
   margin: 12px auto;
+}
+.ld-dialog.ld-dialog-char {
+  width: min(560px, 92vw);
+  max-height: 88vh;
+}
+.ld-dialog-char .ww-block {
+  margin: 0 0 12px;
 }
 .ld-dialog .sidebar {
   margin: 12px 0;

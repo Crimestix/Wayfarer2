@@ -217,6 +217,28 @@ button.cs-ability-mod:hover {
   font-size: 14px;
 }
 
+/* Resistenz: benannt, mit Angebot „Halber Schaden“. */
+.cs-hp-half {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  font-size: 13px;
+  color: var(--cs-text-2);
+}
+
+.cs-hp-half > span {
+  flex: 1 1 140px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cs-hp-half .cs-btn {
+  flex: 0 1 auto;
+  min-height: 44px;
+}
+
 .cs-hp-amount {
   border-color: var(--cs-line-strong);
   min-height: 40px;
@@ -340,6 +362,13 @@ button.cs-ability-mod:hover {
   align-items: center;
   gap: 6px 10px;
   margin-top: 4px;
+}
+
+.cs-death-lift {
+  min-height: 40px;
+  height: auto;
+  white-space: normal;
+  margin-bottom: 4px;
 }
 
 .cs-death-last {

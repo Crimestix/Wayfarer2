@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { acceptPush } from './playerTable';
 import type { CharEntries, Entry, Json, Stamp } from './charDoc';
-import { awaitsAck, completeUnknown, hasOutbox, latestStamp, mergeSaved, oversizePaths, probeOf, pushesOf, retryStuck, reupload, splitEntries, stuckPaths, withAck, withLocal, withRefused, withRescued, withServer, type LocalChar } from './charOutbox';
+import { awaitsAck, completeUnknown, emptyLocalGroup, hasOutbox, lackingAt, latestStamp, mergeSaved, oversizePaths, probeOf, pushesOf, retryStuck, reupload, splitEntries, stuckPaths, withAck, withLocal, withRefused, withRescued, withServer, type LocalChar } from './charOutbox';
 import type { AckMessage, CharMessage } from './playerProtocol';
 
 const st = (at: number, by = 'dev1', n = 0): Stamp => ({ at, n, by });
@@ -184,5 +184,22 @@ describe('charOutbox', () => {
     const b = fresh({ name: en('B', 9, 'dev2') });
     expect(latestStamp([a, b])).toEqual(st(9, 'dev2'));
     expect(latestStamp([])).toBeNull();
+  });
+});
+
+describe('Die Gruppe im Ausgang', () => {
+  const s = { at: 5, n: 0, by: 'a' };
+  it('kennt kein create, kein „fremd“ und kein „fehlt“; zu groß bleibt auf dem Gerät', () => {
+    const g = withLocal(emptyLocalGroup(), { 'note/n/text': { v: 'x', s } });
+    expect(pushesOf(g)).toEqual([{ t: 'push', char: g.id, e: g.outbox }]);
+    for (const reason of ['owner', 'missing', 'limit'] as const) expect(withRefused(g, { t: 'refused', char: g.id, paths: [], reason })).toBe(g);
+    expect(stuckPaths(withRefused(g, { t: 'refused', char: g.id, paths: ['note/n/text'], reason: 'size' }))).toEqual(['note/n/text']);
+  });
+  it('entsteht aus der Notfallkopie wieder als Gruppe', () => {
+    const outbox = { 'note/n/text': { v: 'x', s } };
+    expect(withRescued(undefined, emptyLocalGroup().id, { owner: 'egal', outbox })).toEqual({ ...emptyLocalGroup(), e: outbox, outbox });
+  });
+  it('lackingAt: was der andere Tisch nicht hat', () => {
+    expect(lackingAt({ a: { v: 1, s }, b: { v: 2, s } }, { a: { v: 1, s } })).toEqual({ b: { v: 2, s } });
   });
 });

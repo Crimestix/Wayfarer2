@@ -16,6 +16,12 @@ import type { StatField, StatLayout } from './stats';
 
 export type { RulesRelease };
 
+/**
+ * Das gemeinsame Dokument der Gruppe (Inventar, Kasse, Notizen, Quests; siehe domain/group): Kennung und zugleich
+ * „Besitzer“. Gebaut wie eine Figur, aber nie eine. Enthält „-“, das in Kennungen des Dienstes nicht vorkommt.
+ */
+export const GROUP_DOC = 'gruppe-tisch';
+
 /** Was gerade auf den Geräten der Spieler steht. */
 export interface ShownItem {
   /** Kennung dieses Zeigens (jedes Zeigen eine neue). */
@@ -121,6 +127,8 @@ export interface HelloMessage {
   fieldSet?: CharacterFieldSet | null;
   /** Freigegebenes Regelwerk (Charakterbau); null = keines. Fehlt bei alten Diensten. */
   rules?: RulesRelease | null;
+  /** Stand der Gruppe beim Dienst (0 = noch leer) und wie viele Spieler am Tisch sind (für „Gleich aufteilen“). Fehlt, wenn der Dienst sie nicht kennt (oder für Gäste mit Code). */
+  group?: { rev: number; players?: number };
 }
 
 /** Einträge einer Figur. `full` = der ganze Stand (auf sync), sonst nur, was gerade gewonnen hat. */
@@ -177,6 +185,8 @@ export type ServerMessage =
   | AckMessage
   | RefusedMessage
   | LostMessage
+  /** Nur an Spieler: Zahl der nicht gesperrten Spieler am Tisch, sobald sie sich ändert (ältere Apps übergehen es). */
+  | { t: 'seats'; players: number }
   /** Der Bogen hat sich geändert (der Spielleiter hat die Feldliste neu hochgeladen). */
   | { t: 'fieldSet'; fieldSet: CharacterFieldSet | null }
   /** Das Regelwerk wurde (neu) freigegeben bzw. zurückgezogen (null) – an alle Geräte des Tisches. */
@@ -194,8 +204,11 @@ export interface PushMessage {
 
 /** Nachrichten der Geräte an den Dienst (außer „ping“, das beantwortet Cloudflare selbst). */
 export type ClientMessage =
-  /** Beim Verbinden: welche Stände dieses Gerät schon hat (Kennung → rev). Der Dienst schickt alles Neuere ganz. */
-  | { t: 'sync'; known: Record<string, number> }
+  /**
+   * Beim Verbinden: welche Stände dieses Gerät schon hat (Kennung → rev). Der Dienst schickt alles Neuere ganz.
+   * `group` = bekannter Stand der Gruppe (0 = nichts): Nur wer das mitschickt, bekommt je etwas über die Gruppe.
+   */
+  | { t: 'sync'; known: Record<string, number>; group?: number }
   | PushMessage
   /**
    * Nur Spielleiter: diese Stände sind in der Kampagne gespeichert (Voraussetzung zum Auflösen, siehe mayDissolve);
@@ -209,6 +222,8 @@ export type ClientMessage =
 
 /** Größte Figur beim Dienst (Bytes als JSON). */
 export const CHAR_LIMIT = 400_000;
+/** Größte Gruppe beim Dienst (Bytes als JSON): mehr als eine Figur, denn jede Buchung einer ganzen Kampagne bleibt stehen. */
+export const GROUP_LIMIT = 1_000_000;
 /** Größter einzelner push (Bytes als JSON); größere Ausgänge teilt die App auf (siehe splitEntries). */
 export const PUSH_LIMIT = 64_000;
 /** Größter Bogen (Feldliste mit Anordnung, Bytes als JSON). */
@@ -357,6 +372,11 @@ export function parseServerMessage(raw: string): ServerMessage | null {
         if (r === null && m['rules'] !== null) delete h.rules;
         else h.rules = r;
       }
+      if ('group' in m) {
+        const g = m['group'];
+        if (isObj(g) && isNum(g['rev']) && g['rev'] >= 0) h.group = { rev: Math.floor(g['rev']), ...(isNum(g['players']) && g['players'] >= 1 ? { players: Math.floor(g['players']) } : {}) };
+        else delete h.group;
+      }
       return h;
     }
     case 'players': {
@@ -382,6 +402,8 @@ export function parseServerMessage(raw: string): ServerMessage | null {
       if (typeof m['char'] !== 'string' || !reason || !Array.isArray(m['paths'])) return null;
       return { t: 'refused', char: m['char'], paths: m['paths'].filter((p): p is string => typeof p === 'string'), reason };
     }
+    case 'seats':
+      return isNum(m['players']) && m['players'] >= 1 ? { t: 'seats', players: Math.floor(m['players']) } : null;
     case 'fieldSet':
       return { t: 'fieldSet', fieldSet: m['fieldSet'] === null ? null : reviveCharacterFieldSet(m['fieldSet']) };
     case 'rules': {
@@ -411,7 +433,9 @@ export function parseClientMessage(raw: string): ClientMessage | null {
   switch (m['t']) {
     case 'sync': {
       const known = revMap(m['known'] ?? {});
-      return known ? { t: 'sync', known } : null;
+      if (!known) return null;
+      const group = m['group'];
+      return isNum(group) && group >= 0 ? { t: 'sync', known, group: Math.floor(group) } : { t: 'sync', known };
     }
     case 'push': {
       const e = reviveEntries(m['e']);

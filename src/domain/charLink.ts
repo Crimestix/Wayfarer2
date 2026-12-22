@@ -146,6 +146,8 @@ const STATE_LABELS: Record<string, string> = {
   [STATE.inspiration]: 'Inspiration',
   [STATE.stable]: 'Stabil',
   [STATE.concentration]: 'Konzentration',
+  concgrade: 'Konzentration · Grad',
+  concchecks: 'Konzentration · offene Rettungswürfe',
   [STATE.hpMaxMod]: 'Höchst-TP-Anpassung',
   [STATE.hpOwed]: 'Offene TP nach gesunkener Höchstzahl',
   ...Object.fromEntries(COINS.map((c) => [c.key, c.name])),
@@ -195,6 +197,7 @@ function playPathLabel(path: string, e: CharEntries, ctx: PathLabelCtx): string 
   if (parts[0] === 'hd') return parts[1] && parts[1] !== '_' && ctx.pageTitle?.(parts[1]) ? `Trefferwürfel verbraucht · ${title(parts[1])}` : 'Trefferwürfel verbraucht';
   if (parts[0] === 'use') return parts[1] === '_own' ? `Eigener Eintrag · ${ownName(e, parts[2] ?? '', ctx)} · Nutzungen` : `Nutzungen · ${ctx.pageTitle?.(parts[1] ?? '') ? title(parts[1]) : parts[2] ?? ''}`;
   if (parts[0] === 'umax') return `Nutzungen (Höchstzahl) · ${ctx.pageTitle?.(parts[1] ?? '') ? title(parts[1]) : parts[2] ?? ''}`;
+  if (parts[0] === 'run') return `Läuft · ${title(parts[1])}`;
   if (parts[0] === 'spell') return `Zauber von Hand · ${title(parts[1])}`;
   if (parts[0] === 'own') return `Eigener Eintrag · ${ownName(e, parts[1] ?? '', ctx)}${parts[2] ? ` · ${OWN_PART_LABELS[parts[2]] ?? parts[2]}` : ''}`;
   return null;

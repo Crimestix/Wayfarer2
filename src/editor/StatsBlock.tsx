@@ -6,7 +6,9 @@ import { ArrowDown, ArrowUp, ArrowUpRight, ChevronRight, Minus, Plus, Settings, 
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { formulaResults, resultHint, shownValue, type FormulaResult } from '../domain/formula';
 import { makeId } from '../domain/pages';
-import { charStatsLabel } from '../domain/charLink';
+import { characterDerived } from '../domain/campaignRules';
+import { charStatsLabel, ownCharBlock } from '../domain/charLink';
+import { sheetModel, sheetResults } from '../domain/sheet';
 import { bookStatsLabel } from '../domain/rulesRelease';
 import {
   addField, bindTo, boundDef, layoutOf, defMissing, editField, fieldSetDoc, fieldSetName, fieldSetUsage, fieldsOf, followersText, lifeField, moveField, newFieldFrom, orphanValues, outOfRange,
@@ -14,6 +16,7 @@ import {
  removeOrphan, setLifeField, setStatValue, STAT_TYPE_NAMES, toFieldSet, unbind, undoKeepAsSet, valueOf, valueText, type FieldSet, type Pool, type StatField,
   type StatSectionKind, type Stats, type StatType,
 } from '../domain/stats';
+import { campaignRulesOf } from '../ui/campaignRulesOf';
 import { useApp, useWorkspace } from '../ui/context';
 import { MeterView } from '../ui/Meter';
 import { fieldSetsOf } from './fieldSets';
@@ -87,7 +90,12 @@ function StatsView(props: StatsBlockProps) {
   // Am Tisch stehen die Lebenspunkte vorn.
   const shown = app.playing && life ? [life, ...fields.filter((f) => f !== life)] : fields;
   const orphans = orphanValues(stats, fields);
-  const results = formulaResults(stats, fields);
+  // Gebaute Figur: Rettungswürfe, Fertigkeiten und Initiative wie auf ihrem Bogen – samt Boni aus Gegenständen und Merkmalen.
+  const page = pageId ? ws.get(pageId) : undefined;
+  const char = page && charStatsLabel(page, blockId) !== null ? ownCharBlock(page)?.char.e : undefined;
+  const plain = formulaResults(stats, fields);
+  const derived = char ? characterDerived(campaignRulesOf(ws), fields, char) : null;
+  const results = char && derived ? sheetResults(plain, sheetModel({ title: '', fields: [...fields], layout: null }, char, derived)) : plain;
   const others = sets.filter((s) => !(pageId && s.ref.page === pageId && s.ref.key === blockId));
   const ownFields = !def && !stats.def;
 

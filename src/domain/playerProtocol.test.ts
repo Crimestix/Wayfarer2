@@ -44,6 +44,15 @@ describe('Nachrichten des Dienstes', () => {
     expect(broken).toEqual({ t: 'hello', name: 'x', shown: null, history: [], player: null });
   });
 
+  it('Gruppe: hello mit Stand, Kaputtes heißt „kennt er nicht“; sync mit und ohne bekannten Stand', () => {
+    const hello = (group: unknown) => parseServerMessage(JSON.stringify({ t: 'hello', name: 'x', shown: null, history: [], group }));
+    expect(hello({ rev: 4 })).toMatchObject({ group: { rev: 4 } });
+    for (const bad of [null, 4, { rev: 'x' }, { rev: -1 }]) expect('group' in hello(bad)!).toBe(false);
+    expect(parseClientMessage('{"t":"sync","known":{},"group":0}')).toEqual({ t: 'sync', known: {}, group: 0 });
+    expect(parseClientMessage('{"t":"sync","known":{}}')).toEqual({ t: 'sync', known: {} });
+    expect(parseClientMessage('{"t":"sync","known":{},"group":"x"}')).toEqual({ t: 'sync', known: {} });
+  });
+
   it('liest char, ack und refused', () => {
     const e = { name: { v: 'Rabe', s }, '../x': { v: 1, s } };
     expect(parseServerMessage(JSON.stringify({ t: 'char', char: 'figur1', owner: 'spieler1', rev: 2, e, full: true }))).toEqual({
@@ -64,6 +73,14 @@ describe('Nachrichten des Dienstes', () => {
     expect(parseServerMessage('{"t":"boese"}')).toBeNull();
     expect(parseServerMessage('[1]')).toBeNull();
     expect(parseServerMessage('kaputt')).toBeNull();
+  });
+});
+
+describe('Zahl der Spieler am Tisch', () => {
+  it('kommt auch später; Unsinn fällt weg', () => {
+    expect(parseServerMessage('{"t":"seats","players":4}')).toEqual({ t: 'seats', players: 4 });
+    expect(parseServerMessage('{"t":"seats","players":0}')).toBeNull();
+    expect(parseServerMessage('{"t":"seats"}')).toBeNull();
   });
 });
 

@@ -6,8 +6,9 @@
  * Grundlage: Modell (domain/sheet) und Spielteil (domain/sheetPlay). Eigene Werte gehen vor; nichts sperrt.
  */
 import type { CharEntries } from './charDoc';
+import { DAMAGE_TYPES } from './ruleBlocks';
 import { hpSetChanges, STATE, type AbilityKey, type CharChanges, type HpState, type SheetModel } from './sheet';
-import { EXHAUSTION_MAX, restInspiration, shortRestHeal, type DefenseRow, type SaveNote, type SheetPlay, type Tracker } from './sheetPlay';
+import { EXHAUSTION_MAX, restExhaustion, restInspiration, shortRestHeal, type DefenseRow, type SaveNote, type SheetPlay, type Tracker } from './sheetPlay';
 
 // ---------------------------------------------------------------- Zahlen und Würfel
 
@@ -207,6 +208,24 @@ const DEFENSE_KINDS: { kind: DefenseRow['kind']; label: string }[] = [
   { kind: 'condition', label: 'Zustandsimmunitäten' },
 ];
 
+/** Ab so vielen Schadensarten aus einer Quelle steht statt der Liste „alle Schadensarten“. */
+const MANY_DAMAGE = DAMAGE_TYPES.length - 3;
+
+function shortDefenses(items: DefenseGroup['items']): DefenseGroup['items'] {
+  const known = new Set(DAMAGE_TYPES.map((t) => t.label));
+  const out: DefenseGroup['items'] = [];
+  for (const source of new Set(items.map((i) => i.source))) {
+    const mine = items.filter((i) => i.source === source);
+    const have = new Set(mine.map((i) => i.label).filter((l) => known.has(l)));
+    if (have.size < MANY_DAMAGE) out.push(...mine);
+    else {
+      const rest = DAMAGE_TYPES.filter((t) => !have.has(t.label)).map((t) => t.label);
+      out.push({ label: `alle Schadensarten${rest.length ? ` außer ${rest.join(', ')}` : ''}`, source }, ...mine.filter((i) => !known.has(i.label)));
+    }
+  }
+  return out;
+}
+
 /**
  * Verteidigungen nach Art mit Herkunft (aus `play.defenses`). Ohne Spielteil, aber mit älterer Ableitung
  * („Resistenz: Feuer“) zählen deren Zeilen; eigene stehen zuletzt unter „Eigene“.
@@ -215,7 +234,7 @@ export function defenseGroups(rows: readonly DefenseRow[], legacy: readonly stri
   const out: DefenseGroup[] = [];
   for (const k of DEFENSE_KINDS) {
     const items = rows.filter((r) => r.kind === k.kind).map((r) => ({ label: r.label, source: r.source }));
-    if (items.length) out.push({ label: k.label, items });
+    if (items.length) out.push({ label: k.label, items: k.kind === 'condition' ? items : shortDefenses(items) });
   }
   if (!rows.length && legacy.length) out.push({ label: 'Aus dem Regelwerk', items: legacy.map((l) => ({ label: l, source: '' })) });
   const mine = own
@@ -226,6 +245,24 @@ export function defenseGroups(rows: readonly DefenseRow[], legacy: readonly stri
   if (mine.length) out.push({ label: 'Eigene', items: mine });
   return out;
 }
+
+/**
+ * Was Schaden gerade halbiert, für die Zeile neben „Schaden“: „Resistenz: Hiebschaden (Kampfrausch)“. Welche Art der
+ * Treffer hat, weiß nur der Spieler – darum ein Angebot, nie von selbst. null = nichts.
+ */
+export function resistanceText(play: Pick<SheetPlay, 'defenses' | 'conditions'>, own: string): string | null {
+  const rows = play.defenses.filter((r) => r.kind === 'resistance').map((r) => ({ label: r.label, source: r.source }));
+  const parts: string[] = [];
+  if (play.conditions.active.includes('petrified')) parts.push('alle Schadensarten (Versteinert)');
+  const bySource = new Map<string, string[]>();
+  for (const i of shortDefenses(rows)) bySource.set(i.source, [...(bySource.get(i.source) ?? []), i.label]);
+  for (const [source, labels] of bySource) parts.push(`${labels.join(', ')}${source ? ` (${source})` : ''}`);
+  for (const line of own.split(/[\n,]/).map((x) => x.trim())) if (/resisten/i.test(line)) parts.push(line.replace(/^resistenz(en)?( gegen|:)?\s*/i, '') || line);
+  return parts.length ? `Resistenz: ${parts.join(' · ')}` : null;
+}
+
+/** Halber Schaden (Resistenz), abgerundet. */
+export const halfDamage = (amount: number): number => Math.floor(Math.max(0, amount) / 2);
 
 // ---------------------------------------------------------------- Zustände
 
@@ -282,6 +319,9 @@ export function shortRestPreview(play: SheetPlay, inspired = false): string[] {
   const out: string[] = [];
   const insp = inspired ? [] : restInspiration(play, 'short');
   if (insp.length) out.push(`Heldische Inspiration (${insp.join(', ')})`);
+  const ex = play.conditions.exhaustion;
+  const less = ex > 0 ? restExhaustion(play, 'short') : [];
+  if (less.length) out.push(`Erschöpfung ${ex} → ${ex - 1} (${less.join(', ')})`);
   for (const t of play.trackers) {
     if (t.used <= 0 || t.path.startsWith('hd/')) continue;
     if (t.rest === 'short') out.push(`${restOf(t)}: ${t.regain ?? 'alle'} zurück`);

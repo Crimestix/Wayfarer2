@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { B, BASE_SOURCE } from './build';
-import { abilitySpread, backgroundAbilitiesPath, changeSpread, isChoiceOpen, missingBasics, openEntries, primaryHint, standardArrayChanges, wizardSteps, switchBackgroundChanges, switchClassChanges, nextStep, openByStep, optionText, prevStep, profLines, rollOptions, slotCount, SPELLS_ELSEWHERE, spreadChanges, spreadPicked, standardOptions, stepCards, upcomingCards, wizardStepOf } from './buildWizard';
+import { abilitySpread, backgroundAbilitiesPath, changeSpread, isChoiceOpen, missingBasics, openEntries, primaryHint, standardArrayChanges, wizardSteps, switchBackgroundChanges, switchClassChanges, nextStep, openByStep, optionText, prevStep, profLines, rollOptions, slotCount, SPELLS_ELSEWHERE, spreadChanges, spreadPicked, standardOptions, stepCards, stepCount, upcomingCards, WIZARD_STEPS, wizardStepOf } from './buildWizard';
 import { mergeEntries, P, viewOf, type CharEntries } from './charDoc';
 import { characterDerived } from './campaignRules';
 import { abilityMethodChanges, chooseClassChanges, deriveCharacter, equipChanges, finishBuildChanges, headRule } from './character';
@@ -34,6 +34,12 @@ describe('Bauassistent: Schritte und Karten', () => {
     expect(stepCards(d, 'settings')).toEqual([]);
     expect(prevStep('done')).toBe('equipment');
     expect(wizardStepOf('base')).toBe('background');
+  });
+
+  it('Fußleiste zählt wie die Nummern: „Einstellungen“ davor und „Was nun“ danach zählen nicht', () => {
+    const steps = WIZARD_STEPS;
+    const n = steps.length - 2;
+    expect(steps.map((x) => stepCount(x.key, steps))).toEqual(['', ...Array.from({ length: n }, (_, i) => `${i + 1} / ${n}`), '']);
   });
 
   it('offene Wahlen je Schritt', () => {

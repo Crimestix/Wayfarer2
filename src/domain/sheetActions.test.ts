@@ -15,6 +15,8 @@ import {
   upcastHint,
   hitRollExpr,
   OWN,
+  ownAbilityChanges,
+  ownAttackRow,
   ownChanges,
   ownEntries,
   removeOwnChanges,
@@ -77,6 +79,17 @@ describe('Eigene Einträge von Hand', () => {
       expect(isCharPath(OWN.part('a1B2_c-3', k)), k).toBe(true);
     }
     expect(isCharPath(OWN.uses('a1B2_c-3'))).toBe(true);
+  });
+
+  it('Attribut wählen: Übungsbonus und Modifikator kommen beim ersten Mal mit; ausgeschaltet bleibt aus', () => {
+    let e = apply({}, addOwnChanges('k1', 'attack', 'Klaue', { dmg: '1W6 stich' }), addOwnChanges('a1', 'action', 'Trick'));
+    const own = (id: string) => ownEntries(e).find((o) => o.id === id)!;
+    e = apply(e, ownAbilityChanges(own('k1'), 'str'));
+    expect(own('k1')).toMatchObject({ ability: 'str', proficient: true, damageMod: true });
+    e = apply(e, ownChanges('k1', { prof: false }), ownAbilityChanges(own('k1'), 'dex'));
+    expect(own('k1')).toMatchObject({ ability: 'dex', proficient: false, damageMod: true });
+    expect(ownAbilityChanges(own('a1'), 'str')).toEqual({ 'own/a1/abil': 'str' });
+    expect(ownAttackRow(own('k1'), { mods: { str: 3, dex: 1, con: 0, int: 0, wis: 0, cha: 0 }, pb: 2 } as Parameters<typeof ownAttackRow>[1]).damageType).toBe('Stich');
   });
 
   it('anlegen, ändern, lesen, entfernen', () => {
@@ -202,7 +215,8 @@ describe('Reiter Zauber', () => {
   it('Wirken: Gradwahl ab dem Grad, Paktmagie, Ritual; ohne freien Platz bleibt es möglich', () => {
     const geschoss = model.levels[1]!.spells[0]!;
     const opts = castOptions(model, geschoss);
-    expect(opts.map((o) => o.key)).toEqual(['slot1', 'slot2', 'slot3', 'pact']);
+    // Paktmagie kommt mit der Kurzen Rast zurück: bei gleichem Grad steht sie vor dem Zauberplatz.
+    expect(opts.map((o) => o.key)).toEqual(['slot1', 'slot2', 'pact', 'slot3']);
     expect(opts.find((o) => o.key === 'slot2')?.free).toBe(0);
     expect(defaultCast(opts)?.key).toBe('slot1');
     expect(castChanges(opts[0]!)).toEqual({ 'slot/1': 2 });

@@ -513,11 +513,12 @@ describe('Zauber (SRD)', () => {
 });
 
 describe('Barbar, Barde, Waldläufer (SRD)', () => {
-  it('Kampfrausch nach Spalte, als Bonusaktion; Gefahrensinn als Rettungswurf-Hinweis', () => {
-    const { p } = play(hero(['barbarian', 'barbarian', 'barbarian']));
+  it('Kampfrausch nach Spalte, als Bonusaktion; Gefahrensinn als Vorteil auf Geschicklichkeit', () => {
+    const e = hero(['barbarian', 'barbarian', 'barbarian']);
+    const { p } = play(e);
     expect(p.trackers.find((x) => x.label === 'Kampfrausch')).toMatchObject({ max: 3, rest: 'long', shortRegain: 1 });
     expect(p.combat.actions.find((a) => a.title === 'Kampfrausch')?.activation).toBe('bonus');
-    expect(p.saveNotes).toEqual([{ abilities: ['dex'], text: 'Vorteil, solange du nicht kampfunfähig bist', source: 'Gefahrengespür' }]);
+    expect(sheetModel(SET, e, sheetDerived(SET.fields, deriveCharacter(SRD, e), SRD)).abilities.find((a) => a.key === 'dex')?.saveAdv).toEqual([{ source: 'Gefahrengespür', able: true }]);
   });
 
   it('Bardische Inspiration: Cha-Mod (mindestens 1), ab Stufe 5 Kurze Rast', () => {

@@ -268,6 +268,8 @@ export interface SrdSpell extends SrdEntryBase<'spells'> {
   concentration: boolean;
   /** Klassen, deren Liste den Zauber führt (Kennungen von `classes`). */
   classes: SrdId[];
+  /** Was gilt, solange der Zauber läuft (Wirkungen 'while', 'spellDuration'); fehlt = nichts Rechenbares. */
+  rules?: SrdRuleOut[];
 }
 
 export type SrdItemCategory = 'armor' | 'potion' | 'ring' | 'rod' | 'scroll' | 'staff' | 'wand' | 'weapon' | 'wondrous';

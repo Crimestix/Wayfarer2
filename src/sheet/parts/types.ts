@@ -9,11 +9,13 @@
 import type { ReactNode } from 'react';
 import type { CharEntries } from '../../domain/charDoc';
 import type { SheetDerived } from '../../domain/character';
+import type { Purse } from '../../domain/coins';
 import type { CharacterFieldSet } from '../../domain/playerProtocol';
 import type { RulesLookup } from '../../domain/rulesPackage';
 import type { CharChanges, RollMode, SheetModel } from '../../domain/sheet';
 import type { CastOption, SpellItem } from '../../domain/sheetActions';
-import type { D20Roll, RollResult, SheetPlay } from '../../domain/sheetPlay';
+import type { AttackRow, D20Roll, RollResult, SheetPlay, Tracker } from '../../domain/sheetPlay';
+import type { GainKind } from '../../domain/sheetRolls';
 import type { StatField } from '../../domain/stats';
 
 /** Seitenfenster (breit: rechts; Handy: Blatt von unten). Eins zur Zeit. */
@@ -34,7 +36,9 @@ export type PanelRequest =
   /** Heilen über eine Aktion mit Heilwirkung (tabs/HealPanel): Seite und Titel der Aktion. */
   | { kind: 'heal'; page: string; title: string }
   /** Vorrat zurückholen bzw. umwandeln (tabs/ResourcePanel): Schlüssel der Zeile in `play.resources`. */
-  | { kind: 'resource'; key: string; title: string };
+  | { kind: 'resource'; key: string; title: string }
+  /** Tiergestalt wählen bzw. ansehen (tabs/FormPanel): Pfad der laufenden Wirkung. */
+  | { kind: 'form'; path: string };
 
 export interface SheetCtx {
   m: SheetModel;
@@ -68,17 +72,40 @@ export interface SheetCtx {
   ruleText?: (pageId: string, section?: string) => ReactNode;
   /** Würfeln: zeigt ein kleines Ergebnis im Bogen (kein Protokoll). `expr` wie „W20+5“ oder „1W8+3“. */
   /** `dieMin`: jeder Würfel zählt mindestens so viel. */
-  roll: (label: string, expr: string, dieMin?: number) => RollResult | null;
+  /** `more.gain`: Heilung bzw. temporäre TP – die Meldung bietet „Auf mich“; `spend`: verbraucht eine Nutzung (mit
+   * „Rückgängig“); `note`: kurzer Zusatz (Rettungswurf). */
+  roll: (label: string, expr: string, dieMin?: number, more?: { gain?: GainKind | null; spend?: Tracker; note?: string }) => RollResult | null;
   /** W20 + gezeigter Bonus („+5“), wie die Wurfart es sagt (Vorteil, Nachteil, scheitert); Erschöpfung zieht ab. */
-  d20: (name: string, bonus: string | null | undefined, mode?: RollMode) => D20Roll | null;
-  /** Angriffswurf: wie `d20`, dazu „Kritisch“ mit dem Knopf für den Schaden mit doppelten Würfeln. */
-  attack: (name: string, bonus: string | null, mode?: RollMode, more?: { critFrom?: number; damage?: string | null; dieMin?: number }) => D20Roll | null;
+  /** `initiative`: die Meldung bietet an, was dabei aufgefüllt werden kann. */
+  d20: (name: string, bonus: string | null | undefined, mode?: RollMode, more?: { initiative?: true }) => D20Roll | null;
+  /** Angriffswurf: wie `d20`, dazu „Kritisch“ mit dem Knopf für den Schaden mit doppelten Würfeln. `ammo`: das
+   * Geschoss ist verbraucht (mit „Rückgängig“). */
+  attack: (name: string, bonus: string | null, mode?: RollMode, more?: { critFrom?: number; damage?: string | null; dieMin?: number; ammo?: AttackRow['ammo'] }) => D20Roll | null;
   /** Schaden eines Angriffs: war der letzte Angriffswurf kritisch (oder `crit`), zählen die Würfel doppelt. */
   attackDamage: (name: string, expr: string, more?: { dieMin?: number; crit?: boolean }) => RollResult | null;
-  /** Zauber wirken: Platz bzw. Nutzung verbrauchen, Konzentration merken, kurz melden (mit „Rückgängig“). */
-  cast: (opt: CastOption, spell: Pick<SpellItem, 'row' | 'ownId'>) => void;
+  /** Zauber wirken: Platz bzw. Nutzung verbrauchen, Konzentration merken, einschalten, was er laufen lässt, kurz melden
+   * (mit „Rückgängig“). `me` = gilt der Figur selbst (bei Zaubern auf ein Ziel). */
+  cast: (opt: CastOption, spell: Pick<SpellItem, 'row' | 'ownId'>, me?: boolean) => void;
+  /** Speichern und kurz melden, mit „Rückgängig“. */
+  done(text: string, changes: CharChanges): void;
+  /** Etwas Laufendes oder die Konzentration beenden: speichert und bietet „Rückgängig“ an. */
+  endRun(title: string, changes: CharChanges): void;
+  /** Alles, was mit diesen Änderungen gespeichert wird (samt dem, was dabei endet) – für ein genaues „Rückgängig“. */
+  settle: (changes: CharChanges) => CharChanges;
+  /** Vorteil bzw. Nachteil, den der Spieler für den nächsten Wurf gewählt hat, in die Wurfart rechnen – danach ist er
+   * verbraucht. Nur beim Würfeln aufrufen; `d20` und `attack` tun es selbst. Knöpfe, die einen W20 werfen, tragen
+   * `data-d20` (langes Drücken: mit Vorteil oder Nachteil). */
+  ownMode: (mode: RollMode | undefined) => RollMode | undefined;
   /** Schaden nehmen: TP senken und bei Konzentration den Rettungswurf anbieten. */
   damage: (amount: number, crit?: boolean) => void;
+  /** Neuer Gegenstand (`changes` legt `id` an): speichern, kurz melden mit „Rückgängig“ und – kostet er etwas – „Bezahlen“. */
+  addItem: (changes: CharChanges, item: { id: string; name: string; qty: number }) => void;
+  /** Ausrüstungspaket auspacken (domain/packs), mit „Rückgängig“. */
+  unpack: (id: string) => void;
+  /** Gerade dazugekommen: Das Inventar zeigt die Zeile und hebt sie kurz hervor. */
+  fresh: string | null;
+  /** „In die Gruppe legen“ (nur, wenn der Gastgeber eine Gruppe gibt): meldet sich selbst, mit „Rückgängig“. false = ging nicht. */
+  toGroup?: { item: (id: string, qty: number, name: string) => boolean; coins: (purse: Purse) => boolean };
   /** Zufall für Würfe, die selbst rechnen (Todesrettungswurf, Trefferwürfel, Ladungen); Vorgabe Math.random. */
   rand: () => number;
 }

@@ -469,6 +469,10 @@ button.cs-link:hover:not(:disabled) {
   font-variant-numeric: tabular-nums;
 }
 
+.cs-toast-room {
+  padding-bottom: 150px;
+}
+
 .cs-roll-label {
   color: var(--cs-text-2);
   margin-right: 6px;
@@ -482,6 +486,17 @@ button.cs-link:hover:not(:disabled) {
   display: block;
   font-size: 12px;
   color: var(--cs-text-2);
+}
+
+/* Zwei Knöpfe: der Text steht darüber, wenn es eng wird. */
+.cs-roll-two {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  row-gap: 6px;
+}
+
+.cs-roll-two > span {
+  flex: 1 1 260px;
 }
 
 /* Der eine Knopf der Meldung ist antippbar, alles andere lässt Tipps durch. */
@@ -550,6 +565,151 @@ button.cs-link:hover:not(:disabled) {
 .cs-conc-roll,
 .cs-conc-end {
   flex: none;
+}
+
+/* „Läuft gerade“: Schilder nebeneinander, bei vielen seitlich zu schieben. */
+.cs-running {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--cs-line);
+  font-size: 13px;
+}
+
+.cs-running-head {
+  flex: none;
+  color: var(--cs-text-2);
+}
+
+.cs-run {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  max-width: 100%;
+}
+
+.cs-run + .cs-run {
+  padding-left: 8px;
+  border-left: 1px solid var(--cs-line);
+}
+
+.cs-run-name,
+.cs-run-end,
+.cs-run-me,
+.cs-way {
+  min-height: 40px;
+  border: none;
+  background: transparent;
+  font-size: 13px;
+  color: var(--cs-text);
+}
+
+.cs-run-name {
+  padding: 0 4px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.cs-run-off .cs-run-name {
+  font-weight: 400;
+  color: var(--cs-text-2);
+}
+
+.cs-run-when {
+  margin-left: 6px;
+  font-weight: 400;
+  color: var(--cs-text-2);
+}
+
+.cs-run-end {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  color: var(--cs-text-2);
+}
+
+.cs-run-me,
+.cs-way {
+  flex: none;
+  padding: 0 8px;
+  white-space: nowrap;
+  color: var(--cs-text-2);
+}
+
+.cs-run-me {
+  text-decoration: underline;
+  text-decoration-color: var(--cs-line-strong);
+  text-underline-offset: 4px;
+}
+
+.cs-run-me.cs-on,
+.cs-way.cs-on {
+  color: var(--cs-gold);
+  text-decoration-color: currentColor;
+}
+
+.cs-run-pick {
+  min-height: 40px;
+  max-width: 150px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--cs-text);
+  font: inherit;
+}
+
+.cs-run-pick option {
+  color: initial;
+}
+
+.cs-way-wide {
+  display: none;
+}
+
+/* Langes Drücken auf einen Würfelknopf. */
+.cs-sheet [data-d20] {
+  -webkit-touch-callout: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.cs-way-root {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+}
+
+.cs-way-menu {
+  position: fixed;
+  display: grid;
+  width: 160px;
+  border: 1px solid var(--cs-line-strong);
+  border-radius: 6px;
+  background: var(--cs-bg);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.35);
+}
+
+.cs-way-menu button {
+  min-height: 44px;
+  padding: 0 12px;
+  border: none;
+  background: transparent;
+  color: var(--cs-text);
+  font-size: 14px;
+  text-align: left;
+}
+
+.cs-way-menu button + button {
+  border-top: 1px solid var(--cs-line);
+}
+
+.cs-cond-others {
+  display: grid;
+  gap: 6px;
+  margin-top: 16px;
 }
 
 .cs-vital {
@@ -635,6 +795,15 @@ button.cs-link:hover:not(:disabled) {
 
 .cs-layout .cs-stick {
   order: 1;
+}
+
+/* Nur der Kopf (Fenster der Figur am Spieltisch): TP zuerst. */
+.cs-head-only > .cs-top {
+  order: 0;
+}
+
+.cs-head-only .cs-top-rest {
+  flex-direction: column-reverse;
 }
 
 .cs-layout .cs-pane,
@@ -730,6 +899,14 @@ button.cs-link:hover:not(:disabled) {
 
   .cs-only-wide {
     display: inline;
+  }
+
+  .cs-way-wide {
+    display: block;
+  }
+
+  .cs-running {
+    flex-wrap: wrap;
   }
 
   .cs-tabs {
@@ -1047,6 +1224,11 @@ button.cs-rollable {
     padding: 0 6px;
   }
 
+  /* „Konzentration:“ nähme dem Namen des Zaubers den Platz. */
+  .cs-conc-label {
+    display: none;
+  }
+
   .cs-rests {
     flex-wrap: wrap;
   }
@@ -1054,4 +1236,90 @@ button.cs-rollable {
   .cs-rests .cs-btn {
     flex: 1 0 40%;
   }
+}
+
+/* Kleine Handys (320 px): zwei Zeilen zu vier, enger gesetzt – drei Zeilen nähmen dem Bogen zu viel. */
+@container cs (min-width: 270px) and (max-width: 349.98px) {
+  .cs-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+  }
+
+  .cs-tab {
+    padding: 0 1px;
+    font-size: 12px;
+    letter-spacing: -0.01em;
+  }
+}
+
+/* Schmale Handys: der Umschalter braucht Platz in der TP-Zeile. */
+@container cs (max-width: 340px) {
+  .cs-vital,
+  .cs-way {
+    gap: 3px;
+    padding: 0 3px;
+    font-size: 12px;
+  }
+
+  .cs-vital strong {
+    font-size: 14px;
+  }
+
+  .cs-body .cs-act-uses {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .cs-vital-hp {
+    padding-left: 0;
+  }
+
+  .cs-vital-cond {
+    flex: 0 1 auto;
+    min-width: 0;
+    padding-right: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* Name des Zaubers in der Konzentrationszeile: ganze Zeilenhöhe zum Tippen. */
+.cs-conc .cs-conc-text {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Mit offenem Rettungswurf wird es am Handy eng: Name und „Beenden“ stehen dann in einer eigenen Zeile darüber. */
+@container cs (max-width: 639.98px) {
+  .cs-conc-open {
+    flex-wrap: wrap;
+  }
+
+  .cs-conc.cs-conc-open .cs-conc-text {
+    flex: 1 1 60%;
+  }
+
+  .cs-conc-open > * {
+    order: 1;
+  }
+
+  .cs-conc-open > .cs-conc-text,
+  .cs-conc-open > .cs-conc-stop {
+    order: 0;
+  }
+}
+
+.cs-conc-label {
+  flex: none;
+}
+
+/* Der Name selbst wird gekürzt, nicht der Knopf als Ganzes weggelassen. */
+.cs-conc .cs-conc-text .cs-link {
+  display: block;
+  min-width: 0;
+  min-height: 40px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

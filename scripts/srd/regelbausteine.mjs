@@ -17,7 +17,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   ARTISAN_TOOLS, CLS, DAMAGE, DRAGON_ANCESTRY, FEATS, FEATURES, FEAT_PARAM_CLASS, ITEM_ALIASES, LINEAGES, MASTERY_COUNT, MULTICLASS,
-  MAGICAL_SECRETS, OPTION_EFFECTS, OPTION_FEATURES, PARAGRAPH_OPTIONS, PARAGRAPH_TRAITS, SKILLS, SRC, TABLE_SPELL_OPTIONS, TEMPLATE_RULES, TRAITS,
+  MAGICAL_SECRETS, OPTION_EFFECTS, OPTION_FEATURES, PARAGRAPH_OPTIONS, PARAGRAPH_TRAITS, SKILLS, SPELL_RULES, SRC, TABLE_SPELL_OPTIONS, TEMPLATE_RULES, TRAITS,
 } from './regelbausteine-daten.mjs';
 
 export const FORMAT = 2;
@@ -545,6 +545,15 @@ files.classes.entries = files.classes.entries.map((raw) => {
 files.species.entries = files.species.entries.map((s) => withRules(s, speciesRules(s)));
 files.backgrounds.entries = files.backgrounds.entries.map((b) => withRules(b, [{ rule: backgroundRule(b) }]));
 files.feats.entries = files.feats.entries.map((f) => withRules(f, [{ rule: featRule(f) }]));
+// Zauber: nur die mit fester Wirkung auf den Bogen (Wirkung 'while') oder längerer Dauer bei höherem Grad.
+files.spells.entries = files.spells.entries.map((s) => {
+  const effects = SPELL_RULES[s.id.split(':')[2]];
+  if (effects) return withRules(s, [{ rule: { variant: 'feature', choices: [], effects, levels: [1] } }]);
+  const { rules: _old, ...rest } = s;
+  void _old;
+  return rest;
+});
+for (const key of Object.keys(SPELL_RULES)) if (!files.spells.entries.some((s) => s.id === `${SRC}:spells:${key}`)) note(key, 'Zauber nicht gefunden');
 
 for (const key of Object.keys(FEATURES)) {
   if (key.includes('/') && !files.classes.entries.some((c) => [...c.features, ...c.subclasses.flatMap((s) => s.features)].some((f) => f.id === `${SRC}:classes:${key}`)))

@@ -18,7 +18,7 @@ import {
 } from '../domain/ruleForm';
 import {
   ACTIVATIONS, ARMOR_TRAINING, ATTACK_GROUPS, SPELL_BONUS_TARGETS, STYLE_WEAPONS, HEAL_MODES, ITEM_BASE_KINDS, ITEM_NEEDS, CHOICE_SOURCE_NAMES, CONDITION_TYPES, DAMAGE_TYPES, RESTS, REST_GAINS, WEAPON_GROUPS, EFFECT_NAMES, emptyMulticlass, FEAT_CATEGORIES, LANGUAGES, RULE_VARIANT_NAMES, reviveRuleBlockData, SENSES, SIZES, SPEED_EQUAL_MODES, SPEED_MODES, SPELL_SCHOOLS, TOOLS, WEAPON_CATEGORIES,
-  isHeadVariant, CHECK_TARGETS, ROLL_TARGETS,
+  isHeadVariant, CHECK_TARGETS, ROLL_TARGETS, RUN_UNTILS, RUN_PICKS, ATTACK_MODE_GROUPS, ROLL_DIE_TARGETS,
   type AbilityKey, type BonusAmount, type DamageType, type CheckAmount, type CheckTarget, type CountScale, type RollTarget, type Choice, type ChoiceFrom, type ChoiceOption, type ChoiceSource, type Effect, type EffectType, type EquipOption, type FeatCategory, type ProfKind, type RuleBlock, type RuleBlockData,
   type Activation, type GainSpec, type HealSpec, type HealTerm, type ItemBaseKind, type ItemNeeds, type MulticlassRule, type RuleVariant, type SizeKey, type UsesCount,
 } from '../domain/ruleBlocks';
@@ -892,7 +892,7 @@ function withOptChoices(o: ChoiceOption, choices: Choice[]): ChoiceOption {
 
 type Columns = { id: string; name: string; text?: true }[];
 
-function EffectList({ effects, indices, set, compact = false, columns = [] }: { effects: Effect[]; indices?: number[]; set: (e: Effect[]) => void; compact?: boolean; columns?: Columns }) {
+function EffectList({ effects, indices, set, compact = false, columns = [], inner = false }: { effects: Effect[]; indices?: number[]; set: (e: Effect[]) => void; compact?: boolean; columns?: Columns; /** Wirkungen einer laufenden Wirkung: darin keine zweite. */ inner?: boolean }) {
   const shown = indices ?? effects.map((_, i) => i);
   const [adding, setAdding] = useState(false);
   const addRef = useRef<HTMLSelectElement>(null);
@@ -918,7 +918,7 @@ function EffectList({ effects, indices, set, compact = false, columns = [] }: { 
             <option value="" disabled>
               Art der Wirkung …
             </option>
-            {EFFECT_TYPES.map((t) => (
+            {EFFECT_TYPES.filter((t) => !inner || t !== 'while').map((t) => (
               <option key={t} value={t}>
                 {EFFECT_NAMES[t]}
               </option>
@@ -1082,6 +1082,7 @@ function GainFields({ effect: e, set, columns }: { effect: Extract<Effect, { t: 
           <input type="checkbox" checked={e.half === true} onChange={(x) => put('half', x.target.checked || undefined)} /> nur bis zur halben Höchst-TP
         </label>
       )}
+      {e.t === 'healFrom' && <Check label="nur andere" on={e.others === true} set={(on) => set(on ? { ...e, others: true } : dropKey(e, 'others'))} />}
       <TextIn label="Name des Knopfes" value={e.label ?? ''} placeholder="(Titel des Merkmals)" width={120} onCommit={(v) => put('label', v.trim() || undefined)} />
       <Select<string> label="Wann" value={e.activation ?? ''} options={[{ key: '', label: 'Andere' }, ...ACTIVATIONS.filter((a) => a.key !== 'other')]} onChange={(k) => put('activation', k ? (k as Activation) : undefined)} />
       <span className="rb-label">Würfel</span>
@@ -1512,7 +1513,8 @@ function EffectFields({ effect: e, set, columns }: { effect: Effect; set: (e: Ef
             <TextIn label="Kennung der Spalte" value={e.column} placeholder="Stufen-Block fehlt – Kennung" width={150} onCommit={(v) => set({ ...e, column: v.trim() })} />
           )}
           <span className="rb-label" title="Die Zahl der Zelle ist eine Anzahl Würfel (Raserei: +2 → 2W6)">als Würfel W</span>
-          <NumIn label="Würfelseiten" value={e.die} min={2} max={100} empty width={36} onCommit={(n) => set(keep(n ? { ...e, die: n } : { t: 'columnValue', column: e.column, label: e.label }))} />
+          <NumIn label="Würfelseiten" value={e.die} min={2} max={100} empty width={36} onCommit={(n) => set(keep(n ? { ...e, die: n } : { t: 'columnValue', column: e.column, label: e.label, ...(e.spend ? { spend: e.spend } : {}) }))} />
+          <TextIn label="Würfeln verbraucht (Kennung der Nutzung)" value={e.spend ?? ''} placeholder="Würfeln verbraucht …" width={130} onCommit={(v) => set(isId(v) ? { ...e, spend: v.trim() } : dropKey(e, 'spend'))} />
         </>
       );
     }
@@ -1550,6 +1552,7 @@ function EffectFields({ effect: e, set, columns }: { effect: Effect; set: (e: Ef
           <Chips label="Attribute" options={ABILITY_OPTIONS} value={e.abilities} onChange={(v) => set({ ...e, abilities: v as AbilityKey[] })} />
           <DiceFields value={e} set={(x) => set({ ...dropKey(dropKey(e, 'dice'), 'column'), ...x })} columns={columns} />
           <Check label="nur ohne Rüstung und Schild" on={e.unarmored === true} set={(on) => set(on ? { ...e, unarmored: true } : dropKey(e, 'unarmored'))} />
+          {e.weapons === 'choice' && <Check label="wird beschworen (auch ohne Gegenstand)" on={e.conjured === true} set={(on) => set(on ? { ...e, conjured: true } : dropKey(e, 'conjured'))} />}
         </>
       );
     case 'extraDamage':
@@ -1564,6 +1567,7 @@ function EffectFields({ effect: e, set, columns }: { effect: Effect; set: (e: Ef
           <Select label="Bei welchen Angriffen" value={e.on} options={ATTACK_GROUPS} onChange={(on) => set({ ...e, on })} />
           <PageList label="Nur diese Waffen" values={e.weapons ?? []} filter={inArea('items')} onChange={(v) => set(v.length ? { ...e, weapons: v } : dropKey(e, 'weapons'))} />
           <TextIn label="Bedingung" value={e.note ?? ''} placeholder="leer = immer; z. B. „einmal pro Zug“" width={220} onCommit={(v) => set(v.trim() ? { ...e, note: v.trim() } : dropKey(e, 'note'))} />
+          <TextIn label="Schadensart aus Wahl (Kennung)" value={e.damageChoice ?? ''} placeholder="Schadensart aus Wahl …" width={130} onCommit={(v) => set(isId(v) ? { ...e, damageChoice: v.trim() } : dropKey(e, 'damageChoice'))} />
         </>
       );
     case 'critRange':
@@ -1585,6 +1589,7 @@ function EffectFields({ effect: e, set, columns }: { effect: Effect; set: (e: Ef
           <AmountFields value={e.amount} set={(a) => set(a === null ? dropKey(e, 'amount') : { ...e, amount: a })} />
           {e.to === 'heal' && <Check label="+ Grad des Platzes" on={e.perGrade === true} set={(on) => set(on ? { ...e, perGrade: true } : dropKey(e, 'perGrade'))} />}
           {e.to === 'heal' && <Check label="Würfel zählen ihr Höchstes" on={e.max === true} set={(on) => set(on ? { ...e, max: true } : dropKey(e, 'max'))} />}
+          {e.to === 'heal' && e.max && <TextIn label="Auch bei Heilung aus diesem Vorrat (Kennung)" value={e.uses ?? ''} placeholder="auch bei Heilung aus Vorrat …" width={160} onCommit={(v) => set(isId(v) ? { ...e, uses: v.trim() } : dropKey(e, 'uses'))} />}
           <Check label="nur Zaubertricks" on={e.cantrips === true} set={(on) => set(on ? { ...e, cantrips: true } : dropKey(e, 'cantrips'))} />
           <Check label="nur Zauber dieser Klasse" on={e.classOnly === true} set={(on) => set(on ? { ...e, classOnly: true } : dropKey(e, 'classOnly'))} />
           <Select label="Schule" value={e.school ?? ''} options={[{ key: '', label: 'alle Schulen' }, ...SPELL_SCHOOLS]} onChange={(v) => set(v ? { ...e, school: v } : dropKey(e, 'school'))} />
@@ -1599,6 +1604,7 @@ function EffectFields({ effect: e, set, columns }: { effect: Effect; set: (e: Ef
         <>
           <PagePick label="Zauber" value={e.spell || undefined} filter={inArea('spells')} placeholder="Zauber suchen …" onChange={(id) => set(id ? { ...e, spell: id } : dropKey(e, 'spell'))} />
           <TextIn label="oder Zauberwahl (Kennung)" value={e.choice ?? ''} placeholder="oder Wahl (Kennung)" width={120} onCommit={(v) => set(isId(v) ? { ...e, choice: v.trim() } : dropKey(e, 'choice'))} />
+          <Check label="alle stets vorbereiteten" on={e.all === true} set={(on) => set(on ? { ...e, all: true } : dropKey(e, 'all'))} />
           <span className="rb-label">Nutzung</span>
           <TextIn label="Kennung der Nutzung" value={e.uses ?? ''} placeholder="leer = beliebig oft" width={110} onCommit={(v) => set(isId(v) ? { ...e, uses: v.trim() } : dropKey(e, 'uses'))} />
           {e.uses && <NumIn label="Kostet so viele Nutzungen" value={e.cost ?? 1} min={0} max={100} width={36} onCommit={(n) => set(n === null || n === 1 ? dropKey(e, 'cost') : { ...e, cost: n })} />}
@@ -1634,6 +1640,152 @@ function EffectFields({ effect: e, set, columns }: { effect: Effect; set: (e: Ef
           <Select label="Schadensart" value={e.damage ?? ''} options={[{ key: '', label: 'Schaden wie die Grundwaffe' }, ...DAMAGE_TYPES]} onChange={(v) => set(v ? { ...e, damage: v as DamageType } : dropKey(e, 'damage'))} />
         </>
       );
+    case 'while':
+      return (
+        <>
+          <TextIn label="Name" value={e.label ?? ''} placeholder="Name (sonst Titel)" width={130} onCommit={(v) => set(v.trim() ? { ...e, label: v.trim() } : dropKey(e, 'label'))} />
+          <span className="rb-label">Dauer</span>
+          <NumIn label="Dauer in Minuten" value={e.minutes} min={1} max={100000} empty width={52} onCommit={(n) => set(n ? { ...e, minutes: n } : dropKey(e, 'minutes'))} /> Minuten
+          <Select label="Endet" value={e.until ?? ''} options={[{ key: '', label: 'nach der Dauer' }, ...RUN_UNTILS]} onChange={(v) => set(v ? { ...e, until: v } : dropKey(e, 'until'))} />
+          <Check label="immer auf die Figur" on={e.self === true} set={(on) => set(on ? { ...e, self: true } : dropKey(e, 'self'))} />
+          <Check label="endet kampfunfähig" on={e.ends === 'incapacitated'} set={(on) => set(on ? { ...e, ends: 'incapacitated' } : dropKey(e, 'ends'))} />
+          <Check label="beendet Konzentration" on={e.noConcentration === true} set={(on) => set(on ? { ...e, noConcentration: true } : dropKey(e, 'noConcentration'))} />
+          <Select
+            label="Dazu zu wählen"
+            value={e.pick?.what ?? ''}
+            options={[{ key: '', label: 'ohne Wahl' }, ...RUN_PICKS]}
+            onChange={(v) => set(v === '' ? dropKey(e, 'pick') : { ...e, pick: v === 'weapon' ? { what: v, group: 'all' } : v === 'form' ? { what: v, choice: 'forms' } : { what: v } })}
+          />
+          <Check label="gegen andere" on={e.hostile === true} set={(on) => set(on ? { ...e, hostile: true } : dropKey(e, 'hostile'))} />
+          <PagePick label="Läuft mit, solange dies läuft" value={e.during} placeholder="läuft mit … (Merkmal)" onChange={(id) => set(id ? { ...e, during: id } : dropKey(e, 'during'))} />
+          {e.pick?.what === 'weapon' && <Select label="Welche Waffen" value={e.pick.group} options={WEAPON_GROUPS} onChange={(group) => set({ ...e, pick: { what: 'weapon', group } })} />}
+          <TextIn label="Eingeschaltet durch die Aktion (Name)" value={e.by ?? ''} placeholder="Aktion mit Preis (Name)" width={150} onCommit={(v) => set(v.trim() ? { ...e, by: v.trim() } : dropKey(e, 'by'))} />
+          <span className="rb-label" title="Wird gespeichert – nie ändern, sonst endet, was gerade läuft">Kennung</span>
+          <TextIn label="Kennung" value={e.id} width={80} onCommit={(v) => isId(v) && set({ ...e, id: v.trim() })} />
+          <div className="rb-while">
+            <EffectList effects={e.effects} set={(effects) => set({ ...e, effects })} compact columns={columns} inner />
+          </div>
+        </>
+      );
+    case 'oneWeapon':
+      return (
+        <>
+          <span className="rb-label">Angriff</span>
+          <AmountFields value={e.attack} set={(a) => set(a === null ? dropKey(e, 'attack') : { ...e, attack: a })} />
+          <span className="rb-label">Schaden</span>
+          <AmountFields value={e.damage} set={(a) => set(a === null ? dropKey(e, 'damage') : { ...e, damage: a })} />
+          mindestens <NumIn label="Mindestens" value={e.min} min={0} max={10} empty width={36} onCommit={(n) => set(n ? { ...e, min: n } : dropKey(e, 'min'))} />
+        </>
+      );
+    case 'form':
+      return <span className="rb-label">RK, Bewegung, Sinne und Angriffe des gewählten Tiers</span>;
+    case 'damageFrom': {
+      const none = [{ key: '', label: '–' }, ...ABILITY_OPTIONS.map((a) => ({ key: a.key as string, label: a.label }))];
+      const ability = (k: 'times' | 'bonus' | 'save', label: string) => <Select<string> label={label} value={e[k] ?? ''} options={none} onChange={(v) => set(v ? { ...e, [k]: v as AbilityKey } : dropKey(e, k))} />;
+      return (
+        <>
+          <TextIn label="Würfel" value={e.dice} width={50} onCommit={(v) => /^\s*\d{1,2}\s*[WwDd]\s*\d{1,3}\s*$/.test(v) && set({ ...e, dice: v.trim().toUpperCase().replace('D', 'W').replace(/\s/g, '') })} />
+          <span className="rb-label">mal Mod.</span>
+          {ability('times', 'So oft wie der Modifikator')}
+          <span className="rb-label">plus Mod.</span>
+          {ability('bonus', 'Dazu der Modifikator')}
+          <Chips label="Schadensarten" options={DAMAGE_TYPES} value={e.damage} onChange={(v) => set({ ...e, damage: v as DamageType[] })} />
+          <span className="rb-label">Rettungswurf</span>
+          {ability('save', 'Rettungswurf des Ziels')}
+          <Check label="Erfolg halbiert" on={e.half === true} set={(on) => set(on ? { ...e, half: true } : dropKey(e, 'half'))} />
+          <TextIn label="Steht bei der Aktion (Name)" value={e.at ?? ''} placeholder="bei Aktion (Name)" width={130} onCommit={(v) => set(v.trim() ? { ...e, at: v.trim() } : dropKey(e, 'at'))} />
+        </>
+      );
+    }
+    case 'usesToSlot':
+      return (
+        <>
+          <TextIn label="Kennung des Vorrats" value={e.from} placeholder="Kennung" width={110} onCommit={(v) => isId(v) && set({ ...e, from: v.trim() })} />
+          <span className="rb-label">je Nutzung</span>
+          <NumIn label="Grade je Nutzung" value={e.grades} min={1} max={9} width={36} onCommit={(n) => set({ ...e, grades: n ?? 1 })} /> Grade
+          <TextIn label="Eigene Nutzung (Kennung)" value={e.uses ?? ''} placeholder="Nutzung (Kennung)" width={110} onCommit={(v) => set(isId(v) ? { ...e, uses: v.trim() } : dropKey(e, 'uses'))} />
+        </>
+      );
+    case 'acMin':
+      return <NumIn label="RK mindestens" value={e.value} min={1} max={40} width={36} onCommit={(n) => set({ ...e, value: n ?? 17 })} />;
+    case 'speedFactor':
+      return <Select label="Bewegung" value={e.factor === 2 ? '2' : '0.5'} options={[{ key: '2', label: 'verdoppelt' }, { key: '0.5', label: 'halbiert' }]} onChange={(v) => set({ ...e, factor: v === '2' ? 2 : 0.5 })} />;
+    case 'hpMax':
+      return (
+        <>
+          <NumIn label="TP-Höchstwert dazu" value={e.amount} min={-200} max={200} width={44} onCommit={(n) => set({ ...e, amount: n ?? 5 })} />
+          <Check label="je Grad ab dem des Zaubers" on={e.perGrade === true} set={(on) => set(on ? { ...e, perGrade: true } : dropKey(e, 'perGrade'))} />
+        </>
+      );
+    case 'attackMode':
+      return (
+        <>
+          <Select label="Art" value={e.way} options={[{ key: 'advantage', label: 'Vorteil' }, { key: 'disadvantage', label: 'Nachteil' }]} onChange={(way) => set({ ...e, way })} />
+          <Select label="Bei welchen Angriffen" value={e.with} options={ATTACK_MODE_GROUPS} onChange={(w) => set({ ...e, with: w })} />
+          <Check label="nur Zauber dieser Klasse" on={e.classOnly === true} set={(on) => set(on ? { ...e, classOnly: true } : dropKey(e, 'classOnly'))} />
+        </>
+      );
+    case 'rollDie':
+      return (
+        <>
+          <Chips label="Würfe" options={ROLL_DIE_TARGETS} value={e.on} onChange={(v) => set({ ...e, on: v as typeof e.on })} />
+          <TextIn label="Würfel" value={e.dice} width={50} onCommit={(v) => /^\s*\d{1,2}\s*[WwDd]\s*\d{1,3}\s*$/.test(v) && set({ ...e, dice: v.trim().toUpperCase().replace('D', 'W').replace(/\s/g, '') })} />
+          <Check label="abziehen" on={e.minus === true} set={(on) => set(on ? { ...e, minus: true } : dropKey(e, 'minus'))} />
+        </>
+      );
+    case 'condition':
+      return <Chips label="Zustände" options={CONDITION_TYPES} value={e.conditions} onChange={(v) => set({ ...e, conditions: v as typeof e.conditions })} />;
+    case 'spellDuration':
+      return (
+        <>
+          {e.steps.map((x, i) => (
+            <span key={i} className="rb-check">
+              ab Grad <NumIn label="Ab Grad" value={x.grade} min={1} max={9} width={36} onCommit={(n) => set({ ...e, steps: e.steps.map((y, j) => (j === i ? { ...y, grade: n ?? y.grade } : y)) })} />
+              <NumIn label="Minuten" value={x.minutes} min={1} max={1000000} width={60} onCommit={(n) => set({ ...e, steps: e.steps.map((y, j) => (j === i ? { ...y, minutes: n ?? y.minutes } : y)) })} /> Minuten
+              <Remove title="Stufe entfernen" onClick={() => set({ ...e, steps: e.steps.filter((_, j) => j !== i) })} />
+            </span>
+          ))}
+          <button type="button" className="ww-ghost" onClick={() => set({ ...e, steps: [...e.steps, { grade: Math.min(9, (e.steps[e.steps.length - 1]?.grade ?? 1) + 1), minutes: 480 }] })}>
+            <Plus size={13} /> Grad
+          </button>
+        </>
+      );
+    case 'd20Reroll':
+      return <span className="rb-label">Knopf „Neu würfeln“ nach jeder natürlichen 1 auf dem W20</span>;
+    case 'offhandMod':
+      return <span className="rb-label">der zweite Angriff mit einer leichten Waffe zählt den Attributsmodifikator zum Schaden</span>;
+    case 'usesRefill':
+      return (
+        <>
+          <TextIn label="Kennung der Nutzung" value={e.uses} placeholder="Nutzung" width={130} onCommit={(v) => isId(v) && set({ ...e, uses: v.trim() })} />
+          <span className="rb-label">einsetzen füllt ganz auf:</span>
+          <TextIn label="Kennung des Vorrats" value={e.target} placeholder="Vorrat" width={130} onCommit={(v) => isId(v) && set({ ...e, target: v.trim() })} />
+          <Check label="nach der Initiative anbieten" on={e.initiative === true} set={(on) => set(on ? { ...e, initiative: true } : dropKey(e, 'initiative'))} />
+        </>
+      );
+    case 'spellDie':
+      return (
+        <>
+          <PagePick label="Zauber" value={e.spell || undefined} filter={inArea('spells')} placeholder="Zauber suchen …" onChange={(id) => set({ ...e, spell: id ?? '' })} />
+          <TextIn label="Würfel" value={e.dice} placeholder="1W10" width={60} onCommit={(v) => /^\d{1,2}[Ww]\d{1,3}$/.test(v.trim()) && set({ ...e, dice: v.trim().toUpperCase() })} />
+        </>
+      );
+    case 'zeroHp':
+      return (
+        <>
+          <span className="rb-label">dann TP</span>
+          <NumIn label="TP" value={typeof e.hp === 'number' ? e.hp : e.hp.classLevel} min={1} max={1000} width={44} onCommit={(n) => set({ ...e, hp: typeof e.hp === 'number' ? n ?? 1 : { classLevel: Math.min(20, n ?? 1) } })} />
+          <Check label="× Klassenstufe" on={typeof e.hp !== 'number'} set={(on) => set({ ...e, hp: on ? { classLevel: Math.min(20, typeof e.hp === 'number' ? e.hp : e.hp.classLevel) } : typeof e.hp === 'number' ? e.hp : e.hp.classLevel })} />
+          <TextIn label="Kennung der Nutzung" value={e.uses} placeholder="Nutzung" width={130} onCommit={(v) => isId(v) && set({ ...e, uses: v.trim() })} />
+          <Check label="nur mit Rettungswurf" on={e.save !== undefined} set={(on) => set(on ? { ...e, save: { ability: 'con', dc: 10, step: 5 } } : dropKey(e, 'save'))} />
+          {e.save && <Select<AbilityKey> label="Rettungswurf" value={e.save.ability} options={ABILITY_OPTIONS} onChange={(ability) => set({ ...e, save: { ...e.save!, ability } })} />}
+          {e.save && <>SG <NumIn label="SG" value={e.save.dc} min={1} max={40} width={36} onCommit={(n) => set({ ...e, save: { ...e.save!, dc: n ?? 10 } })} /></>}
+          {e.save && <>je Einsatz +<NumIn label="SG je Einsatz höher" value={e.save.step} min={0} max={20} width={36} onCommit={(n) => set({ ...e, save: { ...e.save!, step: n ?? 0 } })} /></>}
+          <TextIn label="Nur im Laufen (Kennung)" value={e.running ?? ''} placeholder="nur solange läuft …" width={130} onCommit={(v) => set(isId(v) ? { ...e, running: v.trim() } : dropKey(e, 'running'))} />
+        </>
+      );
+    case 'concentrationKeep':
+      return <PagePick label="Zauber" value={e.spell || undefined} filter={inArea('spells')} placeholder="Zauber suchen …" onChange={(id) => set({ ...e, spell: id ?? '' })} />;
     case 'note':
       return <TextIn label="Hinweis" value={e.text} placeholder="zum Selbsteintragen, z. B. „+1W6 Schaden einmal pro Zug“" width={300} onCommit={(text) => set({ ...e, text: text.trim() })} />;
     case 'checkBonus': {
@@ -1674,6 +1826,7 @@ function EffectFields({ effect: e, set, columns }: { effect: Effect; set: (e: Ef
           <Select<RollTarget> label="Wurf" value={e.on} options={ROLL_TARGETS} onChange={(on) => set(withoutIds({ ...e, on }))} />
           <RollIds on={e.on} ids={e.ids} set={(ids) => set(withIds(e, ids))} />
           <TextIn label="Bedingung" value={e.note ?? ''} placeholder="leer = immer; z. B. „gegen Bezauberung“" width={240} onCommit={(note) => set(note.trim() ? { ...e, note: note.trim() } : dropKey(e, 'note'))} />
+          <Check label="nicht kampfunfähig" on={e.able === true} set={(on) => set(on ? { ...e, able: true } : dropKey(e, 'able'))} />
         </>
       );
     case 'rollFloor':
@@ -1730,6 +1883,7 @@ function EffectFields({ effect: e, set, columns }: { effect: Effect; set: (e: Ef
               <TextIn label="Kennung des Vorrats" value={e.by.uses} placeholder="Kennung" width={110} onCommit={(v) => isId(v) && 'uses' in e.by && set({ ...e, by: { uses: v.trim(), cost: e.by.cost } })} />
             </>
           )}
+          <Check label="nur wenn keine übrig" on={e.empty === true} set={(on) => set(on ? { ...e, empty: true } : dropKey(e, 'empty'))} />
         </>
       );
     }
@@ -1796,6 +1950,7 @@ function EffectFields({ effect: e, set, columns }: { effect: Effect; set: (e: Ef
           <TextIn label="Kennung des Vorrats" value={e.cost?.uses ?? ''} placeholder="(kein Vorrat)" width={110} onCommit={(v) => set(isId(v) ? { ...e, cost: { uses: v.trim(), n: e.cost?.n ?? 1 } } : dropKey(e, 'cost'))} />
           <TextIn label="Kurzer Hinweis" value={e.text ?? ''} placeholder="z. B. „kostet 1W6 Hinterhältiger Angriff“" width={200} onCommit={(t) => set(t.trim() ? { ...e, text: t.trim() } : dropKey(e, 'text'))} />
           <Check label="waffenloser Angriff" on={e.unarmed === true} set={(on) => set(on ? { ...e, unarmed: true } : dropKey(e, 'unarmed'))} />
+          <Select<AbilityKey | ''> label="Rettungswurf des Ziels" value={e.save ?? ''} options={[{ key: '', label: 'kein eigener Rettungswurf' }, ...ABILITY_OPTIONS]} onChange={(v) => set(v ? { ...e, save: v } : dropKey(e, 'save'))} />
         </>
       );
   }

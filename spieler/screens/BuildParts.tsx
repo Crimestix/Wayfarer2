@@ -26,7 +26,7 @@ import {
   type WizardCard,
 } from '../../src/domain/buildWizard';
 import { choiceSlotChanges, headRule, ruleList, type ChoiceState, type Derived } from '../../src/domain/character';
-import { choiceDuplicates, duplicateText, slotOptions, type SlotOption } from '../../src/domain/duplicates';
+import { choiceDuplicates, duplicateText, slotGroups, slotOptions, type SlotOption } from '../../src/domain/duplicates';
 import { ABILITY_KEYS, type AbilityKey, type RuleVariant } from '../../src/domain/ruleBlocks';
 import { playerRuleLine } from '../../src/domain/rulesClient';
 import type { RulesLookup } from '../../src/domain/rulesPackage';
@@ -233,11 +233,20 @@ export function ChoiceField({ c, d, rules, text, onChange, onLink }: { c: Choice
             >
               <option value="">– wählen –</option>
               {value && !opt && <option value={value}>{value} (nicht mehr im Regelwerk)</option>}
-              {free.map(({ option: o }) => (
-                <option key={o.id} value={o.id}>
-                  {optionText(o)}
-                </option>
-              ))}
+              {slotGroups(free).map((g) => {
+                const options = g.options.map(({ option: o }) => (
+                  <option key={o.id} value={o.id}>
+                    {optionText(o)}
+                  </option>
+                ));
+                return g.title ? (
+                  <optgroup key={g.title} label={g.title}>
+                    {options}
+                  </optgroup>
+                ) : (
+                  options
+                );
+              })}
               {blocked.length > 0 && (
                 <optgroup label="Nicht wählbar">
                   {blocked.map(({ option: o, reason }) => (

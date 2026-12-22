@@ -12,7 +12,7 @@
  */
 import { B, BASE_SOURCE, buildView, characterLevel, classLevels, hpCoveredUpTo, MAX_LEVEL, staleHpTotalChanges } from './build';
 import type { CharEntries, Json } from './charDoc';
-import { deriveCharacter, headRule, type ChoiceState, type GrantedFeature } from './character';
+import { deriveCharacter, headRule, type ChoiceState, type Derived, type GrantedFeature } from './character';
 import {
   entriesUpTo,
   hpRollChanges,
@@ -387,6 +387,14 @@ export function hpRollAllChanges(rules: RulesLookup, e: CharEntries, levels: rea
     Object.assign(out, hpRollChanges(e, n, rollHitDie(die, rand)));
   }
   return out;
+}
+
+/** „Dazu +2 TP je Stufe durch Zäh.“ – was der Höchstwert über Wurf und Konstitution hinaus wächst. */
+export function hpExtraLines(d: Pick<Derived, 'hp' | 'classes'>): string[] {
+  return (d.hp.sources ?? []).map((s) => {
+    const cls = s.cls === null ? undefined : d.classes.find((c) => c.page === s.cls)?.title;
+    return `Dazu ${s.amount < 0 ? '−' : '+'}${Math.abs(s.amount)} TP je ${cls ? `Stufe als ${cls}` : 'Stufe'} durch ${s.title}.`;
+  });
 }
 
 // ---------------------------------------------------------------- Plan des Sprungs (Merkmale, Zauber, Zusammenfassung gebündelt)

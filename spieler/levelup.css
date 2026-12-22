@@ -416,6 +416,13 @@
   flex-wrap: wrap;
 }
 
+.lj-hp-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
 .lj-roll-all {
   display: inline-flex;
   align-items: center;

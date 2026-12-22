@@ -19,7 +19,7 @@ import { buildView, hpTotalChanges } from '../../src/domain/build';
 import { choiceChanges, deriveCharacter, type ChoiceState, type Derived } from '../../src/domain/character';
 import type { CharEntries } from '../../src/domain/charDoc';
 import { finishLevelUpChanges, hpRollChanges, LEVEL_UP_STEPS, withHpFollow, type LevelUpStep } from '../../src/domain/levelUp';
-import { hpRollAllChanges, hpRows, levelJumpPlan, openingJumpChanges, undoJumpChanges, type JumpLevel, type LevelJumpPlan, type LevelRange } from '../../src/domain/levelJump';
+import { hpExtraLines, hpRollAllChanges, hpRows, levelJumpPlan, openingJumpChanges, undoJumpChanges, type JumpLevel, type LevelJumpPlan, type LevelRange } from '../../src/domain/levelJump';
 import { mergeDraft, withChanges } from '../../src/domain/entryDraft';
 import type { CharacterFieldSet } from '../../src/domain/playerProtocol';
 import { playerRuleLine } from '../../src/domain/rulesClient';
@@ -279,6 +279,7 @@ function HpStep({ lookup, e, from, to, jump, onWrite }: { lookup: RulesLookup; e
         rows={rows}
         title={rows.length === 1 ? 'Wurf' : `${rows.length} Würfe`}
         onRoll={(levels) => onWrite(hpRollAllChanges(lookup, e, levels, Math.random))}
+        extra={hpExtraLines(d)}
         onSet={(n, v) => onWrite(hpRollChanges(e, n, v))}
         total={{ total: d.hp.total, level: d.level, current: d.hp.max, onTotal: (max) => onWrite(hpTotalChanges(e, max)) }}
       />

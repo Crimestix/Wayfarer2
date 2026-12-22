@@ -4,7 +4,7 @@
  */
 import './levelRelease.css';
 import './rulesHint.css';
-import { BookOpen, Cast, Copy, UserRound, X } from 'lucide-react';
+import { BookOpen, Cast, Copy, UserRound, Users, X } from 'lucide-react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { buildView, characterLevel } from '../domain/build';
 import { displayTitle } from '../domain/pages';
@@ -234,6 +234,23 @@ export function PlayersDialog({ onClose }: { onClose: () => void }) {
           <input id="pl-invite" className="input" readOnly value={inviteLink(cfg)} onFocus={(e) => e.currentTarget.select()} />
           <button type="button" className="btn" onClick={() => void copy(inviteLink(cfg))}>
             <Copy size={14} /> Kopieren
+          </button>
+        </div>
+
+        <div className="pl-section">Gruppe</div>
+        <div className="pl-group">
+          <p className="dialog-text">Gemeinsames Inventar, Kasse, Quests und Notizen. Alles, was dort steht, sehen die Spieler – leg zum Beispiel Beute hinein.</p>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              const id = link.openGroup();
+              if (!id) return;
+              onClose();
+              app.openPage(id, { reveal: true });
+            }}
+          >
+            <Users size={14} /> Gruppe öffnen
           </button>
         </div>
 

@@ -38,6 +38,11 @@ export function SpellPanel({ s, req }: PanelProps<'spell'>) {
         {row && <RollPair s={s} name={title} toHit={row.toHit} save={row.save} {...(row.roll ? { mode: row.roll } : {})} rolls={effectRolls(row, shown)} damageLabel={upLabel} />}
         {row && upcastHint(row, shown) && <p className="cs-hint">Auf {row.level === 0 ? 'deiner Stufe' : 'diesem Grad'} ändert sich mehr – siehe Regeltext.</p>}
         {row?.bonuses && <p className="cs-hint">Eingerechnet: {row.bonuses.join(', ')}</p>}
+        {row?.maybe?.map((t) => (
+          <p key={t} className="cs-hint">
+            {t}
+          </p>
+        ))}
         {row?.otherSources && <p className="cs-hint">Gerechnet mit der besseren Klasse. Auch über {row.otherSources.join(' · ')}</p>}
         {row && (
           <CastBox
@@ -114,11 +119,14 @@ export function SpellPanel({ s, req }: PanelProps<'spell'>) {
 export function CastBox({ s, row, ownId, pick: outerPick, onPick, onCast }: { s: SheetCtx; row: SpellRow; ownId: string | null; pick?: string | null; onPick?: (key: string) => void; onCast?: (o: CastOption) => void }) {
   const options = castOptions(s.play.spells, row);
   const [ownPick, setOwnPick] = useState<string | null>(null);
+  const [me, setMe] = useState(false);
   const pick = outerPick !== undefined ? outerPick : ownPick;
   if (options.length === 0) return <p className="cs-hint cs-sp-cast-none">Keine Zauberplätze für diesen Grad.</p>;
   const chosen = options.find((o) => o.key === pick) ?? defaultCast(options);
   if (!chosen) return null;
   const ends = concentrationHint(s.play, { row, ownId }, chosen.level);
+  // Zauber auf ein Ziel: gilt er der eigenen Figur? Sonst rechnet am Bogen nichts mit (später in der Zeile „Läuft“ änderbar).
+  const askMe = !s.readOnly && ownId === null && (row.runs ?? []).some((r) => !r.self);
   const freeText = (n: number) => (n === Infinity ? '' : n === 1 ? '1 frei' : `${n} frei`);
   return (
     <div className="cs-sp-cast">
@@ -141,7 +149,7 @@ export function CastBox({ s, row, ownId, pick: outerPick, onPick, onCast }: { s:
           className="cs-btn cs-sp-cast-btn"
           disabled={s.readOnly}
           onClick={() => {
-            s.cast(chosen, { row, ownId });
+            s.cast(chosen, { row, ownId }, me);
             // Die Wahl festschreiben: nach dem Verbrauch springt sie nicht auf den nächsten freien Platz.
             setOwnPick(chosen.key);
             onCast?.(chosen);
@@ -149,6 +157,11 @@ export function CastBox({ s, row, ownId, pick: outerPick, onPick, onCast }: { s:
         >
           Wirken{options.length === 1 && chosen.tracker ? ` (${chosen.label})` : ''}
         </button>
+        {askMe && (
+          <button type="button" className={`cs-run-me${me ? ' cs-on' : ''}`} aria-pressed={me} title="Gilt der Zauber deiner Figur?" onClick={() => setMe(!me)}>
+            Auf mich
+          </button>
+        )}
         {chosen.tracker && chosen.free === 0 && <span className="cs-hint">Kein Platz mehr frei.</span>}
         {ends && <span className="cs-hint">{ends}.</span>}
       </div>

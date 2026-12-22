@@ -5,6 +5,8 @@
 // Rüstung, Startausrüstung …), liest der Umsetzer selbst; hier steht nur, was der Text sagt und kein Feld trägt.
 // Kennungen sind SRD-Kennungen (`srd-5.2.1:…`); die Übernahme macht daraus Seitenkennungen.
 
+import { beastEntries, beastLevel, beastSlug } from './tiergestalten.mjs';
+
 export const SRC = 'srd-5.2.1';
 export const S = (slug) => `${SRC}:spells:${slug}`;
 export const CLS = (slug) => `${SRC}:classes:${slug}`;
@@ -59,9 +61,9 @@ const cantripsOf = (cls, count, ability) => ({
   from: { from: 'spells', classPage: CLS(cls), minLevel: 0, maxLevel: 0, mode: 'known', ...(ability ? { ability } : {}) },
 });
 
-const fightingStyle = (id = 'style') => ({
+const fightingStyle = (id = 'style', label = 'Kampfstil') => ({
   id,
-  label: 'Kampfstil',
+  label,
   count: 1,
   from: { from: 'pages', variant: 'feat', featCategory: 'fighting-style' },
 });
@@ -96,12 +98,34 @@ const healFrom = (spec) => ({ t: 'healFrom', ...spec });
 /** Nutzung `target` zurückholen gegen einen Platz ab Grad `slotMin` bzw. `cost` aus dem Vorrat `uses` ('refill'). */
 const refillSlot = (target, slotMin, pact) => ({ t: 'refill', target, by: { slotMin, ...(pact ? { pact: true } : {}) } });
 const refillPool = (target, pool, cost = 1, amount) => ({ t: 'refill', target, by: { uses: pool, cost }, ...(amount ? { amount } : {}) });
+/** Dasselbe, eigentlich erst, wenn keine Nutzung mehr übrig ist (nur ein Hinweis). */
+const whenEmpty = (refill) => ({ ...refill, empty: true });
+/** Schaden eines Merkmals ohne Angriffswurf, antippbar zum Würfeln ('damageFrom'). */
+const damageFrom = (spec) => ({ t: 'damageFrom', ...spec });
 /** Zauberplätze zurückholen ('slotRecovery'). */
 const recover = (spec) => ({ t: 'slotRecovery', ...spec });
 /** Möglichkeit mit Preis als eigene Aktion ('optionAction'); `pool` = Vorrat, `n` = Kosten, `text` = kurzer Hinweis. */
 const optAct = (name, activation, pool, n = 1, text) => ({ t: 'optionAction', name, activation, ...(pool ? { cost: { uses: pool, n } } : {}), ...(text ? { text } : {}) });
-/** Raffinierter Schlag: Kosten in Würfeln des Hinterhältigen Angriffs (kein Zähler, nur Hinweis). */
-const cunning = (name, dice) => optAct(name, 'other', null, 0, `kostet ${dice} Hinterhältiger Angriff`);
+/** Tiergestalten zur Wahl: Tiere bis HG 1 aus dem SRD (Werte in src/domain/beastData.ts); die Stufe ist nur ein Hinweis. */
+const formChoice = (id, label, count, at) => ({
+  id,
+  label,
+  count,
+  at,
+  from: { from: 'list', options: beastEntries().map((e) => ({ id: beastSlug(e), label: e.name, text: `HG ${e.cr} · RK ${e.ac} · ${e.speed}`, effects: [], ...(beastLevel(e) > 2 ? { minLevel: beastLevel(e) } : {}) })) },
+});
+/** Zauberbuch-Zauber einer Schule (Schulmeister-Merkmale des Magiers): 2 bis Grad 2, dann je neuem Grad einer. */
+const savantChoices = (school) => {
+  const from = (maxLevel) => ({ from: 'spells', classPage: CLS('wizard'), minLevel: 1, maxLevel, mode: 'known', schools: [school] });
+  return [
+    { id: 'spellbook', label: `Zauberbuch (${school})`, count: 2, at: [3], from: from(2) },
+    { id: 'spellbook-2', label: `Zauberbuch (${school}, neuer Grad)`, count: 1, at: [5, 7, 9, 11, 13, 15, 17], from: from(9) },
+  ];
+};
+/** Raffinierter Schlag: Kosten in Würfeln des Hinterhältigen Angriffs (die Zeile würfelt die übrigen); `save` = Rettungswurf des Ziels. */
+const cunning = (name, dice, save) => ({ ...optAct(name, 'other', null, 0, `kostet ${dice} Hinterhältiger Angriff`), ...(save ? { save } : {}), takes: { column: 'sneak-attack', n: Number(/^\d+/.exec(dice)[0]) } });
+/** Eine Möglichkeit ohne Preis, bei der das Ziel einen Rettungswurf macht. */
+const savingAct = (name, save, text) => ({ ...optAct(name, 'other', null, 0, text), ...(save ? { save } : {}) });
 /** Zauber immer vorbereitet, dazu einmal je Rast ohne Zauberplatz (eigene Nutzung). */
 const freeSpell = (slug, id, label, rest = 'long') => [{ ...prepared(slug), uses: id }, uses(id, label, 1, rest)];
 /** Angriffe mit anderem Attribut oder Würfel ('attackStyle'); Waffenarten in ruleBlocks.ts STYLE_WEAPONS. */
@@ -111,9 +135,13 @@ const extraDamage = (on, spec) => ({ t: 'extraDamage', on, ...spec });
 /** Dasselbe mit mehr Würfeln ab weiteren Stufen: [[Würfel, Stufe], …]. */
 const scaledDamage = (on, spec, steps) => steps.map(([dice, level]) => ({ ...extraDamage(on, { dice, ...spec }), ...(level ? { level } : {}) }));
 /** Bonus auf Zauber ('spellBonus'): Schaden, Heilung, SG oder Angriff. */
+/** Läuft, solange es eingeschaltet ist (Wirkung 'while', docs/charakterbau.md „Läuft gerade“); `spec` = minutes, until, by … */
+const running = (id, spec, ...effects) => ({ t: 'while', id, ...spec, effects });
+const PHYSICAL = ['bludgeoning', 'piercing', 'slashing'];
+const resist = (...damage) => ({ t: 'resist', damage });
 const spellBonus = (to, spec) => ({ t: 'spellBonus', to, ...spec });
 /** Zauber ohne Zauberplatz ('spellCast'); ohne `uses` beliebig oft. */
-const atWill = (slug, note) => [prepared(slug), { t: 'spellCast', spell: S(slug), ...(note ? { note } : {}) }];
+const atWill = (slug, note, more = {}) => [prepared(slug), { t: 'spellCast', spell: S(slug), ...(note ? { note } : {}), ...more }];
 /** Mehr Bewegung ohne schwere Rüstung ('speedUnarmored'). */
 const fastMeters = (meters) => ({ t: 'speedUnarmored', meters, armor: 'light' });
 /** Wahl aus benannten Möglichkeiten mit eigenen Wirkungen. */
@@ -163,7 +191,7 @@ export const FEATURES = {
       from: {
         from: 'list',
         options: [
-          { id: 'feat', label: 'Kampfstil-Talent', effects: [], choices: [fightingStyle('style-feat')] },
+          { id: 'feat', label: 'Kampfstil-Talent', effects: [], choices: [fightingStyle('style-feat', 'Talent')] },
           { id: 'blessed-warrior', label: 'Gesegneter Krieger', effects: [], choices: [{ ...cantripsOf('cleric', 2, 'cha'), id: 'blessed-cantrips' }] },
         ],
       },
@@ -177,7 +205,7 @@ export const FEATURES = {
       from: {
         from: 'list',
         options: [
-          { id: 'feat', label: 'Kampfstil-Talent', effects: [], choices: [fightingStyle('style-feat')] },
+          { id: 'feat', label: 'Kampfstil-Talent', effects: [], choices: [fightingStyle('style-feat', 'Talent')] },
           { id: 'druidic-warrior', label: 'Druidischer Krieger', effects: [], choices: [{ ...cantripsOf('druid', 2, 'wis'), id: 'druidic-cantrips' }] },
         ],
       },
@@ -244,12 +272,18 @@ export const FEATURES = {
       { t: 'uses', id: 'rage', label: 'Kampfrausch', count: { column: 'rages' }, rest: 'long', shortRegain: 1 },
       { t: 'action', activation: 'bonus', uses: 'rage' },
       col('rage-damage', 'Schadensbonus'),
-      extraDamage('strength', { column: 'rage-damage', note: 'im Kampfrausch' }),
-      hint('Im Kampfrausch: resistent gegen Hieb-, Stich- und Wuchtschaden, Vorteil bei Stärke-Würfen und -Rettungswürfen, keine Zauber.'),
+      running('rage', { minutes: 10, ends: 'incapacitated', noConcentration: true },
+        extraDamage('strength', { column: 'rage-damage' }), advantage('ability', ['str']), advantage('save', ['str']), resist(...PHYSICAL),
+        hint('Du kannst keine Zauber wirken.')),
     ],
   },
-  'barbarian/reckless-attack': { effects: [{ t: 'action', activation: 'other' }] },
-  'barbarian/danger-sense': { effects: [{ t: 'saveNote', abilities: ['dex'], text: 'Vorteil, solange du nicht kampfunfähig bist' }] },
+  'barbarian/relentless-rage': { effects: [{ t: 'zeroHp', uses: 'relentless-rage', hp: { classLevel: 2 }, save: { ability: 'con', dc: 10, step: 5 }, running: 'rage' }] },
+  'barbarian/persistent-rage': {
+    effects: [uses('persistent-rage', 'Anhaltender Kampfrausch', 1), optAct('Kampfrausch auffüllen', 'other', 'persistent-rage', 1, 'beim Auswürfeln der Initiative'), { t: 'usesRefill', uses: 'persistent-rage', target: 'rage', initiative: true }],
+  },
+  'barbarian/reckless-attack': { effects: [{ t: 'action', activation: 'other' }, running('reckless', { until: 'turn' }, { t: 'attackMode', way: 'advantage', with: 'strength' }, hint('Angriffe gegen dich sind ebenfalls im Vorteil.'))] },
+  'barbarian/path-of-the-berserker/mindless-rage': { effects: [running('mindless', { during: CLS('barbarian/rage') }, { t: 'conditionImmune', conditions: ['charmed', 'frightened'] })] },
+  'barbarian/danger-sense': { effects: [{ ...advantage('save', ['dex']), able: true }] },
   'bard/bardic-inspiration': {
     effects: [
       { t: 'uses', id: 'bardic-inspiration', label: 'Bardische Inspiration', count: { ability: 'cha' }, rest: 'long' },
@@ -257,20 +291,19 @@ export const FEATURES = {
       col('bardic-die', 'Inspirationswürfel'),
     ],
   },
-  'bard/font-of-inspiration': { effects: [{ t: 'uses', id: 'bardic-inspiration', label: 'Bardische Inspiration', count: { ability: 'cha' }, rest: 'short' }] },
+  'bard/font-of-inspiration': { effects: [{ t: 'uses', id: 'bardic-inspiration', label: 'Bardische Inspiration', count: { ability: 'cha' }, rest: 'short' }, refillSlot('bardic-inspiration', 1)] },
   'cleric/channel-divinity': {
     effects: [
       { t: 'uses', id: 'channel-divinity', label: 'Göttliche Macht fokussieren', count: { column: 'channel-divinity' }, rest: 'long', shortRegain: 1 },
       dc('spell'),
-      ...[['1W8'], ['2W8', 7], ['3W8', 13], ['4W8', 18]].map(([dice, level]) => ({ ...healFrom({ dice, bonus: [{ ability: 'wis' }], uses: 'channel-divinity', activation: 'action', label: 'Göttlicher Funke' }), ...(level ? { level } : {}) })),
-      hint('Göttlicher Funke: derselbe Wurf geht auch als gleißender oder nekrotischer Schaden (Konstitutionsrettungswurf, Erfolg halbiert).'),
+      ...[['1W8'], ['2W8', 7], ['3W8', 13], ['4W8', 18]].map(([dice, level]) => ({ ...healFrom({ dice, bonus: [{ ability: 'wis' }], uses: 'channel-divinity', activation: 'action', label: 'Göttlicher Funke', others: true }), ...(level ? { level } : {}) })),
+      ...[['1W8'], ['2W8', 7], ['3W8', 13], ['4W8', 18]].map(([dice, level]) => ({ ...damageFrom({ dice, bonus: 'wis', damage: ['radiant', 'necrotic'], save: 'con', half: true, at: 'Göttlicher Funke', label: 'Göttlicher Funke' }), ...(level ? { level } : {}) })),
       optAct('Untote vertreiben', 'action', 'channel-divinity', 1),
     ],
   },
   'paladin/channel-divinity': {
     effects: [
       { t: 'uses', id: 'channel-divinity', label: 'Göttliche Macht fokussieren', count: { column: 'channel-divinity' }, rest: 'long', shortRegain: 1 },
-      dc('spell'),
       optAct('Göttliches Gespür', 'bonus', 'channel-divinity', 1),
     ],
   },
@@ -285,7 +318,13 @@ export const FEATURES = {
     effects: [
       { t: 'uses', id: 'wild-shape', label: 'Tiergestalt', count: { column: 'wild-shape' }, rest: 'long', shortRegain: 1 },
       { t: 'action', activation: 'bonus', uses: 'wild-shape' },
+      // Halbe Druidenstufe in Stunden; genau genug für die Rasten. Zaubern in Tiergestalt ab Stufe 18 (Tierzauber).
+      ...[[60, 2], [120, 4], [540, 18]].map(([minutes, level]) => ({
+        ...running('wild-shape', { minutes, ends: 'incapacitated', pick: { what: 'form', choice: 'forms', temp: 1 } }, { t: 'form' }, hint(level < 18 ? 'Keine Zauber wirken; die Konzentration bleibt.' : 'Zauber gehen, außer mit teurer oder verbrauchter Materialkomponente.')),
+        level,
+      })),
     ],
+    choices: [formChoice('forms', 'Bekannte Gestalten', 4, [2]), formChoice('forms-2', 'Bekannte Gestalten (weitere)', 2, [4, 8])],
   },
   'fighter/second-wind': {
     effects: [
@@ -293,6 +332,7 @@ export const FEATURES = {
       { t: 'action', activation: 'bonus', uses: 'second-wind', heal: { mode: 'roll', dice: '1W10', bonus: { classLevel: true } } },
     ],
   },
+  'fighter/tactical-mind': { effects: [optAct('Attributswurf verbessern', 'other', 'second-wind', 1, 'nach einem Misserfolg +1W10; scheitert er trotzdem, bleibt die Nutzung')] },
   'fighter/action-surge': {
     effects: [
       { t: 'uses', id: 'action-surge', label: 'Tatendrang', count: 1, rest: 'short' },
@@ -315,7 +355,6 @@ export const FEATURES = {
   'monk/monks-focus': {
     effects: [
       { t: 'uses', id: 'focus', label: 'Fokuspunkte', count: { column: 'focus-points' }, rest: 'short' },
-      dc('wis'),
       optAct('Schlaghagel', 'bonus', 'focus', 1, 'zwei waffenlose Angriffe'),
       optAct('Geduldige Verteidigung', 'bonus', 'focus', 1, 'Rückzug und Ausweichen; ohne Punkt nur Rückzug'),
       optAct('Windschritt', 'bonus', 'focus', 1, 'Rückzug und Spurt, Sprung doppelt; ohne Punkt nur Spurt'),
@@ -324,7 +363,8 @@ export const FEATURES = {
   'monk/heightened-focus': {
     effects: [
       tempHp({ column: 'martial-arts', rolls: 2, uses: 'focus', activation: 'bonus', label: 'Geduldige Verteidigung' }),
-      hint('Schlaghagel: drei Angriffe; Windschritt: eine Kreatur mitnehmen.'),
+      optAct('Schlaghagel', 'bonus', 'focus', 1, 'drei waffenlose Angriffe'),
+      hint('Windschritt: mit Fokuspunkt eine bereitwillige Kreatur mitnehmen.'),
     ],
   },
   'monk/perfect-focus': { effects: [{ t: 'onInitiative', target: 'focus', refillTo: 4 }, hint('Nicht, wenn du Unglaublichen Stoffwechsel nutzt.')] },
@@ -333,15 +373,17 @@ export const FEATURES = {
   'barbarian/brutal-strike': { effects: scaledDamage('strength', { note: 'statt des Vorteils aus Rücksichtslosem Angriff, bei einem Treffer' }, [['1W10'], ['2W10', 17]]) },
   'monk/martial-arts': { effects: [col('martial-arts', 'Kampfkunst-Würfel'), attackStyle('monk', { unarmed: true, abilities: ['dex'], column: 'martial-arts', unarmored: true }), { ...optAct('Waffenloser Bonusangriff', 'bonus', undefined, 1, 'ohne Rüstung und Schild'), unarmed: true }] },
   'rogue/sneak-attack': { effects: [col('sneak-attack', 'Schaden'), extraDamage('weapon', { column: 'sneak-attack', note: 'einmal pro Zug mit Finesse- oder Fernkampfwaffe, bei Vorteil oder mit Verbündetem am Ziel' })] },
-  'rogue/cunning-strike': { effects: [col('sneak-attack', 'Hinterhältiger Angriff'), dc('dex'), cunning('Fällen', '1W6'), cunning('Gift', '1W6'), cunning('Zurückziehen', '1W6')] },
-  'rogue/devious-strikes': { effects: [cunning('Irritieren', '2W6'), cunning('Lahmlegen', '6W6'), cunning('Verdunkeln', '3W6')] },
+  'rogue/cunning-strike': { effects: [col('sneak-attack', 'Hinterhältiger Angriff'), dc('dex'), cunning('Fällen', '1W6', 'dex'), cunning('Gift', '1W6', 'con'), cunning('Zurückziehen', '1W6')] },
+  'rogue/devious-strikes': { effects: [dc('dex'), cunning('Irritieren', '2W6', 'con'), cunning('Lahmlegen', '6W6', 'con'), cunning('Verdunkeln', '3W6', 'dex')] },
+  'rogue/thief/supreme-sneak': { effects: [cunning('Heimlicher Angriff', '1W6')] },
   'bard/superior-inspiration': { effects: [col('bardic-die', 'Inspirationswürfel'), { t: 'onInitiative', target: 'bardic-inspiration', refillTo: 2 }] },
-  'cleric/sear-undead': { effects: [dc('spell', 'wis')] },
+  'cleric/sear-undead': { effects: [damageFrom({ dice: '1W8', times: 'wis', damage: ['radiant'], at: 'Untote vertreiben', label: 'Untote versengen' })] },
   'druid/circle-of-the-land/lands-aid': {
     effects: [
       healFrom({ dice: '2W6', uses: 'wild-shape', activation: 'action' }),
       { ...healFrom({ dice: '3W6', uses: 'wild-shape', activation: 'action' }), level: 10 },
       { ...healFrom({ dice: '4W6', uses: 'wild-shape', activation: 'action' }), level: 14 },
+      ...[['2W6'], ['3W6', 10], ['4W6', 14]].map(([dice, level]) => ({ ...damageFrom({ dice, damage: ['necrotic'], save: 'con', half: true }), ...(level ? { level } : {}) })),
       dc('spell', 'con'),
     ],
   },
@@ -380,24 +422,28 @@ export const FEATURES = {
     })),
     effects: [[6, 11], [7, 13], [8, 15], [9, 17]].map(([g, at]) => ({ t: 'uses', id: `arcanum-${g}`, label: `Arkanum ${g}. Grad`, count: 1, rest: 'long', level: at })),
   },
-  'ability-score-improvement': { choices: [{ id: 'feat', label: 'Talent', count: 1, from: { from: 'pages', variant: 'feat', featCategory: 'general' } }] },
-  'epic-boon': { choices: [{ id: 'feat', label: 'Epische Gabe', count: 1, from: { from: 'pages', variant: 'feat', featCategory: 'epic-boon' } }] },
+  // „… oder ein anderes Talent deiner Wahl, für das du qualifiziert bist“: ohne Kategorie, der Bau gruppiert und prüft.
+  'ability-score-improvement': { choices: [{ id: 'feat', label: 'Talent', count: 1, from: { from: 'pages', variant: 'feat' } }] },
+  'epic-boon': { choices: [{ id: 'feat', label: 'Epische Gabe', count: 1, from: { from: 'pages', variant: 'feat' } }] },
   // ---- Nutzungen und Aktionsart.
   'barbarian/path-of-the-berserker/retaliation': { effects: [act('reaction')] },
   'barbarian/path-of-the-berserker/intimidating-presence': {
     effects: [uses('intimidating-presence', 'Einschüchternde Präsenz', 1), act('bonus', 'intimidating-presence'), refillPool('intimidating-presence', 'rage'), dc('str', 'wis')],
   },
   'bard/countercharm': { effects: [act('reaction')] },
-  'bard/college-of-lore/cutting-words': { effects: [act('reaction', 'bardic-inspiration'), col('bardic-die', 'Inspirationswürfel')] },
+  'bard/college-of-lore/cutting-words': { effects: [act('reaction', 'bardic-inspiration'), { ...col('bardic-die', 'Inspirationswürfel'), spend: 'bardic-inspiration' }] },
   'cleric/divine-intervention': { effects: [uses('divine-intervention', 'Göttliche Intervention', 1), act('action', 'divine-intervention')] },
   'cleric/life-domain/preserve-life': {
     effects: [healFrom({ bonus: [{ classLevel: 5 }], uses: 'channel-divinity', activation: 'action', half: true }), hint('Auf blutige Ziele aufteilen; höchstens bis zur Hälfte ihrer Höchst-TP.')],
   },
-  'paladin/abjure-foes': { effects: [act('action', 'channel-divinity')] },
-  'paladin/oath-of-devotion/sacred-weapon': { effects: [act('other', 'channel-divinity'), hint('Zehn Minuten: Angriffswürfe mit der Waffe + Cha (mindestens +1), Schaden auf Wunsch gleißend.')] },
+  'paladin/abjure-foes': { effects: [optAct('Gegner verdammen', 'action', 'channel-divinity', 1), dc('spell', 'wis')] },
+  'paladin/oath-of-devotion/sacred-weapon': { effects: [
+    optAct('Heilige Waffe', 'other', 'channel-divinity', 1),
+    running('sacred-weapon', { by: 'Heilige Waffe', minutes: 10, pick: { what: 'weapon', group: 'melee' } }, { t: 'oneWeapon', attack: { ability: 'cha' }, min: 1 }, hint('Schaden auf Wunsch gleißend.')),
+  ] },
   'paladin/radiant-strikes': { effects: [extraDamage('meleeUnarmed', { dice: '1W8', damage: ['radiant'] })] },
-  'paladin/oath-of-devotion/holy-nimbus': { effects: [uses('holy-nimbus', 'Heiliger Nimbus', 1), act('bonus', 'holy-nimbus'), refillSlot('holy-nimbus', 5)] },
-  'rogue/steady-aim': { effects: [act('bonus')] },
+  'paladin/oath-of-devotion/holy-nimbus': { effects: [uses('holy-nimbus', 'Heiliger Nimbus', 1), act('bonus', 'holy-nimbus'), refillSlot('holy-nimbus', 5), running('holy-nimbus', { minutes: 10 }, { ...advantage('save'), note: 'gegen Unholde und Untote' })] },
+  'rogue/steady-aim': { effects: [act('bonus'), running('steady-aim', { until: 'attack' }, { t: 'attackMode', way: 'advantage', with: 'all' }, hint('Bewegung 0 bis zum Ende des Zugs.'))] },
   'rogue/thief/fast-hands': { effects: [act('bonus')] },
   'rogue/stroke-of-luck': { effects: [uses('stroke-of-luck', 'Glückstreffer', 1, 'short'), act('other', 'stroke-of-luck')] },
   'fighter/tactical-shift': { effects: [hint('Beim Durchschnaufen: bis zur halben Bewegungsrate ohne Gelegenheitsangriffe.')] },
@@ -406,47 +452,58 @@ export const FEATURES = {
   'druid/wild-resurgence': {
     effects: [
       uses('wild-resurgence', 'Tiergestalt gegen Platz 1. Grades', 1),
-      refillSlot('wild-shape', 1),
+      whenEmpty(refillSlot('wild-shape', 1)),
       recover({ upTo: 1, maxLevel: 1, uses: 'wild-resurgence', cost: { uses: 'wild-shape', n: 1 }, label: 'Platz 1. Grades gegen Tiergestalt' }),
     ],
   },
   'druid/circle-of-the-land/natural-recovery': {
     effects: [
-      uses('natural-recovery-spell', 'Zirkelzauber ohne Platz', 1),
+      uses('natural-recovery-spell', 'Zirkelzauber ohne Zauberplatz', 1),
+      { t: 'spellCast', all: true, uses: 'natural-recovery-spell', note: 'Natürliche Erholung' },
       uses('natural-recovery', 'Plätze bei Kurzer Rast', 1),
       recover({ upTo: 'halfClassLevel', maxLevel: 5, rest: 'short', uses: 'natural-recovery' }),
     ],
   },
+  // Erzdruide: beim Initiativewurf ohne Tiergestalt eine zurück; einmal je Langer Rast Tiergestalten in einen Platz (je 2 Grade).
+  'druid/archdruid': { effects: [{ t: 'onInitiative', target: 'wild-shape', refillTo: 1 }, uses('nature-magician', 'Naturmagier', 1), { t: 'usesToSlot', from: 'wild-shape', grades: 2, uses: 'nature-magician' }] },
   'druid/circle-of-the-land/natures-sanctuary': { effects: [act('action', 'wild-shape')] },
-  'sorcerer/innate-sorcery': { effects: [uses('innate-sorcery', 'Intuitive Zauberei', 2), act('bonus', 'innate-sorcery'), spellBonus('dc', { amount: 1, classOnly: true, note: 'solange Intuitive Zauberei wirkt; dazu Vorteil auf Zauberangriffe' })] },
+  // Verkörperte Zauberei: ohne Nutzung übrig eine Intuitive Zauberei gegen 2 Zaubereipunkte.
+  'sorcerer/sorcery-incarnate': { effects: [whenEmpty(refillPool('innate-sorcery', 'sorcery-points', 2))] },
+  'sorcerer/innate-sorcery': { effects: [uses('innate-sorcery', 'Intuitive Zauberei', 2), act('bonus', 'innate-sorcery'), running('innate-sorcery', { minutes: 1 }, spellBonus('dc', { amount: 1, classOnly: true }), { t: 'attackMode', way: 'advantage', with: 'spell', classOnly: true })] },
   'sorcerer/sorcerous-restoration': { effects: [uses('sorcerous-restoration', 'Zaubereiauffrischung', 1), refillPool('sorcery-points', 'sorcerous-restoration', 1, 'halfClassLevelDown'), hint('Nach einer Kurzen Rast.')] },
-  'sorcerer/draconic-sorcery/dragon-wings': { effects: [uses('dragon-wings', 'Drachenflügel', 1), act('bonus', 'dragon-wings'), refillPool('dragon-wings', 'sorcery-points', 3)] },
+  'sorcerer/draconic-sorcery/dragon-wings': { effects: [uses('dragon-wings', 'Drachenflügel', 1), act('bonus', 'dragon-wings'), refillPool('dragon-wings', 'sorcery-points', 3), running('dragon-wings', { minutes: 60 }, { t: 'speed', mode: 'fly', meters: 18, op: 'set' })] },
   'sorcerer/draconic-sorcery/dragon-companion': { effects: [{ ...known('summon-dragon'), uses: 'dragon-companion' }, uses('dragon-companion', 'Ohne Zauberplatz', 1)] },
   'monk/slow-fall': { effects: [act('reaction')] },
-  'monk/stunning-strike': { effects: [act('other', 'focus'), dc('wis', 'con')] },
+  'monk/stunning-strike': { effects: [optAct('Betäubender Schlag', 'other', 'focus', 1, 'einmal pro Zug nach einem Treffer'), dc('wis', 'con')] },
+  'monk/warrior-of-the-open-hand/open-hand-technique': { effects: [dc('wis'), savingAct('Verdattern', null, 'nach einem Treffer mit Schlaghagel'), savingAct('Stoßen', 'str', 'nach einem Treffer mit Schlaghagel, bis 4,5 m weg'), savingAct('Umstoßen', 'dex', 'nach einem Treffer mit Schlaghagel')] },
   'monk/uncanny-metabolism': {
     effects: [
       uses('uncanny-metabolism', 'Unglaublicher Stoffwechsel', 1),
       healFrom({ column: 'martial-arts', bonus: [{ classLevel: 1 }], uses: 'uncanny-metabolism' }),
       col('martial-arts', 'Kampfkunst-Würfel'),
-      hint('Bei der Initiative: dazu alle Fokuspunkte zurück.'),
+      { t: 'usesRefill', uses: 'uncanny-metabolism', target: 'focus', initiative: true },
+      hint('Beim Auswürfeln der Initiative.'),
     ],
   },
-  'monk/disciplined-survivor': { effects: [{ t: 'prof', what: 'save', ids: ['str', 'dex', 'con', 'int', 'wis', 'cha'] }, act('other', 'focus')] },
-  'monk/superior-defense': { effects: [optAct('Überlegene Verteidigung', 'other', 'focus', 3, 'resistent gegen alles außer Energieschaden')] },
+  'monk/disciplined-survivor': { effects: [{ t: 'prof', what: 'save', ids: ['str', 'dex', 'con', 'int', 'wis', 'cha'] }, optAct('Rettungswurf wiederholen', 'other', 'focus', 1, 'nach einem Misserfolg; das neue Ergebnis gilt')] },
+  'monk/superior-defense': { effects: [optAct('Überlegene Verteidigung', 'other', 'focus', 3, 'resistent gegen alles außer Energieschaden'), running('superior-defense', { by: 'Überlegene Verteidigung', minutes: 1, ends: 'incapacitated' }, resist(...Object.values(DAMAGE).filter((x) => x !== 'force')))] },
   'monk/warrior-of-the-open-hand/wholeness-of-body': { effects: [uses('wholeness-of-body', 'Unversehrtheit des Körpers', { ability: 'wis' }), healFrom({ column: 'martial-arts', bonus: [{ ability: 'wis' }], min: 1, uses: 'wholeness-of-body', activation: 'bonus' })] },
   'monk/warrior-of-the-open-hand/fleet-step': { effects: [act('other')] },
   'monk/warrior-of-the-open-hand/quivering-palm': { effects: [optAct('Vibrierende Handfläche', 'other', 'focus', 4, 'nach einem waffenlosen Treffer'), dc('wis', 'con'), extraDamage('feature', { dice: '10W12', damage: ['force'], note: 'wenn du die Vibrationen beendest; bei Erfolg halber Schaden' })] },
-  'ranger/tireless': { effects: [uses('tireless', 'Temporäre TP', { ability: 'wis' }), tempHp({ dice: '1W8', bonus: [{ ability: 'wis' }], min: 1, uses: 'tireless', activation: 'action' })] },
-  'ranger/natures-veil': { effects: [uses('natures-veil', 'Naturschleier', { ability: 'wis' }), act('bonus', 'natures-veil')] },
-  'ranger/hunter/superior-hunters-defense': { effects: [act('reaction')] },
+  'ranger/tireless': { effects: [uses('tireless', 'Temporäre TP', { ability: 'wis' }), tempHp({ dice: '1W8', bonus: [{ ability: 'wis' }], min: 1, uses: 'tireless', activation: 'action' }), { t: 'restGain', rest: 'short', what: 'exhaustion' }] },
+  'ranger/natures-veil': { effects: [uses('natures-veil', 'Naturschleier', { ability: 'wis' }), act('bonus', 'natures-veil'), running('natures-veil', { until: 'turn' }, { t: 'condition', conditions: ['invisible'] })] },
+  'ranger/hunter/superior-hunters-defense': { effects: [act('reaction'), running('superior-hunters-defense', { until: 'turn', pick: { what: 'damage' } }, resist())] },
+  'ranger/precise-hunter': { effects: [{ ...advantage('attack'), note: 'gegen das Ziel von Zeichen des Jägers' }] },
+  'ranger/foe-slayer': { effects: [{ t: 'spellDie', spell: S('hunters-mark'), dice: '1W10' }] },
+  'ranger/relentless-hunter': { effects: [{ t: 'concentrationKeep', spell: S('hunters-mark') }] },
   'warlock/fiend-patron/dark-ones-blessing': { effects: [tempHp({ bonus: [{ ability: 'cha' }, { classLevel: 1 }], min: 1 })] },
   // Erquickende Berührung: ein zweiter Eintrag am Vorrat von Handauflegen, der mehr Zustände entfernt.
   'paladin/restoring-touch': {
     effects: [{ t: 'action', activation: 'bonus', uses: 'lay-on-hands', heal: { mode: 'points', cure: { conditions: ['poisoned', 'blinded', 'charmed', 'deafened', 'frightened', 'paralyzed', 'stunned'], cost: 5 } } }],
   },
   'warlock/fiend-patron/dark-ones-own-luck': { effects: [uses('dark-ones-own-luck', 'Schicksal des Dunklen Meisters', { ability: 'cha' }), act('other', 'dark-ones-own-luck')] },
-  'warlock/fiend-patron/hurl-through-hell': { effects: [uses('hurl-through-hell', 'Schlund des Wahnsinns', 1), act('other', 'hurl-through-hell'), refillSlot('hurl-through-hell', 1, true), dc('spell', 'cha')] },
+  'warlock/fiend-patron/hurl-through-hell': { effects: [uses('hurl-through-hell', 'Schlund des Wahnsinns', 1), act('other', 'hurl-through-hell'), refillSlot('hurl-through-hell', 1, true), dc('spell', 'cha'), extraDamage('feature', { dice: '8W10', damage: ['psychic'], note: 'bei misslungenem Rettungswurf, nicht gegen Unholde' })] },
+  'wizard/evoker/evocation-savant': { choices: savantChoices('Hervorrufungsmagie') },
   'wizard/evoker/overchannel': { effects: [uses('overchannel', 'Ohne Rückschlag', 1), act('other', 'overchannel'), hint('Weitere Einsätze vor der Langen Rast kosten nekrotischen Schaden.')] },
   // ---- Feste Wirkungen (Übung, Sinn, Zustandsimmunität, Resistenz, kleine Wahl). Auren gelten hier nur für die Figur.
   'barbarian/primal-knowledge': {
@@ -504,7 +561,7 @@ export const FEATURES = {
   'fighter/champion/superior-critical': { effects: [{ t: 'critRange', from: 18 }] },
   // ---- Boni auf Zauber.
   'cleric/life-domain/disciple-of-life': { effects: [spellBonus('heal', { amount: 2, perGrade: true })] },
-  'cleric/life-domain/supreme-healing': { effects: [spellBonus('heal', { max: true }), hint('Gilt auch für Göttliche Macht fokussieren.')] },
+  'cleric/life-domain/supreme-healing': { effects: [spellBonus('heal', { max: true, uses: 'channel-divinity' })] },
   'wizard/evoker/empowered-evocation': { effects: [spellBonus('damage', { amount: { ability: 'int' }, school: 'Hervorrufungsmagie', classOnly: true })] },
   // Magische Entdeckungen: zwei Zauber (auch Zaubertricks) aus drei Listen, stets vorbereitet.
   'bard/college-of-lore/magical-discoveries': {
@@ -566,7 +623,7 @@ export const OPTION_EFFECTS = {
     'mit-den-schatten-verschmelzen': atWill('invisibility', 'nur auf dich, in dämmrigem Licht oder Dunkelheit'),
     'neblige-visionen': atWill('silent-image'),
     schattenruestung: atWill('mage-armor', 'nur auf dich'),
-    'unholdische-vitalitaet': atWill('false-life', 'nur auf dich, höchstes Würfelergebnis'),
+    'unholdische-vitalitaet': atWill('false-life', 'nur auf dich, höchstes Würfelergebnis', { max: true }),
     'visionen-von-fernen-gefilden': atWill('arcane-eye'),
     'pakt-des-buches': {
       effects: [],
@@ -576,7 +633,7 @@ export const OPTION_EFFECTS = {
       ],
     },
     'pakt-der-klinge': {
-      effects: [attackStyle('choice', { choice: 'pact-weapon', abilities: ['cha'] }), hint('Schaden der Paktwaffe auf Wunsch gleißend, nekrotisch oder psychisch.')],
+      effects: [attackStyle('choice', { choice: 'pact-weapon', abilities: ['cha'], conjured: true }), hint('Schaden der Paktwaffe auf Wunsch gleißend, nekrotisch oder psychisch.')],
       choices: [{ id: 'pact-weapon', label: 'Paktwaffe', count: 1, from: { from: 'weapons', melee: true } }],
     },
     'duerstende-klinge': [{ t: 'extraAttack', count: 2 }, hint('Zwei Angriffe nur mit der Paktwaffe.')],
@@ -612,7 +669,8 @@ export const TABLE_SPELL_OPTIONS = {
 /** Talente: Wahlen und Wirkungen (Kategorie, Voraussetzung, wiederholbar liest der Umsetzer selbst). */
 export const FEATS = {
   'ability-score-improvement': { choices: [{ id: 'asi', label: 'Attributswerte (+2 oder +1/+1)', count: 2, from: { from: 'abilities', amount: 1, maxPer: 2, max: 20 } }] },
-  grappler: { choices: [abilityBoost(['str', 'dex'], 20)] },
+  grappler: { choices: [abilityBoost(['str', 'dex'], 20)], effects: [{ ...advantage('attack'), note: 'gegen Kreaturen, die du gepackt hältst' }] },
+  'two-weapon-fighting': { effects: [{ t: 'offhandMod' }] },
   skilled: {
     choices: [{ id: 'skills', label: 'Fertigkeiten', count: 3, from: { from: 'skills' } }],
     effects: [{ t: 'note', text: 'Statt einer Fertigkeit darf es auch ein Werkzeug sein – dann selbst eintragen.' }],
@@ -652,14 +710,16 @@ export const FEAT_PARAM_CLASS = { Kleriker: 'cleric', Magier: 'wizard', Druide: 
  * `levels`: ab welcher Charakterstufe (Vorgabe 1). Tabellen der Abstammungen baut der Umsetzer (LINEAGES).
  */
 export const TRAITS = {
-  'dragonborn#Drakonischer Flug': { levels: [5], effects: [uses('draconic-flight', 'Drakonischer Flug', 1), act('bonus', 'draconic-flight')] },
-  'dragonborn#Odemwaffe': { effects: [uses('breath-weapon', 'Odemwaffe', { pb: true }), act('action', 'breath-weapon'), hint('Ersetzt einen Angriff der Angriffsaktion.'), dc('con', 'dex'), ...scaledDamage('feature', { label: 'Odemwaffe', note: 'Schadensart deiner Abstammung; bei Erfolg halber Schaden' }, [['1W10'], ['2W10', 5], ['3W10', 11], ['4W10', 17]])] },
-  'goliath#Große Gestalt': { levels: [5], effects: [uses('large-form', 'Große Gestalt', 1), act('bonus', 'large-form')] },
+  'dragonborn#Drakonischer Flug': { levels: [5], effects: [uses('draconic-flight', 'Drakonischer Flug', 1), act('bonus', 'draconic-flight'), running('draconic-flight', { minutes: 10, ends: 'incapacitated' }, { t: 'speedEqual', mode: 'fly', factor: 1 })] },
+  'dragonborn#Odemwaffe': { effects: [uses('breath-weapon', 'Odemwaffe', { pb: true }), act('action', 'breath-weapon'), hint('Ersetzt einen Angriff der Angriffsaktion.'), dc('con', 'dex'), ...scaledDamage('feature', { label: 'Odemwaffe', damageChoice: 'ancestry', note: 'bei Erfolg halber Schaden' }, [['1W10'], ['2W10', 5], ['3W10', 11], ['4W10', 17]])] },
+  'goliath#Große Gestalt': { levels: [5], effects: [uses('large-form', 'Große Gestalt', 1), act('bonus', 'large-form'), running('large-form', { minutes: 10 }, { t: 'speed', mode: 'walk', meters: 3, op: 'add' }, advantage('ability', ['str']))] },
+  'goliath#Kräftiger Körperbau': { effects: [hint('Vorteil auf Würfe, um Gepackt zu beenden.')] },
   'orc#Adrenalinrausch': { effects: [uses('adrenaline-rush', 'Adrenalinrausch', { pb: true }, 'short'), tempHp({ bonus: [{ pb: true }], uses: 'adrenaline-rush', activation: 'bonus' })] },
-  'orc#Durchhaltevermögen': { effects: [uses('relentless-endurance', 'Durchhaltevermögen', 1), act('other', 'relentless-endurance')] },
-  'dwarf#Steingespür': { effects: [uses('stonecunning', 'Steingespür', { pb: true }), act('bonus', 'stonecunning')] },
+  'orc#Durchhaltevermögen': { effects: [uses('relentless-endurance', 'Durchhaltevermögen', 1), act('other', 'relentless-endurance'), { t: 'zeroHp', uses: 'relentless-endurance', hp: 1 }] },
+  'dwarf#Steingespür': { effects: [uses('stonecunning', 'Steingespür', { pb: true }), act('bonus', 'stonecunning'), running('stonecunning', { minutes: 10 }, { t: 'sense', sense: 'tremorsense', meters: 18 }, hint('Nur auf oder an Stein.'))] },
   'elf#Feenblut': { effects: [{ t: 'saveNote', abilities: 'all', text: 'Vorteil gegen den Zustand Bezaubert' }] },
   'gnome#Gnomische Gerissenheit': { effects: [{ t: 'saveNote', abilities: ['int', 'wis', 'cha'], text: 'Vorteil' }] },
+  'halfling#Halblingsglück': { effects: [{ t: 'd20Reroll' }] },
   'halfling#Tapferkeit': { effects: [{ t: 'saveNote', abilities: 'all', text: 'Vorteil gegen den Zustand Verängstigt' }] },
   'elf#Scharfe Sinne': { choices: [{ id: 'keen-senses', label: 'Fertigkeit', count: 1, from: { from: 'skills', only: ['insight', 'perception', 'survival'] } }] },
   'human#Geschickt': { choices: [{ id: 'skillful', label: 'Fertigkeit', count: 1, from: { from: 'skills' } }] },
@@ -764,4 +824,61 @@ export const MULTICLASS = {
   sorcerer: { effects: [] },
   warlock: { effects: [prof('armor', ['light'])] },
   wizard: { effects: [] },
+};
+
+// ---------------------------------------------------------------- Zauber
+
+const casting = (...effects) => running('spell', {}, ...effects);
+const speed = (mode, meters, op = 'set') => ({ t: 'speed', mode, meters, op });
+const longer = (...steps) => ({ t: 'spellDuration', steps: steps.map(([grade, minutes]) => ({ grade, minutes })) });
+const immune = (...conditions) => ({ t: 'conditionImmune', conditions });
+const rollDie = (minus, on, ids) => ({ t: 'rollDie', on, ...(ids ? { ids } : {}), dice: '1W4', ...(minus ? { minus: true } : {}) });
+
+/**
+ * Zauber mit fester Wirkung auf den Bogen (Slug → Wirkungen): gelten, solange der Zauber läuft. Durchgesehen ist das ganze
+ * Verzeichnis; was fehlt, wirkt nur auf andere, hängt an der Lage am Tisch oder ersetzt den ganzen Wertekasten.
+ */
+export const SPELL_RULES = {
+  aid: [casting({ t: 'hpMax', amount: 5, perGrade: true })],
+  'aura-of-life': [casting(resist('necrotic'))],
+  bane: [running('spell', { hostile: true }, rollDie(true, ['attack', 'save']))],
+  barkskin: [casting({ t: 'acMin', value: 17 })],
+  'beacon-of-hope': [casting(advantage('save', ['wis']), advantage('deathSave'), hint('Heilung stellt immer die Höchstzahl her.'))],
+  'bestow-curse': [longer([4, 10])],
+  bless: [casting(rollDie(false, ['attack', 'save']))],
+  darkvision: [casting({ t: 'sense', sense: 'darkvision', meters: 45 })],
+  'divine-favor': [casting(extraDamage('weapon', { dice: '1W4', damage: ['radiant'] }))],
+  'dominate-beast': [longer([5, 10], [6, 60], [7, 480])],
+  'dominate-monster': [longer([9, 480])],
+  'dominate-person': [longer([6, 10], [7, 60], [8, 480])],
+  'enhance-ability': [running('spell', { pick: { what: 'ability', only: ['str', 'dex', 'int', 'wis', 'cha'] } }, advantage('ability'))],
+  'enlarge-reduce': [running('spell', { label: 'Vergrößern' }, advantage('ability', ['str']), advantage('save', ['str']), extraDamage('weapon', { dice: '1W4' }), hint('Eine Größenkategorie größer.'))],
+  'fire-shield': [running('spell', { pick: { what: 'damage', only: ['cold', 'fire'] } }, resist(), hint('Wer dich im Nahkampf trifft, erleidet 2W8 Schaden der anderen Art.'))],
+  fly: [casting(speed('fly', 18))],
+  foresight: [casting(advantage('ability'), advantage('initiative'), advantage('save'), advantage('deathSave'), advantage('attack'), hint('Angriffe gegen dich sind im Nachteil.'))],
+  'freedom-of-movement': [casting({ t: 'speedEqual', mode: 'swim', factor: 1 }, hint('Magie kann dich weder verlangsamen noch lähmen oder festsetzen.'))],
+  'gaseous-form': [casting(speed('fly', 3), resist(...PHYSICAL), immune('prone'), advantage('save', ['str', 'dex', 'con']), hint('Nur Fliegen; kein Angriff, kein Zauber.'))],
+  'greater-invisibility': [casting({ t: 'condition', conditions: ['invisible'] })],
+  guidance: [running('spell', { pick: { what: 'skill' } }, rollDie(false, ['check']))],
+  haste: [casting({ t: 'speedFactor', factor: 2 }, { t: 'acBonus', amount: 2 }, advantage('save', ['dex']), hint('Eine zusätzliche Aktion je Zug. Danach bis zum Ende des nächsten Zugs kampfunfähig, Bewegung 0.'))],
+  'heroes-feast': [running('spell', { minutes: 1440 }, resist('poison'), immune('frightened', 'poisoned'), hint('TP-Höchstwert dazu 2W10, am Tisch gewürfelt.'))],
+  heroism: [casting(immune('frightened'), hint('Zu Beginn jedes Zugs temporäre TP in Höhe des Zauberattributs des Wirkers.'))],
+  hex: [longer([2, 240], [3, 480], [5, 1440]), running('spell', { self: true }, extraDamage('weapon', { dice: '1W6', damage: ['necrotic'], note: 'bei jedem Treffer gegen das Ziel' }))],
+  'holy-aura': [casting(advantage('save'), hint('Angriffe gegen dich sind im Nachteil.'))],
+  'hunters-mark': [longer([3, 480], [5, 1440]), running('spell', { self: true }, extraDamage('weapon', { dice: '1W6', damage: ['force'], note: 'bei jedem Treffer gegen das Ziel' }))],
+  invisibility: [running('spell', { until: 'attack' }, { t: 'condition', conditions: ['invisible'] }, hint('Endet auch, wenn du Schaden bewirkst oder zauberst.'))],
+  longstrider: [casting(speed('walk', 3, 'add'))],
+  'mage-armor': [casting({ t: 'acBase', base: 13, abilities: ['dex'], shield: true })],
+  'magic-weapon': [running('spell', { pick: { what: 'weapon', group: 'all' } }, ...[undefined, 3, 6].map((level) => ({ t: 'oneWeapon', attack: 1, damage: 1, ...(level ? { level } : {}) })))],
+  'mind-blank': [casting({ ...resist('psychic'), immune: true }, immune('charmed'))],
+  'protection-from-energy': [running('spell', { pick: { what: 'damage', only: ['acid', 'cold', 'fire', 'lightning', 'thunder'] } }, resist())],
+  'protection-from-poison': [casting(resist('poison'), { ...advantage('save'), note: 'gegen den Zustand Vergiftet' })],
+  shield: [running('spell', { until: 'turn' }, { t: 'acBonus', amount: 5 }, hint('Magisches Geschoss schadet dir nicht.'))],
+  'shield-of-faith': [casting({ t: 'acBonus', amount: 2 })],
+  slow: [running('spell', { hostile: true }, { t: 'speedFactor', factor: 0.5 }, { t: 'acBonus', amount: -2 }, { t: 'saveBonus', abilities: ['dex'], amount: -2 }, hint('Keine Reaktionen; Aktion oder Bonusaktion; nur ein Angriff.'))],
+  'spider-climb': [casting({ t: 'speedEqual', mode: 'climb', factor: 1 })],
+  stoneskin: [casting(resist(...PHYSICAL))],
+  'true-seeing': [casting({ t: 'sense', sense: 'truesight', meters: 36 })],
+  'warding-bond': [casting({ t: 'acBonus', amount: 1 }, { t: 'saveBonus', abilities: 'all', amount: 1 }, resist(...Object.values(DAMAGE)))],
+  'wind-walk': [running('spell', { self: true }, speed('fly', 90), resist(...PHYSICAL), immune('prone'), hint('Nur Spurt oder Rückverwandlung.'))],
 };

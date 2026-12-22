@@ -1,9 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { addCoins, purseChanges, purseText, purseValue, spendCoins, type Purse } from './coins';
+import { addCoins, priceOf, purseChanges, purseText, purseValue, refundChanges, spendCoins, type Purse } from './coins';
 
 const purse = (p: Partial<Purse>): Purse => ({ cp: 0, sp: 0, ep: 0, gp: 0, pp: 0, ...p });
 
 describe('Münzen', () => {
+  it('Listenpreis lesen: Münzsorte, Tausenderpunkt, Bruchteil, Menge; alles andere hat keinen festen Preis', () => {
+    expect(priceOf('50 GM')).toEqual(purse({ gp: 50 }));
+    expect(priceOf('1.500 GM')).toEqual(purse({ gp: 1500 }));
+    expect(priceOf('5 sm', 3)).toEqual(purse({ sp: 15 }));
+    expect(priceOf('0,5 GM')).toEqual(purse({ sp: 5 }));
+    expect([priceOf('1 GM je 20', 40), priceOf('1 GM je 20', 5)]).toEqual([purse({ gp: 2 }), null]);
+    expect(priceOf('10 gp')).toEqual(purse({ gp: 10 }));
+    for (const t of ['', 'Variiert', 'ab 50 GM', '50', '0 GM', '50 GM je Tag']) expect(priceOf(t), t).toBeNull();
+  });
+
+  it('Bezahltes zurück: genau der alte Stand; kam inzwischen Geld dazu, nur der Preis obendrauf', () => {
+    const before = purse({ pp: 6 });
+    const price = purse({ gp: 5 });
+    const paid = spendCoins(before, price)!;
+    expect(refundChanges(before, paid, paid, price)).toEqual({ 'st/pp': 6, 'st/gp': null });
+    expect(refundChanges(before, paid, addCoins(paid, purse({ sp: 2 })), price)).toEqual({ 'st/gp': paid.gp + 5 });
+  });
+
   it('einnehmen', () => {
     const next = addCoins(purse({ gp: 18 }), purse({ gp: 5, sp: 3 }));
     expect(next).toEqual(purse({ gp: 23, sp: 3 }));

@@ -10,7 +10,8 @@
  * zeigt nur einen Hinweis. `undoChanges` liefert das Gegenstück, damit jeder Knopf ein „Rückgängig“ hat.
  */
 import type { CharEntries } from './charDoc';
-import type { CharChanges } from './sheet';
+import { startRunChanges, type RunState } from './running';
+import { tempHpGainChanges, type CharChanges } from './sheet';
 import { PLAY, trackerChanges, type ActionRow, type ResourceRow, type SheetPlay, type SlotKey, type Tracker } from './sheetPlay';
 
 export interface ResourcePlan {
@@ -80,6 +81,7 @@ export function refillDefaultSlot(row: Refill, play: Play): SlotKey | null {
 export function refillPlan(row: Refill, play: Play, grade?: SlotKey | null): ResourcePlan {
   const hints: string[] = [];
   if (row.target.used <= 0) return { changes: {}, hints: ['Nichts verbraucht – nichts zurückzuholen.'] };
+  if (row.empty && left(row.target) > 0) hints.push(`Eigentlich erst, wenn keine Nutzung mehr übrig ist (${row.target.label}: noch ${left(row.target)}).`);
   const changes = trackerChanges(row.target, Math.max(0, row.target.used - row.amount));
   if (row.slotMin !== undefined) {
     const pick = grade ?? refillDefaultSlot(row, play);
@@ -190,7 +192,8 @@ export function convertToSlotPlan(row: Convert, play: Play, level: number): Reso
   if (!step) return { changes: {}, hints: [`Plätze des ${level}. Grades lassen sich so nicht erschaffen.`] };
   if (step.minLevel && row.classLevel < step.minLevel) hints.push(`Nach der Tabelle erst ab Stufe ${step.minLevel}.`);
   if (left(row.pool) < step.cost) hints.push(`Nicht genug ${row.pool.label} übrig (${step.cost} nötig).`);
-  const changes = trackerChanges(row.pool, row.pool.used + step.cost);
+  if (row.uses && left(row.uses) <= 0) hints.push(`${row.uses.label}: schon verbraucht.`);
+  const changes = merge(trackerChanges(row.pool, row.pool.used + step.cost), row.uses ? trackerChanges(row.uses, row.uses.used + 1) : {});
   const opt = slotOptions(play).find((o) => o.grade === level);
   if (opt && opt.used > 0) return { changes: merge(changes, trackerChanges(opt.tracker, opt.used - 1)), hints };
   const g = level as SlotKey;
@@ -227,10 +230,42 @@ export function optionCostText(row: Pick<ActionRow, 'cost' | 'uses'>): string {
 }
 
 /** Einsetzen: `cost` aus dem Vorrat; reicht er nicht, nur ein Hinweis. */
-export function optionUsePlan(row: Pick<ActionRow, 'cost' | 'uses' | 'title'>): ResourcePlan {
-  if (!row.uses || !row.cost) return { changes: {}, hints: [] };
-  const hints = left(row.uses) < row.cost ? [`Nicht genug ${row.uses.label} übrig.`] : [];
-  return { changes: trackerChanges(row.uses, row.uses.used + row.cost), hints };
+export function optionUsePlan(row: Pick<ActionRow, 'cost' | 'uses' | 'title' | 'run' | 'fills'>): ResourcePlan {
+  const start = { ...(row.run ? startRunChanges(row.run) : {}), ...fillChanges(row) };
+  // Ohne eigenen Preis verbraucht das Einschalten eine Nutzung (Kampfrausch).
+  const cost = row.cost ?? (row.run && row.uses && row.uses.max > 0 ? 1 : 0);
+  if (!row.uses || !cost) return { changes: start, hints: [] };
+  const hints = left(row.uses) < cost ? [`Nicht genug ${row.uses.label} übrig.`] : [];
+  return { changes: { ...trackerChanges(row.uses, row.uses.used + cost), ...start }, hints };
+}
+
+/** Was das Einsetzen ganz auffüllt (Unglaublicher Stoffwechsel: alle Fokuspunkte). */
+export function fillChanges(row: Pick<ActionRow, 'fills'>): CharChanges {
+  return Object.assign({}, ...(row.fills ?? []).filter((t) => t.used > 0).map((t) => trackerChanges(t, 0))) as CharChanges;
+}
+
+/**
+ * Was der Initiativewurf gerade anbietet, solange es etwas bringt: `row` = Aktion einsetzen (mit Heilung öffnet sie ihr
+ * Fenster), `plan` = gleich auffüllen. Eine ohne Preis zuerst.
+ */
+export type InitiativeOffer = { title: string; plan: ResourcePlan } | { title: string; row: ActionRow };
+export function initiativeOffers(play: Pick<SheetPlay, 'combat' | 'resources'>): InitiativeOffer[] {
+  const out: InitiativeOffer[] = [];
+  for (const r of play.resources ?? []) {
+    if (r.kind !== 'initiative') continue;
+    const plan = initiativePlan(r);
+    if (Object.keys(plan.changes).length) out.push({ title: r.title, plan });
+  }
+  for (const a of play.combat.actions) if (a.initiative && a.uses && left(a.uses) > 0 && (a.fills ?? []).some((t) => t.used > 0)) out.push(a.heal ? { title: a.title, row: a } : { title: a.title, plan: optionUsePlan(a) });
+  return out;
+}
+
+/** In eine Tiergestalt verwandeln: eine Nutzung, die temporären TP (der höhere Wert gilt) und die laufende Wirkung. */
+export function transformPlan(run: Pick<RunState, 'path' | 'noConcentration' | 'entry' | 'formTemp'>, uses: Tracker | null, form: string, tempNow: number): ResourcePlan {
+  return {
+    changes: merge(uses ? trackerChanges(uses, uses.used + 1) : {}, run.formTemp ? tempHpGainChanges(tempNow, run.formTemp) : {}, startRunChanges(run, { pick: form })),
+    hints: uses && left(uses) <= 0 ? [`Keine Nutzung mehr frei (${uses.label}).`] : [],
+  };
 }
 
 // ---------------------------------------------------------------- Rückgängig

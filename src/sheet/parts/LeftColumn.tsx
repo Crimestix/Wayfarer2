@@ -5,10 +5,10 @@
  */
 import './LeftColumn.css';
 import { useState } from 'react';
-import { saveRollMode } from '../../domain/sheetRolls';
+import { passiveValues, saveRollMode } from '../../domain/sheetRolls';
 import { d20Expr, proficiencyGroups, saveNotesFor } from '../../domain/sheetTop';
 import { StatGrid } from '../StatGrid';
-import { ProfDot, SignMark } from './common';
+import { ProfDot, ProfHead, SignMark } from './common';
 import type { PartProps } from './types';
 
 export function LeftColumn({ s }: PartProps) {
@@ -16,6 +16,7 @@ export function LeftColumn({ s }: PartProps) {
   const d = m.derived;
   const { singles } = m;
   const [editProfs, setEditProfs] = useState(false);
+  const [editSaves, setEditSaves] = useState(false);
   const allNotes = saveNotesFor(play.saveNotes, 'all');
   const groups = proficiencyGroups(singles.proficiencies?.text ?? '', singles.languages?.text ?? '');
   const others = [singles.size, singles.hitDice, ...m.rest];
@@ -23,20 +24,20 @@ export function LeftColumn({ s }: PartProps) {
     <div className="cs-left">
       {m.saves.length > 0 && (
         <>
-          <h3 className="cs-h">Rettungswürfe</h3>
+          <ProfHead title="Rettungswürfe" edit={editSaves} onEdit={readOnly ? undefined : setEditSaves} />
           <ul className="cs-saves">
             {m.saves.map((a) => {
               const mode = saveRollMode(play, a);
               const title = [a.save?.hint, ...(a.saveNotes ?? [])].filter(Boolean).join(' · ') || undefined;
               return (
                 <li key={a.key} className="cs-save" title={title}>
-                  <ProfDot prof={a.saveProf} readOnly={readOnly} onToggle={s.commit} name={`Rettungswurf ${a.label}`} />
+                  <ProfDot prof={a.saveProf} edit={editSaves && !readOnly} onToggle={s.commit} name={`Rettungswurf ${a.label}`} />
                   <span className="cs-save-name">
                     {a.short}
                     <SignMark mode={mode} />
                   </span>
                   {d20Expr(a.save?.text) ? (
-                    <button type="button" className="cs-row-value cs-rollable" title={`Rettungswurf ${a.label} würfeln`} onClick={() => s.d20(`Rettungswurf ${a.label}`, a.save?.text, mode)}>
+                    <button type="button" className="cs-row-value cs-rollable" data-d20 title={`Rettungswurf ${a.label} würfeln`} onClick={() => s.d20(`Rettungswurf ${a.label}`, a.save?.text, mode)}>
                       {a.save?.text}
                     </button>
                   ) : (
@@ -87,10 +88,13 @@ export function LeftColumn({ s }: PartProps) {
         <>
           <h3 className="cs-h">Sinne</h3>
           <ul className="cs-list">
-            {m.senses.map((x) => (
+            {passiveValues(m, play).map((x) => (
               <li key={x.key} className="cs-row">
                 <span className="cs-row-value cs-sense">{x.text}</span>
-                <span className="cs-row-name">{x.label}</span>
+                <span className="cs-row-name">
+                  {x.label}
+                  {x.why && <span className="cs-muted cs-small"> · {x.why}</span>}
+                </span>
               </li>
             ))}
             {d?.senses.map((x) => (

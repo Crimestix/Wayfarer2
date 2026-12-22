@@ -8,7 +8,7 @@
  */
 import { formatNumber } from './formula';
 import { reviveLevels } from './levels';
-import { ABILITY_KEYS, DAMAGE_TYPES, isHeadVariant, reviveRuleBlock, SENSES, SIZES, type AbilityKey, type DamageType, type RuleBlock } from './ruleBlocks';
+import { ABILITY_KEYS, DAMAGE_TYPES, isHeadVariant, joinPrimary, reviveRuleBlock, SENSES, SIZES, type AbilityKey, type DamageType, type RuleBlock } from './ruleBlocks';
 import { ABILITIES, SKILLS } from './sheet';
 import { RULES_AREAS, RULES_FORMAT, type ItemInfo, type RulesChunk, type RulesIndex, type RulesPage, type RulesRelease, type RulesText, type SpellEffect, type SpellEffectPart, type SpellInfo } from './rulesPackage';
 import type { DocNode, ShelfArea } from './types';
@@ -278,7 +278,7 @@ export function playerRuleLine(page: Pick<RulesPage, 'rules'>): string {
   switch (head.variant) {
     case 'class':
       parts.push(`Trefferwürfel W${head.hitDie}`);
-      if (head.primary.length) parts.push(head.primary.map(abilityName).join(' oder '));
+      if (head.primary.length) parts.push(joinPrimary(head, head.primary.map(abilityName)));
       if (head.spellcasting) parts.push('zaubert');
       break;
     case 'species': {

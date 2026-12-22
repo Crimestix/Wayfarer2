@@ -445,7 +445,7 @@ describe('Startausrüstung', () => {
     let e = apply({ }, chooseClassChanges({}, STURMRUFER), { [P.state('gp')]: 3 });
     e = apply(e, equipChanges(rules, e, STURMRUFER, 'A'));
     let inv = viewOf(e).inventory;
-    expect(inv.map((i) => `${i.name}×${i.qty}${i.equipped ? '*' : ''}:${i.ref ?? '-'}`)).toEqual(['Lederrüstung×1*:tw-lederruestung', 'Speer×1:tw-speer', 'Wetterfahne×1:-']);
+    expect(inv.map((i) => `${i.name}×${i.qty}${i.equipped ? '*' : ''}:${i.ref ?? '-'}`)).toEqual(['Lederrüstung×1*:tw-lederruestung', 'Speer×1*:tw-speer', 'Wetterfahne×1:-']);
     expect(viewOf(e).state['gp']).toBe(8);
     expect(equipChanges(rules, e, STURMRUFER, 'A')).toEqual({});
     // Eigener Gegenstand bleibt beim Wechsel.

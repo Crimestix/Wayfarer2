@@ -42,7 +42,7 @@ function ctx(e: CharEntries, commit: (c: CharChanges) => void): SheetCtx {
   const m = sheetModel(SET, e, derived);
   return {
     m, play: sheetPlay({ model: m, entries: e, derived, rules: SRD }), fieldSet: SET, entries: e, derived, rules: SRD, readOnly: false,
-    commit, setValue: () => {}, newId: () => 'x', open: () => {}, close: () => {}, roll: () => null, d20: () => null, attack: () => null, attackDamage: () => null, cast: () => {}, damage: () => {}, rand: () => 0.5,
+    commit, setValue: () => {}, newId: () => 'x', open: () => {}, close: () => {}, roll: () => null, d20: () => null, attack: () => null, attackDamage: () => null, cast: () => {}, done: () => {}, endRun: () => {}, settle: (c) => c, ownMode: (mode) => mode, damage: () => {}, addItem: () => {}, unpack: () => {}, fresh: null, rand: () => 0.5,
   };
 }
 

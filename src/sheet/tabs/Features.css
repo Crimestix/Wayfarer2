@@ -143,6 +143,12 @@
   border-bottom: 1px solid var(--cs-line);
 }
 
+.cs-ft-use {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .cs-ft-panel:empty {
   display: none;
 }

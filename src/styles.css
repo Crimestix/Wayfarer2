@@ -11167,6 +11167,17 @@ path.map-plain {
   margin-top: -6px;
 }
 
+.pl-group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.pl-group .btn {
+  flex: none;
+}
+
 .pl-status {
   display: flex;
   align-items: center;
@@ -11440,6 +11451,12 @@ path.map-plain {
 .rb-effect .rb-remove,
 .rb-picked .rb-remove {
   margin-left: 0;
+}
+/* Wirkungen, die nur gelten, solange etwas läuft: eingerückt unter ihrer Zeile. */
+.rb-while {
+  flex-basis: 100%;
+  padding-left: 14px;
+  border-left: 1px solid var(--line);
 }
 .rb-check {
   display: inline-flex;

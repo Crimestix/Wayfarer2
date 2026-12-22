@@ -127,12 +127,11 @@ describe('SRD-Merkmale rechnen', () => {
     expect(r.uses?.path).toBe(PLAY.uses(cls('monk/uncanny-metabolism'), 'uncanny-metabolism'));
   });
 
-  it('Erquickende Berührung: zweiter Eintrag am Vorrat von Handauflegen mit mehr Zuständen', () => {
+  it('Erquickende Berührung: mehr Zustände in derselben Zeile wie Handauflegen, nicht als zweite', () => {
     const p = play(hero('paladin', 14));
     const lay = row(p, cls('paladin/lay-on-hands'));
-    const touch = row(p, cls('paladin/restoring-touch'));
-    expect(touch.uses?.path).toBe(lay.uses?.path);
-    expect(touch.heal?.mode === 'points' && touch.heal.cure?.conditions).toEqual(['poisoned', 'blinded', 'charmed', 'deafened', 'frightened', 'paralyzed', 'stunned']);
+    expect(p.combat.actions.filter((a) => a.uses?.path === lay.uses?.path)).toHaveLength(1);
+    expect(lay.heal?.mode === 'points' && lay.heal.cure?.conditions).toEqual(['poisoned', 'blinded', 'charmed', 'deafened', 'frightened', 'paralyzed', 'stunned']);
   });
 
   it('Ork: Adrenalinrausch gibt temporäre TP in Höhe des Übungsbonus', () => {

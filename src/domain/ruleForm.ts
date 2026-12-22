@@ -6,7 +6,7 @@
 import type { Levels } from './levels';
 import {
   ABILITY_KEYS, ACTIVATIONS, ATTACK_GROUPS, SPELL_BONUS_TARGETS, STYLE_WEAPONS, ITEM_BASE_KINDS, ITEM_NEEDS, ARMOR_TRAINING, CHOICE_SOURCE_NAMES, CONDITION_TYPES, DAMAGE_TYPES, RESTS, REST_GAINS, WEAPON_GROUPS, EFFECT_NAMES, FEAT_CATEGORIES, LANGUAGES, RULE_VARIANT_NAMES, SENSES, SIZES, SPEED_MODES, TOOLS, WEAPON_CATEGORIES,
-  duplicateChoiceIds, isHeadVariant,
+  duplicateChoiceIds, isHeadVariant, RUN_UNTILS, RUN_PICKS, ATTACK_MODE_GROUPS, ROLL_DIE_TARGETS,
   type AbilityKey, type BonusAmount, type CheckAmount, type RollTarget, type HealTerm, type Choice, type ChoiceFrom, type ChoiceSource, type CountScale, type Effect, type EffectType, type EquipOption, type HealSpec, type LevelAmount, type MulticlassRule, type ProfKind, type RuleBlock, type UsesCount,
 } from './ruleBlocks';
 import { ABILITIES, SKILLS } from './sheet';
@@ -192,17 +192,23 @@ export function effectText(e: Effect, title: TitleOf = NO_TITLE, siblings: reado
       case 'itemWeapon':
         return e.attack === e.damage ? `Waffe ${signedText(e.attack)}` : `Waffe: Angriff ${signedText(e.attack)}, Schaden ${signedText(e.damage)}`;
       case 'columnValue':
-        return `${e.label.trim() || 'Wert'}: Spalte ${columnName(e.column, title)}${e.die ? ` (als W${e.die})` : ''}`;
+        return `${e.label.trim() || 'Wert'}: Spalte ${columnName(e.column, title)}${e.die ? ` (als W${e.die})` : ''}${e.spend ? `, Würfeln verbraucht ${ref(e.spend)}` : ''}`;
       case 'saveDc':
         return `Rettungswurf-SG: ${saveDcText(e)}`;
       case 'tempHp':
         return `Temporäre TP${e.label ? ` (${e.label})` : ''}: ${gainText(e, siblings, title)}`;
       case 'healFrom':
         return `${e.hitDie ? 'Trefferwürfel ausgeben' : 'Heilt'}${e.label ? ` (${e.label})` : ''}: ${gainText(e, siblings, title)}`;
+      case 'damageFrom':
+        return `Schaden${e.label ? ` (${e.label})` : ''}: ${e.dice}${e.times ? ` je Punkt ${abilityShort(e.times)}-Mod` : ''}${e.bonus ? ` + ${abilityShort(e.bonus)}-Mod` : ''} ${e.damage.map((d) => listLabel(DAMAGE_TYPES, d)).join(' oder ')}${e.save ? `, ${abilityShort(e.save)}-RW${e.half ? ' (Erfolg halb)' : ''}` : ''}${e.at ? `, bei „${e.at}“` : ''}`;
+      case 'usesToSlot':
+        return `${usesName(e.from, siblings, title)} in einen Zauberplatz umwandeln (je Nutzung ${e.grades} Grade)${e.uses ? ` (${ref(e.uses)})` : ''}`;
+      case 'form':
+        return 'Werte der gewählten Tiergestalt';
       case 'checkBonus':
         return `${e.hint ? 'Hinweis: ' : ''}${rollTargetText(e.on, e.ids)} +${checkAmountText(e.amount)}${e.min ? ` (mindestens +${e.min})` : ''}${e.onlyUnproficient ? ', nur ohne Übung' : ''}`;
       case 'advantage':
-        return `Vorteil: ${rollTargetText(e.on, e.ids)}${e.note ? ` (${e.note})` : ''}`;
+        return `Vorteil: ${rollTargetText(e.on, e.ids)}${e.note ? ` (${e.note})` : ''}${e.able ? ', nicht kampfunfähig' : ''}`;
       case 'rollFloor':
         return e.on === 'proficientSkills'
           ? `Geübte Fertigkeiten: W20 mindestens ${e.min === 'score' ? 'Attributswert' : e.min}`
@@ -210,7 +216,7 @@ export function effectText(e: Effect, title: TitleOf = NO_TITLE, siblings: reado
       case 'saveBonusAbility':
         return `Rettungswürfe${e.saves === 'all' ? '' : ` ${e.saves.length ? join(e.saves.map(abilityShort)) : '–'}`} + ${abilityShort(e.ability)}-Mod${e.min ? ` (mindestens +${e.min})` : ''}`;
       case 'refill':
-        return `${ref(e.target)} zurückholen${e.amount && e.amount !== 1 ? ` (${levelAmountText(e.amount)})` : ''} gegen ${'slotMin' in e.by ? (e.by.pact ? 'einen Paktmagie-Platz' : e.by.slotMin > 1 ? `einen Platz ab ${e.by.slotMin}. Grad` : 'einen Zauberplatz') : `${e.by.cost} × ${usesName(e.by.uses, siblings, title)}`}`;
+        return `${ref(e.target)} zurückholen${e.amount && e.amount !== 1 ? ` (${levelAmountText(e.amount)})` : ''} gegen ${'slotMin' in e.by ? (e.by.pact ? 'einen Paktmagie-Platz' : e.by.slotMin > 1 ? `einen Platz ab ${e.by.slotMin}. Grad` : 'einen Zauberplatz') : `${e.by.cost} × ${usesName(e.by.uses, siblings, title)}`}${e.empty ? ', wenn keine mehr übrig ist' : ''}`;
       case 'slotRecovery':
         return `${e.label ? `${e.label}: ` : ''}${e.pact ? 'Paktplätze' : 'Zauberplätze'} zurückholen, ${e.upTo === 'all' ? 'alle' : e.upTo === 'halfMax' ? 'bis zur Hälfte der Höchstzahl' : `Grade zusammen bis ${levelAmountText(e.upTo)}`}${e.maxLevel ? `, höchstens ${e.maxLevel}. Grad` : ''}${e.rest === 'short' ? ', nach Kurzer Rast' : ''}${e.uses ? ` (${ref(e.uses)})` : ''}${e.cost ? ` (kostet ${e.cost.n} × ${usesName(e.cost.uses, siblings, title)})` : ''}`;
       case 'convert':
@@ -222,7 +228,7 @@ export function effectText(e: Effect, title: TitleOf = NO_TITLE, siblings: reado
       case 'attackStyle': {
         const what = [e.weapons === 'none' ? '' : e.weapons === 'choice' ? `gewählte Waffe${e.choice ? ' (aus der Wahl)' : ''}` : listLabel(STYLE_WEAPONS, e.weapons), e.unarmed ? 'waffenlos' : ''].filter(Boolean).join(' und ') || '–';
         const how = [e.abilities.length ? `auch mit ${join(e.abilities.map(abilityShort))}` : '', e.dice ?? '', e.column ? `Würfel aus Spalte ${columnName(e.column, title)}` : ''].filter(Boolean).join(', ') || '–';
-        return `Angriff mit ${what}: ${how}${e.unarmored ? ' (ohne Rüstung und Schild)' : ''}`;
+        return `Angriff mit ${what}: ${how}${e.unarmored ? ' (ohne Rüstung und Schild)' : ''}${e.conjured ? ' (beschworen, mit Übung)' : ''}`;
       }
       case 'extraDamage': {
         const amount = [e.dice ?? '', e.column ? `Spalte ${columnName(e.column, title)}${e.die ? ` (als W${e.die})` : ''}` : '', e.amount !== undefined ? checkAmountText(e.amount) : ''].filter(Boolean).join(' + ') || '–';
@@ -235,11 +241,11 @@ export function effectText(e: Effect, title: TitleOf = NO_TITLE, siblings: reado
       case 'spellBonus': {
         const which = [e.cantrips ? 'nur Zaubertricks' : '', e.classOnly ? 'nur dieser Klasse' : '', e.school ?? '', e.damage?.length ? e.damage.map((d) => listLabel(DAMAGE_TYPES, d)).join(', ') : '', e.choice ? 'nur gewählte' : ''].filter(Boolean).join(', ');
         const amount = [e.amount !== undefined ? `+${checkAmountText(e.amount)}` : '', e.perGrade ? '+ Grad' : '', e.max ? 'Würfel zählen ihr Höchstes' : ''].filter(Boolean).join(' ') || '–';
-        return `${listLabel(SPELL_BONUS_TARGETS, e.to)} ${amount}${which ? ` (${which})` : ''}${e.note ? ` – ${e.note}` : ''}`;
+        return `${listLabel(SPELL_BONUS_TARGETS, e.to)} ${amount}${which ? ` (${which})` : ''}${e.uses ? `, auch bei Heilung aus ${ref(e.uses)}` : ''}${e.note ? ` – ${e.note}` : ''}`;
       }
       case 'spellCast':
-        if (!e.spell && !e.choice) return 'Zauber ohne Zauberplatz: noch kein Zauber gewählt';
-        return `${e.spell ? page(e.spell, title) : 'Gewählte Zauber'} ohne Zauberplatz${e.uses ? `${e.cost !== undefined && e.cost !== 1 ? `, kostet ${e.cost}` : ''} (${ref(e.uses)})` : ', beliebig oft'}${e.grade ? `, ${e.grade}. Grad` : ''}${e.note ? ` – ${e.note}` : ''}`;
+        if (!e.spell && !e.choice && !e.all) return 'Zauber ohne Zauberplatz: noch kein Zauber gewählt';
+        return `${e.spell ? page(e.spell, title) : e.all ? 'Alle stets vorbereiteten Zauber dieser Quelle' : 'Gewählte Zauber'} ohne Zauberplatz${e.uses ? `${e.cost !== undefined && e.cost !== 1 ? `, kostet ${e.cost}` : ''} (${ref(e.uses)})` : ', beliebig oft'}${e.grade ? `, ${e.grade}. Grad` : ''}${e.note ? ` – ${e.note}` : ''}`;
       case 'speedUnarmored':
         return `Gehen +${meters(e.meters)} ${e.armor === 'none' ? 'ohne Rüstung und Schild' : 'ohne schwere Rüstung'}`;
       case 'senseAdd':
@@ -248,11 +254,48 @@ export function effectText(e: Effect, title: TitleOf = NO_TITLE, siblings: reado
         return `Einstimmung auf bis zu ${e.max} Gegenstände`;
       case 'weaponTraits':
         return `Waffe: ${[e.properties ?? '', e.damage ? `Schaden ${listLabel(DAMAGE_TYPES, e.damage)}` : ''].filter(Boolean).join(', ') || '–'}`;
+      case 'while':
+        return `Solange ${e.label?.trim() || (e.during ? `${title(e.during)} läuft` : 'es läuft')}${e.until ? ` (${listLabel(RUN_UNTILS, e.until)})` : e.minutes ? ` (${minutesText(e.minutes)})` : ''}${e.pick ? `, ${listLabel(RUN_PICKS, e.pick.what)} zur Wahl` : ''}: ${e.effects.length ? e.effects.map((x) => effectText(x, title, siblings)).join('; ') : '–'}`;
+      case 'oneWeapon':
+        return `Gewählte Waffe: ${[e.attack !== undefined ? `Angriff +${checkAmountText(e.attack)}` : '', e.damage !== undefined ? `Schaden +${checkAmountText(e.damage)}` : ''].filter(Boolean).join(', ') || '–'}${e.min ? ` (mindestens +${e.min})` : ''}`;
+      case 'acMin':
+        return `RK mindestens ${e.value}`;
+      case 'speedFactor':
+        return e.factor === 2 ? 'Bewegung verdoppelt' : 'Bewegung halbiert';
+      case 'hpMax':
+        return `TP-Höchstwert ${signedText(e.amount)}${e.perGrade ? ' je Grad ab dem des Zaubers' : ''}`;
+      case 'attackMode':
+        return `${e.way === 'advantage' ? 'Vorteil' : 'Nachteil'}: ${listLabel(ATTACK_MODE_GROUPS, e.with)}${e.classOnly ? ' (nur dieser Klasse)' : ''}`;
+      case 'rollDie':
+        return `${e.on.map((x) => listLabel(ROLL_DIE_TARGETS, x)).join(', ') || '–'} ${e.minus ? '−' : '+'}${e.dice}${e.ids?.length ? ` (${join(e.ids.map(skillLabel))})` : ''}`;
+      case 'condition':
+        return `Zustand: ${e.conditions.length ? join(e.conditions.map((c) => listLabel(CONDITION_TYPES, c))) : '–'}`;
+      case 'd20Reroll':
+        return 'Natürliche 1 auf dem W20 neu würfeln';
+      case 'offhandMod':
+        return 'Zweiter Angriff mit leichter Waffe: Schaden mit Attributsmodifikator';
+      case 'usesRefill':
+        return `${usesName(e.uses, siblings, title)} einsetzen füllt ${usesName(e.target, siblings, title)} ganz auf${e.initiative ? ' (nach dem Initiativewurf angeboten)' : ''}`;
+      case 'spellDie':
+        return `${page(e.spell, title)}: Zusatzschaden ${e.dice}`;
+      case 'zeroHp':
+        return `Bei 0 TP: ${e.save ? `${abilityShort(e.save.ability)}-Rettung SG ${e.save.dc}${e.save.step ? ` (+${e.save.step} je Einsatz)` : ''}, dann ` : ''}${typeof e.hp === 'number' ? e.hp : `${e.hp.classLevel} × Klassenstufe`} TP`;
+      case 'spellDuration':
+        return `Dauer: ${e.steps.length ? e.steps.map((x) => `ab ${x.grade}. Grad ${minutesText(x.minutes)}`).join(', ') : '–'}`;
+      case 'concentrationKeep':
+        return `Schaden bricht die Konzentration auf ${page(e.spell, title)} nicht`;
       case 'note':
         return `Hinweis: ${e.text.trim() || '–'}`;
     }
   })();
   return body + from;
+}
+
+/** Dauer in Minuten als Text („10 Minuten“, „8 Stunden“, „1 Tag“). */
+export function minutesText(n: number): string {
+  if (n % 1440 === 0) return n === 1440 ? '1 Tag' : `${n / 1440} Tage`;
+  if (n % 60 === 0) return n === 60 ? '1 Stunde' : `${n / 60} Stunden`;
+  return n === 1 ? '1 Minute' : `${n} Minuten`;
 }
 
 /** Menge nach Stufe („3“, „halbe Klassenstufe“). */
@@ -287,6 +330,7 @@ export function gainText(e: Extract<Effect, { t: 'tempHp' | 'healFrom' }>, sibli
   const more = [
     e.min ? `mindestens ${e.min}` : '',
     e.half ? 'bis zur halben Höchst-TP' : '',
+    e.t === 'healFrom' && e.others ? 'nur andere' : '',
     e.activation ? listLabel(ACTIVATIONS, e.activation) : '',
     e.uses ? `${usesRefText(e.uses, siblings, title)}${e.cost && e.cost > 1 ? ` × ${e.cost}` : ''}` : '',
   ].filter((x) => x !== '');
@@ -546,6 +590,12 @@ export function emptyEffect(t: EffectType): Effect {
       return { t, dice: '1W8', bonus: [{ classLevel: 1 }], activation: 'action' };
     case 'healFrom':
       return { t, bonus: [{ classLevel: 2 }], activation: 'action' };
+    case 'damageFrom':
+      return { t, dice: '1W8', damage: ['radiant'] };
+    case 'usesToSlot':
+      return { t, from: 'uses', grades: 2 };
+    case 'form':
+      return { t };
     case 'checkBonus':
       return { t, on: 'skill', ids: ['arcana', 'religion'], amount: { ability: 'wis' }, min: 1 };
     case 'advantage':
@@ -584,6 +634,35 @@ export function emptyEffect(t: EffectType): Effect {
       return { t, max: 4 };
     case 'weaponTraits':
       return { t, properties: 'Finesse' };
+    case 'while':
+      return { t, id: 'run', minutes: 1, effects: [] };
+    case 'oneWeapon':
+      return { t, attack: 1 };
+    case 'acMin':
+      return { t, value: 17 };
+    case 'speedFactor':
+      return { t, factor: 2 };
+    case 'hpMax':
+      return { t, amount: 5 };
+    case 'attackMode':
+      return { t, way: 'advantage', with: 'all' };
+    case 'rollDie':
+      return { t, on: ['attack', 'save'], dice: '1W4' };
+    case 'condition':
+      return { t, conditions: [] };
+    case 'spellDuration':
+      return { t, steps: [{ grade: 2, minutes: 60 }] };
+    case 'concentrationKeep':
+      return { t, spell: '' };
+    case 'd20Reroll':
+    case 'offhandMod':
+      return { t };
+    case 'usesRefill':
+      return { t, uses: 'uses', target: 'uses' };
+    case 'spellDie':
+      return { t, spell: '', dice: '1W10' };
+    case 'zeroHp':
+      return { t, uses: 'uses', hp: 1 };
     case 'note':
       return { t, text: '' };
   }

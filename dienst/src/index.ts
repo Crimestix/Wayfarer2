@@ -9,7 +9,9 @@
  *     für „Persönlichen Link kopieren“). Mit demselben `versuch` noch einmal: derselbe Spieler (Antwort ging verloren). Gebremst je Internetanschluss, höchstens PLAYER_LIMIT.
  *   - `ws` – Live-Verbindung. Spielleiter: `rolle=sl&k=<Schlüssel>`; Spieler persönlich: `rolle=spieler&p=<Spieler>&
  *     s=<Schlüssel>&geraet=…`; nur „Zeigen“ wie bisher: `rolle=spieler&k=<Code>&geraet=…&name=…`.
- *     Nachrichten der Geräte: `sync`, `push` (Figuren), beim Spielleiter dazu `stored` und `fieldSet`.
+ *     Nachrichten der Geräte: `sync`, `push` (Figuren und die Gruppe), beim Spielleiter dazu `stored` und `fieldSet`.
+ *     Die Gruppe (GROUP_DOC, docs/gruppe.md) liegt in derselben Tabelle wie die Figuren, zählt aber nirgends als eine;
+ *     verteilt wird sie nur an Verbindungen, deren `sync` nach ihr fragte.
  *   - `zeigen` (POST, Spielleiter) – Titel und Bild auf alle Geräte; `ausblenden`, `verlauf-leeren` ebenso.
  *   - `geraet-trennen`, `neuer-code` (tauscht nur den Code), `aufloesen` (nur, wenn Weltwerk jede Figur gesichert hat).
  *   - `spieler-link` (POST {player}) – neuer persönlicher Link, der alte gilt nicht mehr (hebt eine Sperre auf).
@@ -38,6 +40,7 @@ import {
   CLOSE_REMOVED,
   DEVICE_LIMIT,
   FIELDSET_LIMIT,
+  GROUP_DOC,
   IMAGE_COUNT_LIMIT,
   IMAGE_LIMIT,
   isImageHash,
@@ -65,8 +68,12 @@ import {
   cleanPlayerName,
   countWrite,
   deviceList,
+  dissolveBlock,
+  groupReply,
+  hearsGroup,
   helloMessage,
   IDLE_MS,
+  isGroup,
   mayAddPlayer,
   mayDissolve,
   mayRemovePlayer,
@@ -177,6 +184,8 @@ interface Attachment {
   name: string;
   /** Persönlich angemeldeter Spieler; fehlt bzw. null = nur über den Einladungscode („Zeigen“). */
   player?: string | null;
+  /** `sync` fragte nach der Gruppe: nur solche Verbindungen bekommen sie. */
+  group?: boolean;
 }
 
 /** So lange bleibt ein hochgeladenes, (noch) nicht gezeigtes Bild liegen – Zeit zwischen Hochladen und Zeigen. */
@@ -385,6 +394,7 @@ export class Tisch extends DurableObject<Env> {
 
   // ---------------------------------------------------------------- Figuren
 
+  /** Alles, was gesichert sein muss, bevor der Tisch weg darf: die Figuren und die Gruppe. */
   private charRevs(): { id: string; rev: number }[] {
     return this.sql.exec<{ id: string; rev: number }>('SELECT id, rev FROM figur').toArray();
   }
@@ -402,7 +412,7 @@ export class Tisch extends DurableObject<Env> {
   private loadChars(who: Who): CharDoc[] {
     const rows =
       who.role === 'sl'
-        ? this.sql.exec<CharRow>('SELECT id, spieler, daten, rev FROM figur').toArray()
+        ? this.sql.exec<CharRow>('SELECT id, spieler, daten, rev FROM figur WHERE id <> ?', GROUP_DOC).toArray()
         : this.sql.exec<CharRow>('SELECT id, spieler, daten, rev FROM figur WHERE spieler = ?', who.id).toArray();
     return rows.map((r) => this.toDoc(r));
   }
@@ -410,7 +420,7 @@ export class Tisch extends DurableObject<Env> {
   private charMetaRows(who: Who): { id: string; owner: string; rev: number }[] {
     const rows =
       who.role === 'sl'
-        ? this.sql.exec<{ id: string; spieler: string; rev: number }>('SELECT id, spieler, rev FROM figur').toArray()
+        ? this.sql.exec<{ id: string; spieler: string; rev: number }>('SELECT id, spieler, rev FROM figur WHERE id <> ?', GROUP_DOC).toArray()
         : this.sql.exec<{ id: string; spieler: string; rev: number }>('SELECT id, spieler, rev FROM figur WHERE spieler = ?', who.id).toArray();
     return rows.map((r) => ({ id: r.id, owner: r.spieler, rev: r.rev }));
   }
@@ -430,6 +440,18 @@ export class Tisch extends DurableObject<Env> {
   private spreadChar(msg: CharMessage): void {
     this.broadcast(msg, 'sl');
     this.broadcast(msg, playerTag(msg.owner));
+  }
+
+  /** Neuer Stand der Gruppe an alle, die sie kennen (auch an das sendende Gerät). */
+  private spreadGroup(msg: ServerMessage, tag?: string): void {
+    for (const ws of this.ctx.getWebSockets(tag)) {
+      const a = ws.deserializeAttachment() as Attachment | null;
+      if (a && hearsGroup(a)) this.send(ws, msg);
+    }
+  }
+
+  private groupRev(): number {
+    return this.sql.exec<{ rev: number }>('SELECT rev FROM figur WHERE id = ?', GROUP_DOC).toArray()[0]?.rev ?? 0;
   }
 
   private whoOf(a: Attachment): Who | null {
@@ -453,13 +475,33 @@ export class Tisch extends DurableObject<Env> {
       .map((p): PlayerRow => ({ id: p.id, name: p.name, createdAt: p.erstellt, lastSeen: p.gesehen, blocked: p.gesperrt !== 0, pendingKey: p.offen }));
     // Nur den Namen aus der gespeicherten Figur lesen, nicht den ganzen Bogen.
     const chars = this.sql
-      .exec<{ id: string; spieler: string; name: string | null }>("SELECT id, spieler, json_extract(daten, '$.name.v') AS name FROM figur")
+      .exec<{ id: string; spieler: string; name: string | null }>("SELECT id, spieler, json_extract(daten, '$.name.v') AS name FROM figur WHERE id <> ?", GROUP_DOC)
       .toArray()
       .map((c) => ({ id: c.id, owner: c.spieler, name: typeof c.name === 'string' ? c.name : '' }));
     return { t: 'players', players: deviceList(devices, online), accounts: playerAccounts(people, devices, chars, online) };
   }
 
+  /** Nicht gesperrte Spieler am Tisch (Vorgabe für „Gleich aufteilen“). */
+  private seats(): number {
+    return this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM spieler WHERE gesperrt = 0').one().n;
+  }
+
+  /** Zuletzt an die Spieler gemeldete Zahl; nach dem Einschlafen unbekannt – dann geht sie einmal öfter hinaus. */
+  private toldSeats: number | null = null;
+
+  /** Kam jemand dazu oder ging, erfahren es alle verbundenen Spieler – sonst teilte jeder durch eine andere Zahl. */
+  private tellSeats(): void {
+    const players = this.seats();
+    if (players === this.toldSeats) return;
+    this.toldSeats = players;
+    for (const ws of this.ctx.getWebSockets('spieler')) {
+      const a = ws.deserializeAttachment() as Attachment | null;
+      if (a?.player) this.send(ws, { t: 'seats', players });
+    }
+  }
+
   private tellGm(except?: WebSocket): void {
+    this.tellSeats();
     if (this.ctx.getWebSockets('sl').length === 0) return;
     this.broadcast(this.players(except), 'sl');
   }
@@ -570,7 +612,7 @@ export class Tisch extends DurableObject<Env> {
     }
     if (path === 'figur-zuordnen') {
       const id = str('player');
-      const doc = this.loadChar(str('char'));
+      const doc = isGroup(str('char')) ? null : this.loadChar(str('char'));
       if (!doc) return json({ fehler: 'Diese Figur gibt es nicht.' }, 404);
       if (!this.hasPlayer(id)) return json({ fehler: 'Diesen Spieler gibt es nicht.' }, 404);
       if (doc.owner === id) return json({ ok: true, rev: doc.rev });
@@ -602,7 +644,7 @@ export class Tisch extends DurableObject<Env> {
       const slAcked = await this.slAcked();
       if (!mayDissolve(slAcked, chars)) {
         const missing = chars.filter((c) => (slAcked[c.id] ?? -1) < c.rev).map((c) => c.id);
-        return json({ fehler: 'Weltwerk hat noch nicht alle Figuren gesichert. Erst abholen, dann löschen.', offen: missing }, 409);
+        return json({ fehler: dissolveBlock(missing), offen: missing }, 409);
       }
       await this.wipe();
       return json({ ok: true });
@@ -810,6 +852,7 @@ export class Tisch extends DurableObject<Env> {
       who: who ?? { role: 'player', id: '' },
       fieldSet: await this.fieldSet(),
       rules: await this.rules(),
+      ...(who ? { group: { rev: this.groupRev(), players: this.seats() } } : {}),
     });
     this.send(server, hello);
     if (role === 'sl') this.send(server, this.players());
@@ -830,6 +873,11 @@ export class Tisch extends DurableObject<Env> {
     if (msg.t === 'sync') {
       if (!who) return;
       for (const m of syncReply(msg.known, this.loadChars(who), who)) this.send(ws, m);
+      if (msg.group === undefined) return;
+      // Erst merken, dann antworten: Ab jetzt kommt auch jede Änderung hier an.
+      ws.serializeAttachment({ ...a, group: true } satisfies Attachment);
+      const group = groupReply(msg.group, this.loadChar(GROUP_DOC));
+      if (group) this.send(ws, group);
       return;
     }
     if (msg.t === 'push') {
@@ -877,8 +925,9 @@ export class Tisch extends DurableObject<Env> {
       this.send(ws, { t: 'refused', char: msg.char, paths: Object.keys(msg.e).sort(), reason: 'owner' });
       return;
     }
+    const group = isGroup(msg.char);
     const stored = this.loadChar(msg.char);
-    if (!stored && who.role === 'sl' && msg.create && !(msg.owner && this.hasPlayer(msg.owner))) {
+    if (!group && !stored && who.role === 'sl' && msg.create && !(msg.owner && this.hasPlayer(msg.owner))) {
       this.send(ws, { t: 'refused', char: msg.char, paths: Object.keys(msg.e).sort(), reason: 'owner' });
       return;
     }
@@ -891,6 +940,11 @@ export class Tisch extends DurableObject<Env> {
     }
     if (result.ack) this.send(ws, result.ack);
     if (result.refused) this.send(ws, result.refused);
+    if (group) {
+      if (result.lost) this.spreadGroup(result.lost, 'sl');
+      if (result.broadcast) this.spreadGroup(result.broadcast);
+      return;
+    }
     if (result.lost) this.broadcast(result.lost, 'sl');
     if (result.broadcast) {
       this.spreadChar(result.broadcast);

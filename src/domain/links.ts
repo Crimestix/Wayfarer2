@@ -11,6 +11,8 @@ interface BlockRefs {
   label?: unknown;
   levels?: { rows?: { cells?: Record<string, unknown> }[] };
   stats?: { fields?: { id?: unknown; name?: unknown }[]; values?: Record<string, unknown> };
+  /** Die Gruppe (domain/groupPage): Pfad → Eintrag. */
+  group?: { e?: Record<string, { v?: unknown } | undefined> };
 }
 const blockData = (n: DocNode): BlockRefs | null => {
   const d: unknown = n.attrs?.data;
@@ -90,9 +92,44 @@ function statsLines(b: BlockRefs): string[] {
   });
 }
 
+const GROUP_TEXTS = /^(?:inv\/[^/]+\/(?:name|note|who)|note\/[^/]+\/(?:title|text)|quest\/[^/]+\/(?:title|text|giver|place|reward)|qstep\/[^/]+\/[^/]+\/text)$/;
+
+/** Menge je Gegenstand der Gruppe: Summe seiner Buchungen. */
+function groupStock(e: NonNullable<NonNullable<BlockRefs['group']>['e']>): Map<string, number> {
+  const stock = new Map<string, number>();
+  for (const [path, entry] of Object.entries(e)) {
+    const item = /^mv\/([^/]+)\//.exec(path)?.[1];
+    const n = (entry?.v as { n?: unknown } | null | undefined)?.n;
+    if (item && typeof n === 'number') stock.set(item, (stock.get(item) ?? 0) + n);
+  }
+  return stock;
+}
+
+/** Regelseiten, auf die Gegenstände der Gruppe verweisen, die noch da sind (für die Suche unter deren Titel). */
+export function groupItemRefs(doc: DocNode): string[] {
+  const e = doc.type === 'wwBlock' ? blockData(doc)?.group?.e : undefined;
+  const inside = (doc.content ?? []).flatMap(groupItemRefs);
+  if (!e || typeof e !== 'object') return inside;
+  const stock = groupStock(e);
+  return [...inside, ...Object.entries(e).flatMap(([path, entry]) => (typeof entry?.v === 'string' && stock.get(/^inv\/([^/]+)\/ref$/.exec(path)?.[1] ?? '') ? [entry.v] : []))];
+}
+
+/** Geschriebenes der Gruppe als Zeilen: Gegenstände, die noch da sind (Summe ihrer Buchungen), Notizen, Quests, Schritte. */
+function groupLines(b: BlockRefs): string[] {
+  const e = b.group?.e;
+  if (!e || typeof e !== 'object') return [];
+  const stock = groupStock(e);
+  return Object.entries(e).flatMap(([path, entry]) => {
+    const v = entry?.v;
+    if (typeof v !== 'string' || v.trim() === '' || !GROUP_TEXTS.test(path)) return [];
+    const [head, id = ''] = path.split('/');
+    return head === 'inv' && !stock.get(id) ? [] : [`${v.trim()}\n`];
+  });
+}
+
 /**
  * Reiner Text eines Dokuments; Absätze durch Zeilenumbrüche getrennt. Geheimnisse optional ausgelassen. `stats`: auch
- * die Werte der Werte-Blöcke (für die Suche).
+ * die Werte der Werte-Blöcke und das Geschriebene der Gruppe (für die Suche).
  */
 export function plainText(doc: DocNode, opts: { skipSecrets?: boolean; stats?: boolean } = {}): string {
   const parts: string[] = [];
@@ -106,7 +143,7 @@ export function plainText(doc: DocNode, opts: { skipSecrets?: boolean; stats?: b
       if (b?.inn?.original) walk(b.inn.original);
       for (const r of b?.rows ?? []) parts.push(`${String(r.name ?? '')} ${String(r.value ?? '')}\n`);
       if (typeof b?.label === 'string' && b.label !== '') parts.push(`${b.label}\n`);
-      if (opts.stats && b) parts.push(...statsLines(b));
+      if (opts.stats && b) parts.push(...statsLines(b), ...groupLines(b));
     } else if (n.type === 'hardBreak') parts.push('\n');
     n.content?.forEach(walk);
     if (BLOCK_TYPES.has(n.type)) parts.push('\n');

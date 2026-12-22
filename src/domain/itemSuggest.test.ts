@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { P } from './charDoc';
-import { itemSuggestions, ownItemMatches, submitItemChanges } from './itemSuggest';
+import { countedName, itemSuggestions, ownItemMatches, submitItemChanges } from './itemSuggest';
 import { rulesLookup, type RulesPage } from './rulesPackage';
 import { reviveRuleBlock } from './ruleBlocks';
 import { nameScore, searchWords } from './wordSearch';
@@ -35,6 +35,7 @@ const rules = rulesLookup([
   page('ms', 'Schild +1, +2 oder +3', { kind: 'magic' }, [], plus({ page: 'schild' })),
   page('ring', 'Ring des Schutzes', { kind: 'magic' }),
   page('trank', 'Heiltrank', { kind: 'gear', cost: '50 GM' }, ['Potion of Healing']),
+  page('traenke', 'Heiltränke', { kind: 'magic' }, [], { variant: 'item', needs: 'worn', base: null, effects: [], choices: [{ id: 'kind', label: 'Art', count: 1, from: { from: 'list', options: ['Heiltrank', 'Starker Heiltrank', 'Trank der Großen Heilung'].map((label, i) => ({ id: `v${i + 1}`, label, effects: [] })) } }] }),
   page('gurt', 'Gürtel der Kraft', { kind: 'magic' }, [], { variant: 'item', needs: 'worn', base: null, effects: [], choices: [{ id: 'art', label: 'Art', count: 1, from: { from: 'list', options: [{ id: 'v1', label: 'Hügel (21)', effects: [] }] } }] }),
 ]);
 const titles = (q: string) => itemSuggestions(rules, q).map((s) => s.title);
@@ -50,8 +51,15 @@ describe('Wortsuche', () => {
 describe('Vorschläge fürs Inventar', () => {
   it('zusammengesetzte Wörter in beiden Richtungen', () => {
     expect(titles('Schutzring')).toEqual(['Ring des Schutzes']);
-    expect(titles('Trank der Heilung')).toEqual(['Heiltrank']);
+    expect(titles('Trank der Heilung')).toEqual(['Heiltrank', 'Trank der Großen Heilung']);
     expect(titles('potion healing')).toEqual(['Heiltrank']);
+  });
+
+  it('Sammelseite „Heiltränke“: zur Wahl stehen die Tränke, nicht die Seite', () => {
+    expect(titles('Heiltrank')).toEqual(['Heiltrank', 'Starker Heiltrank', 'Trank der Großen Heilung']);
+    expect(titles('Heiltränke')).toEqual(['Heiltrank', 'Starker Heiltrank', 'Trank der Großen Heilung']);
+    const big = itemSuggestions(rules, 'große Heilung')[0]!;
+    expect(big.add('x')).toEqual({ [P.item('x', 'name')]: 'Trank der Großen Heilung', [P.item('x', 'qty')]: 1, [P.item('x', 'ref')]: 'traenke', [P.itemPick('x', 'kind')]: ['v3'] });
   });
 
   it('Grundwaffe +1 wird erkannt: magische Seite, Grundwaffe und Bonus eingesetzt', () => {
@@ -79,5 +87,12 @@ describe('Vorschläge fürs Inventar', () => {
   it('eigene Sachen: auch der angezeigte Name (Titel der Seite) zählt', () => {
     const row = { name: 'Heiltrank', kindLabel: 'Trank', item: { name: 'Rotes Fläschchen', note: '' } } as Parameters<typeof ownItemMatches>[0];
     expect(['heiltrank', 'rotes', 'Fackel'].map((q) => ownItemMatches(row, q))).toEqual([true, true, false]);
+  });
+
+  it('führende Zahl ist die Menge, ein Maß nicht', () => {
+    expect(['20 Fackeln', '3x Heiltrank', '2 × Seil', '12 x Pfeil', '50 Fuß Seil', '5 kg Mehl', '10-Fuß-Stange', 'Ring 2', '0 Seile', '20', 'Xylophon'].map(countedName).map((c) => [c.qty, c.name])).toEqual([
+      [20, 'Fackeln'], [3, 'Heiltrank'], [2, 'Seil'], [12, 'Pfeil'], [1, '50 Fuß Seil'], [1, '5 kg Mehl'], [1, '10-Fuß-Stange'], [1, 'Ring 2'], [1, '0 Seile'], [1, '20'], [1, 'Xylophon'],
+    ]);
+    expect(countedName('5 Xylophone')).toEqual({ qty: 5, name: 'Xylophone' });
   });
 });

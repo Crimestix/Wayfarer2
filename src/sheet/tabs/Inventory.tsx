@@ -5,9 +5,11 @@
  * Feldern. Gerechnet wird in domain/sheetPlay (play.inventory); hier wird nur gezeigt und gemeldet.
  */
 import './Inventory.css';
-import { useMemo, useState } from 'react';
-import { countable, itemSuggestions, ownItemMatches, submitItemChanges } from '../../domain/itemSuggest';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { countable, countedName, itemSuggestions, ownItemMatches, submitItemChanges } from '../../domain/itemSuggest';
 import { addItemChanges, itemChanges, type CharChanges } from '../../domain/sheet';
+import { P } from '../../domain/charDoc';
+import { isPack } from '../../domain/packs';
 import { formatKg, itemPlayChanges, type InventoryRow } from '../../domain/sheetPlay';
 import { Coins, ItemHits, ItemSearch, Qty } from '../Inventory';
 import type { PartProps, SheetCtx } from '../parts/types';
@@ -44,15 +46,26 @@ export function InventoryTab({ s }: PartProps) {
   const inv = play.inventory;
   const [filter, setFilter] = useState<InvFilter>('all');
   const [query, setQuery] = useState('');
-  const q = query.trim();
+  // „20 Fackeln“: gesucht wird „Fackeln“, dazugelegt werden 20 (wie im Inventar der Gruppe).
+  const { qty, name: q } = countedName(query);
   const byId = new Map(inv.rows.map((r) => [r.item.id, r]));
   const shown = inv.rows.filter((r) => (q ? ownItemMatches(r, q) : inFilter(r, filter)));
   const hits = useMemo(() => (readOnly ? [] : itemSuggestions(s.rules, q)), [readOnly, s.rules, q]);
-  const add = (c: CharChanges) => {
+  const add = (make: (id: string) => CharChanges, name: string) => {
+    const id = s.newId();
+    const c = make(id);
     if (!Object.keys(c).length) return;
-    s.commit(c);
+    s.addItem(qty > 1 ? { ...c, [P.item(id, 'qty')]: qty } : c, { id, name, qty });
     setQuery('');
+    // Tastatur zu, damit die neue Zeile zu sehen ist.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   };
+  // Neues ist immer zu sehen: Blendet der Filter es aus, gilt wieder „Alle“.
+  const fresh = s.fresh === null ? undefined : byId.get(s.fresh);
+  const hidden = fresh !== undefined && !inFilter(fresh, filter);
+  useEffect(() => {
+    if (hidden) setFilter('all');
+  }, [hidden]);
   // Gruppen: am Körper, dann je Behälter mit Inhalt seine eigene Liste. Bei Suche und bei Einstimmung/Sonstiges flach.
   const flat = q !== '' || filter === 'attunement' || filter === 'other';
   const groups: { key: string; title: string; sub: string; rows: InventoryRow[] }[] = [];
@@ -71,7 +84,7 @@ export function InventoryTab({ s }: PartProps) {
 
   return (
     <div className="cs-inv">
-      <ItemSearch query={query} onQuery={setQuery} readOnly={readOnly} onEnter={() => !readOnly && q && shown.length === 0 && add(submitItemChanges(hits, q, s.newId()))} />
+      <ItemSearch query={query} onQuery={setQuery} readOnly={readOnly} onEnter={() => !readOnly && q && (shown.length === 0 || qty > 1) && add((id) => submitItemChanges(hits, q, id), hits.find((h) => h.exact)?.title ?? q)} />
       {!q && (
         <>
           <div className="cs-inv-load">
@@ -132,7 +145,7 @@ export function InventoryTab({ s }: PartProps) {
         ))
       )}
 
-      {q && !readOnly && <ItemHits hits={hits} query={q} onAdd={(h) => add(h.add(s.newId()))} onOwn={() => add(addItemChanges(s.newId(), q))} />}
+      {q && !readOnly && <ItemHits hits={qty > 1 ? hits.map((h) => ({ ...h, title: `${qty} × ${h.title}` })) : hits} query={qty > 1 ? `${qty} × ${q}` : q} onAdd={(h) => add(h.add, hits.find((x) => x.key === h.key)?.title ?? h.title)} onOwn={() => add((id) => addItemChanges(id, q), q)} />}
 
       {inv.hints.length > 0 && (
         <ul className="cs-inv-hints" aria-label="Hinweise zum Inventar">
@@ -175,6 +188,12 @@ function InvTable({ s, rows, containerName, showWhere }: { s: SheetCtx; rows: In
 
 function InvRow({ s, r, where }: { s: SheetCtx; r: InventoryRow; where: string }) {
   const { item } = r;
+  const line = useRef<HTMLDivElement>(null);
+  const fresh = s.fresh === item.id;
+  useEffect(() => {
+    // Unten macht der Bogen Platz für die Meldung (`cs-toast-room`) – sonst läge sie am Ende der Liste darüber.
+    if (fresh) line.current?.scrollIntoView({ block: 'center' });
+  }, [fresh]);
   const props = r.page ? s.rules?.page(r.page)?.item?.weapon?.properties ?? '' : '';
   // Was der Gegenstand bewirkt („RK +1 · Rettungswürfe +1“) und warum er gerade nicht wirkt – gerechnet in domain/sheetPlay.
   const fx = r.effect;
@@ -183,7 +202,7 @@ function InvRow({ s, r, where }: { s: SheetCtx; r: InventoryRow; where: string }
   const attunable = r.needsAttunement || item.attuned;
   const sub = [r.kindLabel || (r.page ? '' : 'Eigener Gegenstand'), r.armorText, where ? `in ${where}` : ''].filter(Boolean).join(' · ');
   return (
-    <div className={`cs-inv-tr${item.equipped ? ' cs-inv-equipped' : ''}`} role="row">
+    <div ref={line} className={`cs-inv-tr${item.equipped ? ' cs-inv-equipped' : ''}${fresh ? ' cs-inv-fresh' : ''}`} role="row">
       <span role="cell" className="cs-inv-c-act">
         <button
           type="button"
@@ -211,6 +230,11 @@ function InvRow({ s, r, where }: { s: SheetCtx; r: InventoryRow; where: string }
               onClick={() => s.commit(itemPlayChanges(item.id, { attuned: !item.attuned }))}
             >
               {item.attuned ? 'eingestimmt' : 'Einstimmung'}
+            </button>
+          )}
+          {!s.readOnly && isPack(item) && (
+            <button type="button" className="cs-inv-att" aria-label={`${r.name} auspacken`} onClick={() => s.unpack(item.id)}>
+              auspacken
             </button>
           )}
         </span>

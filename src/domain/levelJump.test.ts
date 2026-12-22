@@ -14,6 +14,7 @@ import {
   addLevelsChanges,
   allocRows,
   buildLevelRange,
+  hpExtraLines,
   hpRollAllChanges,
   hpRows,
   jumpAlloc,
@@ -316,6 +317,12 @@ describe('Trefferpunkte (hpRows, hpRollAllChanges, missingHpLevels)', () => {
     // Stufe 1 und Unbekanntes werden übergangen.
     expect(hpRollAllChanges(rules, e, [1, 9], () => 0.5)).toEqual({});
     expect(missingHpLevels(apply(e, ch))).toEqual([]);
+  });
+
+  it('TP je Stufe nennt, woher sie kommen', () => {
+    const d = { classes: [{ page: 'k', title: 'Klingenwächter' }], hp: { sources: [{ title: 'Eisern', amount: 2, cls: null }, { title: 'Schuppen', amount: 1, cls: 'k' }] } } as unknown as Parameters<typeof hpExtraLines>[0];
+    expect(hpExtraLines(d)).toEqual(['Dazu +2 TP je Stufe durch Eisern.', 'Dazu +1 TP je Stufe als Klingenwächter durch Schuppen.']);
+    expect(hpExtraLines(deriveCharacter(rules, hero(K, 7)))).toEqual([]);
   });
 
   it('Kon-Mod je Zeile der jetzige (Attributswerterhöhung auf 4 gilt rückwirkend): Stufe 1 + Σ Zeilen = TP-Maximum', () => {

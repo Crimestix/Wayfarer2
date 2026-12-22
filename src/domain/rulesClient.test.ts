@@ -88,6 +88,9 @@ describe('Kurzinfo für Spieler (playerRuleLine)', () => {
   it('Klasse, Spezies, Hintergrund ausgeschrieben; Unterklasse und Talent ohne', () => {
     expect(playerRuleLine(lookup.page(RUNENSCHREIBER)!)).toBe('Trefferwürfel W6 · Intelligenz · zaubert');
     expect(playerRuleLine({ rules: [{ id: 'k', rule: { variant: 'class', hitDie: 10, primary: ['str', 'dex'], spellcasting: null, subclassLevel: 3, effects: [], choices: [], equipment: [] } }] })).toBe('Trefferwürfel W10 · Stärke oder Geschicklichkeit');
+    // Verbunden wie in der Klassenkombination: beides nötig → „und“.
+    const both = (requiresAny: boolean) => playerRuleLine({ rules: [{ id: 'k', rule: { variant: 'class', hitDie: 10, primary: ['str', 'cha'], spellcasting: null, subclassLevel: 3, effects: [], choices: [], equipment: [], multiclass: { requires: ['str', 'cha'], requiresAny, minimum: 13, effects: [], choices: [] } } }] });
+    expect([both(false), both(true)]).toEqual(['Trefferwürfel W10 · Stärke und Charisma', 'Trefferwürfel W10 · Stärke oder Charisma']);
     expect(playerRuleLine(lookup.page(NEBELVOLK)!)).toBe('Klein oder Mittelgroß · 9 m · Dunkelsicht');
     expect(playerRuleLine(lookup.page(CHRONIST)!)).toBe('Intelligenz, Weisheit, Charisma · Geschichte, Religion');
     expect(playerRuleLine(lookup.page(LEUCHTTURM)!)).toBe('Konstitution, Weisheit, Intelligenz · Wahrnehmung, Überlebenskunst');

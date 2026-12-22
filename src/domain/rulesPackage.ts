@@ -958,6 +958,7 @@ export function spellMechanics(docs: readonly DocNode[], id = ''): Pick<SpellInf
   }
   const fix = id === '' ? null : fixedSpell(id, paras.join(' '));
   if (fix) {
+    if (fix.attack) out.attack = fix.attack;
     if (fix.save === null) delete out.save;
     else if (fix.save) out.save = fix.save;
     if (fix.effect === null) delete out.effect;

@@ -35,6 +35,11 @@ export function CoinsPanel({ s }: { s: SheetCtx }) {
         <button type="button" className="cs-btn" disabled={!some || !minus} onClick={() => minus && done(minus)}>
           Ausgeben
         </button>
+        {s.toGroup && (
+          <button type="button" className="cs-btn cs-inv-coin-group" disabled={!some || !minus} onClick={() => s.toGroup?.coins(amount)}>
+            In die Gruppe legen
+          </button>
+        )}
       </div>
       {some && (
         <p className="cs-muted cs-inv-coin-after" aria-live="polite">

@@ -7,7 +7,7 @@ import { P } from './charDoc';
 import type { RulesLookup, RulesPage } from './rulesPackage';
 import { addItemChanges, type CharChanges } from './sheet';
 import { addFromRulesChanges, formatKg, type InventoryRow } from './sheetPlay';
-import { nameScore, searchWords } from './wordSearch';
+import { nameScore, plainName, searchWords } from './wordSearch';
 
 export interface ItemSuggestion {
   key: string;
@@ -68,6 +68,7 @@ export function itemSuggestions(rules: RulesLookup | null, query: string, max = 
   const words = typed.map((w) => COMMON_NAMES[w] ?? w);
   const items = rules.all().filter((p) => p.item);
   const hits: { s: ItemSuggestion; score: number }[] = [];
+  const titled = new Map(items.map((p) => [plainName(p.title), p]));
 
   const plus = words.find((w) => /^\+[1-9]$/.test(w));
   const rest = words.filter((w) => w !== plus);
@@ -95,10 +96,25 @@ export function itemSuggestions(rules: RulesLookup | null, query: string, max = 
 
   for (const p of items) {
     const score = nameScore(namesOf(p), words);
+    // Sammelseite („Heiltränke“): Ihre Fassungen heißen selbst wie Gegenstände, eine davon hat eine eigene Seite. Dann
+    // stehen die Gegenstände zur Wahl, nicht die Seite.
+    const kinds = variants(p);
+    if (kinds.some((v) => titled.has(plainName(v.label)) && plainName(p.title).startsWith(plainName(v.label)))) {
+      kinds.forEach((v, i) => {
+        const own = titled.get(plainName(v.label));
+        const fit = nameScore([v.label], words);
+        // „Trank der Heilung“ trifft auch den gewöhnlichen Heiltrank, wenn auch nur locker.
+        const best = Math.max(score, fit, own && nameScore(namesOf(own), words) > 0 ? 3 : 0);
+        if (best === 0) return;
+        const add = (id: string): CharChanges => (own ? addFromRulesChanges(id, own) : { ...addFromRulesChanges(id, { id: p.id, title: v.label }), [P.itemPick(id, v.choice)]: [v.id] });
+        hits.push({ score: Math.min(best, fit === 5 ? 5 : 3) - i / 100, s: { key: own ? own.id : `${p.id}:${v.id}`, title: v.label, meta: metaOf(own ?? p), exact: fit === 5, add } });
+      });
+      continue;
+    }
     if (score > 0) hits.push({ score, s: { key: p.id, title: p.title, meta: metaOf(p), exact: score === 5, add: (id) => addFromRulesChanges(id, p) } });
     // Nur mit dem Namen der Fassung ganz getroffen: die Fassung gleich mitwählen.
     if (score >= 2 || words.length < 2) continue;
-    for (const v of variants(p)) {
+    for (const v of kinds) {
       const full = `${p.title}: ${v.label}`;
       if (nameScore([full], words) < 2) continue;
       hits.push({
@@ -116,8 +132,11 @@ export function itemSuggestions(rules: RulesLookup | null, query: string, max = 
       });
     }
   }
-  const strict = hits.filter((h) => h.score >= 2);
-  return (strict.length ? strict : hits)
+  const best = new Map<string, (typeof hits)[number]>();
+  for (const h of hits) if (h.score > (best.get(h.s.key)?.score ?? 0)) best.set(h.s.key, h);
+  const all = [...best.values()];
+  const strict = all.filter((h) => h.score >= 2);
+  return (strict.length ? strict : all)
     .sort((a, b) => b.score - a.score || a.s.title.localeCompare(b.s.title, 'de'))
     .slice(0, max)
     .map((h) => h.s);
@@ -131,6 +150,19 @@ export function submitItemChanges(suggestions: readonly ItemSuggestion[], query:
   const hit = suggestions.find((s) => s.exact);
   if (hit) return hit.add(id);
   return suggestions.length ? {} : addItemChanges(id, query);
+}
+
+/** Maße: „50 Fuß Seil“ sind keine 50 Stück. */
+const MEASURES = /^(fuß|ft|feet|m|meter|km|cm|kg|g|gramm|kilo|l|ml|liter|pfund|stunden?|tage?|zoll|sm|gm|km|em|pm)$/i;
+
+/** Führende Zahl als Menge lesen: „20 Fackeln“, „20x Fackel“, „3 × Heiltrank“. Sonst Menge 1 und der ganze Text. */
+export function countedName(text: string): { qty: number; name: string } {
+  const t = text.trim();
+  const m = /^(\d{1,5})(\s*x\s+|\s*×\s*|\s+)(\S.*)$/i.exec(t);
+  const qty = Number(m?.[1] ?? 0);
+  const name = m?.[3] ?? '';
+  const measure = m?.[2]?.trim() === '' && MEASURES.test(name.split(/\s/)[0]!);
+  return qty < 1 || measure || !/^\p{L}/u.test(name) ? { qty: 1, name: t } : { qty, name };
 }
 
 /** Eigene Sachen zur Eingabe: Name (auch der angezeigte, z. B. der Titel der Seite), Art und Notiz, jedes Wort muss vorkommen. */

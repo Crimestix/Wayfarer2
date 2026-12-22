@@ -11,17 +11,22 @@
  * - Die Feldliste „Spielerfigur“ geht beim Verbinden (und nach jeder Änderung) als Bogen hinaus.
  * - Bevor ein Tisch gelöscht wird, holt Weltwerk alle Figuren ab und speichert sie; gelingt das nicht, bleibt er.
  *
+ * Die Gruppe (gemeinsames Inventar, Quests, Notizen; siehe domain/groupPage, docs/gruppe.md) läuft denselben Weg auf ihrer
+ * eigenen Seite, aber nur, wenn der Dienst sie in hello ankündigt.
+ *
  * Die Angaben (Adresse, Tisch, Schlüssel) liegen als Einstellung „players“ in der Kampagnendatei – nie im Repository.
  * Ohne Einrichtung baut diese Datei keine Verbindung auf.
  */
 import { useEffect, useSyncExternalStore } from 'react';
 import { inlineBlock, replaceInlineBlockInPage } from '../domain/blocks';
-import { jsonBytes, stampClock, type CharEntries, type Stamp, type StampClock } from '../domain/charDoc';
+import { jsonBytes, stampClock, stampsOf, type CharEntries, type Stamp, type StampClock } from '../domain/charDoc';
 import { charPages, dropFromOutbox, knownRevs, missingCharImages, nextRootOrder, ownCharBlock, ownerName, pendingPushes, unsecuredChars, withCharImage, withLost } from '../domain/charLink';
 import { ackOutbox, applyCharToPage, characterFieldSet, charPageId, commitLocalEntries, ensureCharPage, pageChangeEntries, refreshDerivedStats, sheetFieldSet, statsBlockId, type DeriveValues } from '../domain/charPage';
 import { characterDerived } from '../domain/campaignRules';
+import { ackGroup, applyGroup, commitGroup, GROUP_BLOCK_ID, GROUP_PAGE_ID, groupHello, groupLost, groupPushes, groupRevAt, groupTextJoins, isGroupPageId, keepGroupNewest, newGroupPage, ownGroupBlock, refuseGroup, withGroupBlock, type GroupBlock } from '../domain/groupPage';
 import {
   FIELDSET_LIMIT,
+  GROUP_DOC,
   isImageHash,
   isToken,
   parseServerMessage,
@@ -43,12 +48,16 @@ import { reconnectDelay, SILENCE_MS } from '../domain/playerSession';
 import { buildRulesPackage, RULES_BLOB_LIMIT, RULES_BLOB_TYPE, withChunkHashes, type RulesBuild, type RulesLookup } from '../domain/rulesPackage';
 import { autoReleaseIn, makeRelease, releaseState, reviveSavedRules, rulesPagesOf, samePages, type ReleaseState, type SavedRules } from '../domain/rulesRelease';
 import { stampChanges, type CharChanges } from '../domain/sheet';
+import { restore } from '../domain/tree';
 import type { Page } from '../domain/types';
 import { fieldSetsOf } from '../editor/fieldSets';
 import { flushEditors, reloadEditors } from '../editor/flush';
 import { writeInlineBlock } from '../editor/inlineWrite';
 import type { Workspace } from '../storage/workspace';
 import { campaignRulesOf } from './campaignRulesOf';
+
+/** Name des Spielleiters in den Buchungen der Gruppe. */
+export const GROUP_WHO = 'Spielleitung';
 
 const SETTING = 'players';
 const SHOWN_SETTING = 'playersShown';
@@ -95,16 +104,18 @@ export interface LinkState {
   rulesAuto: boolean;
   /** Warum die selbsttätige Freigabe nicht gelang; null = alles gut. */
   rulesProblem: string | null;
+  /** Text der Gruppe (Pfad), an dem Spielleiter und Spieler zugleich schrieben – für den Hinweis im offenen Fenster. */
+  groupJoined: string | null;
 }
 
 /** Stand der Freigabe gegenüber den Seiten, wie er jetzt ist (auch außerhalb des Fensters „Spieler am Tisch“). */
 export const rulesStateOf = (s: LinkState): ReleaseState => releaseState(s.savedRules, s.rules, s.rulesNow);
 
-const EMPTY: LinkState = { config: null, status: 'off', players: [], accounts: [], shown: null, history: [], shownFor: null, busy: false, keys: {}, images: {}, problem: null, savedRules: null, releasing: null, rulesNow: null, rulesAuto: false, rulesProblem: null };
+const EMPTY: LinkState = { config: null, status: 'off', players: [], accounts: [], shown: null, history: [], shownFor: null, busy: false, keys: {}, images: {}, problem: null, savedRules: null, releasing: null, rulesNow: null, rulesAuto: false, rulesProblem: null, groupJoined: null };
 
 const UNREACHABLE = 'Der Dienst ist gerade nicht erreichbar. Ist das Internet da?';
 const NOT_SECURED =
-  'Die Figuren der Spieler ließen sich gerade nicht vollständig abholen. Der Tisch bleibt deshalb bestehen – sonst gingen Figuren verloren. Ist das Internet da? Versuche es gleich noch einmal.';
+  'Figuren und Gruppe der Spieler ließen sich gerade nicht vollständig abholen. Der Tisch bleibt deshalb bestehen – sonst ginge etwas verloren. Ist das Internet da? Versuche es gleich noch einmal.';
 /** Der alte Tisch ließ sich nicht löschen: Weltwerk bleibt bei ihm (sonst schrieben die Spieler ins Leere). */
 const NOT_DISSOLVED =
   'Der bisherige Tisch ließ sich gerade nicht löschen (ein Spieler hat eben noch etwas geändert, oder das Netz hakte). Weltwerk bleibt deshalb bei ihm, die Spieler auch. Versuche es gleich noch einmal.';
@@ -179,9 +190,16 @@ async function failText(res: Response): Promise<string> {
   return `Der Dienst antwortet nicht wie erwartet (Fehler ${res.status}).`;
 }
 
-/** Tippt der Spielleiter gerade in einem Feld? Dann wartet Eingehendes, bis er es verlässt. */
+/** Bogen, Gruppe, Bausteine im Text und Seitentitel: Nur diese Felder kann Eingehendes unter den Händen ändern. */
+const HOLDING = '.cs-sheet, .ww-block, .title-input';
+
+/**
+ * Tippt der Spielleiter gerade in einem Feld, das Eingehendes ändern könnte? Dann wartet es, bis er es verlässt.
+ * Mitschrift, Suche und andere Felder halten nichts auf: Dort steht der Cursor oft den ganzen Abend.
+ */
 function typingNow(): boolean {
   const el = document.activeElement;
+  if (!el?.closest(HOLDING)) return false;
   if (el instanceof HTMLTextAreaElement) return !el.readOnly;
   if (el instanceof HTMLSelectElement) return true;
   if (el instanceof HTMLInputElement) return !el.readOnly && !['button', 'checkbox', 'radio', 'range', 'submit', 'reset', 'file', 'color'].includes(el.type);
@@ -241,6 +259,12 @@ export class PlayerLink {
   /** Zuletzt gesendeter Ausgang je Figur (nicht doppelt senden, solange kein ack kam – nach 30 s doch, falls die
    * Bremse des Dienstes ihn nicht angenommen hat). */
   private inflight = new Map<string, { key: string; at: number }>();
+  /** Stand der Gruppe beim Dienst; null = er kennt sie nicht (alter Dienst, noch kein hello) – dann geht nichts über sie hinaus. */
+  private groupServerRev: number | null = null;
+  /** Gesendetes der Gruppe ohne Bestätigung: Pfad → Stempel, und wann zuletzt gesendet wurde. */
+  private groupOnWay: { stamps: Record<string, Stamp>; at: number } = { stamps: {}, at: 0 };
+  /** Zuletzt geschriebener Baustein der Gruppe: Sein Stand geht auf der Seite nie zurück. */
+  private groupSeen: GroupBlock | null = null;
   private lastFieldSet: string | null = null;
   private captureTimer = 0;
   private mirrorTimer = 0;
@@ -364,6 +388,7 @@ export class PlayerLink {
     if (status() === 'refused') return true;
     if (status() !== 'online') this.reconnect();
     const until = Date.now() + timeoutMs;
+    let asked = false;
     while (Date.now() < until) {
       if (status() === 'refused') return true;
       if (status() === 'online' && this.hello && this.inbox.length === 0 && !this.draining) {
@@ -371,7 +396,13 @@ export class PlayerLink {
         this.reportStored(false);
         // Bilder der Figuren gehören dazu: fehlt eines in der Kampagne, wird es (wieder) geholt.
         const images = this.retryImages();
-        if (unsecuredChars(this.serverRevs, this.ws.all()).length === 0 && Object.keys(this.unsentStored).length === 0 && images === 0 && this.fetchingImages.size === 0) {
+        const secured = unsecuredChars(this.serverRevs, this.ws.all()).length === 0 && this.groupSecured();
+        // Fehlt etwas (etwa weil eine Seite endgültig gelöscht wurde), einmal ausdrücklich danach fragen.
+        if (!secured && !asked) {
+          asked = true;
+          this.sendSync();
+        }
+        if (secured && Object.keys(this.unsentStored).length === 0 && images === 0 && this.fetchingImages.size === 0) {
           this.reportStored(true);
           await sleep(300);
           return true;
@@ -510,6 +541,8 @@ export class PlayerLink {
     this.charsKnown = false;
     this.serverRevs = {};
     this.inflight.clear();
+    this.groupServerRev = null;
+    this.groupOnWay = { stamps: {}, at: 0 };
     this.lastFieldSet = null;
     this.unsentStored = {};
     this.goneImages.clear();
@@ -582,7 +615,7 @@ export class PlayerLink {
           break;
         case 'hello':
           this.set({ shown: m.shown, history: m.history, ...(m.rules !== undefined ? { rules: m.rules } : {}) });
-          this.onHello(m.serverTime, m.chars);
+          this.onHello(m.serverTime, m.chars, m.group?.rev);
           this.autoRelease();
           break;
         case 'shown':
@@ -592,7 +625,9 @@ export class PlayerLink {
         case 'ack':
         case 'refused':
         case 'lost':
-          if (m.t === 'char' || m.t === 'ack') this.serverRevs[m.char] = Math.max(this.serverRevs[m.char] ?? 0, m.rev);
+          if (m.char === GROUP_DOC) {
+            if (m.t === 'char' || m.t === 'ack') this.groupServerRev = Math.max(this.groupServerRev ?? 0, m.rev);
+          } else if (m.t === 'char' || m.t === 'ack') this.serverRevs[m.char] = Math.max(this.serverRevs[m.char] ?? 0, m.rev);
           this.inbox.push(m);
           void this.drain();
           break;
@@ -621,8 +656,9 @@ export class PlayerLink {
   }
 
   /** Begrüßung: Uhr stellen, abgleichen, Bogen hochladen, Ausgang senden. Ein alter Dienst kennt keine Figuren. */
-  private onHello(serverTime: number | undefined, chars: { id: string; rev: number }[] | undefined): void {
+  private onHello(serverTime: number | undefined, chars: { id: string; rev: number }[] | undefined, group: number | undefined): void {
     this.hello = true;
+    this.groupServerRev = group ?? null;
     this.charsKnown = serverTime !== undefined || chars !== undefined;
     if (!this.charsKnown) return;
     if (serverTime !== undefined) {
@@ -633,7 +669,8 @@ export class PlayerLink {
     this.serverRevs = {};
     for (const c of chars ?? []) this.serverRevs[c.id] = c.rev;
     this.inflight.clear();
-    this.send({ t: 'sync', known: knownRevs(this.ws.all()) });
+    this.groupOnWay = { stamps: {}, at: 0 };
+    this.helloGroup();
     this.lastFieldSet = null;
     this.uploadFieldSet();
     this.reportStored(false);
@@ -876,11 +913,14 @@ export class PlayerLink {
       // Eine Änderung nach dem Ansehen gewinnt immer: die Uhr steht nach dem spätesten gesehenen Stempel.
       for (const entry of Object.values(ownCharBlock(page)?.char.e ?? {})) this.clock.observe(entry.s);
     }
+    for (const entry of Object.values(ownGroupBlock(this.ws.get(GROUP_PAGE_ID))?.group.e ?? {})) this.clock.observe(entry.s);
+    this.groupSeen = ownGroupBlock(this.ws.get(GROUP_PAGE_ID)) ?? null;
     this.unsubscribe = this.ws.subscribe(() => {
       this.scheduleRulesCheck();
       window.clearTimeout(this.captureTimer);
       this.captureTimer = window.setTimeout(() => {
         this.captureLocal();
+        this.keepGroup();
         this.refreshMirrors();
         this.uploadFieldSet();
       }, 700);
@@ -962,12 +1002,12 @@ export class PlayerLink {
   }
 
   /**
-   * Die neue Fassung einer Figuren-Seite schreiben: Blöcke im offenen Editor an Ort und Stelle (Schreibmarke bleibt),
+   * Die neue Fassung einer Figuren-Seite (oder der Seite der Gruppe) schreiben: Blöcke im offenen Editor an Ort und Stelle (Schreibmarke bleibt),
    * sonst die ganze Seite. Danach ist sie der gesehene Stand.
    */
   private writeCharPage(before: Page, after: Page): void {
     const id = after.id;
-    const ids = [statsBlockId(id), ownCharBlock(after)?.id].filter((x): x is string => typeof x === 'string');
+    const ids = (isGroupPageId(id) ? [GROUP_BLOCK_ID] : [statsBlockId(id), ownCharBlock(after)?.id]).filter((x): x is string => typeof x === 'string');
     let whole = false;
     for (const bid of ids) {
       const a = inlineBlock(before, bid);
@@ -989,6 +1029,7 @@ export class PlayerLink {
     flushEditors();
     const now = this.ws.get(id);
     if (now) this.snaps.set(id, now);
+    if (isGroupPageId(id)) this.groupSeen = ownGroupBlock(now) ?? this.groupSeen;
   }
 
   // ---------------------------------------------------------------- Figuren: Eingehendes
@@ -1015,7 +1056,7 @@ export class PlayerLink {
       // Kam eine Figur nur zum Teil an (ihr Baustein fehlte), jetzt den ganzen Stand holen.
       if (this.needsResync) {
         this.needsResync = false;
-        this.send({ t: 'sync', known: knownRevs(this.ws.all()) });
+        this.sendSync();
       }
       this.retryImages();
     } finally {
@@ -1049,6 +1090,7 @@ export class PlayerLink {
     if (all) {
       const known = knownRevs(this.ws.all());
       for (const id of Object.keys(this.serverRevs)) if (known[id] !== undefined) revs[id] = known[id];
+      if (this.groupServerRev !== null && this.groupRev() >= 0) revs[GROUP_DOC] = this.groupRev();
     }
     if (Object.keys(revs).length === 0) return;
     if (this.send({ t: 'stored', revs })) {
@@ -1058,6 +1100,7 @@ export class PlayerLink {
 
   /** Eine Nachricht auf die Seite der Figur anwenden. Liefert den gespeicherten Stand (für „gespeichert“). */
   private applyIncoming(m: Incoming): { char: string; rev: number } | null {
+    if (m.char === GROUP_DOC) return this.applyGroupMessage(m);
     const pageId = charPageId(m.char);
     flushEditors();
     // Was der Spielleiter gerade an dieser Seite geändert hat, kommt zuerst in den Ausgang.
@@ -1085,6 +1128,132 @@ export class PlayerLink {
     this.set({ problem: REFUSED_TEXT[m.reason] });
     return null;
   }
+
+  // ---------------------------------------------------------------- Gruppe
+
+  private groupPage(): Page | undefined {
+    return this.ws.get(GROUP_PAGE_ID);
+  }
+
+  /** Holte „Rückgängig“ im Editor einen alten Stand der Gruppe zurück, gleich wieder den neuesten einsetzen. */
+  private keepGroup(): void {
+    flushEditors();
+    const page = this.groupPage();
+    if (!page || !this.groupSeen) return;
+    const next = keepGroupNewest(page, this.groupSeen);
+    if (next === page) return;
+    this.writeCharPage(page, next);
+    this.flushOutbox();
+  }
+
+  /**
+   * Die Seite der Gruppe bereitlegen (aus „Spieler am Tisch“), auch bevor ein Spieler etwas hineingelegt hat. Liegt sie im
+   * Papierkorb, kommt sie zurück. Liefert ihre Kennung; null = kein Tisch.
+   */
+  openGroup = (): string | null => {
+    const table = this.state.config?.table;
+    if (!table) return null;
+    const cur = this.groupPage();
+    if (!cur) this.ws.put([newGroupPage({ table, order: nextRootOrder(this.ws.all()), now: Date.now() })], { immediate: true });
+    else if (cur.deletedAt !== null) this.ws.put(restore(this.ws.all(), cur.id, Date.now()), { immediate: true });
+    const page = this.groupPage();
+    if (page && !ownGroupBlock(page)) {
+      flushEditors();
+      this.writeCharPage(page, withGroupBlock(page, table, this.groupSeen));
+    }
+    if (page) this.groupSeen = ownGroupBlock(this.groupPage()) ?? this.groupSeen;
+    // Hat der Tisch schon etwas (die Seite war gelöscht), kommt der ganze Stand.
+    if (this.groupServerRev !== null && !this.groupSecured()) this.sendSync();
+    return GROUP_PAGE_ID;
+  };
+
+  clearGroupJoined = (): void => this.set({ groupJoined: null });
+
+  /** Stand der Gruppe in der Kampagne, wie er an diesem Tisch gilt (−1 = keiner). */
+  private groupRev(): number {
+    return groupRevAt(this.groupPage(), this.state.config?.table ?? '');
+  }
+
+  private groupSecured(): boolean {
+    return !this.groupServerRev || this.groupRev() >= this.groupServerRev;
+  }
+
+  /** Abgleich anstoßen: was die Kampagne kennt. Nach der Gruppe fragt nur, wer einen Dienst hat, der sie kennt. */
+  private sendSync(): void {
+    this.send({ t: 'sync', known: knownRevs(this.ws.all()), ...(this.groupServerRev !== null ? { group: Math.max(0, this.groupRev()) } : {}) });
+  }
+
+  /** Begrüßung: Fehlt dem Tisch etwas von der Gruppe (neuer Tisch, geleert), geht der ganze Stand in den Ausgang. */
+  private helloGroup(): void {
+    const table = this.state.config?.table;
+    if (this.groupServerRev !== null && table) {
+      flushEditors();
+      const page = this.groupPage();
+      const next = groupHello(page, table, this.groupServerRev);
+      if (page && next && next !== page) this.writeCharPage(page, next);
+    }
+    this.sendSync();
+  }
+
+  /** Eine Nachricht über die Gruppe auf ihre Seite anwenden; die Seite entsteht mit den ersten Einträgen. */
+  private applyGroupMessage(m: Incoming): { char: string; rev: number } | null {
+    const table = this.state.config?.table;
+    if (!table) return null;
+    flushEditors();
+    let cur = this.groupPage();
+    if (m.t === 'char') {
+      for (const entry of Object.values(m.e)) this.clock.observe(entry.s);
+      if (!cur) {
+        cur = newGroupPage({ table, order: nextRootOrder(this.ws.all()), now: Date.now() });
+        this.ws.put([cur], { immediate: true });
+      }
+      const joins = groupTextJoins(cur, m);
+      const r = applyGroup(withGroupBlock(cur, table, this.groupSeen), m, table);
+      if (r.needsFull) this.needsResync = true;
+      const [joined] = Object.keys(joins);
+      const next = joined === undefined ? r.page : commitGroup(r.page, stampChanges(joins, this.clock()));
+      if (next !== cur) this.writeCharPage(cur, next);
+      if (joined !== undefined) this.set({ groupJoined: joined });
+      this.flushOutbox();
+      const rev = this.groupRev();
+      return rev < 0 ? null : { char: GROUP_DOC, rev };
+    }
+    if (!cur) return null;
+    let next = cur;
+    if (m.t === 'lost') next = groupLost(cur, m.lost);
+    else if (m.t === 'ack') next = ackGroup(cur, m.acked);
+    else {
+      next = refuseGroup(cur, m.paths);
+      this.set({ problem: 'Eine Änderung an der Gruppe war zu groß für den Dienst; sie steht nur in Weltwerk.' });
+    }
+    if (next !== cur) this.writeCharPage(cur, next);
+    return null;
+  }
+
+  /** Ausgang der Gruppe senden – nur, was nicht schon unterwegs ist. */
+  private flushGroup(): void {
+    if (this.groupServerRev === null) return;
+    if (Date.now() - this.groupOnWay.at >= INFLIGHT_MS) this.groupOnWay = { stamps: {}, at: 0 };
+    for (const push of groupPushes(this.groupPage(), this.groupOnWay.stamps)) {
+      if (!this.send(push)) return;
+      this.groupOnWay = { stamps: { ...this.groupOnWay.stamps, ...stampsOf(push.e) }, at: Date.now() };
+    }
+  }
+
+  /**
+   * Eine Änderung des Spielleiters an der Gruppe: auf dem neuesten Stand gerechnet, gestempelt, auf der Seite gespeichert
+   * und gesendet, sobald der Dienst da ist.
+   */
+  editGroup = (make: (group: CharEntries) => CharChanges): void => {
+    flushEditors();
+    const cur = this.groupPage();
+    const block = ownGroupBlock(cur);
+    if (!cur || !block) return;
+    const changes = make(block.group.e);
+    if (Object.keys(changes).length === 0) return;
+    this.writeCharPage(cur, commitGroup(cur, stampChanges(changes, this.clock())));
+    this.flushOutbox();
+  };
 
   private applyChar(m: CharMessage, cur: Page | undefined): { char: string; rev: number } | null {
     for (const entry of Object.values(m.e)) this.clock.observe(entry.s);
@@ -1171,6 +1340,7 @@ export class PlayerLink {
   /** Ausgänge aller Figuren senden (was schon unterwegs ist und sich nicht geändert hat, nicht noch einmal). */
   private flushOutbox(): void {
     if (!this.charsKnown || !this.hello) return;
+    this.flushGroup();
     for (const push of pendingPushes(this.ws.all())) {
       const sig = JSON.stringify(push.e);
       const key = `${push.char}:${sig.length}:${Object.keys(push.e).join(',')}`;

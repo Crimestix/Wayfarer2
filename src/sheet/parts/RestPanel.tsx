@@ -6,6 +6,7 @@
  * („1W6+1“) sind beim Öffnen schon gewürfelt und bleiben änderbar.
  */
 import { useState } from 'react';
+import { restRunEnds } from '../../domain/running';
 import { parseAmount } from '../../domain/sheet';
 import { longRestChanges, restHpHint, rollDice, rollRegains, shortRestChanges, type RegainRoll } from '../../domain/sheetPlay';
 import { abilityMod, hitDiceRows, hitDieText, longRestPreview, readRolls, shortRestPreview, shortRestPreviewHeal, type HitDiceRow } from '../../domain/sheetTop';
@@ -59,7 +60,13 @@ function useRegains(s: SheetCtx, rest: 'short' | 'long') {
 /** „Konzentration auf … endet“ – nur, wenn diese Rast sie beendet. */
 function ConcentrationEnds({ s, long }: { s: SheetCtx; long: boolean }) {
   const now = s.play.concentration;
-  return now && (long || !now.long) ? <p className="cs-rest-hint">Die Konzentration auf {now.title} endet.</p> : null;
+  const ends = restRunEnds(s.play.runs ?? [], long ? 'long' : 'short').filter((r) => r.concentration !== true || r.entry?.other);
+  return (
+    <>
+      {now && (long || !now.long) && <p className="cs-rest-hint">Die Konzentration auf {now.title} endet.</p>}
+      {ends.length > 0 && <p className="cs-rest-hint">Außerdem endet: {ends.map((r) => r.title).join(', ')}.</p>}
+    </>
+  );
 }
 
 function ShortRest({ s }: { s: SheetCtx }) {

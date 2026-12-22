@@ -1,0 +1,425 @@
+/*
+ * Gruppe (Spieler-App und Weltwerk): Inventar, Quests, Notizen. Baut auf dem Bogen auf (sheet.css: Farben, Felder,
+ * Knöpfe; tabs/Inventory.css: Suche, Münzen, Zeilen des Fensters). Eigene Klassen beginnen mit „gr-“.
+ */
+
+.gr [hidden] {
+  display: none;
+}
+
+.gr-tabs {
+  display: flex;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--cs-line);
+}
+
+.gr-tabs button {
+  flex: 1 1 0;
+  min-height: 44px;
+  padding: 0 4px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: transparent;
+  color: var(--cs-text-2);
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.gr-tabs button.cs-on {
+  color: var(--cs-text);
+  border-bottom-color: var(--cs-gold);
+}
+
+.gr-empty {
+  margin: 14px 0;
+  color: var(--cs-text-2);
+  font-size: 14px;
+}
+
+/* ---------------------------------------------------------------- Ein Feld, Enter, fertig */
+
+.gr-add {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.gr-add .cs-field {
+  flex: 1;
+  border-color: var(--cs-line-strong);
+}
+
+.gr-add .cs-field,
+.gr-add .cs-btn {
+  min-height: 44px;
+}
+
+/* 16 px: sonst vergrößert das iPhone die ganze Seite beim Hineintippen. */
+.gr-part input.cs-field,
+.gr-form input.cs-field,
+.gr-form textarea.cs-field {
+  font-size: 16px;
+}
+
+/* ---------------------------------------------------------------- Zeilen */
+
+.gr-list > li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--cs-line);
+}
+
+.gr-row {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+}
+
+.gr-row:hover .gr-row-title {
+  text-decoration: underline;
+  text-decoration-color: var(--cs-line-strong);
+  text-underline-offset: 3px;
+}
+
+.gr-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.gr-row-title {
+  overflow-wrap: anywhere;
+}
+
+.gr-row-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--cs-text-3);
+}
+
+.gr-row-end {
+  flex: none;
+  font-size: 12px;
+  color: var(--cs-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.gr-pin {
+  margin-right: 5px;
+  vertical-align: -1px;
+  color: var(--cs-text-2);
+}
+
+.gr-take {
+  flex: none;
+  min-height: 44px;
+  border-color: var(--cs-line);
+  color: var(--cs-text-2);
+  font-size: 14px;
+}
+
+.gr-h {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.gr-h .cs-muted {
+  font-weight: 400;
+}
+
+/* ---------------------------------------------------------------- Kasse */
+
+.gr-purse {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-bottom: 14px;
+}
+
+.gr-purse-text {
+  flex: 1 0 auto;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+.gr-purse-text .cs-muted {
+  font-size: 13px;
+}
+
+.gr-purse .cs-btn {
+  font-size: 14px;
+  min-height: 44px;
+  border-color: var(--cs-line);
+  color: var(--cs-text-2);
+}
+
+.gr-form .cs-inv-coins {
+  margin-bottom: 0;
+}
+
+.gr-form .gr-why {
+  border-color: var(--cs-line);
+}
+
+.gr-share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.gr-share-text {
+  margin-left: auto;
+}
+
+.gr-wide {
+  width: 100%;
+}
+
+.gr-settle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.gr-settle > span {
+  flex: 1;
+}
+
+/* ---------------------------------------------------------------- Verlauf und Zugeklapptes */
+
+.gr-fold {
+  margin-top: 14px;
+}
+
+.gr-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--cs-text-2);
+}
+
+.gr-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.gr-fold > summary::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+.gr-fold[open] > summary::before {
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.gr-log li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--cs-line);
+  font-size: 14px;
+  color: var(--cs-text-2);
+}
+
+.gr-log-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gr-log strong {
+  color: var(--cs-text);
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- Fenster: Notiz, Quest, Gegenstand */
+
+.gr-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gr-form .gr-add {
+  margin-bottom: 4px;
+}
+
+/* Hoch genug, dass der Anfang des Textes über der Tastatur des Handys steht. */
+.gr-tall {
+  min-height: 74vh;
+  min-height: 74dvh;
+}
+
+.gr-form .gr-title {
+  font-size: 19px;
+  font-weight: 650;
+  padding-left: 0;
+  border-color: transparent;
+}
+
+.gr-form .gr-title:focus {
+  padding-left: 8px;
+}
+
+.gr-form .gr-text {
+  display: block;
+  flex: 1 0 auto;
+  min-height: 40vh;
+  max-height: none;
+  resize: none;
+  border-color: var(--cs-line);
+  line-height: 1.5;
+  /* Wächst mit dem Text; ältere Browser nehmen die Zeilenzahl des Feldes. */
+  field-sizing: content;
+}
+
+.gr-form .gr-text-short {
+  min-height: 72px;
+}
+
+.gr-form .cs-inv-form-row {
+  grid-template-columns: 8em minmax(0, 1fr);
+}
+
+.gr-states .cs-seg-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 4px;
+  font-size: 13px;
+}
+
+.gr-steps li {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--cs-line);
+}
+
+.gr-steps .cs-check,
+.gr-form .cs-check {
+  width: 44px;
+  height: 44px;
+}
+
+.gr-steps .cs-check {
+  margin-left: -14px;
+}
+
+.gr-form .cs-inv-form-row .cs-check {
+  margin-left: 0;
+}
+
+.gr-steps .cs-check::after,
+.gr-form .cs-check::after {
+  inset: 14px;
+}
+
+.gr-step-text {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+
+.gr-done .gr-step-text {
+  color: var(--cs-text-3);
+  text-decoration: line-through;
+}
+
+.gr-step-x {
+  flex: none;
+  color: var(--cs-text-3);
+}
+
+.gr-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.gr-pin-btn.cs-on {
+  color: var(--cs-gold);
+  border-color: var(--cs-gold-line);
+}
+
+.gr-move {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.gr-move .cs-btn {
+  min-height: 44px;
+}
+
+.gr-main {
+  flex: 1 1 100%;
+  font-weight: 600;
+}
+
+.gr-move-n {
+  flex: 1;
+  font-size: 14px;
+  color: var(--cs-text-2);
+}
+
+.gr-stepper .cs-icon {
+  width: 44px;
+  height: 44px;
+}
+
+.gr-stepper .gr-stepper-n {
+  width: 64px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 4px;
+  text-align: center;
+}
+
+/* Tablet: Daumenflächen auch dort, wo die Fenster am Rand stehen. */
+@media (pointer: coarse) {
+  .gr-form .cs-btn,
+  .gr-form .cs-seg-btn,
+  .gr-form .cs-field,
+  .gr .cs-btn {
+    min-height: 44px;
+  }
+
+  .gr-form .cs-icon {
+    width: 44px;
+    height: 44px;
+  }
+}

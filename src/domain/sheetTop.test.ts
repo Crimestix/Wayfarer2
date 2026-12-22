@@ -1,3 +1,4 @@
+import { DAMAGE_TYPES } from './ruleBlocks';
 import { describe, expect, it } from 'vitest';
 import { isCharPath } from './charDoc';
 import type { HpState } from './sheet';
@@ -141,6 +142,14 @@ describe('sheetTop – Verteidigungen und Zustände', () => {
       { label: 'Eigene', items: [{ label: 'Kälte (Ring)', source: '' }, { label: 'Blitz', source: '' }] },
     ]);
     expect(defenseGroups([], ['Resistenz: Gift'], '')).toEqual([{ label: 'Aus dem Regelwerk', items: [{ label: 'Resistenz: Gift', source: '' }] }]);
+  });
+
+  it('fast alle Schadensarten aus einer Quelle stehen kurz da', () => {
+    const rows = DAMAGE_TYPES.filter((t) => t.key !== 'force').map((t) => ({ kind: 'resistance' as const, key: t.key, label: t.label, source: 'Bann' }));
+    const force = DAMAGE_TYPES.find((t) => t.key === 'force')!.label;
+    expect(defenseGroups([...rows, { kind: 'resistance', key: 'fire', label: 'Feuer', source: 'Ring' }], [], '')).toEqual([
+      { label: 'Resistenzen', items: [{ label: `alle Schadensarten außer ${force}`, source: 'Bann' }, { label: 'Feuer', source: 'Ring' }] },
+    ]);
   });
 
   it('eigene Verteidigungen haben einen gültigen Pfad, leer löscht', () => {

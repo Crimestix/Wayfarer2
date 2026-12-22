@@ -10,13 +10,14 @@
  * Mehrere Reiter desselben Geräts teilen sich beides. Darum wird nie überschrieben, sondern jeder Schritt eines Reiters
  * in das Gespeicherte eingearbeitet (mergeSaved) und den anderen Reitern gemeldet (BroadcastChannel).
  */
-import { isStamp, reviveEntries, type CharEntries, type Stamp } from '../src/domain/charDoc';
-import { goneSince, joinOutbox, mergeSaved, withRescued, type LocalChar } from '../src/domain/charOutbox';
+import { isJson, isStamp, reviveEntries, type CharEntries, type Json, type Stamp } from '../src/domain/charDoc';
+import { goneSince, joinOutbox, mergeSaved, withRescued, type CountBase, type LocalChar } from '../src/domain/charOutbox';
+import type { Given } from '../src/domain/group';
 import type { TextConflict } from '../src/domain/charTexts';
 import { isImageHash, reviveCharacterFieldSet, type CharacterFieldSet, type ShownItem } from '../src/domain/playerProtocol';
 
 // Das Rechnen (Ausgang, ack, Ablehnung, Bündel) steht rein in src/domain/charOutbox.ts.
-export { awaitsAck, completeUnknown, hasOutbox, latestStamp, mergeSaved, oversizePaths, probeOf, pushesOf, retryStuck, stuckPaths, withAck, withLocal, withRefused, withServer, type LocalChar } from '../src/domain/charOutbox';
+export { awaitsAck, completeUnknown, emptyLocalGroup, groupAtHello, hasOutbox, isGroupDoc, latestStamp, mergeSaved, oversizePaths, probeOf, pushesOf, retryStuck, stuckPaths, withAck, withGiven, withLocal, withRefused, withServer, type LocalChar } from '../src/domain/charOutbox';
 
 /** Was das Gerät zum Tisch merkt: Bogen, Name, Abweichung der Uhr, das Gezeigte und verdrängte eigene Texte. */
 export interface TableCache {
@@ -29,6 +30,8 @@ export interface TableCache {
   past: ShownItem[];
   /** Verdrängte eigene Texte, über die der Spieler noch nicht entschieden hat. */
   conflicts: TextConflict[];
+  /** Kannte der Dienst zuletzt die Gruppe? undefined = noch nie gehört. */
+  group?: boolean;
 }
 
 // ---------------------------------------------------------------- IndexedDB
@@ -75,6 +78,10 @@ function reviveLocalChar(raw: unknown): LocalChar | null {
   if (Object.keys(stuck).length) c.stuck = stuck;
   const base = reviveStamps(r['base']);
   if (Object.keys(base).length) c.base = base;
+  const from = reviveFrom(r['from']);
+  if (Object.keys(from).length) c.from = from;
+  const given = reviveGiven(r['given']);
+  if (Object.keys(given).length) c.given = given;
   if (r['held'] === true && !c.known) c.held = true;
   return c;
 }
@@ -82,6 +89,36 @@ function reviveLocalChar(raw: unknown): LocalChar | null {
 function reviveStamps(raw: unknown): Record<string, Stamp> {
   if (!raw || typeof raw !== 'object') return {};
   return Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter((x): x is [string, Stamp] => isStamp(x[1])));
+}
+
+const objectOf = (raw: unknown): Record<string, unknown> => (raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {});
+
+/** Stand vor offenen Änderungen an Mengen und Münzen (siehe charCounts). */
+function reviveFrom(raw: unknown): Record<string, CountBase> {
+  return Object.fromEntries(
+    Object.entries(objectOf(raw)).flatMap(([path, x]): [string, CountBase][] => {
+      const { n, s, parts, log } = objectOf(x);
+      if (typeof n !== 'number' || !isStamp(s)) return [];
+      const own = Object.entries(objectOf(parts)).filter((p): p is [string, Json] => isJson(p[1]));
+      const steps = (Array.isArray(log) ? log : []).flatMap((l) => {
+        const step = objectOf(l);
+        return typeof step['n'] === 'number' && isStamp(step['s']) ? [{ n: step['n'], s: step['s'] }] : [];
+      });
+      return [[path, { n, s, ...(steps.length ? { log: steps } : {}), ...(own.length ? { parts: Object.fromEntries(own) } : {}) }]];
+    }),
+  );
+}
+
+function reviveGiven(raw: unknown): Record<string, Given[]> {
+  return Object.fromEntries(
+    Object.entries(objectOf(raw)).flatMap(([path, list]): [string, Given[]][] => {
+      const own = (Array.isArray(list) ? list : []).flatMap((x): Given[] => {
+        const { item, n } = objectOf(x);
+        return typeof n === 'number' && (item === null || typeof item === 'string') ? [{ item, n }] : [];
+      });
+      return own.length ? [[path, own]] : [];
+    }),
+  );
 }
 
 function reviveShown(raw: unknown): ShownItem | null {
@@ -101,7 +138,7 @@ function reviveConflict(raw: unknown): TextConflict | null {
 
 const listOf = <T,>(raw: unknown, revive: (x: unknown) => T | null): T[] => (Array.isArray(raw) ? raw.flatMap((x) => revive(x) ?? []) : []);
 
-/** Alle Figuren dieses Spielers an diesem Tisch (ohne Speicher: keine). */
+/** Alle Figuren dieses Spielers an diesem Tisch und die Gruppe (`isGroupDoc`); ohne Speicher: nichts. */
 export async function loadChars(table: string, player: string): Promise<LocalChar[]> {
   const d = await db();
   const fromDb = d
@@ -146,22 +183,32 @@ export function onOtherTab(table: string, player: string, run: (before: LocalCha
   return () => c.removeEventListener('message', listen);
 }
 
+/** Ein Schritt eines Dokuments: Stand dieses Reiters davor (null = neu) und danach. */
+export interface SaveStep {
+  before: LocalChar | null;
+  after: LocalChar;
+}
+
 /**
- * Den Schritt `before` → `c` einer Figur speichern (IndexedDB), die Notfallkopie des Ausgangs sofort nachführen und
- * die anderen Reiter benachrichtigen. `before` = Stand dieses Reiters davor (null = neu).
+ * Schritte speichern – mehrere (ein Zug zwischen Bogen und Gruppe) ganz oder gar nicht: ein Vorgang in IndexedDB, ein
+ * Schreiben der Notfallkopie. Die Notfallkopie des Ausgangs wird sofort nachgeführt, die anderen Reiter benachrichtigt.
  */
-export function saveChar(table: string, player: string, before: LocalChar | null, c: LocalChar): void {
-  writeRescue(table, player, before, c);
-  const step: TabStep = { scope: prefix(table, player), before, after: c };
-  tabs()?.postMessage(step);
+export function saveChars(table: string, player: string, steps: readonly SaveStep[]): void {
+  writeRescue(table, player, steps);
+  for (const s of steps) {
+    const step: TabStep = { scope: prefix(table, player), before: s.before, after: s.after };
+    tabs()?.postMessage(step);
+  }
   void db().then((d) => {
     if (!d) return;
     try {
-      // Lesen und Schreiben in einem Vorgang: Dazwischen kommt kein anderer Reiter.
+      // Lesen und Schreiben in einem Vorgang: Dazwischen kommt kein anderer Reiter. Scheitert ein Teil, bricht alles ab.
       const store = d.transaction(CHARS, 'readwrite').objectStore(CHARS);
-      const key = `${prefix(table, player)}${c.id}`;
-      const req = store.get(key);
-      req.onsuccess = () => store.put(mergeSaved(reviveLocalChar(req.result), before, c), key);
+      for (const { before, after } of steps) {
+        const key = `${prefix(table, player)}${after.id}`;
+        const req = store.get(key);
+        req.onsuccess = () => store.put(mergeSaved(reviveLocalChar(req.result), before, after), key);
+      }
     } catch {
       // Speicher voll oder gesperrt: die Notfallkopie hält den Ausgang.
     }
@@ -184,6 +231,7 @@ export async function loadTable(table: string, player: string): Promise<TableCac
           ...('shown' in r && r['shown'] !== undefined ? { shown: reviveShown(r['shown']) } : {}),
           past: listOf(r['past'], reviveShown),
           conflicts: listOf(r['conflicts'], reviveConflict),
+          ...(typeof r['group'] === 'boolean' ? { group: r['group'] } : {}),
         });
       };
       req.onerror = () => resolve(null);
@@ -231,17 +279,20 @@ function readRescue(): Record<string, RescueItem> {
   }
 }
 
-function writeRescue(table: string, player: string, before: LocalChar | null, c: LocalChar): void {
+function writeRescue(table: string, player: string, steps: readonly SaveStep[]): void {
   try {
     const all = readRescue();
-    const key = `${prefix(table, player)}${c.id}`;
-    // Auch hier: was ein anderer Reiter offen hat, bleibt stehen.
-    const outbox = joinOutbox(all[key]?.outbox ?? {}, c.outbox, goneSince(before?.outbox, c.outbox));
-    if (Object.keys(outbox).length === 0) {
-      if (!(key in all)) return;
-      delete all[key];
-    } else all[key] = { owner: c.owner, known: c.known, outbox };
-    localStorage.setItem(RESCUE_KEY, JSON.stringify(all));
+    let changed = false;
+    for (const { before, after } of steps) {
+      const key = `${prefix(table, player)}${after.id}`;
+      // Auch hier: was ein anderer Reiter offen hat, bleibt stehen.
+      const outbox = joinOutbox(all[key]?.outbox ?? {}, after.outbox, goneSince(before?.outbox, after.outbox));
+      if (Object.keys(outbox).length) all[key] = { owner: after.owner, known: after.known, outbox };
+      else if (key in all) delete all[key];
+      else continue;
+      changed = true;
+    }
+    if (changed) localStorage.setItem(RESCUE_KEY, JSON.stringify(all));
   } catch {
     // Voll: IndexedDB hält den Ausgang.
   }

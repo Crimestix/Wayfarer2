@@ -586,6 +586,35 @@
    "classes": [
     "srd-5.2.1:classes:cleric",
     "srd-5.2.1:classes:druid"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "pick": {
+         "what": "skill"
+        },
+        "effects": [
+         {
+          "t": "rollDie",
+          "on": [
+           "check"
+          ],
+          "dice": "1W4"
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -2116,6 +2145,33 @@
    "concentration": false,
    "classes": [
     "srd-5.2.1:classes:paladin"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "effects": [
+         {
+          "t": "extraDamage",
+          "on": "weapon",
+          "dice": "1W4",
+          "damage": [
+           "radiant"
+          ]
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -2375,6 +2431,35 @@
    "classes": [
     "srd-5.2.1:classes:bard",
     "srd-5.2.1:classes:paladin"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "effects": [
+         {
+          "t": "conditionImmune",
+          "conditions": [
+           "frightened"
+          ]
+         },
+         {
+          "t": "note",
+          "text": "Zu Beginn jedes Zugs temporäre TP in Höhe des Zauberattributs des Wirkers."
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -2558,6 +2643,31 @@
     "srd-5.2.1:classes:druid",
     "srd-5.2.1:classes:ranger",
     "srd-5.2.1:classes:wizard"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "effects": [
+         {
+          "t": "speed",
+          "mode": "walk",
+          "meters": 3,
+          "op": "add"
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -2734,6 +2844,33 @@
    "classes": [
     "srd-5.2.1:classes:sorcerer",
     "srd-5.2.1:classes:wizard"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "effects": [
+         {
+          "t": "acBase",
+          "base": 13,
+          "abilities": [
+           "dex"
+          ],
+          "shield": true
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -3024,6 +3161,34 @@
    "classes": [
     "srd-5.2.1:classes:sorcerer",
     "srd-5.2.1:classes:wizard"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "until": "turn",
+        "effects": [
+         {
+          "t": "acBonus",
+          "amount": 5
+         },
+         {
+          "t": "note",
+          "text": "Magisches Geschoss schadet dir nicht."
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -3060,6 +3225,29 @@
    "classes": [
     "srd-5.2.1:classes:cleric",
     "srd-5.2.1:classes:paladin"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "effects": [
+         {
+          "t": "acBonus",
+          "amount": 2
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -3277,6 +3465,33 @@
    "classes": [
     "srd-5.2.1:classes:cleric",
     "srd-5.2.1:classes:paladin"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "effects": [
+         {
+          "t": "rollDie",
+          "on": [
+           "attack",
+           "save"
+          ],
+          "dice": "1W4"
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -3680,6 +3895,35 @@
     "srd-5.2.1:classes:bard",
     "srd-5.2.1:classes:cleric",
     "srd-5.2.1:classes:warlock"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "hostile": true,
+        "effects": [
+         {
+          "t": "rollDie",
+          "on": [
+           "attack",
+           "save"
+          ],
+          "dice": "1W4",
+          "minus": true
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -3853,6 +4097,52 @@
    "concentration": true,
    "classes": [
     "srd-5.2.1:classes:warlock"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "spellDuration",
+        "steps": [
+         {
+          "grade": 2,
+          "minutes": 240
+         },
+         {
+          "grade": 3,
+          "minutes": 480
+         },
+         {
+          "grade": 5,
+          "minutes": 1440
+         }
+        ]
+       },
+       {
+        "t": "while",
+        "id": "spell",
+        "self": true,
+        "effects": [
+         {
+          "t": "extraDamage",
+          "on": "weapon",
+          "dice": "1W6",
+          "damage": [
+           "necrotic"
+          ],
+          "note": "bei jedem Treffer gegen das Ziel"
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -4061,6 +4351,48 @@
    "concentration": true,
    "classes": [
     "srd-5.2.1:classes:ranger"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "spellDuration",
+        "steps": [
+         {
+          "grade": 3,
+          "minutes": 480
+         },
+         {
+          "grade": 5,
+          "minutes": 1440
+         }
+        ]
+       },
+       {
+        "t": "while",
+        "id": "spell",
+        "self": true,
+        "effects": [
+         {
+          "t": "extraDamage",
+          "on": "weapon",
+          "dice": "1W6",
+          "damage": [
+           "force"
+          ],
+          "note": "bei jedem Treffer gegen das Ziel"
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -4146,6 +4478,39 @@
     "srd-5.2.1:classes:ranger",
     "srd-5.2.1:classes:sorcerer",
     "srd-5.2.1:classes:wizard"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "pick": {
+         "what": "ability",
+         "only": [
+          "str",
+          "dex",
+          "int",
+          "wis",
+          "cha"
+         ]
+        },
+        "effects": [
+         {
+          "t": "advantage",
+          "on": "ability"
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -4195,6 +4560,30 @@
     "srd-5.2.1:classes:druid",
     "srd-5.2.1:classes:paladin",
     "srd-5.2.1:classes:ranger"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "effects": [
+         {
+          "t": "hpMax",
+          "amount": 5,
+          "perGrade": true
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -4454,6 +4843,30 @@
     "srd-5.2.1:classes:ranger",
     "srd-5.2.1:classes:sorcerer",
     "srd-5.2.1:classes:wizard"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "effects": [
+         {
+          "t": "sense",
+          "sense": "darkvision",
+          "meters": 45
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -5242,6 +5655,46 @@
     "srd-5.2.1:classes:ranger",
     "srd-5.2.1:classes:sorcerer",
     "srd-5.2.1:classes:wizard"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "pick": {
+         "what": "weapon",
+         "group": "all"
+        },
+        "effects": [
+         {
+          "t": "oneWeapon",
+          "attack": 1,
+          "damage": 1
+         },
+         {
+          "t": "oneWeapon",
+          "attack": 1,
+          "damage": 1,
+          "level": 3
+         },
+         {
+          "t": "oneWeapon",
+          "attack": 1,
+          "damage": 1,
+          "level": 6
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -5846,6 +6299,29 @@
    "classes": [
     "srd-5.2.1:classes:druid",
     "srd-5.2.1:classes:ranger"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "effects": [
+         {
+          "t": "acMin",
+          "value": 17
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -5971,6 +6447,36 @@
     "srd-5.2.1:classes:druid",
     "srd-5.2.1:classes:paladin",
     "srd-5.2.1:classes:ranger"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "effects": [
+         {
+          "t": "resist",
+          "damage": [
+           "poison"
+          ]
+         },
+         {
+          "t": "advantage",
+          "on": "save",
+          "note": "gegen den Zustand Vergiftet"
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -6013,6 +6519,52 @@
    "classes": [
     "srd-5.2.1:classes:cleric",
     "srd-5.2.1:classes:paladin"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "effects": [
+         {
+          "t": "acBonus",
+          "amount": 1
+         },
+         {
+          "t": "saveBonus",
+          "abilities": "all",
+          "amount": 1
+         },
+         {
+          "t": "resist",
+          "damage": [
+           "acid",
+           "bludgeoning",
+           "cold",
+           "fire",
+           "force",
+           "lightning",
+           "necrotic",
+           "piercing",
+           "poison",
+           "psychic",
+           "radiant",
+           "slashing",
+           "thunder"
+          ]
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -6322,6 +6874,30 @@
     "srd-5.2.1:classes:sorcerer",
     "srd-5.2.1:classes:warlock",
     "srd-5.2.1:classes:wizard"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "effects": [
+         {
+          "t": "speedEqual",
+          "mode": "climb",
+          "factor": 1
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -6673,6 +7249,36 @@
     "srd-5.2.1:classes:sorcerer",
     "srd-5.2.1:classes:warlock",
     "srd-5.2.1:classes:wizard"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "until": "attack",
+        "effects": [
+         {
+          "t": "condition",
+          "conditions": [
+           "invisible"
+          ]
+         },
+         {
+          "t": "note",
+          "text": "Endet auch, wenn du Schaden bewirkst oder zauberst."
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -6737,6 +7343,49 @@
     "srd-5.2.1:classes:druid",
     "srd-5.2.1:classes:sorcerer",
     "srd-5.2.1:classes:wizard"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "label": "Vergrößern",
+        "effects": [
+         {
+          "t": "advantage",
+          "on": "ability",
+          "ids": [
+           "str"
+          ]
+         },
+         {
+          "t": "advantage",
+          "on": "save",
+          "ids": [
+           "str"
+          ]
+         },
+         {
+          "t": "extraDamage",
+          "on": "weapon",
+          "dice": "1W4"
+         },
+         {
+          "t": "note",
+          "text": "Eine Größenkategorie größer."
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -7352,6 +8001,28 @@
     "srd-5.2.1:classes:bard",
     "srd-5.2.1:classes:cleric",
     "srd-5.2.1:classes:wizard"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "spellDuration",
+        "steps": [
+         {
+          "grade": 4,
+          "minutes": 10
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -7436,6 +8107,31 @@
     "srd-5.2.1:classes:sorcerer",
     "srd-5.2.1:classes:warlock",
     "srd-5.2.1:classes:wizard"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "effects": [
+         {
+          "t": "speed",
+          "mode": "fly",
+          "meters": 18,
+          "op": "set"
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -7539,6 +8235,58 @@
     "srd-5.2.1:classes:sorcerer",
     "srd-5.2.1:classes:warlock",
     "srd-5.2.1:classes:wizard"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "effects": [
+         {
+          "t": "speed",
+          "mode": "fly",
+          "meters": 3,
+          "op": "set"
+         },
+         {
+          "t": "resist",
+          "damage": [
+           "bludgeoning",
+           "piercing",
+           "slashing"
+          ]
+         },
+         {
+          "t": "conditionImmune",
+          "conditions": [
+           "prone"
+          ]
+         },
+         {
+          "t": "advantage",
+          "on": "save",
+          "ids": [
+           "str",
+           "dex",
+           "con"
+          ]
+         },
+         {
+          "t": "note",
+          "text": "Nur Fliegen; kein Angriff, kein Zauber."
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -7758,6 +8506,44 @@
    "classes": [
     "srd-5.2.1:classes:sorcerer",
     "srd-5.2.1:classes:wizard"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "effects": [
+         {
+          "t": "speedFactor",
+          "factor": 2
+         },
+         {
+          "t": "acBonus",
+          "amount": 2
+         },
+         {
+          "t": "advantage",
+          "on": "save",
+          "ids": [
+           "dex"
+          ]
+         },
+         {
+          "t": "note",
+          "text": "Eine zusätzliche Aktion je Zug. Danach bis zum Ende des nächsten Zugs kampfunfähig, Bewegung 0."
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -7886,6 +8672,40 @@
    "concentration": true,
    "classes": [
     "srd-5.2.1:classes:cleric"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "effects": [
+         {
+          "t": "advantage",
+          "on": "save",
+          "ids": [
+           "wis"
+          ]
+         },
+         {
+          "t": "advantage",
+          "on": "deathSave"
+         },
+         {
+          "t": "note",
+          "text": "Heilung stellt immer die Höchstzahl her."
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -8359,6 +9179,39 @@
     "srd-5.2.1:classes:ranger",
     "srd-5.2.1:classes:sorcerer",
     "srd-5.2.1:classes:wizard"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "pick": {
+         "what": "damage",
+         "only": [
+          "acid",
+          "cold",
+          "fire",
+          "lightning",
+          "thunder"
+         ]
+        },
+        "effects": [
+         {
+          "t": "resist",
+          "damage": []
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -8845,6 +9698,45 @@
     "srd-5.2.1:classes:bard",
     "srd-5.2.1:classes:sorcerer",
     "srd-5.2.1:classes:wizard"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "hostile": true,
+        "effects": [
+         {
+          "t": "speedFactor",
+          "factor": 0.5
+         },
+         {
+          "t": "acBonus",
+          "amount": -2
+         },
+         {
+          "t": "saveBonus",
+          "abilities": [
+           "dex"
+          ],
+          "amount": -2
+         },
+         {
+          "t": "note",
+          "text": "Keine Reaktionen; Aktion oder Bonusaktion; nur ein Angriff."
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -9277,6 +10169,31 @@
    "classes": [
     "srd-5.2.1:classes:cleric",
     "srd-5.2.1:classes:paladin"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "effects": [
+         {
+          "t": "resist",
+          "damage": [
+           "necrotic"
+          ]
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -9331,6 +10248,34 @@
     "srd-5.2.1:classes:cleric",
     "srd-5.2.1:classes:druid",
     "srd-5.2.1:classes:ranger"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "effects": [
+         {
+          "t": "speedEqual",
+          "mode": "swim",
+          "factor": 1
+         },
+         {
+          "t": "note",
+          "text": "Magie kann dich weder verlangsamen noch lähmen oder festsetzen."
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -9535,6 +10480,40 @@
     "srd-5.2.1:classes:druid",
     "srd-5.2.1:classes:sorcerer",
     "srd-5.2.1:classes:wizard"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "pick": {
+         "what": "damage",
+         "only": [
+          "cold",
+          "fire"
+         ]
+        },
+        "effects": [
+         {
+          "t": "resist",
+          "damage": []
+         },
+         {
+          "t": "note",
+          "text": "Wer dich im Nahkampf trifft, erleidet 2W8 Schaden der anderen Art."
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -9775,6 +10754,31 @@
     "srd-5.2.1:classes:bard",
     "srd-5.2.1:classes:sorcerer",
     "srd-5.2.1:classes:wizard"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "effects": [
+         {
+          "t": "condition",
+          "conditions": [
+           "invisible"
+          ]
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -10459,6 +11463,33 @@
     "srd-5.2.1:classes:ranger",
     "srd-5.2.1:classes:sorcerer",
     "srd-5.2.1:classes:wizard"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "effects": [
+         {
+          "t": "resist",
+          "damage": [
+           "bludgeoning",
+           "piercing",
+           "slashing"
+          ]
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -10517,6 +11548,36 @@
     "srd-5.2.1:classes:druid",
     "srd-5.2.1:classes:ranger",
     "srd-5.2.1:classes:sorcerer"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "spellDuration",
+        "steps": [
+         {
+          "grade": 5,
+          "minutes": 10
+         },
+         {
+          "grade": 6,
+          "minutes": 60
+         },
+         {
+          "grade": 7,
+          "minutes": 480
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -13236,6 +14297,36 @@
     "srd-5.2.1:classes:bard",
     "srd-5.2.1:classes:sorcerer",
     "srd-5.2.1:classes:wizard"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "spellDuration",
+        "steps": [
+         {
+          "grade": 6,
+          "minutes": 10
+         },
+         {
+          "grade": 7,
+          "minutes": 60
+         },
+         {
+          "grade": 8,
+          "minutes": 480
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -14651,6 +15742,43 @@
     "srd-5.2.1:classes:bard",
     "srd-5.2.1:classes:cleric",
     "srd-5.2.1:classes:druid"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "minutes": 1440,
+        "effects": [
+         {
+          "t": "resist",
+          "damage": [
+           "poison"
+          ]
+         },
+         {
+          "t": "conditionImmune",
+          "conditions": [
+           "frightened",
+           "poisoned"
+          ]
+         },
+         {
+          "t": "note",
+          "text": "TP-Höchstwert dazu 2W10, am Tisch gewürfelt."
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -15574,6 +16702,30 @@
     "srd-5.2.1:classes:sorcerer",
     "srd-5.2.1:classes:warlock",
     "srd-5.2.1:classes:wizard"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "effects": [
+         {
+          "t": "sense",
+          "sense": "truesight",
+          "meters": 36
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -15658,6 +16810,50 @@
    "concentration": false,
    "classes": [
     "srd-5.2.1:classes:druid"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "self": true,
+        "effects": [
+         {
+          "t": "speed",
+          "mode": "fly",
+          "meters": 90,
+          "op": "set"
+         },
+         {
+          "t": "resist",
+          "damage": [
+           "bludgeoning",
+           "piercing",
+           "slashing"
+          ]
+         },
+         {
+          "t": "conditionImmune",
+          "conditions": [
+           "prone"
+          ]
+         },
+         {
+          "t": "note",
+          "text": "Nur Spurt oder Rückverwandlung."
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -17522,6 +18718,38 @@
    "classes": [
     "srd-5.2.1:classes:bard",
     "srd-5.2.1:classes:wizard"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "effects": [
+         {
+          "t": "resist",
+          "damage": [
+           "psychic"
+          ],
+          "immune": true
+         },
+         {
+          "t": "conditionImmune",
+          "conditions": [
+           "charmed"
+          ]
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -17605,6 +18833,33 @@
    "concentration": true,
    "classes": [
     "srd-5.2.1:classes:cleric"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "effects": [
+         {
+          "t": "advantage",
+          "on": "save"
+         },
+         {
+          "t": "note",
+          "text": "Angriffe gegen dich sind im Nachteil."
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -17751,6 +19006,28 @@
     "srd-5.2.1:classes:sorcerer",
     "srd-5.2.1:classes:warlock",
     "srd-5.2.1:classes:wizard"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "spellDuration",
+        "steps": [
+         {
+          "grade": 9,
+          "minutes": 480
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {
@@ -18958,6 +20235,49 @@
     "srd-5.2.1:classes:druid",
     "srd-5.2.1:classes:warlock",
     "srd-5.2.1:classes:wizard"
+   ],
+   "rules": [
+    {
+     "rule": {
+      "variant": "feature",
+      "choices": [],
+      "effects": [
+       {
+        "t": "while",
+        "id": "spell",
+        "effects": [
+         {
+          "t": "advantage",
+          "on": "ability"
+         },
+         {
+          "t": "advantage",
+          "on": "initiative"
+         },
+         {
+          "t": "advantage",
+          "on": "save"
+         },
+         {
+          "t": "advantage",
+          "on": "deathSave"
+         },
+         {
+          "t": "advantage",
+          "on": "attack"
+         },
+         {
+          "t": "note",
+          "text": "Angriffe gegen dich sind im Nachteil."
+         }
+        ]
+       }
+      ],
+      "levels": [
+       1
+      ]
+     }
+    }
    ]
   },
   {

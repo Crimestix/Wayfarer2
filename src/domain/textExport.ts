@@ -12,6 +12,7 @@ import type { BlockData } from './blocks';
 import { formatClock, formatLongDate, dayIndexOf, type CalendarDef, type World } from './calendar';
 import { reviveEntries, type Json } from './charDoc';
 import { occurrenceText, firstOccurrence, eventTitle, repeatText, type WorldEvent } from './events';
+import { groupText, reviveGroupBlock } from './groupPage';
 import { formulaResults, shownValue } from './formula';
 import { reviveLevels, type LevelCell } from './levels';
 import { linkLabel, PAGE_LINK } from './links';
@@ -23,6 +24,7 @@ import { entryPin, formatWindow, pinLabel } from './presence';
 import { answerLabel, getQuestion, QUESTION_NODE, type StoryData } from './questions';
 import { reviveRuleBlock } from './ruleBlocks';
 import { campaignRulesMemo } from './campaignRules';
+import type { RulesLookup } from './rulesPackage';
 import { choiceText, effectText, ruleSummary, withNames, type TitleOf } from './ruleForm';
 import { ruleNames } from './ruleNames';
 import { stepLabel } from './scale';
@@ -86,6 +88,8 @@ interface Ctx {
   story: StoryData;
   calendar: CalendarDef | null;
   secrets: boolean;
+  /** Regelwerk der Kampagne (Titel und Gewicht der Gegenstände der Gruppe). */
+  rules: () => RulesLookup;
 }
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -324,6 +328,10 @@ function moduleText(raw: Record<string, unknown>, ctx: Ctx): string {
     }
     case 'character':
       return characterText(raw, ctx);
+    case 'group': {
+      const group = reviveGroupBlock(raw);
+      return group ? groupText(group.group.e, ctx.rules()) : '**Gruppe:** (Angaben nicht lesbar)';
+    }
     case 'rule':
       return ruleText(raw['rule'], ctx);
     default:
@@ -485,6 +493,7 @@ export function buildTextExport(input: TextExportInput, options: TextExportOptio
     story: input.story,
     calendar: input.world.calendar,
     secrets: options.secrets,
+    rules: () => rules(input.pages),
   };
 
   const all = orderedPages(input.pages).filter((x) => options.sections.has(x.section));

@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { FUTURE_LIMIT_MS, type CharDoc, type Entry, type Json } from './charDoc';
-import { CHAR_LIMIT, CHARS_PER_PLAYER, PLAYER_LIMIT, PUSH_LIMIT, type PushMessage } from './playerProtocol';
+import { CHAR_LIMIT, CHARS_PER_PLAYER, GROUP_DOC, GROUP_LIMIT, PLAYER_LIMIT, PUSH_LIMIT, type PushMessage } from './playerProtocol';
 import {
   acceptPush,
   alarmDecision,
   charName,
+  dissolveBlock,
+  groupReply,
+  hearsGroup,
   cleanPlayerName,
   countWrite,
   DAY_WRITE_LIMIT,
@@ -361,5 +364,69 @@ describe('Stufen frei, gm/* nur Spielleiter (levelGuard)', () => {
     expect(r.refused).toBeUndefined();
     expect(r.stored?.e['gm/lvl']?.v).toBe(5);
     expect(r.stored?.e['lvl/3']?.v).toEqual(lvl('k'));
+  });
+});
+
+describe('Die Gruppe', () => {
+  const group = (over: Partial<CharDoc> = {}): CharDoc => ({ id: GROUP_DOC, owner: GROUP_DOC, rev: 3, e: { 'note/n1/text': en('Hallo', 1) }, ...over });
+  const other = { role: 'player', id: 'spieler2' } as const;
+
+  it('jeder Spieler und der Spielleiter schreiben, auch als Erste und ohne create', () => {
+    const p = push(GROUP_DOC, { 'coin/b1': en({ gp: 5 }, 10) });
+    for (const who of [me, other, { role: 'sl' } as const]) {
+      const r = acceptPush(null, p, who, NOW, CHARS_PER_PLAYER);
+      expect(r.stored).toMatchObject({ id: GROUP_DOC, owner: GROUP_DOC, rev: 1 });
+      expect(r.broadcast).toMatchObject({ char: GROUP_DOC, owner: GROUP_DOC });
+      expect(acceptPush(group(), p, who, NOW).stored?.rev).toBe(4);
+    }
+  });
+
+  it('eine leere Änderung legt nichts an; gm/* bleibt dem Spielleiter', () => {
+    expect(acceptPush(null, push(GROUP_DOC, {}), me, NOW)).toMatchObject({ write: false });
+    expect(acceptPush(null, push(GROUP_DOC, { 'gm/x': en(1, 1) }), me, NOW)).toMatchObject({ write: false, refused: { reason: 'level' } });
+  });
+
+  it('eigene Größengrenze', () => {
+    const big = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`note/n${i}/text`, en('x'.repeat(50_000), 1)]));
+    expect(500_000).toBeGreaterThan(CHAR_LIMIT);
+    expect(acceptPush(group({ e: big }), push(GROUP_DOC, { 'note/a/text': en('y', 2) }), me, NOW).write).toBe(true);
+    const full = { ...big, ...Object.fromEntries(Object.entries(big).map(([k, v]) => [`${k}`.replace('/n', '/m'), v])) };
+    expect(GROUP_LIMIT).toBe(1_000_000);
+    expect(acceptPush(group({ e: full }), push(GROUP_DOC, { 'note/a/text': en('y', 2) }), me, NOW).refused?.reason).toBe('size');
+  });
+
+  it('steht nie unter den Figuren, auch nicht für den Spielleiter', () => {
+    const docs = [doc(), group()];
+    for (const who of [me, { role: 'sl' } as const]) {
+      expect(syncReply({}, docs, who).map((m) => m.char)).toEqual(['figur1']);
+      const h = helloMessage({ name: '', shown: null, history: [], now: 1, player: null, docs, who, fieldSet: null, group: { rev: 3 } });
+      expect(h.chars?.map((c) => c.id)).toEqual(['figur1']);
+      expect(h.group).toEqual({ rev: 3 });
+    }
+    expect('group' in helloMessage({ name: '', shown: null, history: [], now: 1, player: null, docs, who: me, fieldSet: null })).toBe(false);
+  });
+
+  it('antwortet auf sync ganz, sobald der Stand ein anderer ist (auch ein höherer von einem früheren Tisch)', () => {
+    expect(groupReply(0, group())).toMatchObject({ char: GROUP_DOC, rev: 3, full: true });
+    expect(groupReply(9, group())).not.toBeNull();
+    expect(groupReply(3, group())).toBeNull();
+    expect(groupReply(0, null)).toBeNull();
+    expect(groupReply(0, doc())).toBeNull();
+  });
+
+  it('hört nur, wer gefragt hat und angemeldet ist', () => {
+    expect(hearsGroup({ role: 'sl', group: true })).toBe(true);
+    expect(hearsGroup({ role: 'spieler', player: 'p', group: true })).toBe(true);
+    expect(hearsGroup({ role: 'sl' })).toBe(false);
+    expect(hearsGroup({ role: 'spieler', player: 'p' })).toBe(false);
+    expect(hearsGroup({ role: 'spieler', player: null, group: true })).toBe(false);
+  });
+
+  it('zählt fürs Auflösen, aber nicht für das Entfernen eines Spielers; die Antwort nennt sie', () => {
+    expect(mayDissolve({ figur1: 1 }, [{ id: 'figur1', rev: 1 }, { id: GROUP_DOC, rev: 3 }])).toBe(false);
+    expect(recordStored({ figur1: 1 }, { [GROUP_DOC]: 3 }, [{ id: 'figur1', rev: 1 }, { id: GROUP_DOC, rev: 3 }])).toEqual({ figur1: 1, [GROUP_DOC]: 3 });
+    expect(mayRemovePlayer({}, [{ id: GROUP_DOC, rev: 3, owner: GROUP_DOC }], 'spieler1')).toBe(true);
+    expect(dissolveBlock([GROUP_DOC])).toContain('Gruppe');
+    expect(dissolveBlock(['figur1', GROUP_DOC])).toContain('Figuren');
   });
 });

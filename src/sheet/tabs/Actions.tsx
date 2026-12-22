@@ -11,10 +11,11 @@ import { useMemo, useState } from 'react';
 import { actionsView, attackNotes, damageRollExpr, hitRollExpr, ownEntries, playCtx, type ActionItem, type AttackItem } from '../../domain/sheetActions';
 import { canCrit } from '../../domain/sheetRolls';
 import { ACTION_FILTERS, healButtonLabel, type ActionFilter, type ResourceRow } from '../../domain/sheetPlay';
-import type { CharChanges } from '../../domain/sheet';
-import { initiativePlan, optionUsePlan, refillPlan, refillVia, undoChanges, type ResourcePlan } from '../../domain/sheetResources';
+import { initiativePlan, refillPlan, refillVia, type ResourcePlan } from '../../domain/sheetResources';
 import { Boxes, restLabel, SignMark } from '../parts/common';
 import type { PartProps, SheetCtx } from '../parts/types';
+import { UseButtons } from '../parts/UseButtons';
+import { ValueRoll } from '../parts/ValueRolls';
 import { OwnPanel, type OwnOpen } from './AttackPanel';
 
 export function Actions({ s }: PartProps) {
@@ -23,15 +24,10 @@ export function Actions({ s }: PartProps) {
   const ctx = useMemo(() => playCtx(s.m), [s.m]);
   const owns = useMemo(() => ownEntries(s.entries), [s.entries]);
   const view = actionsView(s.play, owns, ctx, filter);
-  // Letzter Knopf mit Vorrat (Einsetzen, Zurückholen, Auffüllen): „Rückgängig“ stellt die Werte von vorher wieder her.
-  const [undo, setUndo] = useState<{ text: string; changes: CharChanges } | null>(null);
+  // Zurückholen, Auffüllen: die Meldung unten nennt es und bietet „Rückgängig“ an.
   const apply = (plan: ResourcePlan, text: string) => {
-    if (!Object.keys(plan.changes).length) {
-      if (plan.hints.length) setUndo({ text: plan.hints.join(' '), changes: {} });
-      return;
-    }
-    setUndo({ text: [text, ...plan.hints].join(' '), changes: undoChanges(s.entries, plan.changes) });
-    s.commit(plan.changes);
+    if (Object.keys(plan.changes).length) s.done([text, ...plan.hints].join(' '), plan.changes);
+    else if (plan.hints.length) s.done(plan.hints.join(' '), {});
   };
   const resButton = (r: ResourceRow) => {
     if (r.kind === 'recover') return { label: 'Plätze zurückholen …', go: () => s.open({ kind: 'resource', key: r.key, title: r.title }) };
@@ -63,27 +59,6 @@ export function Actions({ s }: PartProps) {
           </button>
         ))}
       </div>
-
-      {undo && (
-        <p className="cs-muted cs-act-undo" aria-live="polite">
-          {undo.text}
-          {!s.readOnly && Object.keys(undo.changes).length > 0 && (
-            <>
-              {' '}
-              <button
-                type="button"
-                className="cs-btn"
-                onClick={() => {
-                  s.commit(undo.changes);
-                  setUndo(null);
-                }}
-              >
-                Rückgängig
-              </button>
-            </>
-          )}
-        </p>
-      )}
 
       {view.empty && <p className="cs-muted cs-empty">{filter === 'limited' ? 'Nichts mit begrenzten Nutzungen.' : 'Hier gibt es nichts.'}</p>}
 
@@ -123,19 +98,23 @@ export function Actions({ s }: PartProps) {
                     )}
                     {r.meta && <span className="cs-act-meta">{r.meta}</span>}
                   </div>
-                  {((r.uses && r.uses.max > 0) || (r.heal && r.page) || r.res?.length || r.cost) && (
+                  {((r.uses && r.uses.max > 0) || (r.heal && r.page) || r.res?.length || r.cost || r.run || r.roll || r.rolls?.length) && (
                     <div className="cs-act-uses">
                       {r.usesText && <span className="cs-act-rest">{r.usesText}</span>}
                       {!r.usesText && r.uses && r.uses.max > 0 && <Boxes t={r.uses} readOnly={s.readOnly} onChange={s.commit} label={r.title} />}
                       {!r.usesText && r.uses && r.uses.max > 0 && r.uses.rest && <span className="cs-act-rest">{restLabel(r.uses)}</span>}
                       {r.heal && r.page && (
                         <button type="button" className="cs-btn cs-act-heal" onClick={() => s.open({ kind: 'heal', page: r.page!, title: r.title })}>
-                          {r.consume ? 'Trinken …' : healButtonLabel(r.heal)}
+                          {r.consume ? 'Trinken …' : r.cost ? 'Einsetzen …' : healButtonLabel(r.heal)}
                         </button>
                       )}
-                      {!s.readOnly && r.cost && r.uses && (
-                        <button type="button" className="cs-btn cs-act-heal" title={`Verbraucht ${r.cost}`} onClick={() => apply(optionUsePlan({ ...r, cost: r.cost }), `${r.title}: ${r.cost} verbraucht.`)}>
-                          Einsetzen
+                      <UseButtons s={s} r={r} />
+                      {(r.rolls ?? []).map((v) => (
+                        <ValueRoll key={v.label} s={s} title={r.title} v={v} />
+                      ))}
+                      {r.roll && (
+                        <button type="button" className="cs-btn cs-act-heal" onClick={() => s.attackDamage(`${r.title} – ${r.roll!.label}`, r.roll!.dice)}>
+                          {r.roll.label} {r.roll.dice}
                         </button>
                       )}
                       {!s.readOnly &&
@@ -216,7 +195,7 @@ function AttackLine({ s, a, onOpen }: { s: SheetCtx; a: AttackItem; onOpen: () =
       </span>
       <span className="cs-act-c-hit" role="cell">
         {r.rider ? null : hitRollExpr(r.toHit) ? (
-          <button type="button" className="cs-act-roll" title={`${r.name}: Angriff würfeln`} aria-label={`${r.name}: Angriff ${r.toHit} würfeln`} onClick={() => s.attack(r.name, r.toHit, r.roll, { damage: crits ? dmgExpr : null, ...min, ...(r.critFrom !== undefined ? { critFrom: r.critFrom } : {}) })}>
+          <button type="button" className="cs-act-roll" data-d20 title={`${r.name}: Angriff würfeln`} aria-label={`${r.name}: Angriff ${r.toHit} würfeln`} onClick={() => s.attack(r.name, r.toHit, r.roll, { damage: crits ? dmgExpr : null, ...min, ...(r.ammo ? { ammo: r.ammo } : {}), ...(r.critFrom !== undefined ? { critFrom: r.critFrom } : {}) })}>
             <span className="cs-hit">
               {r.toHit}
               <SignMark mode={r.roll} />

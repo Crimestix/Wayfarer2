@@ -33,7 +33,7 @@ export function CombatBox({ s }: PartProps) {
           onCommit={s.setValue}
           toRule={s.toRule}
           mark={<SignMark mode={initMode} />}
-          onRoll={d20Expr(singles.initiative?.text) ? () => s.d20('Initiative', singles.initiative?.text, initMode) : undefined}
+          onRoll={d20Expr(singles.initiative?.text) ? () => s.d20('Initiative', singles.initiative?.text, initMode, { initiative: true }) : undefined}
         />
         {ac && (
           <div className="cs-stat cs-ac" title={ac.hint}>

@@ -12,6 +12,7 @@ import {
   hitRollExpr,
   OWN_KINDS,
   ownAttackRow,
+  ownAbilityChanges,
   ownChanges,
   ownEntries,
   ownSpellRow,
@@ -22,7 +23,7 @@ import {
   type OwnKind,
 } from '../../domain/sheetActions';
 import { containerChoices, critDamage, formatKg, itemPlayChanges, type AttackRow } from '../../domain/sheetPlay';
-import { canCrit, effectRolls, type EffectRoll } from '../../domain/sheetRolls';
+import { canCrit, effectRolls, gainKind, type EffectRoll } from '../../domain/sheetRolls';
 import { ACTIVATIONS, RESTS } from '../../domain/ruleBlocks';
 import { Panel } from '../parts/Panel';
 import { Boxes, restLabel, SignMark } from '../parts/common';
@@ -148,7 +149,7 @@ export function AttackPanel({ s, req }: PanelProps<'attack'>) {
   );
 }
 
-const attackIdent = (a: AttackRow | undefined): string => (a ? (a.itemId ? `i:${a.itemId}` : `${a.kindLabel}:${a.page ?? ''}:${a.name}`) : '');
+const attackIdent = (a: AttackRow | undefined): string => (a ? (a.itemId ? `i:${a.itemId}${a.offhand ? ':2' : ''}${a.rider ? `:${a.name}` : ''}` : `${a.kindLabel}:${a.page ?? ''}:${a.name}`) : '');
 
 // ---------------------------------------------------------------- Kleine Bausteine (nur Teil B)
 
@@ -195,6 +196,8 @@ function AttackRolls({ s, row }: { s: SheetCtx; row: AttackRow }) {
       {...(row.roll ? { mode: row.roll } : {})}
       {...(row.critFrom !== undefined ? { critFrom: row.critFrom } : {})}
       {...(row.dieMin !== undefined ? { dieMin: row.dieMin } : {})}
+      {...(row.more ? { more: row.more } : {})}
+      {...(row.ammo ? { ammo: row.ammo } : {})}
       rolls={rolls}
       crits={canCrit(row)}
     />
@@ -205,7 +208,7 @@ function AttackRolls({ s, row }: { s: SheetCtx; row: AttackRow }) {
  * Treffer/SG und jeder Schadensteil als große Würfelknöpfe oben im Fenster. Der Grund für Vorteil oder Nachteil steht
  * darunter; „kritisch“ würfelt den Schaden mit doppelten Würfeln (auch für echte Würfel am Tisch).
  */
-export function RollPair({ s, name, toHit, save, mode, critFrom, dieMin, rolls, crits, damageLabel = 'Schaden' }: { s: SheetCtx; name: string; toHit: string | null; save: string | null; mode?: RollMode; critFrom?: number; dieMin?: number; rolls: readonly EffectRoll[]; crits?: boolean; damageLabel?: string }) {
+export function RollPair({ s, name, toHit, save, mode, critFrom, dieMin, rolls, crits, more = [], ammo, damageLabel = 'Schaden' }: { /** Andere Schadenswürfe derselben Waffe (zweihändig). */ more?: NonNullable<AttackRow['more']>; ammo?: NonNullable<AttackRow['ammo']>; s: SheetCtx; name: string; toHit: string | null; save: string | null; mode?: RollMode; critFrom?: number; dieMin?: number; rolls: readonly EffectRoll[]; crits?: boolean; damageLabel?: string }) {
   const canHit = hitRollExpr(toHit) !== null;
   const min = dieMin !== undefined ? { dieMin } : {};
   // Der erste Teil gehört zum Treffer; späterer Schaden (eigener Rettungswurf, nächster Zug) wird nie verdoppelt.
@@ -218,7 +221,7 @@ export function RollPair({ s, name, toHit, save, mode, critFrom, dieMin, rolls, 
         {(toHit || save) && (
           <div className="cs-act-big">
             {canHit ? (
-              <button type="button" className="cs-act-roll cs-act-big-value" onClick={() => s.attack(name, toHit, mode, { damage: critExpr, ...min, ...(critFrom !== undefined ? { critFrom } : {}) })} aria-label={`${name}: Angriff würfeln`}>
+              <button type="button" className="cs-act-roll cs-act-big-value" data-d20 onClick={() => s.attack(name, toHit, mode, { damage: critExpr, ...min, ...(ammo ? { ammo } : {}), ...(critFrom !== undefined ? { critFrom } : {}) })} aria-label={`${name}: Angriff würfeln`}>
                 <span className="cs-hit">
                   {toHit}
                   <SignMark mode={mode} />
@@ -233,7 +236,7 @@ export function RollPair({ s, name, toHit, save, mode, critFrom, dieMin, rolls, 
         {rolls.map((r, i) => (
           <div key={i} className="cs-act-big">
             {r.expr ? (
-              <button type="button" className="cs-act-roll cs-act-big-value" onClick={() => (r === main && critExpr ? s.attackDamage(name, critExpr, min) : s.roll(`${name} – ${r.type || damageLabel}${r.note ? ` (${r.note})` : ''}`, r.expr!, dieMin))} aria-label={`${name}: ${r.type || damageLabel} würfeln`}>
+              <button type="button" className="cs-act-roll cs-act-big-value" onClick={() => (r === main && critExpr ? s.attackDamage(name, critExpr, min) : s.roll(`${name} – ${r.type || damageLabel}${r.note ? ` (${r.note})` : ''}`, r.expr!, dieMin, { gain: gainKind(r.type) }))} aria-label={`${name}: ${r.type || damageLabel} würfeln`}>
                 {r.text}
               </button>
             ) : (
@@ -242,6 +245,17 @@ export function RollPair({ s, name, toHit, save, mode, critFrom, dieMin, rolls, 
             <span className="cs-act-big-label">{[r.type || damageLabel, r.note].filter(Boolean).join(' – ')}</span>
           </div>
         ))}
+        {more.map((x) => {
+          const expr = damageRollExpr(x.damage);
+          return expr ? (
+            <div key={x.label} className="cs-act-big">
+              <button type="button" className="cs-act-roll cs-act-big-value" onClick={() => s.attackDamage(`${name} ${x.label}`, expr, x.dieMin !== undefined ? { dieMin: x.dieMin } : {})} aria-label={`${name}: Schaden ${x.label} würfeln`}>
+                {x.damage}
+              </button>
+              <span className="cs-act-big-label">{x.label}</span>
+            </div>
+          ) : null;
+        })}
         {critExpr && (
           <button type="button" className="cs-link cs-act-crit" onClick={() => s.attackDamage(name, critExpr, { ...min, crit: true })}>
             kritisch: {critDamage(critExpr)}
@@ -406,7 +420,7 @@ function OwnEdit({ s, o, onClose }: { s: SheetCtx; o: OwnEntry; onClose: () => v
             <>
               <div className="cs-act-label">
                 Attribut für Treffer
-                <Seg options={ABILITY_OPTS} value={o.ability ?? ''} onChange={(k) => set('abil', k || null)} readOnly={ro} label="Attribut für Treffer" />
+                <Seg options={ABILITY_OPTS} value={o.ability ?? ''} onChange={(k) => s.commit(ownAbilityChanges(o, ABILITIES.find((a) => a.key === k)?.key ?? null))} readOnly={ro} label="Attribut für Treffer" />
               </div>
               {o.ability ? (
                 <div className="cs-act-toggles">
