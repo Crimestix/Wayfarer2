@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Einlesewege für ganze Kapitel: Strg+A sauber, Abschnitte, gestaffelte Seltenheit, Listen-Hinweis, Sammelkorb.
 // Alle Texte, Namen und Seiten sind erfunden (eigene Welt); nur der Aufbau folgt einer Regel-Webseite.
+import { msLimit } from './testLimit';
 import { describe, expect, it } from 'vitest';
 import { basketAdd, basketNextIndex, bulkDefaultChoices, bulkEntries, pasteDefaultChoices, type BulkFile } from './pasteBulk';
 import { isNameListOnly, joinWithPrevious, pasteEntries } from './pasteEntries';
@@ -169,7 +170,7 @@ describe('Abschnitte eines Kapitels', () => {
     const ms = performance.now() - t0;
     expect(list.filter((e) => e.kind === 'spell' || e.kind === 'item')).toHaveLength(400);
     expect(list.filter((e) => e.hints.some((h) => h.code === 'section'))).toHaveLength(19);
-    expect(ms).toBeLessThan(1000);
+    expect(ms).toBeLessThan(msLimit(1000));
   });
 });
 

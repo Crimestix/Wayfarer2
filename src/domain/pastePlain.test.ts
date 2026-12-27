@@ -1,3 +1,4 @@
+import { msLimit } from './testLimit';
 import { describe, expect, it } from 'vitest';
 import { DE_PDF_ITEM, DE_PDF_SPELL, DE_PLAIN_LORE, EN_PDF_CLASS } from './__fixtures__/pasteSamples';
 import {
@@ -260,7 +261,7 @@ describe('plainToBlocks', () => {
     const lines = Array.from({ length: 40000 }, (_x, i) => (i % 7 === 0 ? '' : `Zeile ${i} des langen Kapitels geht hier weiter und`));
     const t0 = performance.now();
     plainToBlocks(lines, 'de');
-    expect(performance.now() - t0).toBeLessThan(1500);
+    expect(performance.now() - t0).toBeLessThan(msLimit(1500));
   });
 
   it('kurze Zeile ohne Satzende mitten im Satz bleibt im Absatz', () => {

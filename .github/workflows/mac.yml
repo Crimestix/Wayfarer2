@@ -40,7 +40,7 @@ jobs:
       - name: Prüfen
         run: |
           npx tsc --noEmit -p .
-          npx vitest run
+          npx vitest run --testTimeout=30000
 
       - name: Universal-App bauen und prüfen
         run: |

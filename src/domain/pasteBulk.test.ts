@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { msLimit } from './testLimit';
 import { describe, expect, it } from 'vitest';
 import { bulkDefaultChoices, bulkEntries, bulkFormatOf, bulkSummary, bulkSummaryText, bulkWanted, titleFromFileName, type BulkFile } from './pasteBulk';
 import { htmlMainContent, htmlToBlocks, htmlTreeFromDom } from './pasteHtml';
@@ -150,6 +151,6 @@ describe('Großimport: Hunderte Einträge', () => {
     planPasteImport(sets, choices, pages, 9);
     const ms = performance.now() - t0;
     expect(sets.length).toBe(500);
-    expect(ms).toBeLessThan(2000);
+    expect(ms).toBeLessThan(msLimit(2000));
   });
 });

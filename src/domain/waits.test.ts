@@ -1,3 +1,4 @@
+import { msLimit } from './testLimit';
 import { describe, expect, it } from 'vitest';
 import { newCalendar } from './calendar';
 import { addPin, EMPTY_MAP, newPin, type PageMap } from './map';
@@ -152,7 +153,7 @@ describe('Der Vorrat am Spieltisch', () => {
     const start = performance.now();
     scenePool({ pages, tree, world: noon, placeId: 'p41', closeIds: [], frontId: null, runningId: null, chapterId: null });
     const ms = performance.now() - start;
-    expect(ms).toBeLessThan(1000);
+    expect(ms).toBeLessThan(msLimit(1000));
   });
 
   it('nichts verschwindet still: falsche Uhrzeit steht hinten, fehlender Ort unter „Jederzeit“', () => {

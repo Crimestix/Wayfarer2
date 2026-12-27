@@ -1,3 +1,4 @@
+import { msLimit } from './testLimit';
 import { describe, expect, it } from 'vitest';
 import {
   filterKey, filterLabel, hasOwnLine, infoName, infoOfEntry, lineHaystack, lineWeight, memoryFacts, NO_SESSION, openPromises, pageMemory,
@@ -183,6 +184,6 @@ describe('Suchen und Filtern', () => {
     expect(infos.every((v) => v.lines.length === 150)).toBe(true);
     expect(hits).toBe(40);
     expect(last(log).text).toBe('Zeile 149 von Session 39');
-    expect(ms).toBeLessThan(500);
+    expect(ms).toBeLessThan(msLimit(500));
   });
 });

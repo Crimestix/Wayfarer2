@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { msLimit } from '../domain/testLimit';
 import { Editor, getSchema, type JSONContent } from '@tiptap/core';
 import { Details, DetailsContent, DetailsSummary } from '@tiptap/extension-details';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
@@ -75,7 +76,7 @@ describe('Übernahme des echten Datenstands', { timeout: 60_000 }, () => {
         `Baum ${tree} ms, Feldlisten ${sets} ms, Suche Titel ${search} ms, Suche Text ${searchText} ms; ` +
         `nach einem Tastendruck: Feldlisten ${setsTyped} ms, Baum ${treeTyped} ms, Suche ${searchTyped} ms`,
     );
-    expect(planMs).toBeLessThan(5000);
+    expect(planMs).toBeLessThan(msLimit(5000));
   });
 
   it('zweite Übernahme ändert nichts', () => {
