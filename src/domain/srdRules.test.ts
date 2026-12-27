@@ -720,23 +720,28 @@ describe('Gemerkte frühere Stände (srdSuperseded): Nachtragen ergänzt nur Unb
   it('jeder gemerkte Stand wird ergänzt (genau wie eine neue Übernahme), ein bearbeiteter bleibt; zweiter Lauf ändert nichts', () => {
     const keys = Object.keys(SRD_SUPERSEDED);
     expect(keys.length).toBeGreaterThanOrEqual(60);
-    for (const key of keys) {
-      for (const old of SRD_SUPERSEDED[key]!) {
-        const { page, block } = withOld(key, old);
-        const fresh = pageById.get(page.id)!;
-        expect(canonical(page.content), key).not.toBe(canonical(fresh.content));
-        const [it] = planRuleBackfill([page], snapshot, structure, 9);
-        expect(it?.patched, key).toEqual([block]);
-        expect(canonical(it?.page.content), key).toBe(canonical(fresh.content));
-        expect(planRuleBackfill([it!.page], snapshot, structure, 10), key).toEqual([]);
+    // Alle Fälle in einem Lauf: jede Seite wird für sich geplant, der Aufbau über das ganze SRD geschieht nur einmal.
+    const cases = keys.flatMap((key) =>
+      SRD_SUPERSEDED[key]!.map((old) => ({
+        key,
+        ...withOld(key, old),
         // Selbst bearbeitet (eigener Hinweis dazu): bleibt, wie er ist.
-        const own = withOld(key, old, (r) => {
+        own: withOld(key, old, (r) => {
           r['effects'] = [...(r['effects'] as unknown[]), { t: 'note', text: 'eigener Hinweis' }];
-        });
-        expect(planRuleBackfill([own.page], snapshot, structure, 9), key).toEqual([]);
-      }
-    }
-  }, 180_000);
+        }).page,
+      })),
+    );
+    const items = planRuleBackfill(cases.map((c) => c.page), snapshot, structure, 9);
+    expect(items.map((i) => i.pageId)).toEqual(cases.map((c) => c.page.id));
+    cases.forEach(({ key, page, block }, i) => {
+      const fresh = canonical(pageById.get(page.id)!.content);
+      expect(canonical(page.content), key).not.toBe(fresh);
+      expect(items[i]!.patched, key).toEqual([block]);
+      expect(canonical(items[i]!.page.content), key).toBe(fresh);
+    });
+    expect(planRuleBackfill(items.map((i) => i.page), snapshot, structure, 10).map((i) => i.pageId)).toEqual([]);
+    expect(planRuleBackfill(cases.map((c) => c.own), snapshot, structure, 9).map((i) => i.pageId)).toEqual([]);
+  }, 60_000);
 
   it('Grundwaffe, die der Datenstand erst später kennt, kommt auf unberührten Seiten dazu', () => {
     const key = 'srd-5.2.1:magicItems:staff-of-withering';
