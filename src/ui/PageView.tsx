@@ -699,7 +699,7 @@ export function TitleInput({ page, compact }: { page: Page; compact: boolean }) 
   );
 }
 
-/** `slim`: nur ein Streifen zum Ansehen (über der Zeitleiste). */
+/** `slim`: nur zum Ansehen, hinter dem Kopf der Seite (über der Zeitleiste). */
 function BannerView({ page, onReplace, slim }: { page: Page; onReplace: () => Promise<void>; slim: boolean }) {
   const app = useApp();
   const banner = page.banner;

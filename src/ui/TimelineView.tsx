@@ -31,6 +31,7 @@ import { TimelineFind } from './TimelineFind';
 import { TimelineGantt, type NewDraft, type TimelineTool } from './TimelineGantt';
 import { TimelineList } from './TimelineList';
 import { TimelineQuickAdd } from './TimelineQuickAdd';
+import { holdNotices } from './noticeSlot';
 import { copyForClaude, lastImportNote, undoLastImport, watchTimeline } from './timelineImportOps';
 import { DatePopover, EventMenu, HoverCard, useHoverPreview, useImageOf, useTitleOf } from './TimelineParts';
 import './timeline.css';
@@ -235,9 +236,9 @@ export function TimelineView({ page, tabId, timeline }: { page: Page; tabId: str
     const paste = (e: ClipboardEvent) => {
       if (!mine(e)) return;
       const open = { pageId: page.id, tabId };
-      const file = Array.from(e.clipboardData?.files ?? []).find((f) => /\.(?:json|txt|md)$/i.test(f.name));
+      const file = Array.from(e.clipboardData?.files ?? []).find((f) => /\.(?:zip|json|txt|md)$/i.test(f.name));
       const text = e.clipboardData?.getData('text/plain') ?? '';
-      if (file) void file.text().then((t) => openImport({ text: t, open }));
+      if (file) openImport({ file, open });
       else if (looksLikeTimeline(text)) openImport({ text, open });
       else return;
       e.preventDefault();
@@ -393,7 +394,7 @@ export function TimelineView({ page, tabId, timeline }: { page: Page; tabId: str
           <Eye size={15} /> Ansicht
         </button>
         {openImport && (
-          <button type="button" className="tl-head-btn" title={keyLabel('Eine Zeitleiste von Claude einfügen (Strg+V)')} onClick={() => openImport({ open: { pageId: page.id, tabId } })}>
+          <button type="button" className="tl-head-btn" title={keyLabel('Eine Zeitleiste von Claude einfügen (Strg+V) – als JSON oder ZIP')} onClick={() => openImport({ open: { pageId: page.id, tabId } })}>
             <FileInput size={15} /> Importieren
           </button>
         )}
@@ -466,7 +467,7 @@ export function TimelineView({ page, tabId, timeline }: { page: Page; tabId: str
         )}
       </div>
 
-      <TimelineQuickAdd cal={cal} timeline={timeline} lanes={shownLanes} now={hasClock ? now : null} change={change} onAdded={showAdded} idle={offer} {...(openImport ? { onFile: (text: string) => openImport({ text, open: { pageId: page.id, tabId } }) } : {})} />
+      <TimelineQuickAdd cal={cal} timeline={timeline} lanes={shownLanes} now={hasClock ? now : null} change={change} onAdded={showAdded} idle={offer} {...(openImport ? { onFile: (given: { text?: string; file?: File }) => openImport({ ...given, open: { pageId: page.id, tabId } }) } : {})} />
 
       <div className={`tl-frame mode-${mode}`}>
         {mode === 'timeline' && (
@@ -649,6 +650,8 @@ export function TimelineView({ page, tabId, timeline }: { page: Page; tabId: str
         )}
       </div>
 
+      <div ref={holdNotices} className="tl-notice" />
+
       {moreMenu && <Menu at={moreMenu.at} entries={moreEntries} onClose={() => setMoreMenu(null)} />}
       {viewMenu && <Menu at={viewMenu} entries={viewEntries} onClose={() => setViewMenu(null)} />}
       {scaleMenu && (
@@ -724,7 +727,7 @@ export function TimelineView({ page, tabId, timeline }: { page: Page; tabId: str
           titleOf={titleOf}
         />
       )}
-      {hover.target && hoverItem && !menu && !dialog && <HoverCard cal={cal} item={hoverItem} rect={hover.target.rect} title={titleOf(hoverItem)} />}
+      {hover.target && hoverItem && !menu && !dialog && <HoverCard cal={cal} item={hoverItem} rect={hover.target.rect} title={titleOf(hoverItem)} url={imageOf(hoverItem)} />}
     </div>
   );
 }

@@ -16,12 +16,13 @@ import {
   changeLane, formatHistoryDate, formatItemWhen, itemEnd, itemRanks, laneOf, moveItem, panView, patchItem, resizeItem, zoomView,
   type PageTimeline, type SessionBar, type TimelineItem, type TimelineLane, type TimelinePrecision, type TimeView,
 } from '../domain/timelineTab';
-import { CARD, cardBox, cardFootprint, cardTextLeft, draggedStart, laneHeight, laneRows, LANE_PAD_TOP, POINT_SLACK, precisionOfUnit, rowPitch, rulerTiers, snapTime } from '../domain/timelineViews';
+import { CARD, CARD_PICTURE, cardBox, cardFootprint, cardTextLeft, draggedStart, laneHeight, laneRows, LANE_PAD_TOP, pictureSpace, POINT_SLACK, pointWidth, precisionOfUnit, rangeText, rowPitch, rulerTiers, snapTime } from '../domain/timelineViews';
 import { CLUSTER_ROW, CLUSTER_WIDTH, clusterView, DENSE_ROWS, isDense, packDense, scaleOf, type DenseCluster } from '../domain/timelineDense';
 import { isDerivedId } from '../domain/timelineQuick';
 import type { Point } from './context';
 import { Menu, type MenuEntry } from './Menu';
-import { cardVars, CardText, imageStyle } from './TimelineParts';
+import { Picture } from './Picture';
+import { cardVars, CardText } from './TimelineParts';
 import { PageIcon } from './icons';
 
 export const GUTTER = 56;
@@ -150,11 +151,12 @@ export function TimelineGantt(p: Props) {
     return info;
   };
   const textOf = (i: TimelineItem) => infoOf(i).text;
-  const labelWidth = (i: TimelineItem) => 44 + textOf(i);
+  const spaceOf = (i: TimelineItem, lane: TimelineLane) => pictureSpace(lane.size, p.imageOf(i) !== null);
   const sessionWhen = (s: SessionBar) => formatItemWhen(cal, { ...s, precision: 'time' });
   const sessionTextOf = (s: SessionBar) => Math.max(textWidth(s.title, TITLE_FONT), textWidth(sessionWhen(s), DATE_FONT));
   /** Belegte Breite ab der linken Kante: daneben stehender Text zählt mit (cardTextLeft). */
-  const packWidth = (i: TimelineItem, left: number, right: number) => (i.end === null ? labelWidth(i) : cardFootprint(left, right, width, textOf(i)));
+  const packWidth = (i: TimelineItem, lane: TimelineLane, left: number, right: number, view = width) =>
+    i.end === null ? pointWidth(textOf(i), spaceOf(i, lane)) : cardFootprint(left, right, view, textOf(i), spaceOf(i, lane));
 
   // Was im selben Jahr beginnt, steht in der Reihenfolge der Liste übereinander.
   const ranks = useMemo(() => itemRanks(timeline.items, cal), [timeline.items, cal]);
@@ -184,13 +186,13 @@ export function TimelineGantt(p: Props) {
       const entries = mine.map((i) => {
         const a = i.start * scale;
         const right = Math.max(4, (itemEnd(i) - i.start) * scale);
-        return { id: i.id, a, b: a + (i.end === null ? labelWidth(i) : cardFootprint(0, right, Infinity, textOf(i))) + 8, start: i.start, ...ranked(i.id) };
+        return { id: i.id, a, b: a + packWidth(i, lane, 0, right, Infinity) + 8, start: i.start, ...ranked(i.id) };
       });
       out.set(lane.id, packDense(entries, DENSE_ROWS[lane.size], pinned));
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p.lanes, laneItems, scale, pinned, ranks, cal]);
+  }, [p.lanes, laneItems, scale, pinned, ranks, cal, p.imageOf]);
 
   const lanes = useMemo(() => {
     let top = 0;
@@ -201,7 +203,7 @@ export function TimelineGantt(p: Props) {
       const clusters = dense ? dense.clusters.filter((c) => x(c.from) <= width && x(c.from) >= -CLUSTER_WIDTH) : [];
       const { rows, count } = dense
         ? { rows: dense.rows, count: mine.reduce((n, i) => Math.max(n, (dense.rows.get(i.id) ?? 0) + 1), 1) }
-        : laneRows(mine.map((i) => ({ id: i.id, left: x(i.start), right: x(itemEnd(i)), labelWidth: packWidth(i, x(i.start), x(itemEnd(i))), ...ranked(i.id) })), 8, width);
+        : laneRows(mine.map((i) => ({ id: i.id, left: x(i.start), right: x(itemEnd(i)), labelWidth: packWidth(i, lane, x(i.start), x(itemEnd(i))), ...ranked(i.id) })), 8, width);
       const offset = LANE_PAD_TOP + (clusters.length > 0 ? CLUSTER_ROW : 0);
       const height = laneHeight(count, lane.size, lane.collapsed) + offset - LANE_PAD_TOP;
       const at = top;
@@ -209,7 +211,7 @@ export function TimelineGantt(p: Props) {
       return { lane, total: all.length, items: mine, rows, clusters, dense: dense !== undefined, offset, top: at, height };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p.lanes, laneItems, packed, view, width, cal, ranks]);
+  }, [p.lanes, laneItems, packed, view, width, cal, ranks, p.imageOf]);
 
   // Viele volle Gruppen untereinander: Karten nur für die, die (fast) zu sehen sind.
   const shownHeight = body.current?.clientHeight ?? 900;
@@ -435,31 +437,34 @@ export function TimelineGantt(p: Props) {
       onPointerEnter: (e: React.PointerEvent) => !dragRef.current && p.hover.enter(i.id, e.currentTarget),
       onPointerLeave: () => p.hover.leave(),
     };
+    const url = p.imageOf(i);
+    const fit = i.image?.source === 'file' ? i.image.fit : 'cover';
+    const { w, h } = CARD_PICTURE[large ? 'large' : 'small'];
+    const picture = url && <Picture url={url} w={w} h={h} fit={fit} className="tl-card-picture" />;
     const cls = `${i.id === p.selected ? ' selected' : ''}${preview?.id === i.id ? ' dragging' : ''}${large ? ' large' : ''}`;
     if (i.end === null) {
       return (
         <div key={i.id} className={`tl-card point${cls}`} style={{ left: left - 2, top, height, ...cardVars(i) }} {...common}>
           <span className="tl-card-stick" />
           <span className="tl-card-body">
-            <CardText icon={i.icon} title={title} when={when} />
+            {large && picture}
+            <CardText icon={i.icon} title={title} when={when} {...(picture && !large ? { picture } : {})} />
           </span>
         </div>
       );
     }
     const box = cardBox(left, right, width);
-    let text = cardTextLeft(box, textOf(i));
-    // In vollen Gruppen ist nur so viel Platz belegt, wie die ganze Karte braucht: der klebende Text wird dort gekürzt,
-    // statt rechts neben die Karte (auf die nächste) zu rücken.
-    if (dense && text.outside && box.stick > 0 && textOf(i) + 44 <= right - left) text = { left: box.stick + 40, iconLeft: box.stick + 10, outside: false, clipped: true };
-    const url = p.imageOf(i);
+    const text = rangeText(box, textOf(i), large ? 'large' : 'small', url !== null, dense, right - left);
+    const filled = url !== null && large && !text.outside;
     const style: CSSProperties = { left: box.left, top, width: box.width, height, ...cardVars(i) };
     return (
-      <div key={i.id} className={`tl-card range${cls}${box.fadeRight ? ' fade' : ''}${url && large ? ' has-image' : ''}${text.outside ? ' spills' : ''}${text.clipped ? ' clipped' : ''}`} style={style} {...common}>
+      <div key={i.id} className={`tl-card range${cls}${box.fadeRight ? ' fade' : ''}${filled ? ' has-image' : ''}${text.outside ? ' spills' : ''}${text.clipped ? ' clipped' : ''}`} style={style} {...common}>
         <span className="tl-card-fill" />
-        {url && large && <span className="tl-card-image" style={imageStyle(url, i.image?.source === 'file' ? i.image.fit : 'cover')} />}
+        {filled && <Picture url={url} w={Math.min(1200, Math.max(200, Math.ceil(box.width / 200) * 200))} h={84} fit={fit} className="tl-card-image" />}
         {(!dense || text.outside || box.width - text.iconLeft >= 24) && (
           <span className="tl-card-body" style={{ paddingLeft: text.iconLeft }}>
-            <CardText icon={i.icon} title={title} when={when} />
+            {large && !filled && picture}
+            <CardText icon={i.icon} title={title} when={when} {...(picture && text.picture && !large ? { picture } : {})} />
           </span>
         )}
         {p.tool === 'select' && box.width >= 24 && box.stick === 0 && <span className="tl-edge tl-edge-start" onPointerDown={(e) => onCardPointerDown(e, i, 'start')} />}

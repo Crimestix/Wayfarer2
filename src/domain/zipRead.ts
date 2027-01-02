@@ -7,6 +7,8 @@ export interface ZipFile {
   /** Pfad mit „/“, ohne führenden Punkt, Umlaute zusammengesetzt (NFC). */
   path: string;
   size: number;
+  /** Prüfsumme des Inhalts (CRC-32), wie sie im Verzeichnis steht; `read` prüft sie. */
+  crc: number;
 }
 
 export interface ZipArchive {
@@ -46,19 +48,35 @@ export function isUnsafePath(path: string): boolean {
 export const isZip = (data: Uint8Array): boolean =>
   data.length >= 22 && data[0] === 0x50 && data[1] === 0x4b && ((data[2] === 3 && data[3] === 4) || (data[2] === 5 && data[3] === 6));
 
-let crcTable: Uint32Array | null = null;
-export function crc32(data: Uint8Array): number {
-  if (!crcTable) {
-    crcTable = new Uint32Array(256);
-    for (let n = 0; n < 256; n++) {
-      let c = n;
-      for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1;
-      crcTable[n] = c >>> 0;
-    }
+/** Acht Tafeln hintereinander: So lassen sich acht Bytes auf einmal verrechnen – bei hundert MB Bildern zählt das. */
+let crcTable: Int32Array | null = null;
+function crcTables(): Int32Array {
+  const t = new Int32Array(8 * 256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1;
+    t[n] = c;
   }
-  let crc = 0xffffffff;
-  for (const b of data) crc = (crcTable[(crc ^ b) & 0xff] ?? 0) ^ (crc >>> 8);
-  return (crc ^ 0xffffffff) >>> 0;
+  for (let n = 256; n < t.length; n++) {
+    const c = t[n - 256] as number;
+    t[n] = (c >>> 8) ^ (t[c & 0xff] as number);
+  }
+  return t;
+}
+
+export function crc32(data: Uint8Array): number {
+  const t = (crcTable ??= crcTables());
+  const at = (table: number, byte: number) => t[table * 256 + (byte & 0xff)] as number;
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const whole = data.length - (data.length % 8);
+  let crc = -1;
+  for (let i = 0; i < whole; i += 8) {
+    const a = crc ^ view.getInt32(i, true);
+    const b = view.getInt32(i + 4, true);
+    crc = at(7, a) ^ at(6, a >>> 8) ^ at(5, a >>> 16) ^ at(4, a >>> 24) ^ at(3, b) ^ at(2, b >>> 8) ^ at(1, b >>> 16) ^ at(0, b >>> 24);
+  }
+  for (let i = whole; i < data.length; i++) crc = at(0, crc ^ (data[i] as number)) ^ (crc >>> 8);
+  return ~crc >>> 0;
 }
 
 /** Entpackt Deflate und bricht ab, sobald mehr herauskommt als angekündigt. */
@@ -83,7 +101,6 @@ async function inflate(packed: Uint8Array<ArrayBuffer>, size: number): Promise<U
 interface Entry extends ZipFile {
   method: number;
   encrypted: boolean;
-  crc: number;
   packed: number;
   offset: number;
 }
@@ -125,7 +142,7 @@ export function openZip(data: Uint8Array<ArrayBuffer>): ZipArchive {
   }
 
   return {
-    files: [...entries.values()].map(({ path, size }) => ({ path, size })),
+    files: [...entries.values()].map(({ path, size, crc }) => ({ path, size, crc })),
     async read(path) {
       const e = entries.get(zipPath(path));
       if (!e) return null;

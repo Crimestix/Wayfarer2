@@ -4,7 +4,7 @@
  * domain/timelineViews.
  */
 import { Check, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Copy, ExternalLink, MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { CalendarDef } from '../domain/calendar';
 import { displayTitle } from '../domain/pages';
@@ -14,8 +14,9 @@ import {
 } from '../domain/timelineTab';
 import { calendarMonth, CARD_TEXT, cardFill, durationText, monthTitle, parseHistoryDate, shiftCalendarMonth, weekdayNames } from '../domain/timelineViews';
 import type { Page } from '../domain/types';
-import { useApp, useWorkspace, type Point } from './context';
+import { useWorkspace, type Point } from './context';
 import { PageIcon } from './icons';
+import { Picture } from './Picture';
 
 export const PRECISION_LABELS: Record<TimelinePrecision, string> = { year: 'Jahr', month: 'Monat', day: 'Tag', time: 'Uhrzeit' };
 
@@ -53,15 +54,17 @@ export function useTitleOf(): (i: TimelineItem) => string {
 /** Bildadresse eines Ereignisses: das Banner der verknüpften Seite oder die eigene Datei; null ohne Bild. */
 export function useImageOf(): (i: TimelineItem) => string | null {
   const ws = useWorkspace();
-  const app = useApp();
-  return (i) => {
+  const version = ws.getVersion();
+  return useCallback((i) => {
     if (!i.image) return null;
     if (i.image.source === 'page') {
       const banner = i.pageId ? ws.get(i.pageId)?.banner : null;
-      return banner ? app.imageUrl(banner.file) || null : null;
+      return banner ? ws.store.imageUrl(banner.file) || null : null;
     }
-    return /^https?:\/\//i.test(i.image.name) ? i.image.name : app.imageUrl(i.image.name) || null;
-  };
+    return /^https?:\/\//i.test(i.image.name) ? i.image.name : ws.store.imageUrl(i.image.name) || null;
+    // `version` steht für den Stand der Welt: Ein neues Banner ändert die Karten.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ws, version]);
 }
 
 export function imageStyle(url: string | null, fit: 'cover' | 'tile' = 'cover'): CSSProperties | undefined {
@@ -69,11 +72,11 @@ export function imageStyle(url: string | null, fit: 'cover' | 'tile' = 'cover'):
   return fit === 'tile' ? { backgroundImage: `url("${url}")`, backgroundSize: '96px', backgroundRepeat: 'repeat' } : { backgroundImage: `url("${url}")`, backgroundSize: 'cover', backgroundPosition: 'center' };
 }
 
-/** Symbol, fetter Titel und Datumszeile – der Inhalt jeder Karte. Wo sie stehen, sagt cardTextLeft. */
-export function CardText({ icon, title, when, iconSize = 20 }: { icon: string; title: string; when: string; iconSize?: number }) {
+/** Symbol (oder an seiner Stelle das Bild), fetter Titel und Datumszeile – der Inhalt jeder Karte. Wo sie stehen, sagt cardTextLeft. */
+export function CardText({ icon, title, when, iconSize = 20, picture }: { icon: string; title: string; when: string; iconSize?: number; picture?: ReactNode }) {
   return (
     <>
-      <PageIcon name={icon} size={iconSize} strokeWidth={2} className="tl-card-icon" />
+      {picture ?? <PageIcon name={icon} size={iconSize} strokeWidth={2} className="tl-card-icon" />}
       <span className="tl-card-text">
         <span className="tl-card-title">{title}</span>
         <span className="tl-card-when">{when}</span>
@@ -111,7 +114,7 @@ export function useHoverPreview(): { target: HoverTarget | null; enter: (id: str
   };
 }
 
-export function HoverCard({ cal, item, rect, title }: { cal: CalendarDef; item: TimelineItem; rect: DOMRect; title: string }) {
+export function HoverCard({ cal, item, rect, title, url }: { cal: CalendarDef; item: TimelineItem; rect: DOMRect; title: string; url: string | null }) {
   const ws = useWorkspace();
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<Point>({ x: rect.left, y: rect.bottom + 6 });
@@ -125,7 +128,8 @@ export function HoverCard({ cal, item, rect, title }: { cal: CalendarDef; item: 
   const linked: Page | undefined = item.pageId ? ws.get(item.pageId) : undefined;
   const note = item.note.trim();
   return createPortal(
-    <div ref={ref} className="tl-hover" style={{ left: pos.x, top: pos.y, ...cardVars(item) }}>
+    <div ref={ref} className={`tl-hover${url ? ' has-image' : ''}`} style={{ left: pos.x, top: pos.y, ...cardVars(item) }}>
+      {url && <Picture url={url} w={320} h={108} className="tl-hover-image" fit={item.image?.source === 'file' ? item.image.fit : 'cover'} />}
       <div className="tl-hover-head">
         <span className="tl-hover-icon">
           <PageIcon name={item.icon} size={18} strokeWidth={2} />

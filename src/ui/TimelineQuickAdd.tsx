@@ -27,7 +27,7 @@ interface Props {
   /** Die neuen Karten zeigen. */
   onAdded: (items: PageTimeline['items']) => void;
   /** Eingefügt wurde eine Zeitleisten-Datei. */
-  onFile?: (text: string) => void;
+  onFile?: (given: { text?: string; file?: File }) => void;
   /** Steht rechts in der Zeile, solange sie nichts anderes zu sagen hat. */
   idle?: ReactNode;
 }
@@ -145,10 +145,16 @@ export function TimelineQuickAdd({ cal, timeline, lanes, now, change, onAdded, o
           onBlur={() => setFocus(false)}
           onPaste={(e) => {
             const pasted = e.clipboardData.getData('text/plain');
+            const file = Array.from(e.clipboardData.files).find((f) => /\.(?:zip|json)$/i.test(f.name));
+            if (onFile && file) {
+              e.preventDefault();
+              onFile({ file });
+              return;
+            }
             // Eine Zeitleisten-Datei gehört dem Import, nicht der Zeile.
             if (onFile && looksLikeTimeline(pasted)) {
               e.preventDefault();
-              onFile(pasted);
+              onFile({ text: pasted });
               return;
             }
             if (!/\S[^\S\n]*\r?\n\s*\S/.test(pasted)) return;

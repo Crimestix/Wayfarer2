@@ -166,14 +166,36 @@
   z-index: 6;
 }
 
-/* Eine Meldung (etwa „verschoben – Zurücknehmen“) darf die schwebende Leiste mit den Ansichten nicht verdecken. */
-body:has(.tl-dock) .notice {
-  bottom: 84px;
+/* Eine Meldung (etwa „66 Karten übernommen – Zurücknehmen“) steht in einer eigenen Zeile unter der Zeitleiste: Sie
+   verdeckt keine Karte und ragt am Spieltisch nicht in die Nachbarspalte. */
+.tl-notice {
+  flex: none;
 }
 
-/* Am Spieltisch liegt darunter noch dessen eigene Leiste. */
-body:has(.table .tl-dock) .notice {
-  bottom: 136px;
+.tl-notice .notice {
+  position: static;
+  transform: none;
+  width: auto;
+  max-width: none;
+  padding: 7px 10px 7px 16px;
+  border-radius: 0;
+  border-top: 1px solid var(--line);
+  box-shadow: none;
+}
+
+/* Die Zeitleiste soll sichtbar bleiben, auch auf kleinem Schirm am Spieltisch. */
+.tl-notice .notice-list {
+  max-height: 84px;
+}
+
+.tl-notice .notice-gap {
+  flex: 1;
+}
+
+/* Schwebend nur, solange ein Fenster offen ist – hinter ihm sähe man die Zeile nicht. */
+body:not(:has(.dialog-backdrop)):has(.tl-notice > .notice) .notice:not(.docked),
+body:has(.dialog-backdrop) .notice.docked {
+  display: none;
 }
 
 .tl-tools {
@@ -690,6 +712,24 @@ body:has(.table .tl-dock) .notice {
 .tl-card.clipped .tl-card-body,
 .tl-card.range.preview .tl-card-body {
   right: 0;
+}
+
+/* Das Bild der Karte an Stelle des Symbols. */
+.tl-card-picture {
+  flex: none;
+  width: 66px;
+  height: 30px;
+  border-radius: 3px;
+  background-color: var(--hover);
+  box-shadow: 0 0 0 1px var(--tl-outline);
+}
+
+/* Große Karten ohne breite Fläche: das Bild steht über Symbol und Text. */
+.tl-card.large .tl-card-body > .tl-card-picture:has(+ .tl-card-icon) {
+  position: absolute;
+  bottom: 42px;
+  width: 132px;
+  height: 44px;
 }
 
 .tl-card.large .tl-card-body {
@@ -1280,6 +1320,18 @@ body:has(.table .tl-dock) .notice {
   gap: 6px;
 }
 
+.tl-hover.has-image {
+  width: 320px;
+  padding-top: 0;
+  overflow: hidden;
+}
+
+.tl-hover-image {
+  height: 108px;
+  margin: 0 -12px 4px;
+  background-color: var(--hover);
+}
+
 .tl-hover-head {
   display: flex;
   align-items: center;
@@ -1825,6 +1877,8 @@ body:has(.table .tl-dock) .notice {
 .page-scroll.timeline-mode {
   display: flex;
   flex-direction: column;
+  position: relative;
+  isolation: isolate;
   overflow: hidden;
 }
 
@@ -1832,14 +1886,30 @@ body:has(.table .tl-dock) .notice {
   flex: none;
 }
 
+.timeline-mode .has-banner .page-top .icon-btn {
+  background: color-mix(in srgb, var(--bg) 65%, transparent);
+}
+
 /* Beim Leiten ist die Seite hinter dem Tisch wirklich weg – auch, wenn sie eine Zeitleiste zeigt. */
 .page-scroll.timeline-mode[hidden] {
   display: none;
 }
 
-/* Über der Zeitleiste ist das Banner nur ein Streifen; verschoben und geändert wird es auf den anderen Reitern. */
+/* Über der Zeitleiste liegt das Banner hinter dem Kopf der Seite und läuft nach unten und zum Titel hin aus: Man sieht
+   mehr vom Bild, und die Zeitleiste verliert keine Höhe. Verschoben und geändert wird es auf den anderen Reitern. */
 .timeline-mode .banner {
-  flex: none;
-  height: 56px;
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 190px;
   cursor: default;
+}
+
+.timeline-mode .banner::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to bottom, color-mix(in srgb, var(--bg) 8%, transparent) 20%, var(--bg) 97%),
+    linear-gradient(to right, color-mix(in srgb, var(--bg) 88%, transparent) 10%, transparent 75%);
 }

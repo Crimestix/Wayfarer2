@@ -31,6 +31,8 @@ export interface Notice {
   undone?: () => string;
   /** Ein weiterer Knopf (etwa „Spieler am Tisch …“); mit ihm bleibt die Meldung ebenfalls stehen. */
   action?: { label: string; run: () => void };
+  /** Was es dazu aufzulisten gibt: ein kurzer Satz, der die Liste auf- und zuklappt. */
+  details?: { text: string; list: string[] };
   /**
    * Nur ein Angebot (Hinweis beim Einfügen): verdrängt keine stehende Meldung mit „Zurücknehmen“ oder eigenem Knopf –
    * sonst wäre deren Knopf weg.
@@ -44,9 +46,10 @@ export interface PasteImportRequest {
   initial?: { html: string | null; text: string };
 }
 
-/** Wie „Zeitleiste importieren“ geöffnet wird: schon Eingefügtes und die Zeitleiste, auf der das geschah. */
+/** Wie „Zeitleiste importieren“ geöffnet wird: schon Eingefügtes (Text oder Datei, auch ein ZIP) und die Zeitleiste, auf der das geschah. */
 export interface TimelineImportRequest {
   text?: string;
+  file?: File;
   open?: { pageId: string; tabId: string };
 }
 

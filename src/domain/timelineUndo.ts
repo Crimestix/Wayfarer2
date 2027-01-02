@@ -7,11 +7,12 @@ import { displayTitle, isEmptyDoc } from './pages';
 import { canonical, fnv1a } from './srdImport';
 import type { TimelineImportPlan } from './timelineImport';
 import { isTimelineUsed, reviveTimeline, type PageTimeline, type TimelineItem } from './timelineTab';
-import type { DocNode, FieldRow, Page, SidebarBlock } from './types';
+import type { Banner, DocNode, FieldRow, Page, SidebarBlock } from './types';
 
 export const TIMELINE_BACKUP_SETTING = 'timeline-import.backup';
 
-type Parts = Pick<Page, 'title' | 'content' | 'blocks'>;
+/** `banner` fehlt in Sicherungen früherer Fassungen – dann bleibt es beim Zurücknehmen, wie es ist. */
+type Parts = Pick<Page, 'title' | 'content' | 'blocks'> & { banner?: Banner | null };
 
 export interface TimelineBackup {
   version: 1;
@@ -25,7 +26,7 @@ export interface TimelineBackup {
   made: { id: string; hash: string }[];
   /** Geänderte Karten. */
   cards: { before: TimelineItem; after: TimelineItem }[];
-  /** Geänderte Seiten (Titel, Text, Seitenleiste). */
+  /** Geänderte Seiten (Titel, Text, Seitenleiste, Banner). */
   pages: { id: string; before: Parts; after: Parts }[];
   /** Angelegte Seiten mit Prüfsumme. */
   created: { id: string; hash: string }[];
@@ -33,7 +34,7 @@ export interface TimelineBackup {
 
 const same = (a: unknown, b: unknown): boolean => a === b || canonical(a) === canonical(b);
 const hash = (v: unknown): string => fnv1a(canonical(v));
-const partsOf = (p: Parts): Parts => ({ title: p.title, content: p.content, blocks: p.blocks });
+const partsOf = (p: Parts): Parts => ({ title: p.title, content: p.content, blocks: p.blocks, banner: p.banner ?? null });
 const itemsOf = (p: Page | undefined, tabId: string): TimelineItem[] => p?.tabs.find((t) => t.id === tabId)?.timeline?.items ?? [];
 
 /** Prüfsumme einer angelegten Seite; der Reiter der Zeitleiste selbst und die Stelle unter Geschwistern zählen nicht. */
@@ -72,8 +73,11 @@ export function reviveTimelineBackup(raw: unknown): TimelineBackup | null {
   if (!isObj(raw) || raw['version'] !== 1 || typeof raw['pageId'] !== 'string' || typeof raw['tabId'] !== 'string') return null;
   const marks = (v: unknown) => list(v).flatMap((x) => (typeof x['id'] === 'string' && typeof x['hash'] === 'string' ? [{ id: x['id'], hash: x['hash'] }] : []));
   const item = (v: unknown): TimelineItem | undefined => reviveTimeline({ items: [v] }).items[0];
+  const banner = (v: unknown): Banner | null => (isObj(v) && typeof v['file'] === 'string' ? { file: v['file'], offsetY: typeof v['offsetY'] === 'number' ? v['offsetY'] : 50 } : null);
   const parts = (v: unknown): Parts | null =>
-    isObj(v) && typeof v['title'] === 'string' && isObj(v['content']) && Array.isArray(v['blocks']) ? { title: v['title'], content: v['content'] as unknown as DocNode, blocks: v['blocks'] as SidebarBlock[] } : null;
+    isObj(v) && typeof v['title'] === 'string' && isObj(v['content']) && Array.isArray(v['blocks'])
+      ? { title: v['title'], content: v['content'] as unknown as DocNode, blocks: v['blocks'] as SidebarBlock[], ...('banner' in v ? { banner: banner(v['banner']) } : {}) }
+      : null;
   return {
     version: 1,
     at: typeof raw['at'] === 'number' ? raw['at'] : 0,
@@ -190,8 +194,13 @@ export function planTimelineUndo(backup: TimelineBackup, pages: readonly Page[],
     const content = one('content', 'Text');
     const side = same(before.blocks, after.blocks) ? { blocks: cur.blocks, kept: [] } : undoBlocks(cur.blocks, before.blocks, after.blocks);
     own.push(...side.kept);
+    let banner = cur.banner;
+    if (before.banner !== undefined && after.banner !== undefined && !same(before.banner, after.banner)) {
+      if (same(cur.banner, after.banner)) banner = before.banner;
+      else own.push('Banner');
+    }
     if (own.length) kept.push(`${own.join(', ')} von „${displayTitle(cur)}“`);
-    work.set(id, { ...cur, title, content, blocks: side.blocks });
+    work.set(id, { ...cur, title, content, blocks: side.blocks, banner });
   }
 
   // ── Angelegte Seiten in den Papierkorb, außer jemand braucht sie noch ──

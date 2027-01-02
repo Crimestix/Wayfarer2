@@ -409,26 +409,58 @@ export function cardBox(left: number, right: number, viewWidth: number): CardBox
 export const CARD_TEXT_INSET = 40;
 /** So weit steht das Symbol vor dem Text (20 breit, 10 Abstand). */
 export const CARD_ICON_SPAN = 30;
+/** Das Bild einer Karte: in kleinen Gruppen an Stelle des Symbols, in großen über dem Text, wenn die Fläche fehlt. */
+export const CARD_PICTURE = { small: { w: 66, h: 30 }, large: { w: 132, h: 44 } } as const;
+
+/** Was das Bild einer Karte an Platz braucht: `span` vor dem Text, `beside` als Mindestbreite neben der Fläche. */
+export function pictureSpace(size: LaneSize, hasPicture: boolean): { span: number; beside: number } {
+  if (!hasPicture) return { span: CARD_ICON_SPAN, beside: 0 };
+  return size === 'small' ? { span: CARD_PICTURE.small.w + 10, beside: 0 } : { span: CARD_ICON_SPAN, beside: CARD_PICTURE.large.w };
+}
+
+/** Breite eines Zeitpunkts samt Strich, Symbol oder Bild und Text. */
+export const pointWidth = (textWidth: number, space = pictureSpace('small', false)): number => 14 + Math.max(space.span + textWidth, space.beside);
+
 /**
  * Wo Symbol und Text einer Zeitraum-Karte stehen – nie halb in der Farbfläche und halb daneben, in kleinen wie in
  * großen Gruppen gleich. `left`: Beginn des Textes ab der linken Kante von `box`; das Symbol steht `CARD_ICON_SPAN`
  * davor (`iconLeft`). `outside`: Symbol und Text stehen rechts neben der Fläche (sie ist schmaler als Symbol und
  * Text). `clipped`: der Text steht in der Fläche und wird mit „…“ gekürzt – nur, wenn die Karte rechts aus dem Bild
- * läuft und daneben kein Platz bliebe.
+ * läuft und daneben kein Platz bliebe. `span`: Platz vor dem Text (Symbol oder Bild, `pictureSpace`).
  */
-export function cardTextLeft(box: CardBox, textWidth: number): { left: number; iconLeft: number; outside: boolean; clipped: boolean } {
-  const inside = box.stick + CARD_TEXT_INSET;
-  if (inside + textWidth + 4 <= box.width) return { left: inside, iconLeft: inside - CARD_ICON_SPAN, outside: false, clipped: false };
-  if (box.fadeRight) return { left: inside, iconLeft: inside - CARD_ICON_SPAN, outside: false, clipped: true };
-  const left = Math.max(inside, box.width + 8 + CARD_ICON_SPAN);
-  return { left, iconLeft: left - CARD_ICON_SPAN, outside: true, clipped: false };
+export function cardTextLeft(box: CardBox, textWidth: number, span = CARD_ICON_SPAN): { left: number; iconLeft: number; outside: boolean; clipped: boolean } {
+  const inside = box.stick + CARD_TEXT_INSET - CARD_ICON_SPAN + span;
+  if (inside + textWidth + 4 <= box.width) return { left: inside, iconLeft: inside - span, outside: false, clipped: false };
+  if (box.fadeRight) return { left: inside, iconLeft: inside - span, outside: false, clipped: true };
+  const left = Math.max(inside, box.width + 8 + span);
+  return { left, iconLeft: left - span, outside: true, clipped: false };
+}
+
+/** So viel vom Titel soll neben dem Bild mindestens zu lesen sein; sonst weicht es dem Symbol. */
+const CARD_TITLE_MIN = 60;
+
+/**
+ * Text und Bild einer Zeitraum-Karte. In vollen Gruppen (`dense`) ist nur so viel Platz belegt, wie die ganze Karte
+ * (`fullWidth`) braucht: Der klebende Text wird dort gekürzt, statt rechts neben die Karte (auf die nächste) zu rücken.
+ * `picture`: Das kleine Bild steht davor – ragt nur ein schmaler Rest der Karte herein, bleibt es weg, damit der Titel
+ * zu erkennen ist.
+ */
+export function rangeText(box: CardBox, textWidth: number, size: LaneSize, hasPicture: boolean, dense: boolean, fullWidth: number): ReturnType<typeof cardTextLeft> & { picture: boolean } {
+  const place = (span: number) => {
+    const text = cardTextLeft(box, textWidth, span);
+    if (!dense || !text.outside || box.stick <= 0 || textWidth + span + 14 > fullWidth) return text;
+    return { left: box.stick + span + 10, iconLeft: box.stick + 10, outside: false, clipped: true };
+  };
+  const text = place(pictureSpace(size, hasPicture).span);
+  if (size === 'large' || !hasPicture || !text.clipped || box.width - text.left >= CARD_TITLE_MIN) return { ...text, picture: hasPicture };
+  return { ...place(CARD_ICON_SPAN), picture: false };
 }
 
 /** Wie weit eine Zeitraum-Karte samt Text ab `max(left, 0)` Platz in ihrer Zeile belegt (für `laneRows`). */
-export function cardFootprint(left: number, right: number, viewWidth: number, textWidth: number): number {
+export function cardFootprint(left: number, right: number, viewWidth: number, textWidth: number, space = pictureSpace('small', false)): number {
   const box = cardBox(left, right, viewWidth);
-  const t = cardTextLeft(box, textWidth);
-  return box.left + (t.outside ? t.left + textWidth + 4 : box.width) - Math.max(left, 0);
+  const t = cardTextLeft(box, textWidth, space.span);
+  return box.left + (t.outside ? t.iconLeft + Math.max(space.span + textWidth, space.beside) + 4 : box.width) - Math.max(left, 0);
 }
 
 /** Schrift auf farbigen Karten: immer hell wie in LegendKeeper – die Füllung wird dafür nötigenfalls dunkler. */

@@ -14,15 +14,16 @@ import { displayTitle, isEmptyDoc, newPage } from './pages';
 import { stripComments } from './pasteMarkdown';
 import { normalize } from './search';
 import { canonical, fnv1a } from './srdImport';
-import { cardTimes, itemDates, sameDate, shownDates, UNTITLED, type ImportEntry, type TimelineFile } from './timelineFile';
+import { cardTimes, itemDates, sameDate, shownDates, UNTITLED, type FileProblem, type ImageKind, type ImportEntry, type TimelineFile } from './timelineFile';
 import {
   addTimelineTab, cleanItem, formatItemWhen, newItem, timelineCalendar, updateTimeline,
-  type ImportDate, type ImportedValues, type PageTimeline, type TimelineItem,
+  type ImportDate, type ImportedValues, type PageTimeline, type TimelineImage, type TimelineItem,
 } from './timelineTab';
 import { ancestors, buildTree, orderAfterLast, sectionOf, type TreeIndex } from './tree';
 import type { DocNode, FieldRow, Page, SidebarBlock } from './types';
 
-export { looksLikeTimeline, readTimelineFile, timelineForClaude, timelineToFile, type FileProblem, type ImportEntry, type TimelineFile, type TimelineRead } from './timelineFile';
+export { looksLikeTimeline, readTimelineFile, timelineForClaude, timelineToFile, type BannerImage, type FileProblem, type ImportEntry, type TimelineFile, type TimelineRead } from './timelineFile';
+export { readTimelineZip, type TimelineArchive } from './timelineZip';
 
 // ---------------------------------------------------------------- Schnittstelle
 
@@ -41,6 +42,8 @@ export interface ImportDecisions {
   /** Entscheidungen bei beidseitigen Änderungen: Eintrag → Schlüssel des Konflikts → Seite. */
   sides?: Readonly<Record<string, Readonly<Record<string, Side>>>>;
   target?: TargetChoice;
+  /** Bilder, bei denen gefragt wird (`ImportBanner.offer`): `true` setzt oder ersetzt das Banner. */
+  banners?: Readonly<Record<string, boolean>>;
 }
 
 export interface ImportWorld {
@@ -48,11 +51,15 @@ export interface ImportWorld {
   calendar: CalendarDef | null;
   /** Die offene Zeitleiste – Ziel für Dateien ohne Kopf. */
   open?: { pageId: string; tabId: string } | null;
+  /** Prüfsummen vorhandener Bilder (Datei → Prüfsumme), soweit bekannt: Dasselbe Bild wird nicht noch einmal angeboten. */
+  imageHashes?: ReadonlyMap<string, string>;
 }
 
 export interface ImportEnv {
   now: number;
   makeId: () => string;
+  /** Datei, unter der ein Bild aus dem ZIP gespeichert ist (nach Prüfsumme). Ohne sie steht ein Platzhalter in den Seiten. */
+  imageFile?: (hash: string) => string | undefined;
 }
 
 export interface PageOption {
@@ -85,9 +92,37 @@ export interface ImportConflict {
   side: Side;
 }
 
+/** Das Bild eines Eintrags aus dem ZIP und was daraus wird. Ohne `on`, `offer` und `problem` ist es schon da. */
+export interface ImportBanner {
+  /** Weg wie am Eintrag. */
+  path: string;
+  /** Wird gesetzt. */
+  on: boolean;
+  /** Nur auf Wunsch: ein vorhandenes ersetzen, oder eins setzen, wo er es entfernt oder die Karte umgehängt hat. */
+  offer: 'replace' | 'set' | null;
+  /** Datei des jetzigen Banners. */
+  before: string | null;
+  /** Dieselbe Seite bekommt ihr Banner schon von diesem Eintrag. */
+  from: ImportEntry | null;
+  /** Dieser Eintrag setzt derselben Seite zuletzt ein anderes Bild – seins ist danach zu sehen. */
+  by: ImportEntry | null;
+  /** Warum es kein Bild gibt. */
+  problem: string | null;
+}
+
+/** Ein Bild, das vor dem Schreiben gespeichert sein muss. */
+export interface NeededImage {
+  hash: string;
+  path: string;
+  kind: ImageKind;
+  entry: ImportEntry;
+}
+
 export interface ImportRow {
   entry: ImportEntry;
   status: RowStatus;
+  /** Status ohne die Antwort zum Banner: Ein Häkchen dort verschiebt die Zeile nicht. */
+  home: RowStatus;
   selected: boolean;
   /** Gewählt und ohne offene Frage oder Fehler: kommt mit. */
   included: boolean;
@@ -106,6 +141,7 @@ export interface ImportRow {
   hints: string[];
   /** Karte oder Seite sind anders als in der Datei, weil der Spielleiter sie geändert hat. Nur bei `same` gerechnet. */
   own: boolean;
+  banner: ImportBanner | null;
 }
 
 export interface ImportTarget {
@@ -138,6 +174,15 @@ export interface TimelineImportPlan {
   counts: Record<RowStatus, number>;
   /** Einträge, die etwas bewirken – die Zahl auf dem Knopf. */
   work: number;
+  /** Banner, die gesetzt oder ersetzt werden – je Seite eins. */
+  banners: number;
+  images: NeededImage[];
+  /** Vorhandene Banner, deren Prüfsumme noch fehlt (`ImportWorld.imageHashes`). */
+  unknownImages: string[];
+  /** Bilder, die fehlen oder sich nicht lesen lassen; ihre Einträge kommen trotzdem mit. */
+  warnings: FileProblem[];
+  /** Die Datei nennt Bilder, kam aber ohne ZIP: genau ein Satz. */
+  bannerNote: string | null;
 }
 
 // ---------------------------------------------------------------- Hilfen
@@ -471,9 +516,92 @@ function adoptCards(file: TimelineFile, target: Target, matches: readonly Match[
   }
 }
 
+// ---------------------------------------------------------------- Banner
+
+interface BannerWork {
+  row: ImportBanner;
+  /** null = das Bild fehlt oder ist unlesbar. */
+  image: { hash: string; file: string } | null;
+  /** Seite oder Karte zeigen genau dieses Bild schon. */
+  same: boolean;
+  /** Seite, um die es geht; null = die Karte trägt das Bild selbst. */
+  pageId: string | null;
+}
+
+/**
+ * Entscheidet je Eintrag, was mit seinem Bild geschieht (§ 10): Ein vorhandenes Banner bleibt, ein entferntes bleibt weg,
+ * beides nur auf Wunsch anders. Von selbst kommt nur ein Bild, das hier noch nie da war. Wer seine Seite selbst beschreibt, geht vor dem, der sie nur verknüpft.
+ */
+function planBanners(file: TimelineFile, matches: readonly Match[], world: ImportWorld, decisions: ImportDecisions, env: ImportEnv, included: (m: Match) => boolean): { works: Map<string, BannerWork>; pages: Map<string, string>; count: number; images: NeededImage[]; unknown: string[] } {
+  const works = new Map<string, BannerWork>();
+  const coming = new Map<string, { entry: ImportEntry; hash: string; file: string }>();
+  const images = new Map<string, NeededImage>();
+  const unknown = new Set<string>();
+  const linksOnly = (m: Match) => Number(m.entry.action === 'verknuepfen');
+  for (const m of file.images ? [...matches].sort((a, b) => linksOnly(a) - linksOnly(b)) : []) {
+    const { entry, card } = m;
+    const path = entry.banner;
+    const pageId = m.newId ?? m.joins?.newId ?? m.page?.id ?? null;
+    // Liegt die Seite der Karte im Papierkorb, gibt es nichts, was das Bild tragen könnte.
+    if (path === null || m.open || (pageId === null && (card?.pageId ?? null) !== null)) continue;
+    const found = file.images?.get(path);
+    if (!found?.ok) {
+      works.set(entry.id, { row: { path, on: false, offer: null, before: null, from: null, by: null, problem: found?.problem ?? `Das Bild „${path}“ fehlt im ZIP.` }, image: null, same: false, pageId });
+      continue;
+    }
+    const took = card?.imported?.banner;
+    // Hat die Karte hier schon einmal ein Bild bekommen oder angeboten bekommen? Hängt die Datei sie an eine andere Seite, fängt es neu an.
+    const seen = card !== null && card.pageId === pageId && (took !== undefined || card.imported?.offered === true);
+    const other = pageId === null ? undefined : coming.get(pageId);
+    const own = pageId === null ? (card?.image?.source === 'file' ? card.image.name : null) : (m.page?.banner?.file ?? null);
+    const known = own === null ? undefined : took?.file === own ? took.hash : world.imageHashes?.get(own);
+    if (own !== null && known === undefined) unknown.add(own);
+    const same = (other ? other.hash : known) === found.hash;
+    const row: ImportBanner = { path, on: false, offer: null, before: own, from: other?.entry ?? null, by: null, problem: null };
+    const image = { hash: found.hash, file: other?.hash === found.hash ? other.file : known === found.hash && own !== null ? own : (env.imageFile?.(found.hash) ?? `zip:${found.hash}`) };
+    works.set(entry.id, { row, image, same, pageId });
+    if (same) continue;
+    if (other || own !== null) {
+      // Ein eigenes Bild einer Karte ohne Seite gehört dem Spielleiter.
+      if (pageId === null && took?.file !== own) continue;
+      row.offer = 'replace';
+    } else if (seen) row.offer = 'set';
+    row.on = row.offer === null || decisions.banners?.[entry.id] === true;
+    if (!row.on || !included(m)) continue;
+    if (!images.has(found.hash)) images.set(found.hash, { hash: found.hash, path, kind: found.kind, entry });
+    if (pageId !== null) coming.set(pageId, { entry, ...image });
+  }
+  // Je Seite zählt das letzte Bild. Was es verdrängt, kommt nicht an; ist es schon ihr Banner, gibt es nichts zu tun.
+  const used = new Set<string>();
+  const pages = new Map<string, string>();
+  const before = new Map(matches.flatMap((m) => (m.page?.banner ? [[m.page.id, m.page.banner.file] as const] : [])));
+  for (const [id, c] of coming) {
+    if (before.get(id) === c.file) continue;
+    pages.set(id, c.file);
+    used.add(c.hash);
+  }
+  let count = pages.size;
+  for (const m of matches) {
+    const w = works.get(m.entry.id);
+    if (!w?.image) continue;
+    if (w.pageId === null) {
+      if (!w.row.on || !included(m)) continue;
+      used.add(w.image.hash);
+      count++;
+      continue;
+    }
+    const last = coming.get(w.pageId);
+    if (!last) continue;
+    w.same = w.image.hash === last.hash;
+    if (!w.same) w.row.by = last.entry;
+    if (!w.same || !pages.has(w.pageId)) w.row.on = false;
+  }
+  return { works, pages, count, images: [...images.values()].filter((i) => used.has(i.hash)), unknown: [...unknown] };
+}
+
 // ---------------------------------------------------------------- Plan
 
-const LABELS: Record<string, string> = { title: 'Titel', era: 'Zeitalter', when: 'Datum', place: 'Ort', order: 'Reihenfolge', pageId: 'Seite', pageTitle: 'Seitentitel', text: 'Text' };
+const LABELS: Record<string, string> = { title: 'Titel', era: 'Zeitalter', when: 'Datum', place: 'Ort', order: 'Reihenfolge', pageId: 'Seite', pageTitle: 'Seitentitel', text: 'Text', banner: 'Banner', image: 'Bild' };
 const labelOf = (key: string): string => (key.startsWith('field:') ? key.slice(6) : (LABELS[key] ?? key));
 
 interface RowWork {
@@ -545,6 +673,10 @@ function planOnce(file: TimelineFile, world: ImportWorld, decisions: ImportDecis
   const original = new Map(world.pages.map((p) => [p.id, p]));
   const work = new Map<string, Page>();
   const now = (id: string): Page | undefined => work.get(id) ?? original.get(id);
+
+  /** Seite und Banner, wie Importe sie gesetzt haben – auch über die Karte eines anderen Eintrags. */
+  const given = new Set((target.timeline?.items ?? []).flatMap((i) => (i.imported?.banner ? [`${i.imported.pageId}|${i.imported.banner.file}`] : [])));
+  const banners = planBanners(file, matches, world, decisions, env, included);
 
   // ── Verweise: Was gerade kommt oder umbenannt wird, geht vor; dann, was es gibt; dann alte und andere Namen. ──
   const names = new Map<string, string>();
@@ -641,6 +773,15 @@ function planOnce(file: TimelineFile, world: ImportWorld, decisions: ImportDecis
     if (out !== page && row.included) work.set(page.id, out);
   };
 
+  /** Eine Antwort zum Banner zählt zuletzt dazu: `home` bleibt, was die Zeile ohne sie wäre. */
+  const settle = (row: ImportRow): void => {
+    row.home = row.status;
+    const b = row.banner;
+    if (!b?.on || b.offer === null) return;
+    row.changes.push({ key: 'banner', label: labelOf('banner'), before: '', after: '' });
+    if (row.status === 'same' || row.status === 'link' || row.status === 'change') row.status = b.offer === 'replace' && b.from === null ? 'overwrite' : row.status === 'same' ? 'change' : row.status;
+  };
+
   const planRow = (m: Match): RowWork => {
     const e = m.entry;
     const t = times.get(e.id);
@@ -649,6 +790,7 @@ function planOnce(file: TimelineFile, world: ImportWorld, decisions: ImportDecis
       entry: e, status: m.newId ? 'new' : 'same', selected: selected(e), included: included(m),
       when: time ? formatItemWhen(cal, time) : '', page: m.page ? { id: m.page.id, title: displayTitle(m.page) } : m.joins?.newId ? { id: m.joins.newId, title: m.joins.entry.title } : null,
       options: m.options, offers: m.offers, problem: m.open?.text ?? null, changes: [], conflicts: [], hints: [...m.hints], own: false,
+      home: m.open?.status ?? 'same', banner: null,
     };
     if (m.open) return { row: { ...row, status: m.open.status }, card: null, silent: false };
     if (!time) return { row: { ...row, status: 'error' }, card: null, silent: false };
@@ -674,12 +816,32 @@ function planOnce(file: TimelineFile, world: ImportWorld, decisions: ImportDecis
       }
     }
     pageChanges(m, row, next);
+    const b = banners.works.get(e.id);
+    row.banner = b?.row ?? null;
+    /** Das Bild, das die Karte bekommt; null = sie bleibt, wie sie ist. */
+    let image: TimelineImage | null = null;
+    if (b?.image) {
+      if (b.row.on || b.same) {
+        next.banner = b.image;
+        delete next.offered;
+      } else {
+        next.offered = true;
+        if (base?.pageId !== b.pageId && b.pageId !== null) delete next.banner;
+      }
+      if (b.pageId === null) image = b.row.on ? { source: 'file', name: b.image.file, fit: 'cover' } : null;
+      else {
+        if ((card?.image ?? null) === null && !base?.pictured) image = { source: 'page' };
+        next.pictured = true;
+      }
+      if (b.row.on && b.row.offer === null && m.newId === null) row.changes.push({ key: 'banner', label: labelOf('banner'), before: '', after: '' });
+    }
     if (!card) {
       const made = newItem(env.makeId(), time.start, {
-        title: e.title, end: time.end, precision: time.precision, era: next.era, pageId, importId: e.id, imported: next,
+        title: e.title, end: time.end, precision: time.precision, era: next.era, pageId, importId: e.id, imported: next, image,
         ...(e.place ? { place: e.place } : {}), ...(e.order !== null ? { order: e.order } : {}),
       });
       if (row.status === 'same') row.status = row.conflicts.length ? 'conflict' : 'link';
+      settle(row);
       return { row, card: made, silent: false };
     }
 
@@ -718,19 +880,25 @@ function planOnce(file: TimelineFile, world: ImportWorld, decisions: ImportDecis
       if (!m.newId) row.changes.push({ key: 'pageId', label: labelOf('pageId'), before: displayTitle(now(card.pageId ?? '') ?? { title: '' }), after: row.page?.title ?? '' });
       patch.pageId = pageId;
     }
+    if (image) {
+      if (!b?.row.on) row.changes.push({ key: 'image', label: labelOf('image'), before: '', after: 'das Banner der Seite' });
+      patch.image = image;
+    }
 
     if (row.conflicts.length) row.status = 'conflict';
     // Eine Karte von Hand wird übernommen und verliert dabei etwas: Das ist Überschreiben, nicht bloß Verknüpfen.
     else if (!m.byId && row.changes.some((c) => c.before !== '' && (c.key === 'title' || c.key === 'when' || c.key === 'place'))) row.status = 'overwrite';
     else if (row.status === 'same' && !m.byId) row.status = 'link';
     else if (row.status === 'same' && row.changes.length) row.status = 'change';
+    settle(row);
     // Ohne sichtbare Änderung bleibt eine Karte ohne Merkwerte (aus „Für Claude kopieren“), wie sie ist.
     const idle = row.status === 'same';
     if (idle) {
       const content = base?.doc === undefined ? undefined : now(card.pageId ?? '')?.content;
       row.own =
         (e.title !== UNTITLED && title !== e.title) || !same(cur, shown(e)) || (e.place !== '' && (card.place ?? '') !== e.place) || (card.pageId === null && pageId === null && (base?.pageId ?? null) !== null) ||
-        (base?.named !== undefined && m.page !== null && m.page.title !== base.named) || (content !== undefined && docHash(content) !== base?.doc);
+        (base?.named !== undefined && m.page !== null && m.page.title !== base.named) || (content !== undefined && docHash(content) !== base?.doc) ||
+        (base?.banner !== undefined && m.page !== null && m.page.banner?.file !== base.banner.file && !given.has(`${m.page.id}|${m.page.banner?.file}`));
     }
     if (idle && !base) return { row, card: null, silent: false };
     const order = patch.start !== undefined && patch.order === undefined ? { order: card.order } : {};
@@ -824,6 +992,12 @@ function planOnce(file: TimelineFile, world: ImportWorld, decisions: ImportDecis
     }
   }
 
+  // ── Banner zuletzt: Jetzt gibt es auch die neuen Seiten. ──
+  for (const [id, name] of banners.pages) {
+    const page = now(id);
+    if (page) work.set(id, { ...page, banner: { file: name, offsetY: 50 } });
+  }
+
   const pages = [...work.values()].map((p) => (original.has(p.id) ? { ...p, updatedAt: env.now } : p));
   const rows = matches.map((m) => (works.get(m.entry.id) as RowWork).row);
   const counts: Record<RowStatus, number> = { new: 0, link: 0, overwrite: 0, change: 0, conflict: 0, same: 0, question: 0, error: 0 };
@@ -840,13 +1014,24 @@ function planOnce(file: TimelineFile, world: ImportWorld, decisions: ImportDecis
     cards,
     counts,
     work: doing.length,
+    banners: banners.count,
+    images: banners.images,
+    unknownImages: banners.unknown,
+    warnings: rows.flatMap((r) => (r.included && r.banner?.problem ? [{ n: r.entry.n, title: r.entry.title, text: r.banner.problem }] : [])),
+    bannerNote: bannerNote(file),
   };
 }
 
 const number = (n: number): string => n.toLocaleString('de-DE');
 
-/** „58 neu · 6 verknüpft · 2 überschrieben · 1 Frage“; ohne etwas zu tun „Alles ist schon da.“ */
-export function importSummary(plan: Pick<TimelineImportPlan, 'counts'> & { target?: Pick<ImportTarget, 'options'> }): string {
+function bannerNote(file: TimelineFile): string | null {
+  const n = file.images ? 0 : file.entries.filter((e) => e.banner !== null).length;
+  if (n === 0) return null;
+  return n === 1 ? 'Die Datei nennt 1 Banner. Das Bild kommt mit, wenn du das ZIP importierst.' : `Die Datei nennt ${number(n)} Banner. Die Bilder kommen mit, wenn du das ZIP importierst.`;
+}
+
+/** „58 neu · 6 verknüpft · 2 überschrieben · 1 Frage“; ohne etwas zu tun „Alles ist schon da.“ Zu fehlenden Bildern: `warningText`. */
+export function importSummary(plan: Pick<TimelineImportPlan, 'counts'> & Partial<Pick<TimelineImportPlan, 'banners'>> & { target?: Pick<ImportTarget, 'options'> }): string {
   const c = plan.counts;
   const questions = c.question + (plan.target?.options.length ? 1 : 0);
   const parts = [
@@ -857,6 +1042,7 @@ export function importSummary(plan: Pick<TimelineImportPlan, 'counts'> & { targe
     c.conflict ? `${number(c.conflict)} zu wählen` : '',
     questions ? (questions === 1 ? '1 Frage' : `${number(questions)} Fragen`) : '',
     c.error ? `${number(c.error)} nicht möglich` : '',
+    plan.banners ? `${number(plan.banners)} Banner` : '',
   ].filter((t) => t !== '');
   return parts.length ? parts.join(' · ') : 'Alles ist schon da.';
 }

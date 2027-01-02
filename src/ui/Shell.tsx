@@ -701,7 +701,7 @@ ${ws.store.location}`} onClick={props.onLeave}>
             { label: 'Regelwerk übernehmen … (SRD 5.2.1, 5E-kompatibel)', icon: <Library size={15} />, onSelect: () => setSrdImport(true) },
             { label: 'Aus Text übernehmen …', note: 'Kopierten Regeltext als neue Seiten anlegen', icon: <ClipboardPaste size={15} />, onSelect: () => app.openPasteImport?.() },
             { label: 'Regeln auffrischen …', note: 'Ältere Regelseiten rechnen lassen, was Weltwerk heute kann – dein Text bleibt', icon: <RefreshCw size={15} />, onSelect: () => app.openPasteRefresh?.() },
-            { label: 'Zeitleiste importieren …', note: 'Eine Zeitleiste von Claude (JSON) mit Karten und Seiten', icon: <GanttChart size={15} />, onSelect: () => app.openTimelineImport?.() },
+            { label: 'Zeitleiste importieren …', note: 'Eine Zeitleiste von Claude (JSON oder ZIP mit Bildern) mit Karten und Seiten', icon: <GanttChart size={15} />, onSelect: () => app.openTimelineImport?.() },
             { label: 'Dateien importieren …', note: 'Artikel (Markdown) und Statblocks (JSON) als neue Seiten', icon: <FileInput size={15} />, onSelect: () => setArticleImport(true) },
             { label: 'Projekt exportieren …', note: 'Sicherung mit allem, auch Bildern – zum Wiederöffnen', icon: <Download size={15} />, onSelect: () => void exportNow() },
             { label: 'Als Text exportieren …', note: 'Eine lesbare Datei, zum Beispiel für Claude', icon: <FileText size={15} />, onSelect: () => setTextExport(true) },

@@ -1,7 +1,8 @@
 /** „Seiten zuweisen …“: vielen Seiten auf einmal eine Art geben (oder sie einer Handliste zuordnen). */
 import { keyLabel } from '../domain/keys';
-import { Check, Undo2, X } from 'lucide-react';
+import { Check, ChevronRight, Undo2, X } from 'lucide-react';
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { flushEditors } from '../editor/flush';
 import { categoryName, categoryTemplate, handSummaryText, joinCategory, undoJoin, type HomeCategory } from '../domain/home';
 import { assignCandidates, assignDoneText, assignSummaryText, moveActiveRow, planAssign, scrollToRow, selectRange, undoAssign } from '../domain/kinds';
@@ -12,6 +13,7 @@ import { useApp, useWorkspace, type AppApi, type AssignTarget, type Notice } fro
 import { PageSearch } from './Home';
 import { PageIcon } from './icons';
 import { Dialog } from './Menu';
+import { useNoticeSlot } from './noticeSlot';
 import { storyIcon } from '../domain/story';
 
 const defined = (p: Page | undefined): p is Page => p !== undefined;
@@ -325,37 +327,62 @@ export function NoticeBar({ notice, onClose }: { notice: Notice; onClose: () => 
     const t = window.setTimeout(() => close.current(), 4000);
     return () => window.clearTimeout(t);
   }, [notice]);
-  return (
-    <div className="notice" role="status">
-      <span>{notice.text}</span>
-      {notice.action && (
-        <button
-          type="button"
-          className="btn"
-          onClick={() => {
-            notice.action?.run();
-            // Mit „Zurücknehmen“ bleibt die Meldung stehen – die Wahl soll nicht verloren gehen.
-            if (!notice.undo) onClose();
-          }}
-        >
-          {notice.action.label}
+  const slot = useNoticeSlot();
+  const [listed, setListed] = useState(false);
+  useEffect(() => setListed(false), [notice]);
+  const bar = (docked: boolean) => (
+    <div className={`notice${docked ? ' docked' : ''}`} role="status">
+      <div className="notice-row">
+        <span>{notice.text}</span>
+        {notice.details && (
+          <button type="button" className="notice-more" aria-expanded={listed} onClick={() => setListed(!listed)}>
+            {notice.details.text} <ChevronRight size={13} className={listed ? 'open' : ''} />
+          </button>
+        )}
+        {docked && <span className="notice-gap" />}
+        {notice.action && (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              notice.action?.run();
+              // Mit „Zurücknehmen“ bleibt die Meldung stehen – die Wahl soll nicht verloren gehen.
+              if (!notice.undo) onClose();
+            }}
+          >
+            {notice.action.label}
+          </button>
+        )}
+        {notice.undo && (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              notice.undo?.();
+              app.notify({ text: notice.undone?.() ?? 'Zurückgenommen.' });
+            }}
+          >
+            <Undo2 size={14} /> Zurücknehmen
+          </button>
+        )}
+        <button type="button" className="icon-btn" title="Meldung schließen" onClick={onClose}>
+          <X size={14} />
         </button>
+      </div>
+      {notice.details && listed && (
+        <ul className="notice-list">
+          {notice.details.list.map((t, i) => (
+            <li key={i}>{t}</li>
+          ))}
+        </ul>
       )}
-      {notice.undo && (
-        <button
-          type="button"
-          className="btn"
-          onClick={() => {
-            notice.undo?.();
-            app.notify({ text: notice.undone?.() ?? 'Zurückgenommen.' });
-          }}
-        >
-          <Undo2 size={14} /> Zurücknehmen
-        </button>
-      )}
-      <button type="button" className="icon-btn" title="Meldung schließen" onClick={onClose}>
-        <X size={14} />
-      </button>
     </div>
+  );
+  // Über einer Zeitleiste steht sie in deren eigener Zeile; schwebend nur, solange ein Fenster offen ist (styles.css).
+  return (
+    <>
+      {bar(false)}
+      {slot && createPortal(bar(true), slot)}
+    </>
   );
 }

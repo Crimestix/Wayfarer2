@@ -42,16 +42,17 @@ export function ArticleImportDialog({ onClose }: { onClose: () => void }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const pasted = useRef(0);
 
-  const toTimeline = (text: string) => {
+  const toTimeline = (given: { text: string } | { file: File }) => {
     onClose();
-    app.openTimelineImport?.({ text });
+    app.openTimelineImport?.(given);
   };
   const take = (raw: RawTextFiles | null) => {
     if (!raw) return;
+    if (raw.zip) return toTimeline({ file: raw.zip });
     // Eine Zeitleiste hat ihr eigenes Fenster.
     const isTimeline = (f: { name: string; text: string }) => /\.json$/i.test(f.name) && looksLikeTimeline(f.text);
     const only = raw.files[0];
-    if (only && raw.files.length === 1 && isTimeline(only)) return toTimeline(only.text);
+    if (only && raw.files.length === 1 && isTimeline(only)) return toTimeline({ text: only.text });
     setError(null);
     const timelines = raw.files.filter(isTimeline);
     raw = { files: raw.files.filter((f) => !isTimeline(f)), skipped: [...raw.skipped, ...timelines.map((f) => `${f.name} (eine Zeitleiste – bitte einzeln importieren)`)] };
@@ -83,7 +84,7 @@ export function ArticleImportDialog({ onClose }: { onClose: () => void }) {
   };
   const takeText = (text: string) => {
     if (text.trim() === '') return;
-    if (text.includes(TIMELINE_FORMAT) || (/^\s*[[{]/.test(text) && looksLikeTimeline(text))) return toTimeline(text);
+    if (text.includes(TIMELINE_FORMAT) || (/^\s*[[{]/.test(text) && looksLikeTimeline(text))) return toTimeline({ text });
     pasted.current += 1;
     const n = pasted.current === 1 ? '' : ` ${pasted.current}`;
     take({ files: [{ name: /^\s*[[{]/.test(text) && !/^\s*\[\[/.test(text) ? `Eingefügt${n}.json` : `Eingefügt${n}.md`, text }], skipped: [] });
@@ -173,7 +174,7 @@ export function ArticleImportDialog({ onClose }: { onClose: () => void }) {
         }}
       >
         <p className="dialog-text">
-          Markdown-Dateien werden Artikel, Ordner werden Oberseiten. Statblocks aus JSON kommen ins Bestiarium. Nichts Vorhandenes wird verändert.
+          Markdown-Dateien werden Artikel, Ordner werden Oberseiten. Statblocks aus JSON kommen ins Bestiarium. Eine Zeitleiste (JSON oder ZIP) öffnet ihr eigenes Fenster. Nichts Vorhandenes wird verändert.
         </p>
         <div className={`paste-import-files${over ? ' is-over' : ''}`}>
           <span className="muted">Dateien oder Ordner hierher ziehen</span>
@@ -192,7 +193,7 @@ export function ArticleImportDialog({ onClose }: { onClose: () => void }) {
             type="file"
             multiple
             hidden
-            accept=".md,.markdown,.txt,.json"
+            accept=".md,.markdown,.txt,.json,.zip"
             onChange={(e) => {
               const files = Array.from(e.target.files ?? []);
               e.target.value = '';
@@ -207,6 +208,8 @@ export function ArticleImportDialog({ onClose }: { onClose: () => void }) {
           onChange={(e) => takeText(e.target.value)}
           onPaste={(e) => {
             e.preventDefault();
+            const files = Array.from(e.clipboardData.files);
+            if (files.length) return void choose(() => readFileList(files, 'articles'));
             takeText(e.clipboardData.getData('text/plain'));
           }}
         />

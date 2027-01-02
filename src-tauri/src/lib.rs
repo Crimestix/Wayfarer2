@@ -175,6 +175,15 @@ async fn text_files_read(paths: Vec<String>, articles: Option<bool>) -> Result<t
         .map_err(|e| e.to_string())
 }
 
+/// Ein gewähltes ZIP (Zeitleiste mit Bannern) unverändert an die Oberfläche geben; gelesen wird es dort. Nur lesen.
+#[tauri::command]
+async fn zip_file_read(path: String) -> Result<tauri::ipc::Response, String> {
+    tauri::async_runtime::spawn_blocking(move || textfiles::read_zip(std::path::Path::new(&path)))
+        .await
+        .map_err(|e| e.to_string())?
+        .map(tauri::ipc::Response::new)
+}
+
 fn ext_for(mime: &str, url: &str) -> &'static str {
     match mime.split(';').next().unwrap_or("").trim() {
         "image/png" => "png",
@@ -245,7 +254,8 @@ pub fn run() {
             project_export,
             project_import,
             text_export,
-            text_files_read
+            text_files_read,
+            zip_file_read
         ])
         .run(tauri::generate_context!())
         .expect("Weltwerk konnte nicht starten");

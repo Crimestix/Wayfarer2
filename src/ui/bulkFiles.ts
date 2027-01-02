@@ -18,6 +18,8 @@ export interface RawTextFiles {
   files: RawTextFile[];
   /** Übersprungen, mit Grund. */
   skipped: string[];
+  /** Genau ein ZIP wurde gewählt (nur bei Artikeln): eine Zeitleiste mit Bildern. */
+  zip?: File;
 }
 
 /** Wofür gelesen wird: Regeln (Webseiten, Markdown, Text) oder Artikel und Statblocks (Markdown, Text, JSON). */
@@ -25,9 +27,13 @@ export type FileUse = 'rules' | 'articles';
 
 const FILTERS: Record<FileUse, { name: string; extensions: string[] }[]> = {
   rules: [{ name: 'Webseiten, Markdown, Text', extensions: ['html', 'htm', 'md', 'markdown', 'txt'] }],
-  articles: [{ name: 'Markdown, Text, JSON', extensions: ['md', 'markdown', 'txt', 'json'] }],
+  articles: [{ name: 'Markdown, Text, JSON, ZIP', extensions: ['md', 'markdown', 'txt', 'json', 'zip'] }],
 };
 const NO_FIT: Record<FileUse, string> = { rules: 'kein HTML, Markdown oder Text', articles: 'kein Markdown, Text oder JSON' };
+
+const isZipName = (name: string): boolean => /\.zip$/i.test(name);
+const ZIP_ALONE = '(ein ZIP – bitte einzeln importieren)';
+const baseName = (path: string): string => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
 
 /** Passt die Endung? */
 const fits = (name: string, use: FileUse): boolean => (use === 'rules' ? bulkFormatOf(name) !== null : /\.(?:md|markdown|txt|text|json)$/i.test(name));
@@ -36,8 +42,13 @@ const wanted = (path: string, use: FileUse): boolean => fits(path, use) && bulkW
 
 async function readPaths(paths: string[], use: FileUse): Promise<RawTextFiles> {
   const { invoke } = await import('@tauri-apps/api/core');
-  const res = await invoke<{ files: { name: string; text: string; lossy: boolean }[]; skipped: string[] }>('text_files_read', { paths, articles: use === 'articles' });
-  const skipped = [...res.skipped];
+  const zips = use === 'articles' ? paths.filter(isZipName) : [];
+  const only = zips[0];
+  if (only !== undefined && paths.length === 1) {
+    return { files: [], skipped: [], zip: new File([await invoke<ArrayBuffer>('zip_file_read', { path: only })], baseName(only)) };
+  }
+  const res = await invoke<{ files: { name: string; text: string; lossy: boolean }[]; skipped: string[] }>('text_files_read', { paths: paths.filter((p) => !zips.includes(p)), articles: use === 'articles' });
+  const skipped = [...res.skipped, ...zips.map((p) => `${baseName(p)} ${ZIP_ALONE}`)];
   const lossy = res.files.filter((f) => f.lossy).length;
   if (lossy) skipped.push(`${lossy} ${lossy === 1 ? 'Datei' : 'Dateien'} nicht in UTF-8 – einzelne Zeichen ersetzt`);
   return { files: res.files.map((f) => ({ name: f.name, text: f.text })), skipped };
@@ -74,7 +85,13 @@ const MAX_FILES = 5000;
 async function readNamed(list: readonly { file: File; rel: string }[], use: FileUse): Promise<RawTextFiles> {
   const files: RawTextFile[] = [];
   const skipped: string[] = [];
+  const first = list[0]?.file;
+  if (use === 'articles' && first && list.length === 1 && isZipName(first.name)) return { files, skipped, zip: first };
   for (const { file: f, rel } of list) {
+    if (use === 'articles' && isZipName(f.name)) {
+      skipped.push(`${f.name} ${ZIP_ALONE}`);
+      continue;
+    }
     if (!wanted(rel, use)) {
       if (!fits(f.name, use)) skipped.push(f.type === '' && !/\.[^./\\]+$/.test(f.name) ? `${f.name} (Ordner? – bitte „Ordner wählen …“ nutzen)` : `${f.name} (${NO_FIT[use]})`);
       continue;

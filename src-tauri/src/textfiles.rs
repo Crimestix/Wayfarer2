@@ -161,6 +161,22 @@ pub fn read_paths(paths: &[String], kind: Kind) -> TextFiles {
     out
 }
 
+/// Größtes ZIP, das gelesen wird (Bytes).
+const MAX_ZIP: u64 = 1024 * 1024 * 1024;
+
+/// Ein ZIP ganz lesen. Andere Endungen und zu große Dateien nicht.
+pub fn read_zip(path: &Path) -> Result<Vec<u8>, String> {
+    let is_zip = path.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("zip")).unwrap_or(false);
+    if !is_zip {
+        return Err("Das ist kein ZIP.".into());
+    }
+    let size = fs::metadata(path).map_err(|e| format!("Das ZIP ist nicht lesbar: {e}"))?.len();
+    if size > MAX_ZIP {
+        return Err("Das ZIP ist zu groß (über 1 GB).".into());
+    }
+    fs::read(path).map_err(|e| format!("Das ZIP ist nicht lesbar: {e}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -199,6 +215,18 @@ mod tests {
         assert_eq!(out.files[1].text, "# Glimmer");
         assert_eq!(out.skipped.len(), 1);
         assert!(out.skipped[0].contains("gross.txt"));
+    }
+
+    #[test]
+    fn zip_only_by_extension() {
+        let dir = tempfile::tempdir().unwrap();
+        let zip = dir.path().join("Zeit.ZIP");
+        fs::write(&zip, b"PK\x03\x04").unwrap();
+        assert_eq!(read_zip(&zip).unwrap(), b"PK\x03\x04");
+        let other = dir.path().join("geheim.txt");
+        fs::write(&other, b"x").unwrap();
+        assert!(read_zip(&other).is_err());
+        assert!(read_zip(&dir.path().join("fehlt.zip")).is_err());
     }
 
     #[test]

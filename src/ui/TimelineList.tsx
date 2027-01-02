@@ -11,7 +11,8 @@ import { rowWindow, sampled } from '../domain/timelineDense';
 import { formatItemWhen, laneOf, sortedItems, type PageTimeline, type TimelineItem } from '../domain/timelineTab';
 import { durationText, listEntry } from '../domain/timelineViews';
 import type { Point } from './context';
-import { cardVars, imageStyle } from './TimelineParts';
+import { Picture } from './Picture';
+import { cardVars } from './TimelineParts';
 import { PageIcon } from './icons';
 
 /** Höhe eines Eintrags samt Abstand und der Rand darüber (timeline.css: 160 + 8, 20). */
@@ -142,7 +143,7 @@ export function TimelineList(p: Props) {
                 p.onMenu(item.id, { x: e.clientX, y: e.clientY });
               }}
             >
-              {url && <span className="tl-entry-image" style={imageStyle(url, item.image?.source === 'file' ? item.image.fit : 'cover')} />}
+              {url && <Picture url={url} w={800} h={160} fit={item.image?.source === 'file' ? item.image.fit : 'cover'} className="tl-entry-image" />}
               {tag && <span className="tl-entry-tag">{tag}</span>}
               <div className="tl-entry-content">
                 <span className="tl-entry-iconbox">

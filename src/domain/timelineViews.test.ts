@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { formatYearAfterMonth, MINUTES_PER_DAY, newCalendar, type CalendarDef, type MoonDef } from './calendar';
 import { EARTH_MOON, EMPTY_TIMELINE, FALLBACK_CALENDAR, formatHistoryDate, formatItemWhen, newItem, newLane, TIMELINE_COLORS, TIMELINE_PALETTE, timeAtDate, timelineMoons } from './timelineTab';
 import {
-  calendarMonth, cardBox, cardFill, contentTimes, quietMoonTone, shortMonth, cardFootprint, cardTextLeft, draggedStart, earthPhaseTime, initialView, luminance, moonMarksOnDay, durationText, erasInMonth, gapText, shiftByUnits, jumpView, laneHeight, laneRows, listEntries, monthTitle, visibleItems, parseHistoryDate, rulerTiers, sameAtPrecision,
+  calendarMonth, cardBox, cardFill, contentTimes, quietMoonTone, shortMonth, cardFootprint, cardTextLeft, pictureSpace, pointWidth, rangeText, draggedStart, earthPhaseTime, initialView, luminance, moonMarksOnDay, durationText, erasInMonth, gapText, shiftByUnits, jumpView, laneHeight, laneRows, listEntries, monthTitle, visibleItems, parseHistoryDate, rulerTiers, sameAtPrecision,
   scaleOfView, shiftCalendarMonth, snapTime, spanText, viewForScale, TIMELINE_SCALES,
 } from './timelineViews';
 
@@ -157,6 +157,34 @@ describe('Karten', () => {
     expect(cardFootprint(100, 154, 800, 150)).toBe(92 + 150 + 4);
     expect(cardFootprint(100, 260, 800, 150)).toBe(198 + 150 + 4);
     expect(cardFootprint(700, 5000, 800, 150)).toBe(100);
+  });
+
+  it('hält dem Bild einer Karte Platz frei: klein vor dem Text, groß über ihm', () => {
+    const small = pictureSpace('small', true);
+    const large = pictureSpace('large', true);
+    expect([small, large, pictureSpace('small', false)]).toEqual([{ span: 76, beside: 0 }, { span: 30, beside: 132 }, { span: 30, beside: 0 }]);
+    expect(pointWidth(100)).toBe(144);
+    expect(pointWidth(100, small)).toBe(190);
+    // Kurzer Titel unter breitem Bild: Die Breite des Bilds zählt.
+    expect(pointWidth(40, large)).toBe(146);
+    expect(cardTextLeft(cardBox(100, 400, 800), 150, small.span)).toEqual({ left: 86, iconLeft: 10, outside: false, clipped: false });
+    expect(cardTextLeft(cardBox(100, 154, 800), 150, small.span)).toEqual({ left: 138, iconLeft: 62, outside: true, clipped: false });
+    expect(cardFootprint(100, 154, 800, 150, small)).toBe(138 + 150 + 4);
+    expect(cardFootprint(100, 154, 800, 40, large)).toBe(62 + 132 + 4);
+  });
+
+  it('lässt das kleine Bild weg, wenn von der Karte nur ein schmaler Rest zu sehen ist', () => {
+    // Links hinausgelaufen, 108 Punkte sichtbar: neben dem Bild bliebe kaum ein Buchstabe.
+    const rest = cardBox(-500, 108, 800);
+    expect(rangeText(rest, 150, 'small', true, true, 608)).toEqual({ left: 100, iconLeft: 70, outside: false, clipped: true, picture: false });
+    expect(rangeText(rest, 150, 'small', false, true, 608)).toMatchObject({ left: 100, picture: false });
+    expect(rangeText(cardBox(-500, 160, 800), 150, 'small', true, true, 660)).toEqual({ left: 146, iconLeft: 70, outside: false, clipped: true, picture: true });
+    // Rechts hinaus: ebenso, auch in Gruppen mit wenigen Karten.
+    expect(rangeText(cardBox(690, 2000, 800), 150, 'small', true, false, 1310)).toMatchObject({ left: 40, clipped: true, picture: false });
+    // Steht der Text daneben oder passt er ganz, bleibt das Bild.
+    expect(rangeText(rest, 150, 'small', true, false, 608)).toMatchObject({ outside: true, picture: true });
+    expect(rangeText(cardBox(100, 400, 800), 150, 'small', true, true, 300)).toMatchObject({ clipped: false, picture: true });
+    expect(rangeText(rest, 150, 'large', true, true, 608)).toMatchObject({ left: 100, picture: true });
   });
 });
 

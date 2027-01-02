@@ -18,11 +18,12 @@ import {
   formatHistoryDate, formatItemWhen, laneOf, TIMELINE_OPACITIES, TIMELINE_PALETTE,
   type PageTimeline, type TimelineItem, type TimelinePrecision,
 } from '../domain/timelineTab';
-import { parseHistoryDate } from '../domain/timelineViews';
+import { CARD_PICTURE, parseHistoryDate } from '../domain/timelineViews';
 import { useApp, useWorkspace, type Point } from './context';
 import { PagePick } from './EventDialog';
 import { IconPicker } from './IconPicker';
 import { PageIcon } from './icons';
+import { Picture } from './Picture';
 import { cardVars, CardText, DatePopover, imageStyle, PRECISION_LABELS, swatchVars, useImageOf } from './TimelineParts';
 
 interface Props {
@@ -116,7 +117,7 @@ export function TimelineEventDialog(p: Props) {
               <div className="tl-card point preview" style={{ left: 120, top: 50, height: 40, ...cardVars(item) }}>
                 <span className="tl-card-stick" />
                 <span className="tl-card-body">
-                  <CardText icon={item.icon} title={p.titleOf(item)} when={formatItemWhen(cal, item)} />
+                  <CardText icon={item.icon} title={p.titleOf(item)} when={formatItemWhen(cal, item)} {...(url ? { picture: <Picture url={url} {...CARD_PICTURE.small} className="tl-card-picture" fit={item.image?.source === 'file' ? item.image.fit : 'cover'} /> } : {})} />
                 </span>
               </div>
             ) : (

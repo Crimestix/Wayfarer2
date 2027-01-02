@@ -8,7 +8,7 @@ import type { ImportDecisions, ImportRow, PageOption, TargetChoice, TimelineImpo
 import { ancestors, type TreeIndex } from './tree';
 import type { Page } from './types';
 
-export type SectionKey = 'ask' | 'conflict' | 'overwrite' | 'new' | 'link' | 'change' | 'same';
+export type SectionKey = 'ask' | 'conflict' | 'overwrite' | 'banner' | 'new' | 'link' | 'change' | 'same';
 
 export interface ImportSection {
   key: SectionKey;
@@ -25,13 +25,14 @@ const SECTIONS: [SectionKey, string, string][] = [
   ['conflict', 'Deins oder Datei?', 'Hier steht schon etwas von dir. Ohne Wahl bleibt es.'],
   ['overwrite', 'Wird überschrieben', 'Etwas von dir wird ersetzt.'],
   ['new', 'Neu', ''],
-  ['link', 'Wird verknüpft', 'Nur die Karte – die Seite bleibt, wie sie ist.'],
+  ['link', 'Wird verknüpft', 'Die Karte kommt dazu – Text und Felder der Seite bleiben.'],
   ['change', 'Wird geändert', ''],
+  ['banner', 'Banner anders als im ZIP', 'Deins bleibt, außer du hakst es an.'],
   ['same', 'Schon da', ''],
 ];
 
 const sectionOfRow = (r: ImportRow, asked: Readonly<Record<string, AskedRow>>): SectionKey =>
-  r.status === 'question' || r.status === 'error' || asked[r.entry.id] !== undefined ? 'ask' : r.status;
+  r.home === 'question' || r.home === 'error' || asked[r.entry.id] !== undefined ? 'ask' : r.home === 'same' && r.banner?.offer ? 'banner' : r.home;
 
 /** Zeitlich geordnet, auch wenn die Datei es nicht ist. */
 const byTime = (a: ImportRow, b: ImportRow): number =>
@@ -70,6 +71,16 @@ export function groupCheck(rows: readonly ImportRow[], skip: ReadonlySet<string>
   return off === 0 ? 'all' : off === rows.length ? 'none' : 'some';
 }
 
+/** Die Zeilen, deren vorhandenes Banner sich ersetzen ließe – für den Schalter über allen. */
+export const replaceable = (rows: readonly ImportRow[]): string[] => rows.flatMap((r) => (r.selected && r.banner?.offer === 'replace' ? [r.entry.id] : []));
+
+/** „3 Seiten haben ein anderes Banner als im ZIP“ – was sich ändern ließe, obwohl sonst alles da ist. */
+export function bannerOffer(rows: readonly ImportRow[]): string | null {
+  const n = rows.filter((r) => r.banner?.offer).length;
+  if (n === 0) return null;
+  return n === 1 ? '1 Banner ist bei dir anders als im ZIP.' : `${n.toLocaleString('de-DE')} Banner sind bei dir anders als im ZIP.`;
+}
+
 /** Ist wirklich alles da – nicht nur abgewählt oder noch offen? */
 export const nothingToDo = (plan: Pick<TimelineImportPlan, 'rows' | 'target'>): boolean => plan.target.options.length === 0 && plan.rows.every((r) => r.status === 'same');
 
@@ -86,9 +97,16 @@ const cards = (n: number): string => `${n.toLocaleString('de-DE')} ${n === 1 ? '
 export const applyLabel = (work: number): string => (work === 0 ? 'Übernehmen' : `${cards(work)} übernehmen`);
 
 /** Meldung nach dem Import. */
-export function doneText(plan: Pick<TimelineImportPlan, 'work' | 'created'>): string {
+export function doneText(plan: Pick<TimelineImportPlan, 'work' | 'created' | 'banners'>): string {
   const n = plan.created.length;
-  return `${cards(plan.work)} übernommen${n ? `, ${n.toLocaleString('de-DE')} ${n === 1 ? 'Seite' : 'Seiten'} angelegt` : ''}.`;
+  return `${cards(plan.work)} übernommen${n ? `, ${n.toLocaleString('de-DE')} ${n === 1 ? 'Seite' : 'Seiten'} angelegt` : ''}${plan.banners ? `, ${plan.banners.toLocaleString('de-DE')} Banner gesetzt` : ''}.`;
+}
+
+/** Bilder, die fehlen oder sich nicht lesen lassen: ein Satz und die Liste mit den Gründen. `done` = nach dem Import. */
+export function warningText(plan: Pick<TimelineImportPlan, 'warnings'>, done = false): { text: string; list: string[] } | null {
+  const n = plan.warnings.length;
+  if (n === 0) return null;
+  return { text: n === 1 ? `1 Bild ${done ? 'kam' : 'kommt'} nicht mit` : `${n.toLocaleString('de-DE')} Bilder ${done ? 'kamen' : 'kommen'} nicht mit`, list: plan.warnings.map((w) => `Eintrag ${w.n} „${w.title}“: ${w.text}`) };
 }
 
 /** Was neben dem Knopf steht: offene Einträge, die nicht mitkommen. */

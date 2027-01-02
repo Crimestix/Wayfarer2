@@ -53,6 +53,8 @@ export interface RawEntry {
   seite: string | null;
   felder: Record<string, string> | null;
   text: string | null;
+  /** Weg zu einem Bild im ZIP. */
+  banner?: string;
 }
 const entry = (id: string, titel: string, jahr: number, patch: Partial<RawEntry> = {}): RawEntry => ({
   id, reihenfolge: 1, titel, typ: 'ereignis', start: d(jahr), ende: null, ort: null, uebergeordnet: null, aktion: 'neu', seite: null, felder: null, text: null, ...patch,

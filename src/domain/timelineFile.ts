@@ -8,6 +8,7 @@ import { displayTitle } from './pages';
 import { normalize } from './search';
 import { dateAt, isSafeYear, itemEnd, sortedItems, timeAtDate, type ImportDate, type PageTimeline, type TimelineItem, type TimelinePrecision } from './timelineTab';
 import type { Page } from './types';
+import { isUnsafePath, zipPath } from './zipRead';
 
 export const TIMELINE_FORMAT = 'weltwerk-zeitleiste';
 export const TIMELINE_FORMAT_VERSION = 1;
@@ -36,7 +37,13 @@ export interface ImportEntry {
   page: string | null;
   fields: [string, string][];
   text: string | null;
+  /** Weg zum Bild, vom Ort der JSON aus. */
+  banner: string | null;
 }
+
+export type ImageKind = 'webp' | 'png' | 'jpg';
+/** Ein genanntes Bild im ZIP: seine Art und Prüfsumme – oder warum es nicht geht. */
+export type BannerImage = { ok: true; kind: ImageKind; hash: string } | { ok: false; problem: string };
 
 export interface TimelineFile {
   title: string;
@@ -48,6 +55,8 @@ export interface TimelineFile {
   notes: string[];
   /** Nur Einträge ohne Kopf: Das Ziel ist die offene Zeitleiste. */
   bare: boolean;
+  /** Die Bilder zu `banner`; null = ohne ZIP gelesen. */
+  images: ReadonlyMap<string, BannerImage> | null;
 }
 
 export interface FileProblem {
@@ -196,7 +205,7 @@ function brokenText(s: string, from: number): string {
 
 const KINDS: Record<string, ImportKind> = { zeitalter: 'zeitalter', aera: 'zeitalter', epoche: 'zeitalter', zeitraum: 'zeitraum', ereignis: 'ereignis', zeitpunkt: 'ereignis' };
 const ACTIONS: Record<string, ImportAction> = { neu: 'neu', verknuepfen: 'verknuepfen', verknuepft: 'verknuepfen', aktualisieren: 'aktualisieren' };
-const ENTRY_KEYS = new Set(['id', 'reihenfolge', 'titel', 'typ', 'start', 'ende', 'ort', 'uebergeordnet', 'aktion', 'seite', 'felder', 'text']);
+const ENTRY_KEYS = new Set(['id', 'reihenfolge', 'titel', 'typ', 'start', 'ende', 'ort', 'uebergeordnet', 'aktion', 'seite', 'felder', 'text', 'banner']);
 const HEAD_KEYS = new Set(['format', 'version', 'titel', 'seite', 'reiter', 'kalender', 'eintraege']);
 
 /** Weiter weg rechnet die Zeit in Minuten nicht mehr genau. */
@@ -335,6 +344,8 @@ export function readTimelineFile(raw: string): TimelineRead {
     const rawOrder = m.get('reihenfolge');
     const order = typeof rawOrder === 'number' && Number.isFinite(rawOrder) ? rawOrder : whole(rawOrder);
     if (rawOrder !== undefined && rawOrder !== null && order === null) problem('Die Reihenfolge ist keine Zahl.');
+    const rawBanner = text(m.get('banner'));
+    if (rawBanner !== '' && isUnsafePath(rawBanner)) problem(`Das Banner „${rawBanner}“ führt aus dem ZIP hinaus. Erlaubt ist nur ein Pfad darin, etwa „Banner/bild.webp“.`);
     let id = text(m.get('id'));
     if (id !== '') {
       const twin = ids.get(id);
@@ -350,6 +361,7 @@ export function readTimelineFile(raw: string): TimelineRead {
       parent: text(m.get('uebergeordnet')) || null,
       fields: readFields(m.get('felder'), (name) => joined.add(name)),
       text: typeof m.get('text') === 'string' && (m.get('text') as string).trim() !== '' ? (m.get('text') as string) : null,
+      banner: rawBanner === '' ? null : zipPath(rawBanner),
     });
   });
   // Fehlende Kennungen erst, wenn alle gegebenen bekannt sind – so bleibt jede eindeutig und beim nächsten Mal dieselbe.
@@ -396,6 +408,7 @@ export function readTimelineFile(raw: string): TimelineRead {
       entries,
       notes,
       bare,
+      images: null,
     },
   };
 }

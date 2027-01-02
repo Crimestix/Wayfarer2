@@ -6,7 +6,7 @@ describe('ZIP lesen', () => {
   it('liest gepackte und ungepackte Dateien, auch mit Kommentar am Ende', async () => {
     const long = text('Nebel '.repeat(5000));
     const zip = openZip(await pack([{ name: 'a.json', data: long }, { name: 'Banner/b.webp', data: text('Bild'), store: true }], 'Notiz'));
-    expect(zip.files).toEqual([{ path: 'a.json', size: long.length }, { path: 'Banner/b.webp', size: 4 }]);
+    expect(zip.files).toEqual([{ path: 'a.json', size: long.length, crc: crc32(long) }, { path: 'Banner/b.webp', size: 4, crc: crc32(text('Bild')) }]);
     expect(await zip.read('a.json')).toEqual(long);
     expect(await zip.read('./Banner/b.webp')).toEqual(text('Bild'));
     expect(await zip.read('Banner/fehlt.webp')).toBeNull();
@@ -26,6 +26,8 @@ describe('ZIP lesen', () => {
 
   it('meldet Beschädigtes, Verschlüsseltes und falsche Größen', async () => {
     expect(crc32(text('123456789'))).toBe(0xcbf43926);
+    expect(crc32(text('The quick brown fox jumps over the lazy dog'))).toBe(0x414fa339);
+    expect(crc32(new Uint8Array())).toBe(0);
     const good = await pack([{ name: 'a', data: text('Nebel'), store: true }]);
     const bent = good.slice();
     bent[32] = (bent[32] ?? 0) ^ 1;

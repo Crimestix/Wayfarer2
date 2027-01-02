@@ -139,7 +139,24 @@ einmal je Stand rechnen und als `rank` an `laneRows` geben; leer, wenn keine Kar
 **Für Claude kopieren:** `timelineForClaude({ page, tabId, timeline, cal, get })`. Eigene Karten tragen ihre Karten-Kennung als
 `id`; der Import findet sie darüber wieder, deshalb wird beim Kopieren nichts geschrieben.
 
-**Fenster** (`ui/TimelineImport`): `app.openTimelineImport({ text?, open? })` öffnet es von überall. `domain/timelineImportView`
+**ZIP und Banner** (§ 10; alles wahlfrei, ohne ZIP ändert sich nichts):
+
+- `await readTimelineZip(bytes, { onImage?, opens? })` → `{ read, load }` (`opens(bytes)` öffnet ein Bild probeweise, im Fenster mit
+  `createImageBitmap`; höchstens vier Bilder sind zugleich ausgepackt, und das Lesen gibt das Fenster etwa alle 40 ms frei): `read` wie bei `readTimelineFile`, dazu `file.images` (Pfad →
+  `{ ok: true, kind, hash }` oder `{ ok: false, problem }`; `null` = ohne ZIP gelesen). `load(pfad)` packt ein Bild aus; behalten
+  wird keines. `imageKind` und `imageHash` in `domain/timelineZip`.
+- `decisions.banners[id] = true` setzt oder ersetzt. `world.imageHashes` (Datei → Prüfsumme) aus `imageHashes(ws)`; was fehlt, nennt
+  `plan.unknownImages`, `learnImages(ws, dateien)` liest es nach, dann neu planen.
+- `rows[].banner`: `offer` (`'replace'`, `'set'` oder null), `on` (wird gesetzt), `before` (jetzige Datei), `from` (dieselbe Seite
+  bekommt ihr Bild schon von diesem Eintrag), `by` (dieser Eintrag überstimmt es: sein Bild ist danach zu sehen), `problem`. `rows[].home` ist der Status ohne die Antwort zum Banner – danach
+  ordnet die Vorschau, damit keine Zeile beim Anhaken springt.
+- `plan.banners` (je Seite eins, auch wenn zwei Einträge sie meinen), `plan.warnings` (fehlende und unlesbare Bilder, als Satz in `warningText`), `plan.bannerNote` (der eine Satz ohne ZIP), `plan.images` (zu speichern).
+- `runTimelineImport(ws, file, open, decisions, env, { load, onSaved? })` speichert die Bilder vor dem Schreiben. Was gespeichert
+  ist, steht in der Einstellung `timeline-import.images` und wird nach Abbruch oder Zurücknehmen wieder benutzt.
+- An der Karte: `imported.banner` (`hash`, `file`), `imported.offered` (ein Bild wurde angeboten, aber nicht übernommen) und `imported.pictured` (hat schon einmal ein Bild bekommen).
+- `ui/Picture` zeichnet große Bilder klein (erst beim Hinsehen, höchstens zwei zugleich) – für Karten, Liste und Vorschau.
+
+**Fenster** (`ui/TimelineImport`): `app.openTimelineImport({ text?, file?, open? })` öffnet es von überall, `file` auch als ZIP. `domain/timelineImportView`
 ordnet die Zeilen in Abschnitte. `ui/timelineImportOps`: `revealCards` (Karten zeigen), `undoLastImport`, `copyForClaude`.
 Offene Seiten bleiben offen; ihre Editoren laden danach neu (`reloadEditors`).
 
@@ -180,8 +197,10 @@ Feld `banner` am Eintrag (Pfad). Pfade mit `..`, führendem `/` oder Laufwerk: F
 3. Fehlt das Feld, wird nie ein Banner gelöscht. „Für Claude kopieren“ nennt keine Banner.
 4. Die Karte merkt sich die Prüfsumme des zuletzt übernommenen Bilds: Dieselbe Datei noch einmal ergibt null Änderungen und
    speichert kein Bild ein zweites Mal – auch mit eingeschaltetem „ersetzen“, wenn es schon dasselbe Bild ist. Hat der
-   Spielleiter das Banner danach entfernt, bleibt es weg, bis er „Banner setzen“ anhakt.
-5. Fehlt ein Bild im ZIP oder ist es kein lesbares Bild: Eintrag trotzdem importieren, in der Vorschau und danach als Warnung
+   Spielleiter das Banner danach entfernt, bleibt es weg, bis er „Banner setzen“ anhakt. Dasselbe gilt, wenn er die Karte von
+   ihrer Seite gelöst oder an eine andere gehängt hat, und wenn das Bild bisher nur angeboten war: Von selbst kommt nur das
+   erste Bild einer Karte. Hängt die Datei selbst die Karte an eine andere Seite, fängt es dort neu an.
+5. Fehlt ein Bild im ZIP oder ist es kein lesbares Bild (auch abgeschnitten oder innen zerstört): Eintrag trotzdem importieren, in der Vorschau und danach als Warnung
    auflisten, nichts merken – liegt es beim nächsten Mal dabei, kommt es dazu. Ohne ZIP genau ein ruhiger Satz statt
    einer Warnung je Eintrag; ein späterer Import des ZIPs ergänzt die Banner.
 6. Bilder werden vor dem gemeinsamen Schreiben gespeichert; scheitert eines, ist keine Seite verändert und der Eintrag genannt.
@@ -191,5 +210,19 @@ Feld `banner` am Eintrag (Pfad). Pfade mit `..`, führendem `/` oder Laufwerk: F
 
 **In der Oberfläche:** `rows[].own` = Karte oder Seite sind von Hand anders als in der Datei (nur bei `same`); `alreadyText(plan)` nennt
 die Zahl. In `counts` zählt ein Fehler mit `offers` als Frage. Am Spieltisch zeigt der Reiter „Zeitleiste“ dieselbe `TimelineView` wie
-im Wiki; die Seite dahinter ruht so lange. Über der Zeitleiste ist das Banner nur ein Streifen. Text, der früher am Tisch in diesen
+im Wiki; die Seite dahinter ruht so lange. Text, der früher am Tisch in diesen
 Reiter geschrieben wurde, bietet die Schnellzeile als eigenen Reiter an (`moveTextToOwnTab`).
+
+**Karten und Kopf:** In kleinen Gruppen steht das Bild (66 × 30) an Stelle des Symbols, in großen über dem Text, auf breiten
+Zeiträumen füllt es die Fläche; ragt von einer Karte nur ein schmaler Rest herein, steht dort das Symbol, damit der Titel lesbar
+bleibt (`rangeText`); beim Darüberfahren erscheint es groß. Zeitalter-Bänder bleiben schmal und zeigen ihr Bild nur beim
+Darüberfahren und in der Liste. Platz dafür rechnet `pictureSpace` in `domain/timelineViews`. Über der Zeitleiste liegt das Banner der
+Seite hinter Titel und Reitern und läuft aus, statt als Streifen Höhe zu kosten.
+
+**Meldungen:** Solange eine Zeitleiste offen ist, stehen sie in einer Zeile unter ihr (`ui/noticeSlot`), nie über den Karten und am
+Spieltisch nie in der Nachbarspalte; schwebend nur, während ein Fenster offen ist. `Notice.details` ist eine aufklappbare Liste.
+
+**Zwei Bilder für eine Seite:** Der Eintrag, der die Seite beschreibt, geht vor dem, der sie nur verknüpft, sonst der frühere; beim
+anderen wird „Banner ersetzen“ angeboten. Sind beide angehakt, gilt das letzte; ist es schon das Banner der Seite, bleiben Datei und
+Ausschnitt unberührt. In der installierten App liest „Dateien importieren“ ein gewähltes ZIP über den
+Rust-Befehl `zip_file_read` (nur `.zip`, höchstens 1 GB).

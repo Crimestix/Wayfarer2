@@ -66,6 +66,12 @@ export interface ImportedValues {
   named?: string;
   /** Die Seite entstand durch den Import. */
   made?: true;
+  /** Das zuletzt übernommene Bild: Prüfsumme und Datei in der Kampagne. */
+  banner?: { hash: string; file: string };
+  /** Ein Bild der Datei wurde hier schon angeboten, aber nicht übernommen – von selbst kommt danach keins mehr. */
+  offered?: true;
+  /** Die Karte hat schon einmal ein Bild bekommen – nimmt der Spielleiter es weg, bleibt es weg. */
+  pictured?: true;
 }
 
 export interface TimelineItem {
@@ -202,12 +208,19 @@ function cleanImportDate(v: unknown): ImportDate | null {
   return { year: q['year'], month, day: month !== null && importNumber(q['day']) ? q['day'] : null };
 }
 
+function cleanBannerMark(v: unknown): { hash: string; file: string } | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const q = v as Record<string, unknown>;
+  return typeof q['hash'] === 'string' && typeof q['file'] === 'string' ? { hash: q['hash'], file: q['file'] } : null;
+}
+
 function cleanImported(v: unknown): ImportedValues | null {
   if (typeof v !== 'object' || v === null) return null;
   const q = v as Record<string, unknown>;
   const start = cleanImportDate(q['start']);
   if (!start) return null;
   const rawFields = q['fields'];
+  const banner = cleanBannerMark(q['banner']);
   const fields = typeof rawFields === 'object' && rawFields !== null ? Object.entries(rawFields as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string') : [];
   return {
     title: typeof q['title'] === 'string' ? q['title'] : '',
@@ -223,6 +236,9 @@ function cleanImported(v: unknown): ImportedValues | null {
     ...(fields.length > 0 ? { fields: Object.fromEntries(fields) } : {}),
     ...(typeof q['named'] === 'string' ? { named: q['named'] } : {}),
     ...(q['made'] === true ? { made: true as const } : {}),
+    ...(banner ? { banner } : {}),
+    ...(q['offered'] === true ? { offered: true as const } : {}),
+    ...(q['pictured'] === true ? { pictured: true as const } : {}),
   };
 }
 
