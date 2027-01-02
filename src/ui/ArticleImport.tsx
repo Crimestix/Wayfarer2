@@ -6,6 +6,7 @@ import { readCreatures, type CreatureDraft } from '../domain/creatureJson';
 import { creatureFormFrom, creatureFormOf, planCreatures } from '../domain/creaturePage';
 import { makeId } from '../domain/pages';
 import { undoPasteImport } from '../domain/pastePlan';
+import { looksLikeTimeline, TIMELINE_FORMAT } from '../domain/timelineFile';
 import type { Page, Section } from '../domain/types';
 import { flushEditors } from '../editor/flush';
 import { loadSrdSnapshot } from '../import/srdSnapshot';
@@ -41,9 +42,19 @@ export function ArticleImportDialog({ onClose }: { onClose: () => void }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const pasted = useRef(0);
 
+  const toTimeline = (text: string) => {
+    onClose();
+    app.openTimelineImport?.({ text });
+  };
   const take = (raw: RawTextFiles | null) => {
     if (!raw) return;
+    // Eine Zeitleiste hat ihr eigenes Fenster.
+    const isTimeline = (f: { name: string; text: string }) => /\.json$/i.test(f.name) && looksLikeTimeline(f.text);
+    const only = raw.files[0];
+    if (only && raw.files.length === 1 && isTimeline(only)) return toTimeline(only.text);
     setError(null);
+    const timelines = raw.files.filter(isTimeline);
+    raw = { files: raw.files.filter((f) => !isTimeline(f)), skipped: [...raw.skipped, ...timelines.map((f) => `${f.name} (eine Zeitleiste – bitte einzeln importieren)`)] };
     const isJson = (name: string) => /\.json$/i.test(name);
     const bad = [...raw.skipped];
     const found: CreatureRow[] = [];
@@ -72,6 +83,7 @@ export function ArticleImportDialog({ onClose }: { onClose: () => void }) {
   };
   const takeText = (text: string) => {
     if (text.trim() === '') return;
+    if (text.includes(TIMELINE_FORMAT) || (/^\s*[[{]/.test(text) && looksLikeTimeline(text))) return toTimeline(text);
     pasted.current += 1;
     const n = pasted.current === 1 ? '' : ` ${pasted.current}`;
     take({ files: [{ name: /^\s*[[{]/.test(text) && !/^\s*\[\[/.test(text) ? `Eingefügt${n}.json` : `Eingefügt${n}.md`, text }], skipped: [] });

@@ -3,7 +3,7 @@
  * beim Darüberfahren, das Rechtsklick-Menü und die Datumswahl. Gerechnet wird in domain/timelineTab und
  * domain/timelineViews.
  */
-import { Check, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Copy, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Copy, ExternalLink, MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { CalendarDef } from '../domain/calendar';
@@ -140,6 +140,11 @@ export function HoverCard({ cal, item, rect, title }: { cal: CalendarDef; item: 
       {linked && (
         <div className="tl-hover-page">
           <PageIcon name={linked.icon} size={13} /> {displayTitle(linked)}
+        </div>
+      )}
+      {item.place && (
+        <div className="tl-hover-page">
+          <MapPin size={13} /> {item.place}
         </div>
       )}
       {note && <div className="tl-hover-note">{note.length > 180 ? `${note.slice(0, 180)} …` : note}</div>}

@@ -255,7 +255,7 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
         if (e.target === e.currentTarget && e.currentTarget.clientHeight > 0 && !restoring.current) scrolled.current = e.currentTarget.scrollTop;
       }}
     >
-      {page.banner && !mapTab && <BannerView page={page} onReplace={addBanner} />}
+      {page.banner && !mapTab && <BannerView page={page} onReplace={addBanner} slim={timelineTab !== undefined} />}
       <header className={`page-head${page.banner && !mapTab ? ' has-banner' : ''}`}>
         <div className="page-top">
           <Crumbs path={path} />
@@ -435,7 +435,8 @@ export function PageView({ page, hidden = false }: { page: Page; hidden?: boolea
           )}
         </div>
       ) : timelineTab?.timeline ? (
-        <TimelineView key={timelineTab.id} page={page} tabId={timelineTab.id} timeline={timelineTab.timeline} />
+        // Beim Leiten ruht sie: Der Tisch zeigt dieselbe Zeitleiste, Ausschnitt und Ansicht merkt sie sich je Reiter.
+        !hidden && <TimelineView key={timelineTab.id} page={page} tabId={timelineTab.id} timeline={timelineTab.timeline} />
       ) : (
         <>
           <div className="page-layout">
@@ -698,7 +699,8 @@ export function TitleInput({ page, compact }: { page: Page; compact: boolean }) 
   );
 }
 
-function BannerView({ page, onReplace }: { page: Page; onReplace: () => Promise<void> }) {
+/** `slim`: nur ein Streifen zum Ansehen (über der Zeitleiste). */
+function BannerView({ page, onReplace, slim }: { page: Page; onReplace: () => Promise<void>; slim: boolean }) {
   const app = useApp();
   const banner = page.banner;
   const [dragY, setDragY] = useState<number | null>(null);
@@ -711,7 +713,7 @@ function BannerView({ page, onReplace }: { page: Page; onReplace: () => Promise<
       className={`banner${dragY !== null ? ' dragging' : ''}`}
       style={{ backgroundImage: `url("${app.imageUrl(banner.file)}")`, backgroundPositionY: `${offset}%` }}
       onPointerDown={(e) => {
-        if ((e.target as HTMLElement).closest('button')) return;
+        if (slim || (e.target as HTMLElement).closest('button')) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         start.current = { y: e.clientY, offset: banner.offsetY, h: e.currentTarget.offsetHeight };
         setDragY(banner.offsetY);
@@ -729,11 +731,13 @@ function BannerView({ page, onReplace }: { page: Page; onReplace: () => Promise<
         setDragY(null);
       }}
     >
-      <div className="banner-tools">
-        <span className="banner-hint"><MoveVertical size={13} /> Ziehen zum Verschieben</span>
-        <button type="button" onClick={() => void onReplace()}><Replace size={13} /> Ändern</button>
-        <button type="button" onClick={() => app.ws.update(page.id, (p) => ({ ...p, banner: null }), { immediate: true })}><X size={13} /> Entfernen</button>
-      </div>
+      {!slim && (
+        <div className="banner-tools">
+          <span className="banner-hint"><MoveVertical size={13} /> Ziehen zum Verschieben</span>
+          <button type="button" onClick={() => void onReplace()}><Replace size={13} /> Ändern</button>
+          <button type="button" onClick={() => app.ws.update(page.id, (p) => ({ ...p, banner: null }), { immediate: true })}><X size={13} /> Entfernen</button>
+        </div>
+      )}
     </div>
   );
 }

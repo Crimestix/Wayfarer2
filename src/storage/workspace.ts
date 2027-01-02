@@ -1,3 +1,4 @@
+import { mergePage } from '../domain/mergePage';
 import { buildPlacements, type PlacementIndex } from '../domain/placements';
 import { buildTree, type TreeIndex } from '../domain/tree';
 import { EMPTY_WORLD, type World } from '../domain/calendar';
@@ -244,6 +245,54 @@ export class Workspace {
     this.timer = null;
     this.chain = this.chain.then(() => this.writeNow());
     return this.chain;
+  }
+
+  /**
+   * Schreibt viele Seiten ganz oder gar nicht (Zeitleisten-Import). `setting` wird zuerst gesichert – die Sicherung liegt
+   * also, bevor sich etwas ändert. Erst wenn die Ablage alles angenommen hat, gelten die Seiten auch im Speicher;
+   * scheitert etwas, ist nirgends etwas verändert, und der Fehler wird geworfen. `expected`: die Fassungen, auf denen die
+   * Änderung beruht – hat sich inzwischen eine geändert, wird nichts geschrieben.
+   */
+  async commit(pages: readonly Page[], opts: { setting?: { key: string; value: string }; expected?: readonly Page[] } = {}): Promise<void> {
+    await this.flush();
+    if (this.saveState === 'error') throw new Error(this.lastError ?? 'Speichern fehlgeschlagen');
+    const run = this.chain.then(async () => {
+      if ((opts.expected ?? []).some((p) => this.pages.get(p.id) !== p)) throw new Error('Eine der Seiten hat sich gerade geändert. Bitte noch einmal versuchen.');
+      const before = new Map(pages.map((p) => [p.id, this.pages.get(p.id)]));
+      const { setting } = opts;
+      const rest = (): SaveState => (this.dirty.size > 0 || this.removed.size > 0 || this.dirtySettings.size > 0 ? 'pending' : 'saved');
+      this.setState('saving');
+      let old: string | null = null;
+      let saved = false;
+      try {
+        if (setting) old = await this.store.loadSetting(setting.key);
+        saved = true;
+        if (setting) await this.store.saveSetting(setting.key, setting.value);
+        if (pages.length > 0) await this.store.putPages([...pages]);
+      } catch (e) {
+        // Die frühere Sicherung gilt wieder; gelingt das nicht, schadet die neue nicht – sie findet nichts zum Zurücknehmen.
+        if (setting && saved) await this.store.saveSetting(setting.key, old ?? 'null').catch(() => undefined);
+        this.setState(rest());
+        throw e instanceof Error ? e : new Error(String(e));
+      }
+      for (const p of pages) {
+        const cur = this.pages.get(p.id);
+        const was = before.get(p.id);
+        if (cur === was) this.pages.set(p.id, p);
+        else if (cur && was) {
+          // Während des Schreibens wurde die Seite geändert: beides gilt, im Zweifel das eben von Hand Geänderte.
+          this.pages.set(p.id, mergePage(was, p, cur));
+          this.dirty.add(p.id);
+        }
+        // Sonst wurde sie währenddessen endgültig gelöscht – dabei bleibt es.
+      }
+      this.saveState = rest();
+      if (this.saveState === 'pending') this.schedule(false);
+      this.emit();
+    });
+    // Ein Fehler hier darf spätere Schreibvorgänge nicht aufhalten.
+    this.chain = run.catch(() => undefined);
+    return run;
   }
 
   private async writeNow(): Promise<void> {

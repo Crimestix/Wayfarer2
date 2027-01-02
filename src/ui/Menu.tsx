@@ -82,6 +82,8 @@ export function Menu({
         if (!items[i]?.disabled) break;
       }
       setActive(i);
+      // Lange Menüs rollen mit.
+      ref.current?.querySelectorAll('.menu-item')[i]?.scrollIntoView({ block: 'nearest' });
     } else if (e.key === 'Enter') {
       e.preventDefault();
       const it = items[active];

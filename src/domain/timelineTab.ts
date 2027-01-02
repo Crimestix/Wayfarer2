@@ -10,7 +10,8 @@
 import { daysBeforeYear, MINUTES_PER_DAY, monthLength, primaryEra, weekdayOfDay, yearLength, type CalendarDef, type MoonDef } from './calendar';
 import type { SessionLog } from './sessionLog';
 import { sessionLabel, sessionSpans } from './sessions';
-import type { Page } from './types';
+import { isEmptyDoc } from './pages';
+import { EMPTY_DOC, type Page } from './types';
 
 /** Größe einer Gruppe (Spur): klein = 40px-Karten, groß = 88px-Karten (Platz für ein Bild). */
 export type LaneSize = 'small' | 'large';
@@ -33,6 +34,39 @@ export type TimelineImage = { source: 'page' } | { source: 'file'; name: string;
 /** Die drei Ansichten einer Zeitleiste. */
 export type TimelineMode = 'list' | 'timeline' | 'calendar';
 export const TIMELINE_MODES: readonly TimelineMode[] = ['list', 'timeline', 'calendar'];
+
+/** Ein Datum, wie es in einer Importdatei steht: angezeigtes Jahr, Monat ab 1; ohne Monat oder Tag `null`. */
+export interface ImportDate {
+  year: number;
+  month: number | null;
+  day: number | null;
+}
+
+/**
+ * Was der letzte Import (domain/timelineImport) an diese Karte und ihre Seite gegeben hat. Daran erkennt der nächste,
+ * was sich in der Datei geändert hat und was der Spielleiter seither selbst geändert hat.
+ */
+export interface ImportedValues {
+  title: string;
+  era: boolean;
+  start: ImportDate;
+  end: ImportDate | null;
+  place: string;
+  order: number | null;
+  /** Verbundene Seite nach dem Import. */
+  pageId: string | null;
+  /** Seitentitel, wie er in der Datei stand (`seite`). */
+  page: string | null;
+  /** Prüfsumme des Texts in der Datei. */
+  text?: string;
+  /** Prüfsumme des Seitentexts, wie ihn der Import geschrieben hat. */
+  doc?: string;
+  fields?: Record<string, string>;
+  /** Titel, den der Import der Seite gegeben hat (angelegt oder umbenannt). */
+  named?: string;
+  /** Die Seite entstand durch den Import. */
+  made?: true;
+}
 
 export interface TimelineItem {
   id: string;
@@ -58,6 +92,13 @@ export interface TimelineItem {
   /** Deckkraft der Füllung: 1, 0,5 oder 0,25. */
   opacity: number;
   image: TimelineImage | null;
+  /** Schauplatz, zum Anzeigen und Filtern. */
+  place?: string;
+  /** Reihenfolge innerhalb desselben Jahres; fehlt sie, zählt die Zeit. */
+  order?: number;
+  /** Feste Kennung des Eintrags in der Importdatei. */
+  importId?: string;
+  imported?: ImportedValues;
 }
 
 export interface PageTimeline {
@@ -67,6 +108,11 @@ export interface PageTimeline {
   sourceId: string | null;
   /** Die Sessions aus der Chronik als eigene Spur zeigen (abgeleitet, nichts wird kopiert). */
   showSessions: boolean;
+  /**
+   * Seiten mit Datum und Ereignisse des Kalenders mitzeigen (abgeleitet, siehe domain/timelineQuick). Fehlt = noch nicht
+   * entschieden (dann darf es angeboten werden), false = abgelehnt.
+   */
+  showDated?: boolean;
   /** Angebotene Ansichten (mindestens eine). */
   views: TimelineMode[];
   /** Ansicht beim Öffnen. */
@@ -146,6 +192,51 @@ function cleanImage(v: unknown): TimelineImage | null {
   return null;
 }
 
+const importNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+function cleanImportDate(v: unknown): ImportDate | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const q = v as Record<string, unknown>;
+  if (!importNumber(q['year'])) return null;
+  const month = importNumber(q['month']) ? q['month'] : null;
+  return { year: q['year'], month, day: month !== null && importNumber(q['day']) ? q['day'] : null };
+}
+
+function cleanImported(v: unknown): ImportedValues | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const q = v as Record<string, unknown>;
+  const start = cleanImportDate(q['start']);
+  if (!start) return null;
+  const rawFields = q['fields'];
+  const fields = typeof rawFields === 'object' && rawFields !== null ? Object.entries(rawFields as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string') : [];
+  return {
+    title: typeof q['title'] === 'string' ? q['title'] : '',
+    era: q['era'] === true,
+    start,
+    end: cleanImportDate(q['end']),
+    place: typeof q['place'] === 'string' ? q['place'] : '',
+    order: importNumber(q['order']) ? q['order'] : null,
+    pageId: typeof q['pageId'] === 'string' && q['pageId'] !== '' ? q['pageId'] : null,
+    page: typeof q['page'] === 'string' ? q['page'] : null,
+    ...(typeof q['text'] === 'string' ? { text: q['text'] } : {}),
+    ...(typeof q['doc'] === 'string' ? { doc: q['doc'] } : {}),
+    ...(fields.length > 0 ? { fields: Object.fromEntries(fields) } : {}),
+    ...(typeof q['named'] === 'string' ? { named: q['named'] } : {}),
+    ...(q['made'] === true ? { made: true as const } : {}),
+  };
+}
+
+/** Die wahlfreien Angaben eines Ereignisses – nur, was wirklich da ist, damit alte Zeitleisten unverändert bleiben. */
+function optionalParts(q: Record<string, unknown>): Pick<TimelineItem, 'place' | 'order' | 'importId' | 'imported'> {
+  const imported = cleanImported(q['imported']);
+  return {
+    ...(typeof q['place'] === 'string' && q['place'].trim() !== '' ? { place: q['place'] } : {}),
+    ...(importNumber(q['order']) ? { order: q['order'] } : {}),
+    ...(typeof q['importId'] === 'string' && q['importId'] !== '' ? { importId: q['importId'] } : {}),
+    ...(imported ? { imported } : {}),
+  };
+}
+
 /** Bringt ein Ereignis in gültige Form: ganze Minuten, Ende nach dem Beginn (sonst getauscht), gleiches Ende = Zeitpunkt. */
 export function cleanItem(i: TimelineItem): TimelineItem {
   const start = Number.isFinite(i.start) ? Math.round(i.start) : 0;
@@ -153,8 +244,10 @@ export function cleanItem(i: TimelineItem): TimelineItem {
   let from = start;
   if (end !== null && end < from) [from, end] = [end, from];
   if (end === from) end = null;
+  const { place: _place, order: _order, importId: _importId, imported: _imported, ...rest } = i;
   return {
-    ...i,
+    ...rest,
+    ...optionalParts(i as unknown as Record<string, unknown>),
     start: from,
     end,
     color: HEX.test(i.color) ? i.color : DEFAULT_TIMELINE_COLOR,
@@ -176,8 +269,19 @@ export function addItem(t: PageTimeline, item: TimelineItem): PageTimeline {
   return { ...t, items: [...t.items, cleanItem(item)] };
 }
 
+/**
+ * Ereignis ändern. Ein neuer Beginn nimmt ihm die Reihenfolge im Jahr: Wer von Hand umdatiert, meint das Datum – außer
+ * die Reihenfolge wird ausdrücklich mitgegeben (Rückgängig, Import).
+ */
+export function patchItem(i: TimelineItem, patch: Partial<Omit<TimelineItem, 'id'>>): TimelineItem {
+  const redated = patch.start !== undefined && Math.round(patch.start) !== i.start && !('order' in patch);
+  const next = { ...i, ...patch };
+  if (redated) delete next.order;
+  return cleanItem(next);
+}
+
 export function changeItem(t: PageTimeline, id: string, patch: Partial<Omit<TimelineItem, 'id'>>): PageTimeline {
-  return { ...t, items: t.items.map((i) => (i.id === id ? cleanItem({ ...i, ...patch }) : i)) };
+  return { ...t, items: t.items.map((i) => (i.id === id ? patchItem(i, patch) : i)) };
 }
 
 export function removeItem(t: PageTimeline, id: string): PageTimeline {
@@ -212,19 +316,20 @@ export function duplicateItem(t: PageTimeline, id: string, newId: string): PageT
   const at = t.items.findIndex((i) => i.id === id);
   const src = t.items[at];
   if (!src) return t;
-  const copy: TimelineItem = { ...src, id: newId, sourceId: null };
+  const { importId: _importId, imported: _imported, ...rest } = src;
+  const copy: TimelineItem = { ...rest, id: newId, sourceId: null };
   return { ...t, items: [...t.items.slice(0, at + 1), copy, ...t.items.slice(at + 1)] };
 }
 
 /** Verschiebt ein Ereignis in der Zeit (Dauer bleibt) und auf Wunsch in eine andere Spur. */
 export function moveItem(item: TimelineItem, delta: number, laneId?: string | null): TimelineItem {
-  return cleanItem({ ...item, start: item.start + delta, end: item.end === null ? null : item.end + delta, ...(laneId !== undefined ? { laneId } : {}) });
+  return patchItem(item, { start: item.start + delta, end: item.end === null ? null : item.end + delta, ...(laneId !== undefined ? { laneId } : {}) });
 }
 
 /** Zieht Beginn oder Ende eines Zeitraums; die Kante bleibt mindestens `min` Minuten von der anderen entfernt. */
 export function resizeItem(item: TimelineItem, edge: 'start' | 'end', time: number, min = 1): TimelineItem {
   if (item.end === null) return item;
-  if (edge === 'start') return cleanItem({ ...item, start: Math.min(time, item.end - min) });
+  if (edge === 'start') return patchItem(item, { start: Math.min(time, item.end - min) });
   return cleanItem({ ...item, end: Math.max(time, item.start + min) });
 }
 
@@ -262,9 +367,59 @@ export function laneOf(t: PageTimeline, item: TimelineItem): string | null {
 
 export const itemEnd = (i: Pick<TimelineItem, 'start' | 'end'>): number => i.end ?? i.start;
 
-/** Nach Beginn, bei gleichem Beginn das längere zuerst, dann nach Titel. */
-export function sortedItems<T extends Pick<TimelineItem, 'start' | 'end' | 'title'>>(items: readonly T[]): T[] {
-  return [...items].sort((a, b) => a.start - b.start || itemEnd(b) - itemEnd(a) || a.title.localeCompare(b.title, 'de'));
+type Sortable = Pick<TimelineItem, 'start' | 'end' | 'title'> & { id?: string; order?: number };
+const byTitle = new Intl.Collator('de');
+const byTime = (a: Sortable, b: Sortable): number =>
+  a.start - b.start || itemEnd(b) - itemEnd(a) || byTitle.compare(a.title, b.title) || ((a.id ?? '') < (b.id ?? '') ? -1 : (a.id ?? '') > (b.id ?? '') ? 1 : 0);
+
+/**
+ * Nach Jahr; im selben Jahr nach `order`. Ohne `order` zählt die Zeit: nach Beginn, das längere zuerst, dann nach
+ * Titel. Karten ohne `order` stehen in einem Jahr mit geordneten vor der ersten, bis zu der die Zeit über sie
+ * hinausgelaufen ist. Das Ergebnis hängt nicht von der Ausgangsreihenfolge ab.
+ */
+export function sortedItems<T extends Sortable>(items: readonly T[], cal: CalendarDef = FALLBACK_CALENDAR): T[] {
+  const out = [...items].sort(byTime);
+  if (!out.some((i) => i.order !== undefined)) return out;
+  // Nach der Zeit sortiert liegt jedes Jahr beisammen; nur Jahre mit geordneten Karten werden neu gereiht.
+  const result: T[] = [];
+  for (let from = 0; from < out.length; ) {
+    const yearEnd = (timeAtDate(cal, { year: dateAt(cal, (out[from] as T).start).year + 1, month: 0, day: 1 }) ?? Infinity);
+    let to = from + 1;
+    while (to < out.length && (out[to] as T).start < yearEnd) to++;
+    const year = out.slice(from, to);
+    const ordered = year.filter((i) => i.order !== undefined).sort((a, b) => (a.order as number) - (b.order as number) || byTime(a, b));
+    const free = year.filter((i) => i.order === undefined);
+    let next = 0;
+    let reached = -Infinity;
+    for (const i of ordered) {
+      reached = Math.max(reached, i.start);
+      while (next < free.length && (free[next] as T).start < reached) result.push(free[next++] as T);
+      result.push(i);
+    }
+    result.push(...free.slice(next));
+    from = to;
+  }
+  return result;
+}
+
+/** Kleinerer Platz zuerst; was keinen hat, danach. */
+export const compareRank = (a: number | undefined, b: number | undefined): number => (a === b ? 0 : a === undefined ? 1 : b === undefined ? -1 : a - b);
+
+/**
+ * Platz jedes Ereignisses in der Reihenfolge von `sortedItems` – für Zeichnungen, in denen Gleichzeitiges übereinander
+ * steht. Leer, wenn kein Ereignis eine Reihenfolge trägt: Dann bleibt die Zeichnung, wie sie war.
+ */
+export function itemRanks(items: readonly TimelineItem[], cal: CalendarDef): Map<string, number> {
+  if (!items.some((i) => i.order !== undefined)) return new Map();
+  return new Map(sortedItems(items, cal).map((i, n) => [i.id, n]));
+}
+
+/**
+ * Text, der im Reiter einer Zeitleiste steht, in einen eigenen Textreiter daneben legen. Der Spieltisch zeigte dort früher
+ * ein Textfeld; neben der Zeitleiste war das Geschriebene nicht zu sehen.
+ */
+export function moveTextToOwnTab(page: Page, tabId: string, newTabId: string, name: string): Page {
+  return { ...page, tabs: page.tabs.flatMap((t) => (t.id === tabId && !isEmptyDoc(t.content) ? [{ ...t, content: EMPTY_DOC }, { id: newTabId, name, content: t.content }] : [t])) };
 }
 
 /** Seiten, auf die Ereignisse dieser Zeitleiste verweisen. */
@@ -310,6 +465,7 @@ export function reviveTimeline(raw: unknown): PageTimeline {
         precision: isPrecision(q['precision']) ? q['precision'] : 'day',
         opacity: cleanOpacity(q['opacity']),
         image: cleanImage(q['image']),
+        ...optionalParts(q),
       }),
     );
   }
@@ -317,6 +473,7 @@ export function reviveTimeline(raw: unknown): PageTimeline {
   const base: PageTimeline = {
     lanes, items, sourceId: typeof r['sourceId'] === 'string' ? r['sourceId'] : null, showSessions: r['showSessions'] === true, views: [...TIMELINE_MODES], defaultView: 'timeline',
     ...(r['lkFieldsFilled'] === true ? { lkFieldsFilled: true } : {}),
+    ...(typeof r['showDated'] === 'boolean' ? { showDated: r['showDated'] } : {}),
   };
   const wanted = typeof r['defaultView'] === 'string' && (TIMELINE_MODES as readonly string[]).includes(r['defaultView']) ? (r['defaultView'] as TimelineMode) : 'timeline';
   return setViews(base, views, wanted);
@@ -399,9 +556,12 @@ export function dateAt(cal: CalendarDef, time: number): HistoryDate {
   return { year, month, day: rest + 1, hour: Math.floor(minuteOfDay / 60), minute: minuteOfDay % 60 };
 }
 
+/** Rechnet die Zeit in Minuten in diesem Jahr noch genau? Darüber hinaus kämen Datumsrechnungen nicht mehr an ein Ende. */
+export const isSafeYear = (cal: CalendarDef, year: number): boolean => (Math.abs(daysBeforeYear(cal, year)) + yearLength(cal, year)) * MINUTES_PER_DAY < Number.MAX_SAFE_INTEGER;
+
 /** Zeitpunkt eines Datums (Beginn des Tages plus `minuteOfDay`); null, wenn es den Tag nicht gibt. */
 export function timeAtDate(cal: CalendarDef, d: { year: number; month: number; day: number }, minuteOfDay = 0): number | null {
-  if (!Number.isInteger(d.year) || d.month < 0 || d.month >= cal.months.length || d.day < 1 || d.day > monthLength(cal, d.year, d.month)) return null;
+  if (!Number.isInteger(d.year) || !isSafeYear(cal, d.year) || d.month < 0 || d.month >= cal.months.length || d.day < 1 || d.day > monthLength(cal, d.year, d.month)) return null;
   let days = daysBeforeYear(cal, d.year);
   for (let m = 0; m < d.month; m++) days += monthLength(cal, d.year, m);
   return (days + d.day - 1) * MINUTES_PER_DAY + minuteOfDay;
@@ -560,18 +720,37 @@ export function centerView(v: TimeView, at: number): TimeView {
 }
 
 /**
- * Verteilt Abschnitte [a, b] auf Zeilen, sodass sich in keiner Zeile zwei überlappen (früheste zuerst,
- * jeweils in die oberste freie Zeile). Gibt je Kennung die Zeile zurück.
+ * Vergibt Zeilen: jeweils die oberste, deren letzter Abschnitt bei `a` schon zu Ende ist. Ein Baum über die Enden findet
+ * sie ohne alle Zeilen durchzugehen – so bleibt es auch mit tausenden Ereignissen schnell. `count`: so viele Abschnitte
+ * kommen höchstens.
  */
-export function packRows(spans: readonly { id: string; a: number; b: number }[]): Map<string, number> {
-  const rows: number[] = [];
+export function rowFinder(count: number): (a: number, b: number) => number {
+  let size = 1;
+  while (size < count) size *= 2;
+  const min = new Float64Array(size * 2).fill(-Infinity);
+  return (a, b) => {
+    let n = 1;
+    while (n < size) n = (min[n * 2] as number) <= a ? n * 2 : n * 2 + 1;
+    const row = n - size;
+    min[n] = Math.max(a, b);
+    for (n >>= 1; n >= 1; n >>= 1) min[n] = Math.min(min[n * 2] as number, min[n * 2 + 1] as number);
+    return row;
+  };
+}
+
+/**
+ * Verteilt Abschnitte [a, b] auf Zeilen, sodass sich in keiner Zeile zwei überlappen (früheste zuerst,
+ * jeweils in die oberste freie Zeile). Mit `rank` (siehe `itemRanks`) gilt dessen Folge: Im selben Jahr steht oben, was
+ * die kleinere Reihenfolge hat, auch wenn Monat und Tag später liegen. Ohne ihn steht bei gleichem Anfang das Längere oben. Gibt je Kennung die Zeile zurück.
+ */
+/** Wer zuerst eine Zeile bekommt: nach dem Platz in der Reihenfolge, sonst nach der Lage. */
+export const comparePacked = (x: { a: number; b: number; rank?: number }, y: { a: number; b: number; rank?: number }): number =>
+  (x.rank !== undefined && y.rank !== undefined ? x.rank - y.rank : 0) || x.a - y.a || compareRank(x.rank, y.rank) || y.b - x.b;
+
+export function packRows(spans: readonly { id: string; a: number; b: number; rank?: number }[]): Map<string, number> {
+  const place = rowFinder(spans.length);
   const out = new Map<string, number>();
-  for (const s of [...spans].sort((x, y) => x.a - y.a || y.b - x.b)) {
-    let row = rows.findIndex((end) => end <= s.a);
-    if (row < 0) row = rows.length;
-    rows[row] = Math.max(s.b, s.a);
-    out.set(s.id, row);
-  }
+  for (const s of [...spans].sort(comparePacked)) out.set(s.id, place(s.a, s.b));
   return out;
 }
 

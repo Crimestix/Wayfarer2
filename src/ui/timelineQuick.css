@@ -1,0 +1,324 @@
+/* Schnellzeile, „Automatisch dazu“ und „In die Zeitleiste …“ (TimelineQuickAdd, TimelineDated). */
+
+.tl-quick {
+  position: relative;
+  padding: 0 16px 8px;
+  z-index: 8;
+}
+
+.tl-quick-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 8px 0 10px;
+  border-radius: 6px;
+  background: var(--hover);
+}
+
+/* Das Angebot rutscht in schmalen Flächen unter die Zeile, statt abgeschnitten zu werden. */
+.tl-quick-row.idle {
+  flex-wrap: wrap;
+}
+
+.tl-quick-row:focus-within {
+  box-shadow: inset 0 0 0 1px var(--gold-line);
+}
+
+.tl-quick-plus {
+  flex: none;
+  color: var(--text-3);
+}
+
+.tl-quick-input {
+  flex: 1 1 320px;
+  min-width: 160px;
+  height: 36px;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+}
+
+.tl-quick-input::placeholder {
+  color: var(--text-3);
+}
+
+.tl-quick-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.tl-quick-info.refused {
+  color: var(--text);
+}
+
+.tl-quick-last {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 420px;
+}
+
+.tl-quick-when {
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.tl-quick-page {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--gold);
+}
+
+.tl-quick-page .icon-btn {
+  width: 20px;
+  height: 20px;
+}
+
+.tl-quick-lane {
+  flex: none;
+  max-width: 180px;
+  height: 28px;
+  border: none;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.tl-quick-lane option,
+.tl-quick-state option {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.tl-quick-offers {
+  position: absolute;
+  left: 26px;
+  top: calc(100% + 4px);
+  width: min(520px, calc(100% - 40px));
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.tl-quick-offer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 5px;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+}
+
+.tl-quick-offer:hover {
+  background: var(--hover);
+}
+
+.tl-quick-offer.active {
+  background: var(--gold-soft);
+  color: var(--gold);
+}
+
+.tl-quick-path {
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.tl-quick-hint {
+  padding: 6px 8px 4px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+/* ── Mehrere Zeilen ────────────────────────────────────────────────────── */
+
+.tl-quick-many {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 100%;
+  max-width: 980px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.tl-quick-lines {
+  max-height: min(52vh, 460px);
+  overflow-y: auto;
+}
+
+.tl-quick-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 190px minmax(0, 260px) 26px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 4px;
+  min-height: 32px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tl-quick-line input {
+  min-width: 0;
+  height: 30px;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  outline: none;
+}
+
+.tl-quick-line input:focus {
+  box-shadow: inset 0 -1px 0 var(--gold-line);
+}
+
+.tl-quick-line.known input,
+.tl-quick-line.known .tl-quick-when {
+  color: var(--text-3);
+}
+
+.tl-quick-state {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.tl-quick-line.open .tl-quick-state {
+  color: var(--text);
+}
+
+.tl-quick-state svg {
+  flex: none;
+}
+
+.tl-quick-state select {
+  width: 100%;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.tl-quick-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 4px 2px;
+  font-size: 13px;
+}
+
+.tl-quick-foot .btn:disabled {
+  opacity: 0.5;
+}
+
+/* ── Automatisch dazu ──────────────────────────────────────────────────── */
+
+.tl-dated-offer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+/* Abgeleitetes ist blasser und gestrichelt: es steht auf einer Seite oder im Kalender, nicht hier.
+   Dreifaches :root: gilt auch vor den Füllungen der hellen Fassung in timeline.css. */
+:root:root:root :is([data-id^='seite:'], [data-id^='kalender:']) .tl-card-fill {
+  clip-path: none;
+  background: color-mix(in srgb, var(--ev) 12%, var(--bg));
+  box-shadow: none;
+  outline: 1px dashed color-mix(in srgb, var(--ev) 80%, var(--text));
+  outline-offset: -1px;
+}
+
+:root:root:root :is([data-id^='seite:'], [data-id^='kalender:']).selected .tl-card-fill {
+  outline-color: var(--gold);
+}
+
+:root:root:root :is([data-id^='seite:'], [data-id^='kalender:']) .tl-card-body {
+  color: var(--text-2);
+  text-shadow: none;
+}
+
+:root:root:root :is([data-id^='seite:'], [data-id^='kalender:']) .tl-edge {
+  display: none;
+}
+
+:root:root:root :is([data-id^='seite:'], [data-id^='kalender:']) .tl-card-stick {
+  background: repeating-linear-gradient(to bottom, var(--ev) 0 4px, transparent 4px 7px);
+  box-shadow: none;
+}
+
+:root:root:root :is([data-entry^='seite:'], [data-entry^='kalender:']) .tl-entry-card {
+  border-style: dashed;
+  background: color-mix(in srgb, var(--ev) 10%, transparent);
+  color: var(--text-2);
+  text-shadow: none;
+}
+
+:root:root:root .tl-cal-bar:is([data-id^='seite:'], [data-id^='kalender:']) {
+  outline: 1px dashed color-mix(in srgb, var(--ev) 80%, var(--text));
+  outline-offset: -1px;
+  background: color-mix(in srgb, var(--ev) 10%, transparent);
+  color: var(--text-2);
+  text-shadow: none;
+}
+
+/* ── In die Zeitleiste … ───────────────────────────────────────────────── */
+
+.tl-place {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tl-place-info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-height: 20px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+/* ── Ereignisfenster ───────────────────────────────────────────────────── */
+
+.tl-dialog-page > .tl-dialog-newpage {
+  flex: none;
+  margin-left: 6px;
+}
+
+.tl-dialog-place {
+  height: 38px;
+  font-size: 13px;
+  background: none;
+}

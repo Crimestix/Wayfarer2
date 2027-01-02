@@ -1,5 +1,5 @@
 import {
-  ArrowUpRight, ChevronRight, ClipboardPaste, Columns2, ChevronsDownUp, ChevronsUpDown, Copy, Ellipsis, EyeOff, Eye, FolderInput, House, LayoutTemplate, ListChecks, Pencil, Pin, PinOff, Plus, RefreshCw, Shapes, Tags, Trash, Unlink, UserRound, UserRoundX, X,
+  ArrowUpRight, ChartGantt, ChevronRight, ClipboardPaste, Columns2, ChevronsDownUp, ChevronsUpDown, Copy, Ellipsis, EyeOff, Eye, FolderInput, House, LayoutTemplate, ListChecks, Pencil, Pin, PinOff, Plus, RefreshCw, Shapes, Tags, Trash, Unlink, UserRound, UserRoundX, X,
 } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { AREA_INFO } from '../domain/areas';
@@ -20,6 +20,7 @@ import { MoveDialog } from './MoveDialog';
 import { getPicks, setPicks, usePicks } from './treePicks';
 import { PlacesDialog, removeRefEntry, retargetRefEntry } from './PlacesDialog';
 import { withOwnQuestions } from './questionOps';
+import { TimelinePlaceDialog } from './TimelineDated';
 import { kindName, storyIcon, storyKindOf } from '../domain/story';
 import { ForkMark, kindChoiceEntries, newStoryEntries, PlayMark, storyMenuEntries } from './StoryMarks';
 
@@ -134,6 +135,7 @@ export function Tree({ section, expanded, setExpanded, rootId = null, showCurren
   const [activeRef, setActiveRef] = useState<string | null>(null);
   const [placing, setPlacing] = useState<string | null>(null);
   const [iconFor, setIconFor] = useState<{ at: Point; page: Page } | null>(null);
+  const [timelining, setTimelining] = useState<Page | null>(null);
   const [moving, setMoving] = useState<Page[] | null>(null);
   const picks = usePicks();
   // Zuletzt angeklickte Seite: von ihr aus wählt Umschalt+Klick einen Bereich.
@@ -278,6 +280,7 @@ export function Tree({ section, expanded, setExpanded, rootId = null, showCurren
       { label: 'Symbol ändern', icon: <Shapes size={15} />, onSelect: () => setIconFor({ at, page }) },
       { label: 'Duplizieren', icon: <Copy size={15} />, onSelect: () => ws.put(withOwnQuestions(ws, duplicate(tree, page.id, Date.now(), makeId, { titleSuffix: ' (Kopie)' })), { immediate: true }) },
       { label: 'Verschieben …', icon: <FolderInput size={15} />, onSelect: () => setMoving([page]) },
+      ...(section !== 'templates' ? [{ label: 'In die Zeitleiste …', icon: <ChartGantt size={15} />, onSelect: () => setTimelining(page) }] : []),
       ...(section === 'world'
         ? [
             { label: 'Erscheint auch unter …', icon: <ArrowUpRight size={15} />, onSelect: () => setPlacing(page.id) },
@@ -622,6 +625,7 @@ export function Tree({ section, expanded, setExpanded, rootId = null, showCurren
         />
       )}
       {assigning && <CategoryAssign pageId={assigning} onClose={() => setAssigning(null)} />}
+      {timelining && <TimelinePlaceDialog page={timelining} onClose={() => setTimelining(null)} />}
       {moving && (
         <MoveDialog
           pages={moving}

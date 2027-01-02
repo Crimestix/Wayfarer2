@@ -5,7 +5,7 @@
  */
 import { MINUTES_PER_DAY, moonFraction, monthLength, primaryEra, weekdayOfDay, yearLength, type CalendarDef, type MoonDef } from './calendar';
 import {
-  addYears, dateAt, EARTH_MOON, fitView, formatHistoryDate, itemEnd, laneOf, packRows, shownYear, sortedItems, timeAtDate, withYear,
+  addYears, compareRank, dateAt, EARTH_MOON, fitView, formatHistoryDate, itemEnd, laneOf, packRows, rowFinder, shownYear, sortedItems, timeAtDate, withYear,
   type HistoryDate, type LaneSize, type PageTimeline, type TimelineItem, type TimelinePrecision, type TimeView,
 } from './timelineTab';
 
@@ -365,6 +365,8 @@ export interface LaneEntry {
   right: number;
   /** Breite von Symbol und Text (vom UI gemessen). */
   labelWidth: number;
+  /** Platz in der Reihenfolge (`itemRanks`): entscheidet, was bei gleicher Kante oben steht. */
+  rank?: number;
 }
 
 /**
@@ -376,8 +378,9 @@ export interface LaneEntry {
  */
 export function laneRows(entries: readonly LaneEntry[], gap = 8, viewWidth = Infinity): { rows: Map<string, number>; count: number } {
   const shown = entries.filter((e) => e.left <= viewWidth && (e.right > e.left ? e.right >= 0 : e.left >= -POINT_SLACK));
-  const rows = packRows(shown.map((e) => ({ id: e.id, a: e.left, b: Math.max(e.right, Math.max(e.left, 0) + e.labelWidth) + gap })));
-  const count = rows.size === 0 ? 1 : Math.max(...rows.values()) + 1;
+  const rows = packRows(shown.map((e) => ({ id: e.id, a: e.left, b: Math.max(e.right, Math.max(e.left, 0) + e.labelWidth) + gap, ...(e.rank !== undefined ? { rank: e.rank } : {}) })));
+  let count = 1;
+  for (const row of rows.values()) count = Math.max(count, row + 1);
   return { rows, count };
 }
 
@@ -557,14 +560,16 @@ export interface ListEntry {
   gap: string;
 }
 
-/** Einträge der Liste: chronologisch nach Beginn, mit Datum und Abstand zum vorigen. */
+/** Einträge der Liste: chronologisch (im selben Jahr nach `order`, siehe `sortedItems`), mit Datum und Abstand zum vorigen. */
 export function listEntries(cal: CalendarDef, items: readonly TimelineItem[]): ListEntry[] {
-  const sorted = sortedItems(items);
-  return sorted.map((item, n) => {
-    const prev = sorted[n - 1];
-    const same = prev !== undefined && sameAtPrecision(cal, prev.start, item.start, item.precision);
-    return { item, date: same ? null : formatHistoryDate(cal, item.start, item.precision), gap: prev ? gapText(cal, prev, item) : '' };
-  });
+  const sorted = sortedItems(items, cal);
+  return sorted.map((item, n) => listEntry(cal, item, sorted[n - 1]));
+}
+
+/** Ein Eintrag der Liste nach `prev` – für lange Listen, die nur das Sichtbare zeichnen. */
+export function listEntry(cal: CalendarDef, item: TimelineItem, prev: TimelineItem | undefined): ListEntry {
+  const same = prev !== undefined && sameAtPrecision(cal, prev.start, item.start, item.precision);
+  return { item, date: same ? null : formatHistoryDate(cal, item.start, item.precision), gap: prev ? gapText(cal, prev, item) : '' };
 }
 
 // ── Kalender ───────────────────────────────────────────────────────────────
@@ -604,7 +609,7 @@ export function itemDays(item: Pick<TimelineItem, 'start' | 'end'>): { first: nu
  * Ein Monat als Wochenraster (auch vor dem Jahr 1) mit den Ereignisstücken je Woche: mehrtägige Ereignisse laufen
  * über die Zellen und setzen sich in der nächsten Woche fort. Nichts wird versteckt – volle Wochen wachsen.
  */
-export function calendarMonth(cal: CalendarDef, year: number, month: number, items: readonly Pick<TimelineItem, 'id' | 'start' | 'end' | 'title'>[]): CalendarWeek[] {
+export function calendarMonth(cal: CalendarDef, year: number, month: number, items: readonly (Pick<TimelineItem, 'id' | 'start' | 'end' | 'title'> & { order?: number })[]): CalendarWeek[] {
   const width = Math.max(1, cal.weekdays.length || 7);
   const firstTime = timeAtDate(cal, { year, month, day: 1 });
   if (firstTime === null) return [];
@@ -613,7 +618,9 @@ export function calendarMonth(cal: CalendarDef, year: number, month: number, ite
   const lead = cal.weekdays.length > 0 ? weekdayOfDay(cal, first) : 0;
   const rows = Math.max(1, Math.ceil((lead + length) / width));
   const start = first - lead;
-  const spans = items.map((i) => ({ id: i.id, title: i.title, ...itemDays(i) })).sort((a, b) => a.first - b.first || b.last - a.last || a.title.localeCompare(b.title, 'de'));
+  const end = start + rows * width - 1;
+  // Erst aussortieren, was nicht in den Monat reicht, dann ordnen.
+  const spans = items.map((i) => ({ id: i.id, title: i.title, order: i.order, ...itemDays(i) })).filter((s) => s.last >= start && s.first <= end).sort((a, b) => a.first - b.first || compareRank(a.order, b.order) || b.last - a.last || a.title.localeCompare(b.title, 'de'));
   const weeks: CalendarWeek[] = [];
   for (let r = 0; r < rows; r++) {
     const ws = start + r * width;
@@ -624,21 +631,18 @@ export function calendarMonth(cal: CalendarDef, year: number, month: number, ite
       const inMonth = dayIndex >= first && dayIndex < first + length;
       days.push({ dayIndex, inMonth, day: inMonth ? dayIndex - first + 1 : dateAt(cal, dayIndex * MINUTES_PER_DAY).day });
     }
-    const used: number[][] = [];
+    const place = rowFinder(spans.length);
+    let used = 0;
     const segments: CalendarSegment[] = [];
     for (const s of spans) {
       if (s.last < ws || s.first > we) continue;
       const from = Math.max(s.first, ws) - ws;
       const to = Math.min(s.last, we) - ws;
-      let row = used.findIndex((cols) => cols.every((c) => c < from || c > to));
-      if (row < 0) {
-        row = used.length;
-        used.push([]);
-      }
-      for (let c = from; c <= to; c++) used[row]?.push(c);
+      const row = place(from, to + 1);
+      used = Math.max(used, row + 1);
       segments.push({ id: s.id, row, from, to, continuesLeft: s.first < ws, continuesRight: s.last > we });
     }
-    weeks.push({ days, segments, rows: used.length });
+    weeks.push({ days, segments, rows: used });
   }
   return weeks;
 }

@@ -6,24 +6,32 @@
  * domain/timelineViews; die Sessions der Chronik lassen sich als eigene Spur einblenden.
  */
 import {
-  CalendarDays, ChartGantt, ChevronDown, ChevronLeft, ChevronRight, DiamondPlus, Eye, GripVertical, Hand, Layers, List, MousePointer2, Plus, Scan, ZoomIn, ZoomOut,
+  CalendarDays, ChartGantt, ChevronDown, ChevronLeft, ChevronRight, Copy, DiamondPlus, Ellipsis, Eye, FileInput, GripVertical, Hand, Layers, List, MousePointer2, Plus, Scan, Undo2, ZoomIn, ZoomOut,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { makeId } from '../domain/pages';
+import { keyLabel } from '../domain/keys';
+import { excerpt } from '../domain/links';
+import { isEmptyDoc, makeId, nextTabName } from '../domain/pages';
+import { looksLikeTimeline } from '../domain/timelineFile';
 import {
-  addItem, addLane, changeItem, dateAt, duplicateItem, formatHistoryDate, laneOf, moveLane, newItem, newLane, removeItem, removeLane, restoreLane,
-  sessionBars, setViews, timeAtDate, timelineCalendar, timelineMoons, updateTimeline, zoomView,
+  addItem, addLane, centerView, changeItem, dateAt, duplicateItem, formatHistoryDate, laneOf, moveLane, moveTextToOwnTab, newItem, newLane, patchItem, removeItem, removeLane, restoreLane,
+  sessionBars, setViews, sortedItems, timeAtDate, timelineCalendar, timelineMoons, updateTimeline, zoomView,
   type PageTimeline, type TimelineItem, type TimelineMode, type TimeView,
 } from '../domain/timelineTab';
+import { atPlaces, placeKey } from '../domain/timelineFind';
 import { contentTimes, initialView, jumpView, scaleOfView, shiftCalendarMonth, TIMELINE_SCALES, viewForScale, visibleItems, type TimelineScale } from '../domain/timelineViews';
 import type { CalendarDef } from '../domain/calendar';
 import type { Page } from '../domain/types';
 import { useApp, useWorkspace, type Point } from './context';
 import { Menu, type MenuEntry } from './Menu';
 import { TimelineCalendar } from './TimelineCalendar';
+import { DatedMenu, DatedOffer, isDerivedId, pointOfCard, useDated } from './TimelineDated';
 import { TimelineEventDialog } from './TimelineEventDialog';
+import { TimelineFind } from './TimelineFind';
 import { TimelineGantt, type NewDraft, type TimelineTool } from './TimelineGantt';
 import { TimelineList } from './TimelineList';
+import { TimelineQuickAdd } from './TimelineQuickAdd';
+import { copyForClaude, lastImportNote, undoLastImport, watchTimeline } from './timelineImportOps';
 import { DatePopover, EventMenu, HoverCard, useHoverPreview, useImageOf, useTitleOf } from './TimelineParts';
 import './timeline.css';
 
@@ -32,6 +40,7 @@ const views = new Map<string, TimeView>();
 const modes = new Map<string, TimelineMode>();
 const months = new Map<string, { year: number; month: number }>();
 const hiddenLanes = new Map<string, Set<string>>();
+const placeFilters = new Map<string, Set<string>>();
 
 const MODE_LABELS: Record<TimelineMode, string> = { list: 'Liste', timeline: 'Zeitleiste', calendar: 'Kalender' };
 const MODE_ICONS: Record<TimelineMode, typeof List> = { list: List, timeline: ChartGantt, calendar: CalendarDays };
@@ -47,6 +56,9 @@ export function TimelineView({ page, tabId, timeline }: { page: Page; tabId: str
   const imageOf = useImageOf();
   const hover = useHoverPreview();
 
+  // Gespeichertes und „Automatisch dazu“ zusammen; `timeline` bleibt das, was hier wirklich steht.
+  const dated = useDated(page, timeline, cal);
+
   const change = (fn: (t: PageTimeline) => PageTimeline) => ws.update(page.id, (p) => updateTimeline(p, tabId, fn), { immediate: true });
 
   const [modeState, setModeState] = useState<TimelineMode>(() => modes.get(tabId) ?? timeline.defaultView);
@@ -61,6 +73,7 @@ export function TimelineView({ page, tabId, timeline }: { page: Page; tabId: str
       setMonthState({ year: d.year, month: d.month });
     }
     hover.leave();
+    setFound(null);
     setGroupsOpen(false);
     if (m !== 'timeline' && tool === 'hand') setTool('select');
   };
@@ -77,8 +90,8 @@ export function TimelineView({ page, tabId, timeline }: { page: Page; tabId: str
   const [groupsOpen, setGroupsOpen] = useState(false);
   const [dragLane, setDragLane] = useState<string | null>(null);
 
-  const allTimes = () => [...contentTimes(cal, timeline.items), ...sessions.flatMap((s) => [s.start, s.end])];
-  const [view, setViewState] = useState<TimeView>(() => views.get(tabId) ?? initialView(cal, contentTimes(cal, timeline.items), hasClock ? now : null));
+  const allTimes = () => [...contentTimes(cal, dated.shown.items), ...sessions.flatMap((s) => [s.start, s.end])];
+  const [view, setViewState] = useState<TimeView>(() => views.get(tabId) ?? initialView(cal, contentTimes(cal, dated.shown.items), hasClock ? now : null));
   const setView = (v: TimeView) => {
     views.set(tabId, v);
     setViewState(v);
@@ -107,7 +120,17 @@ export function TimelineView({ page, tabId, timeline }: { page: Page; tabId: str
   };
 
   const sessions = useMemo(() => (timeline.showSessions ? sessionBars(ws.log, now) : []), [timeline.showSessions, ws.log, now]);
-  const shownItems = useMemo(() => visibleItems(timeline, hidden), [timeline, hidden]);
+  // Filter nach Ort: nur die Anzeige; Neues und Gefundenes hebt ihn auf, statt unsichtbar zu bleiben.
+  const [places, setPlacesState] = useState<Set<string>>(() => placeFilters.get(tabId) ?? new Set());
+  const setPlaces = (next: Set<string>) => {
+    placeFilters.set(tabId, next);
+    setPlacesState(next);
+  };
+  const placed = useMemo(() => (places.size === 0 ? dated.shown : { ...dated.shown, items: atPlaces(dated.shown.items, places) }), [dated.shown, places]);
+  const shownItems = useMemo(() => visibleItems(placed, hidden), [placed, hidden]);
+  const listItems = useMemo(() => atPlaces(shownItems, places, false), [shownItems, places]);
+  /** Ein Ereignis, zu dem die Ansicht rollt („Finden“, eben Eingetragenes). */
+  const [found, setFound] = useState<{ id: string } | null>(null);
   const shownLanes = useMemo(() => timeline.lanes.filter((l) => !hidden.has(l.id)), [timeline.lanes, hidden]);
   // Im Kalender stehen Zeitalter über dem Raster, nicht als Leiste in jeder Woche.
   const calendarItems = useMemo(() => shownItems.filter((i) => !i.era), [shownItems]);
@@ -136,6 +159,7 @@ export function TimelineView({ page, tabId, timeline }: { page: Page; tabId: str
   };
   const create = (draft: NewDraft) => {
     const id = makeId();
+    if (places.size > 0) setPlaces(new Set());
     change((t) => addItem(t, newItem(id, Math.round(draft.start), { end: draft.end, laneId: draft.laneId, precision: draft.precision })));
     setSelected(id);
     setDialog({ id, fresh: true });
@@ -170,8 +194,112 @@ export function TimelineView({ page, tabId, timeline }: { page: Page; tabId: str
     const what = sameTime ? 'in eine andere Gruppe gelegt' : resized ? 'in der Länge geändert' : 'verschoben';
     app.notify({
       text: `„${titleOf(before)}“ ${what}.`,
-      undo: () => change((t) => ({ ...t, items: t.items.map((i) => (i.id === before.id ? { ...i, start: before.start, end: before.end, laneId: before.laneId } : i)) })),
+      undo: () => change((t) => ({ ...t, items: t.items.map((i) => (i.id === before.id ? patchItem(i, { start: before.start, end: before.end, laneId: before.laneId, order: before.order }) : i)) })),
     });
+  };
+
+  // ── Import: das Neue zeigen, Strg+V, Menü ──
+  const [reveal, setReveal] = useState<string[] | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => watchTimeline({ pageId: page.id, tabId }, setReveal), [page.id, tabId]);
+  useEffect(() => {
+    if (!reveal) return;
+    setReveal(null);
+    const ids = new Set(reveal);
+    const items = timeline.items.filter((i) => ids.has(i.id));
+    const first = sortedItems(items, cal)[0];
+    if (!first) return;
+    setView(initialView(cal, contentTimes(cal, items), null));
+    const d = dateAt(cal, first.start);
+    setMonth({ year: d.year, month: d.month });
+    setSelected(items.length === 1 ? first.id : null);
+    if (places.size > 0) setPlaces(new Set());
+    setFound({ id: first.id });
+    // Ausgeblendete Gruppen, in denen Neues liegt, gehen wieder auf.
+    const lanes = new Set(items.map((i) => laneOf(timeline, i)));
+    const still = new Set([...hidden].filter((l) => !lanes.has(l)));
+    if (still.size !== hidden.size) {
+      hiddenLanes.set(tabId, still);
+      setHiddenState(still);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reveal]);
+  const openImport = app.openTimelineImport;
+  useEffect(() => {
+    if (!openImport) return undefined;
+    // Nur, wenn die Zeitleiste zu sehen ist und weder ein Feld noch ein Fenster das Einfügen will.
+    const mine = (e: Event): boolean => {
+      const t = e.target instanceof Element ? e.target : null;
+      return !e.defaultPrevented && root.current != null && root.current.closest('[hidden]') === null && !t?.closest('input, textarea, select, [contenteditable="true"]') && !document.querySelector('.dialog-backdrop');
+    };
+    const paste = (e: ClipboardEvent) => {
+      if (!mine(e)) return;
+      const open = { pageId: page.id, tabId };
+      const file = Array.from(e.clipboardData?.files ?? []).find((f) => /\.(?:json|txt|md)$/i.test(f.name));
+      const text = e.clipboardData?.getData('text/plain') ?? '';
+      if (file) void file.text().then((t) => openImport({ text: t, open }));
+      else if (looksLikeTimeline(text)) openImport({ text, open });
+      else return;
+      e.preventDefault();
+    };
+    // WebKit (Mac) löst „paste“ außerhalb von Feldern nur aus, wenn „beforepaste“ angenommen wird.
+    const before = (e: Event) => {
+      if (mine(e)) e.preventDefault();
+    };
+    document.addEventListener('paste', paste);
+    document.addEventListener('beforepaste', before);
+    return () => {
+      document.removeEventListener('paste', paste);
+      document.removeEventListener('beforepaste', before);
+    };
+  }, [openImport, page.id, tabId]);
+  const [moreMenu, setMoreMenu] = useState<{ at: Point; undoNote: string | null } | null>(null);
+  const moreEntries: MenuEntry[] = [
+    { label: 'Für Claude kopieren', note: 'Die Zeitleiste mit Anleitung – die Antwort fügst du hier ein', icon: <Copy size={15} />, onSelect: () => void copyForClaude(app, page, tabId) },
+    ...(moreMenu?.undoNote ? [{ label: 'Letzten Import zurücknehmen', note: moreMenu.undoNote, icon: <Undo2 size={15} />, onSelect: () => void undoLastImport(app) }] : []),
+  ];
+
+  /** Bearbeiten und Rechtsklick; Abgeleitetes hat nur sein kleines Menü – geändert wird es auf der Seite. */
+  const editItem = (id: string) => (isDerivedId(id) ? setMenu({ id, at: pointOfCard(id) }) : setDialog({ id, fresh: false }));
+  /** Eben Eingetragenes ins Bild holen. */
+  const showAdded = (added: TimelineItem[]) => {
+    const last = added[added.length - 1];
+    if (!last) return;
+    setSelected(last.id);
+    // Wer gerade alles sieht, sieht auch danach alles; wer herangezoomt ist, behält den Maßstab.
+    const overview = timeline.items.every((i) => i.start >= view.from && i.start <= view.to);
+    const inside = last.start >= view.from && last.start <= view.to;
+    if (added.length > 1 || timeline.items.length === 0 || (overview && !inside)) setView(initialView(cal, contentTimes(cal, [...dated.shown.items, ...added]), hasClock ? now : null));
+    else if (!inside) setView(centerView(view, last.start));
+    if (mode === 'calendar') {
+      const d = dateAt(cal, last.start);
+      setMonth({ year: d.year, month: d.month });
+    }
+    if (places.size > 0) setPlaces(new Set());
+    setFound({ id: last.id });
+  };
+  /** „Finden“: hinspringen, der Maßstab bleibt. Was ausgeblendet ist, kommt dafür wieder hervor. */
+  const showFound = (item: TimelineItem) => {
+    setSelected(item.id);
+    hover.leave();
+    if (places.size > 0 && !(item.era && mode !== 'list') && !places.has(placeKey(item.place))) setPlaces(new Set());
+    const lane = laneOf(timeline, item);
+    if (!item.era && lane !== null && hidden.has(lane)) toggleHidden(lane);
+    if (mode === 'timeline') {
+      const span = view.to - view.from;
+      // Etwas links der Mitte – rechts davon steht der Text.
+      setView({ from: item.start - span * 0.35, to: item.start + span * 0.65 });
+    } else if (mode === 'calendar') {
+      const d = dateAt(cal, item.start);
+      setMonth({ year: d.year, month: d.month });
+    }
+    setFound({ id: item.id });
+  };
+
+  const moveText = () => {
+    const id = makeId();
+    ws.update(page.id, (p) => moveTextToOwnTab(p, tabId, id, nextTabName(p, 'Notizen')), { immediate: true });
+    app.openPage(page.id, { tabId: id });
   };
 
   const fit = () => setView(initialView(cal, allTimes(), hasClock ? now : null));
@@ -184,7 +312,7 @@ export function TimelineView({ page, tabId, timeline }: { page: Page; tabId: str
     if ((e.key === 'Delete' || e.key === 'Backspace') && selected) {
       const item = timeline.items.find((i) => i.id === selected);
       if (item) remove(item);
-    } else if (e.key === 'Enter' && selected) setDialog({ id: selected, fresh: false });
+    } else if (e.key === 'Enter' && selected) editItem(selected);
     else if (e.key === 'Escape') {
       setTool('select');
       setSelected(null);
@@ -197,7 +325,8 @@ export function TimelineView({ page, tabId, timeline }: { page: Page; tabId: str
 
   const dialogItem = dialog ? timeline.items.find((i) => i.id === dialog.id) : undefined;
   const menuItem = menu ? timeline.items.find((i) => i.id === menu.id) : undefined;
-  const hoverItem = hover.target ? timeline.items.find((i) => i.id === hover.target?.id) : undefined;
+  const menuDerived = menu ? dated.derived.find((d) => d.item.id === menu.id) : undefined;
+  const hoverItem = hover.target ? dated.shown.items.find((i) => i.id === hover.target?.id) : undefined;
   const scale: TimelineScale = scaleOfView(cal, view, ganttWidth);
 
   const viewEntries: MenuEntry[] = [
@@ -219,10 +348,31 @@ export function TimelineView({ page, tabId, timeline }: { page: Page; tabId: str
       keepOpen: true,
       onSelect: () => change((t) => ({ ...t, showSessions: !t.showSessions })),
     },
+    {
+      label: 'Automatisch dazu',
+      note: 'Seiten mit Datum und Ereignisse des Kalenders',
+      checked: timeline.showDated === true,
+      keepOpen: true,
+      onSelect: () => change((t) => ({ ...t, showDated: !t.showDated })),
+    },
   ];
 
+  // Vom Spieltisch: Text im Reiter der Zeitleiste ist hier sonst nicht zu sehen.
+  const stray = page.tabs.find((t) => t.id === tabId)?.content;
+  const offer =
+    stray && !isEmptyDoc(stray) ? (
+      <div className="tl-dated-offer">
+        <span title={excerpt(stray)}>In diesem Reiter steht noch Text.</span>
+        <button type="button" className="ghost-btn" title={excerpt(stray)} onClick={moveText}>
+          In eigenen Reiter legen
+        </button>
+      </div>
+    ) : dated.offer ? (
+      <DatedOffer text={dated.offer} onAnswer={(showDated) => change((t) => ({ ...t, showDated }))} />
+    ) : null;
+
   return (
-    <div className="tl-root" onKeyDown={onKeyDown}>
+    <div ref={root} className="tl-root" onKeyDown={onKeyDown}>
       <div className="tl-head">
         <button
           type="button"
@@ -242,7 +392,25 @@ export function TimelineView({ page, tabId, timeline }: { page: Page; tabId: str
         >
           <Eye size={15} /> Ansicht
         </button>
+        {openImport && (
+          <button type="button" className="tl-head-btn" title={keyLabel('Eine Zeitleiste von Claude einfügen (Strg+V)')} onClick={() => openImport({ open: { pageId: page.id, tabId } })}>
+            <FileInput size={15} /> Importieren
+          </button>
+        )}
+        <button
+          type="button"
+          className="tl-head-btn"
+          title="Mehr"
+          aria-label="Mehr"
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            void lastImportNote(app).then((undoNote) => setMoreMenu({ at: { x: r.left, y: r.bottom + 4 }, undoNote }));
+          }}
+        >
+          <Ellipsis size={15} />
+        </button>
         <span className="tl-grow" />
+        <TimelineFind cal={cal} items={dated.shown.items} titleOf={titleOf} onFind={showFound} places={places} onPlaces={setPlaces} />
         {mode === 'timeline' && (
           <>
             <button
@@ -298,19 +466,22 @@ export function TimelineView({ page, tabId, timeline }: { page: Page; tabId: str
         )}
       </div>
 
+      <TimelineQuickAdd cal={cal} timeline={timeline} lanes={shownLanes} now={hasClock ? now : null} change={change} onAdded={showAdded} idle={offer} {...(openImport ? { onFile: (text: string) => openImport({ text, open: { pageId: page.id, tabId } }) } : {})} />
+
       <div className={`tl-frame mode-${mode}`}>
         {mode === 'timeline' && (
           <TimelineGantt
             cal={cal}
-            timeline={timeline}
+            timeline={placed}
             lanes={shownLanes}
             view={view}
             setView={setView}
             onWidth={setGanttWidth}
             tool={tool}
             selected={selected}
+            reveal={found}
             onSelect={setSelected}
-            onEdit={(id) => setDialog({ id, fresh: false })}
+            onEdit={editItem}
             onMenu={(id, at) => setMenu({ id, at })}
             onCreate={create}
             onOpenPage={openPage}
@@ -330,11 +501,12 @@ export function TimelineView({ page, tabId, timeline }: { page: Page; tabId: str
           <TimelineList
             cal={cal}
             timeline={timeline}
-            items={shownItems}
+            items={listItems}
             selected={selected}
+            reveal={found}
             onEdit={(id) => {
               setSelected(id);
-              setDialog({ id, fresh: false });
+              editItem(id);
             }}
             onMenu={(id, at) => setMenu({ id, at })}
             onAdd={createInView}
@@ -357,7 +529,7 @@ export function TimelineView({ page, tabId, timeline }: { page: Page; tabId: str
             addTool={tool === 'add'}
             onEdit={(id) => {
               setSelected(id);
-              setDialog({ id, fresh: false });
+              editItem(id);
             }}
             onMenu={(id, at) => setMenu({ id, at })}
             onCreateDay={(day) => create({ start: day * 1440, end: null, laneId: shownLanes[0]?.id ?? null, precision: 'day' })}
@@ -472,11 +644,12 @@ export function TimelineView({ page, tabId, timeline }: { page: Page; tabId: str
           )}
         </div>
 
-        {timeline.items.length === 0 && mode === 'timeline' && (
-          <div className="tl-empty">Noch keine Ereignisse. Mit dem Werkzeug <DiamondPlus size={13} /> unten klicken für einen Zeitpunkt oder ziehen für einen Zeitraum – oder doppelt in eine Gruppe klicken.</div>
+        {dated.shown.items.length === 0 && mode === 'timeline' && (
+          <div className="tl-empty">Noch keine Ereignisse. Oben eine Zeile wie „1204 Titel“ tippen und Enter drücken. Oder mit dem Werkzeug <DiamondPlus size={13} /> unten klicken für einen Zeitpunkt oder ziehen für einen Zeitraum – oder doppelt in eine Gruppe klicken.</div>
         )}
       </div>
 
+      {moreMenu && <Menu at={moreMenu.at} entries={moreEntries} onClose={() => setMoreMenu(null)} />}
       {viewMenu && <Menu at={viewMenu} entries={viewEntries} onClose={() => setViewMenu(null)} />}
       {scaleMenu && (
         <Menu
@@ -508,6 +681,7 @@ export function TimelineView({ page, tabId, timeline }: { page: Page; tabId: str
           onClose={() => setJumpAt(null)}
         />
       )}
+      {menu && menuDerived && <DatedMenu at={menu.at} derived={menuDerived} change={change} onKept={setSelected} onClose={() => setMenu(null)} />}
       {menu && menuItem && (
         <EventMenu
           at={menu.at}
@@ -536,6 +710,7 @@ export function TimelineView({ page, tabId, timeline }: { page: Page; tabId: str
           cal={cal}
           timeline={timeline}
           item={dialogItem}
+          home={page}
           fresh={dialog.fresh}
           onChange={(patch) => change((t) => changeItem(t, dialogItem.id, patch))}
           onRemove={() => remove(dialogItem)}

@@ -1,0 +1,444 @@
+/* Fenster „Zeitleiste importieren“ (TimelineImport). Ruhig: Flächen und feine Linien, Gold nur für Gewähltes. */
+
+.dialog:has(> .tli) {
+  max-height: 78vh;
+}
+
+.tli {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  font-size: 13.5px;
+}
+
+.tli.preview {
+  flex: 1 1 auto;
+}
+
+.tli input[type='checkbox'] {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  /* Fast alles ist angehakt: Gold auf jeder Zeile wäre laut. */
+  accent-color: var(--text-3);
+  cursor: pointer;
+}
+
+/* ── Einfügen ── */
+
+.tli-drop {
+  position: relative;
+  height: 190px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.tli-drop:focus-within,
+.tli.is-over .tli-drop {
+  border-color: var(--gold-line);
+}
+
+.tli-drop textarea {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 12px;
+  border: none;
+  background: none;
+  outline: none;
+  resize: none;
+  color: var(--text);
+}
+
+.tli-drop-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.tli-drop-text svg {
+  margin-bottom: 4px;
+  color: var(--text-3);
+}
+
+.tli-link {
+  color: var(--text-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.tli-link:hover {
+  color: var(--text);
+}
+
+.tli-errors {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--red-soft);
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.tli-errors-head,
+.tli-error-at {
+  color: var(--red);
+}
+
+.tli-errors ul {
+  margin: 6px 0;
+  padding-left: 18px;
+}
+
+.tli-errors li {
+  margin: 3px 0;
+}
+
+.tli-problem {
+  margin: 10px 0 0;
+}
+
+/* ── Vorschau ── */
+
+.tli-sum {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.tli-done {
+  padding: 22px 2px 26px;
+}
+
+.tli-done .muted {
+  margin-top: 4px;
+}
+
+.tli-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 2px 2px 10px;
+}
+
+.tli-target {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.tli-target select {
+  width: auto;
+  max-width: 300px;
+  text-overflow: ellipsis;
+}
+
+.tli-search {
+  position: relative;
+  margin-bottom: 4px;
+}
+
+.tli-search svg {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-3);
+}
+
+.tli-search .input {
+  padding-left: 31px;
+}
+
+.tli-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  margin-right: -8px;
+  padding-right: 8px;
+}
+
+.tli-list.searching {
+  min-height: min(420px, 46vh);
+}
+
+.tli-none {
+  padding: 24px 2px;
+}
+
+.tli-notes {
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  list-style: none;
+  border-radius: 8px;
+  background: var(--hover);
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.tli-notes li + li {
+  margin-top: 4px;
+}
+
+.tli-section {
+  margin-top: 8px;
+}
+
+.tli-section-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 0 2px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.tli-fold {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tli-section-title {
+  font-weight: 600;
+}
+
+.tli-count,
+.tli-section-note {
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.tli-section-note {
+  flex: 1;
+}
+
+.tli svg.lucide-chevron-right {
+  flex: none;
+  align-self: center;
+  color: var(--text-3);
+  transition: transform 0.12s;
+}
+
+.tli svg.lucide-chevron-right.open {
+  transform: rotate(90deg);
+}
+
+.tli-all {
+  display: inline-flex;
+  flex: none;
+}
+
+.tli-row {
+  padding: 1px 2px;
+  border-radius: 6px;
+}
+
+.tli-row.off .tli-name,
+.tli-row.off .tli-when {
+  opacity: 0.45;
+}
+
+.tli-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tli-nobox {
+  width: 15px;
+  flex: none;
+}
+
+.tli-name {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  padding: 5px 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tli-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tli-side {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.tli-what {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.tli-name.can:hover .tli-what {
+  color: var(--text);
+}
+
+.tli-when {
+  flex: none;
+  color: var(--text-3);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tli-hint {
+  margin: -2px 0 5px 25px;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.tli-ask {
+  margin: 0 0 10px 25px;
+}
+
+.tli-ask-text {
+  margin-bottom: 7px;
+  color: var(--text-2);
+}
+
+.tli-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tli-section-head + .tli-options {
+  padding: 10px 0 4px;
+}
+
+.tli-option {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 7px 11px;
+  border-radius: 7px;
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1px transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tli-option:hover {
+  background: var(--active);
+}
+
+.tli-option.on {
+  background: var(--gold-soft);
+  box-shadow: inset 0 0 0 1px var(--gold-line);
+}
+
+.tli-option.on .tli-option-title {
+  color: var(--gold);
+}
+
+.tli-option-text {
+  color: var(--text-3);
+  font-size: 12.5px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.tli-option.long {
+  justify-content: flex-start;
+}
+
+.tli-option.long .tli-option-text {
+  -webkit-line-clamp: 6;
+  color: var(--text-2);
+  white-space: pre-wrap;
+}
+
+.tli-pick {
+  max-width: 340px;
+  margin-top: 7px;
+}
+
+.tli-versus,
+.tli-diff {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  margin: 2px 0 10px 25px;
+}
+
+.tli-versus-label {
+  padding-top: 7px;
+  overflow-wrap: anywhere;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.tli-old,
+.tli-new {
+  max-height: 180px;
+  overflow-y: auto;
+  padding: 7px 11px;
+  border-radius: 7px;
+  background: var(--hover);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+.tli-old {
+  color: var(--text-3);
+}
+
+.tli-more {
+  margin: 4px 0 4px 17px;
+}
+
+.tli-actions {
+  align-items: center;
+  padding-top: 4px;
+}
+
+.tli-open {
+  flex: 1;
+  text-align: right;
+  padding-right: 6px;
+  font-size: 12.5px;
+}
+
+/* Eine ältere Meldung darf die Knöpfe der Vorschau nicht verdecken: solange liegt sie hinter dem Fenster. */
+body:has(.tli.preview) .notice {
+  z-index: 89;
+}

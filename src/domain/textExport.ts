@@ -32,7 +32,7 @@ import type { LogEntry, SessionLog } from './sessionLog';
 import { untouchedSinceImport } from './srdImport';
 import { boundDef, fieldsOf, findFieldSets, orphanValues, reviveStats, valueOf, valueText, type FieldSet } from './stats';
 import { kindName, playStateLabel, storyKindOf } from './story';
-import { formatItemWhen, type PageTimeline } from './timelineTab';
+import { formatItemWhen, sortedItems, type PageTimeline } from './timelineTab';
 import { buildTree, sectionOf } from './tree';
 import type { DocNode, Page, Section } from './types';
 
@@ -360,13 +360,12 @@ function mapText(m: PageMap, ctx: Ctx): string {
 
 function timelineText(t: PageTimeline, ctx: Ctx): string {
   const lane = new Map(t.lanes.map((l) => [l.id, l.name]));
-  const lines = [...t.items]
-    .sort((a, b) => a.start - b.start)
+  const lines = sortedItems(t.items, ctx.calendar ?? undefined)
     .map((i) => {
       const when = ctx.calendar ? formatItemWhen(ctx.calendar, i) : `Tag ${dayIndexOf(i.start)}${i.end === null ? '' : ` bis ${dayIndexOf(i.end)}`}`;
       const ref = i.pageId === null ? '' : pageRef(i.pageId, ctx, '');
       const laneName = i.laneId === null ? '' : (lane.get(i.laneId) ?? '').trim();
-      const extra = [i.era ? 'Zeitalter' : '', laneName].filter((x) => x !== '').join(', ');
+      const extra = [i.era ? 'Zeitalter' : '', laneName, oneLine(i.place ?? '')].filter((x) => x !== '').join(', ');
       return `- ${when}: ${oneLine(i.title) || ref || 'ohne Titel'}${extra ? ` (${extra})` : ''}${ref && oneLine(i.title) !== '' ? ` → ${ref}` : ''}${i.note.trim() ? ` – ${oneLine(i.note)}` : ''}`;
     });
   return lines.length === 0 ? '' : `**Zeitleiste:**\n${lines.join('\n')}`;

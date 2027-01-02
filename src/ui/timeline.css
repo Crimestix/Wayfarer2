@@ -63,6 +63,8 @@
 
 .tl-head {
   display: flex;
+  /* In schmalen Flächen am Spieltisch rutscht die rechte Hälfte in eine zweite Zeile, statt sich zu überdecken. */
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   padding: 6px 16px 8px;
@@ -167,6 +169,11 @@
 /* Eine Meldung (etwa „verschoben – Zurücknehmen“) darf die schwebende Leiste mit den Ansichten nicht verdecken. */
 body:has(.tl-dock) .notice {
   bottom: 84px;
+}
+
+/* Am Spieltisch liegt darunter noch dessen eigene Leiste. */
+body:has(.table .tl-dock) .notice {
+  bottom: 136px;
 }
 
 .tl-tools {
@@ -1823,4 +1830,16 @@ body:has(.tl-dock) .notice {
 
 .timeline-mode .page-head {
   flex: none;
+}
+
+/* Beim Leiten ist die Seite hinter dem Tisch wirklich weg – auch, wenn sie eine Zeitleiste zeigt. */
+.page-scroll.timeline-mode[hidden] {
+  display: none;
+}
+
+/* Über der Zeitleiste ist das Banner nur ein Streifen; verschoben und geändert wird es auf den anderen Reitern. */
+.timeline-mode .banner {
+  flex: none;
+  height: 56px;
+  cursor: default;
 }

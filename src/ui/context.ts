@@ -44,6 +44,12 @@ export interface PasteImportRequest {
   initial?: { html: string | null; text: string };
 }
 
+/** Wie „Zeitleiste importieren“ geöffnet wird: schon Eingefügtes und die Zeitleiste, auf der das geschah. */
+export interface TimelineImportRequest {
+  text?: string;
+  open?: { pageId: string; tabId: string };
+}
+
 export interface TabRequest {
   pageId: string;
   /** null = die Hauptseite („Übersicht“). */
@@ -90,6 +96,8 @@ export interface AppApi {
   notify(notice: Notice): void;
   /** Öffnet „Aus Text übernehmen …“ (Einfüge-Import); fehlt in Teil-Ansichten ohne dieses Fenster. */
   openPasteImport?: (req?: PasteImportRequest) => void;
+  /** Öffnet „Zeitleiste importieren“; fehlt in Teil-Ansichten ohne dieses Fenster. */
+  openTimelineImport?: (req?: TimelineImportRequest) => void;
   /** Öffnet „Regeln auffrischen …“; fehlt in Teil-Ansichten ohne dieses Fenster. */
   openPasteRefresh?: () => void;
   /** Öffnet das kleine Fenster, in dem die Arten der Geschichte (Akt, Kapitel, Szene) umbenannt werden. */

@@ -1,22 +1,35 @@
 /**
  * Ansicht „Liste“ wie in LegendKeeper: links das Datum und der Abstand zum vorigen Ereignis („50 Jahre später“),
  * eine Linie mit Rauten, rechts große Karten mit Gruppe, Symbol, Titel und Zeitraum. Rechts am Rand eine
- * Mini-Übersicht zum Springen. Gerechnet wird in domain/timelineViews.
+ * Mini-Übersicht zum Springen. Lange Listen zeichnen nur, was im Bild liegt; alle Einträge sind gleich hoch.
+ * Gerechnet wird in domain/timelineViews und domain/timelineDense.
  */
 import { EllipsisVertical, ExternalLink, Plus } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CalendarDef } from '../domain/calendar';
-import { formatItemWhen, laneOf, type PageTimeline, type TimelineItem } from '../domain/timelineTab';
-import { durationText, listEntries } from '../domain/timelineViews';
+import { rowWindow, sampled } from '../domain/timelineDense';
+import { formatItemWhen, laneOf, sortedItems, type PageTimeline, type TimelineItem } from '../domain/timelineTab';
+import { durationText, listEntry } from '../domain/timelineViews';
 import type { Point } from './context';
 import { cardVars, imageStyle } from './TimelineParts';
 import { PageIcon } from './icons';
+
+/** Höhe eines Eintrags samt Abstand und der Rand darüber (timeline.css: 160 + 8, 20). */
+const PITCH = 168;
+const PAD = 20;
+/** Zeile der Mini-Übersicht. */
+const MINI = 46;
+/** Bis hierher wird die Liste ganz gezeichnet. */
+const WHOLE = 120;
+const MARKS = 48;
 
 interface Props {
   cal: CalendarDef;
   timeline: PageTimeline;
   items: TimelineItem[];
   selected: string | null;
+  /** Diesen Eintrag in die Mitte rollen (jedes Mal ein neues Objekt). */
+  reveal: { id: string } | null;
   onEdit: (id: string) => void;
   onMenu: (id: string, at: Point) => void;
   onAdd: () => void;
@@ -35,10 +48,14 @@ function Diamond({ dashed = false }: { dashed?: boolean }) {
 
 export function TimelineList(p: Props) {
   const { cal, timeline } = p;
-  const entries = useMemo(() => listEntries(cal, p.items), [cal, p.items]);
+  const entries = useMemo(() => sortedItems(p.items, cal), [cal, p.items]);
+  const long = entries.length > WHOLE;
   const scroller = useRef<HTMLDivElement>(null);
   const [miniOpen, setMiniOpen] = useState(false);
-  const [current, setCurrent] = useState<string | null>(null);
+  const [current, setCurrent] = useState(-1);
+  const [range, setRange] = useState(() => rowWindow(entries.length, PITCH, 0, 900));
+  const [miniTop, setMiniTop] = useState(0);
+  const miniPanel = useRef<HTMLDivElement>(null);
   const frame = useRef<number | null>(null);
   useEffect(
     () => () => {
@@ -46,20 +63,27 @@ export function TimelineList(p: Props) {
     },
     [],
   );
-  // Welcher Eintrag gerade in der Mitte steht – für die Mini-Übersicht. Höchstens einmal je Bild und mit einem
-  // einzigen Treffertest, statt alle Einträge zu vermessen.
+  const look = (rolled = false) => {
+    const el = scroller.current;
+    if (!el) return;
+    // Welcher Eintrag gerade in der Mitte steht – für die Mini-Übersicht.
+    if (rolled) setCurrent(Math.max(0, Math.min(entries.length - 1, Math.floor((el.scrollTop + el.clientHeight / 2 - PAD) / PITCH))));
+    const next = rowWindow(entries.length, PITCH, el.scrollTop - PAD, el.clientHeight);
+    setRange((r) => (r.from === next.from && r.to === next.to ? r : next));
+  };
+  useLayoutEffect(() => look(), [entries.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return undefined;
+    const ro = new ResizeObserver(() => look());
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [entries.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Höchstens einmal je Bild.
   const onScroll = () => {
-    if (frame.current !== null) return;
-    frame.current = requestAnimationFrame(() => {
+    frame.current ??= requestAnimationFrame(() => {
       frame.current = null;
-      const el = scroller.current;
-      const col = el?.querySelector('.tl-list-col');
-      if (!el || !col) return;
-      const box = el.getBoundingClientRect();
-      const c = col.getBoundingClientRect();
-      const hit = document.elementFromPoint(c.left + c.width / 2, box.top + box.height / 2);
-      const id = hit?.closest<HTMLElement>('[data-entry]')?.dataset['entry'];
-      if (id) setCurrent(id);
+      look(true);
     });
   };
   const laneName = (i: TimelineItem) => {
@@ -67,17 +91,28 @@ export function TimelineList(p: Props) {
     const id = laneOf(timeline, i);
     return timeline.lanes.find((l) => l.id === id)?.name ?? '';
   };
-  const jump = (id: string) => {
-    const el = scroller.current?.querySelector(`[data-entry="${CSS.escape(id)}"]`);
-    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    setCurrent(id);
+  const jump = (n: number, smooth = true) => {
+    const el = scroller.current;
+    if (!el || n < 0) return;
+    const top = PAD + n * PITCH - (el.clientHeight - PITCH + 8) / 2;
+    // Über weite Strecken sofort – sanft gerollt zöge alles dazwischen vorbei.
+    el.scrollTo({ top, behavior: smooth && Math.abs(top - el.scrollTop) < 40 * PITCH ? 'smooth' : 'auto' });
+    setCurrent(n);
   };
+  useLayoutEffect(() => {
+    if (p.reveal) jump(entries.findIndex((i) => i.id === p.reveal?.id), false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.reveal]);
 
+  const from = long ? Math.min(range.from, entries.length - 1) : 0;
+  const to = long ? Math.min(Math.max(range.to, from + 1), entries.length) : entries.length;
   // Die Karten hängen nicht an der Mini-Übersicht: Rollen zeichnet sie nicht neu.
   const column = useMemo(
     () => (
     <div className="tl-list-col">
-      {entries.map(({ item, date, gap }) => {
+      {from > 0 && <div style={{ height: from * PITCH - 8 }} />}
+      {entries.slice(from, to).map((item, n) => {
+        const { date, gap } = listEntry(cal, item, entries[from + n - 1]);
         const url = p.imageOf(item);
         const tag = laneName(item);
         const duration = durationText(cal, item);
@@ -118,6 +153,7 @@ export function TimelineList(p: Props) {
                   <span className="tl-card-when">
                     {formatItemWhen(cal, item)}
                     {duration && ` ${duration}`}
+                    {item.place && ` · ${item.place}`}
                   </span>
                 </span>
                 <span className="tl-grow" />
@@ -151,6 +187,7 @@ export function TimelineList(p: Props) {
           </div>
         );
       })}
+      {to < entries.length && <div style={{ height: (entries.length - to) * PITCH - 8 }} />}
       <div className="tl-entry">
         <div className="tl-entry-date" />
         <div className="tl-entry-rail">
@@ -163,8 +200,20 @@ export function TimelineList(p: Props) {
     </div>
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [entries, p.selected, p.titleOf, p.imageOf, p.onEdit, p.onMenu, p.onAdd, p.onOpenPage, timeline, cal],
+    [entries, from, to, p.selected, p.titleOf, p.imageOf, p.onEdit, p.onMenu, p.onAdd, p.onOpenPage, timeline, cal],
   );
+
+  // Die Mini-Übersicht: bei langen Listen nur so viele Striche, wie hinpassen, und ein Feld, das beim Eintrag der Mitte aufgeht.
+  const marks = useMemo(() => sampled(entries.length, long ? MARKS : entries.length), [entries.length, long]);
+  const activeMark = long && current >= 0 ? marks[Math.round((current / Math.max(1, entries.length - 1)) * (marks.length - 1))] : current;
+  const mini = long ? rowWindow(entries.length, MINI, miniTop, 900) : { from: 0, to: entries.length };
+  useLayoutEffect(() => {
+    const el = miniPanel.current;
+    if (!miniOpen || !long || !el) return;
+    el.scrollTop = current * MINI - el.clientHeight / 2;
+    setMiniTop(el.scrollTop);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [miniOpen]);
 
   return (
     <div className="tl-list-view">
@@ -179,14 +228,21 @@ export function TimelineList(p: Props) {
       {entries.length > 1 && (
         <div className="tl-mini" onPointerEnter={() => setMiniOpen(true)} onPointerLeave={() => setMiniOpen(false)}>
           <div className="tl-mini-marks">
-            {entries.map(({ item }) => (
-              <span key={item.id} className={`tl-mini-mark${item.id === current ? ' active' : ''}`} />
+            {marks.map((n) => (
+              <span key={n} className={`tl-mini-mark${n === activeMark ? ' active' : ''}`} />
             ))}
           </div>
           {miniOpen && (
-            <div className="tl-mini-panel">
-              {entries.map(({ item }) => (
-                <button key={item.id} type="button" className={`tl-mini-row${item.id === current ? ' active' : ''}`} onClick={() => jump(item.id)}>
+            <div ref={miniPanel} className="tl-mini-panel" onScroll={(e) => long && setMiniTop(e.currentTarget.scrollTop)}>
+              {mini.from > 0 && <div style={{ height: mini.from * MINI }} />}
+              {entries.slice(mini.from, mini.to).map((item, k) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`tl-mini-row${mini.from + k === current ? ' active' : ''}`}
+                  style={long ? { height: MINI, boxSizing: 'border-box' } : undefined}
+                  onClick={() => jump(mini.from + k)}
+                >
                   <PageIcon name={item.icon} size={15} />
                   <span className="tl-card-text">
                     <span className="tl-mini-title">{p.titleOf(item)}</span>
@@ -194,6 +250,7 @@ export function TimelineList(p: Props) {
                   </span>
                 </button>
               ))}
+              {mini.to < entries.length && <div style={{ height: (entries.length - mini.to) * MINI }} />}
             </div>
           )}
         </div>

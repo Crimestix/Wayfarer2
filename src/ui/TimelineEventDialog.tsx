@@ -6,10 +6,13 @@
  * sonst würde „1“ auf dem Weg zu „1210“ den Beginn überholen). Ein neues Ereignis, in das nichts geschrieben wurde,
  * verschwindet beim Schließen wieder.
  */
-import { CalendarDays, Image as ImageIcon, Trash2, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { CalendarDays, FilePlus2, Image as ImageIcon, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { keyLabel } from '../domain/keys';
+import { displayTitle } from '../domain/pages';
+import { sectionOf } from '../domain/tree';
+import type { Page } from '../domain/types';
 import type { CalendarDef } from '../domain/calendar';
 import {
   formatHistoryDate, formatItemWhen, laneOf, TIMELINE_OPACITIES, TIMELINE_PALETTE,
@@ -26,6 +29,8 @@ interface Props {
   cal: CalendarDef;
   timeline: PageTimeline;
   item: TimelineItem;
+  /** Seite, auf der die Zeitleiste steht – darunter entstehen neue Seiten. */
+  home: Page;
   fresh: boolean;
   onChange: (patch: Partial<Omit<TimelineItem, 'id'>>) => void;
   onRemove: () => void;
@@ -69,6 +74,13 @@ export function TimelineEventDialog(p: Props) {
   const url = imageOf(item);
   const linked = item.pageId ? ws.get(item.pageId) : undefined;
   const laneId = laneOf(p.timeline, item);
+  const places = useMemo(() => [...new Set(p.timeline.items.map((i) => i.place?.trim() ?? '').filter((x) => x !== ''))].sort((a, b) => a.localeCompare(b, 'de')), [p.timeline.items]);
+  /** Eine leere Seite mit dem Titel des Ereignisses, unter der Seite der Zeitleiste – wie beim Import. */
+  const createPage = () => {
+    const made = app.createPage({ parentId: p.home.isTemplate ? null : p.home.id, section: p.home.isTemplate ? 'world' : sectionOf(p.home), title: item.title.trim(), open: false });
+    p.onChange({ pageId: made.id });
+    app.notify({ text: `Seite „${displayTitle(made)}“ angelegt und mit dem Ereignis verbunden.` });
+  };
 
   return createPortal(
     <div className="tl-dialog-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
@@ -153,6 +165,14 @@ export function TimelineEventDialog(p: Props) {
               onCommit={(end, precision) => p.onChange({ end, precision })}
               onClear={() => p.onChange({ end: null })}
             />
+
+            <label htmlFor="tl-dialog-place">Ort</label>
+            <input id="tl-dialog-place" className="input tl-dialog-place" list="tl-places" value={item.place ?? ''} placeholder="Schauplatz" onChange={(e) => p.onChange({ place: e.target.value })} />
+            <datalist id="tl-places">
+              {places.map((x) => (
+                <option key={x} value={x} />
+              ))}
+            </datalist>
 
             <label>Stil</label>
             <button type="button" className={`tl-dialog-field${styleOpen ? ' open' : ''}`} onClick={() => setStyleOpen(styleOpen ? null : 'color')}>
@@ -251,6 +271,11 @@ export function TimelineEventDialog(p: Props) {
             <label>Seite</label>
             <div className="tl-dialog-page">
               <PagePick pageId={item.pageId} placeholder="Seite verknüpfen" onPick={(pageId) => p.onChange({ pageId })} onOpen={p.onOpenPage} />
+              {item.pageId === null && item.title.trim() !== '' && (
+                <button type="button" className="ghost-btn tl-dialog-newpage" title="Legt eine leere Seite mit diesem Titel an und verbindet sie" onClick={createPage}>
+                  <FilePlus2 size={14} /> Seite anlegen
+                </button>
+              )}
             </div>
 
             <label>Notiz</label>

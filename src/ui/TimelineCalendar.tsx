@@ -2,9 +2,9 @@
  * Ansicht „Kalender“ wie in LegendKeeper – im Kalender der Welt: ein Monat als Raster mit Wochentagen, heute
  * hervorgehoben, Mondphasen, Ereignisse als Leisten, die über mehrere Tage und Wochen laufen. Volle Wochen wachsen;
  * nichts wird versteckt. Zeitalter, die in den Monat reichen, stehen als kleine Marken neben dem Monatsnamen.
- * Gerechnet wird in domain/timelineViews.
+ * In übervollen Monaten wird nur gezeichnet, was im Bild liegt. Gerechnet wird in domain/timelineViews.
  */
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import type { CalendarDef, MoonDef } from '../domain/calendar';
 import type { TimelineItem } from '../domain/timelineTab';
 import { calendarMonth, erasInMonth, monthTitle, moonMarksOnDay, quietMoonTone, weekdayNames } from '../domain/timelineViews';
@@ -16,6 +16,8 @@ import { PageIcon } from './icons';
 const BAR = 28;
 const BAR_GAP = 4;
 const HEAD = 32;
+/** Ab so vielen Leisten im Monat zeichnet der Kalender nur die in der Nähe des Ausschnitts. */
+const MANY = 300;
 
 interface Props {
   cal: CalendarDef;
@@ -43,9 +45,21 @@ export function TimelineCalendar(p: Props) {
   const { cal } = p;
   const weeks = useMemo(() => calendarMonth(cal, p.year, p.month, p.items), [cal, p.year, p.month, p.items]);
   const byId = useMemo(() => new Map(p.items.map((i) => [i.id, i])), [p.items]);
+  const [scrolled, setScrolled] = useState(0);
+  const many = weeks.reduce((n, w) => n + w.segments.length, 0) > MANY;
+  const weekHeight = (rows: number) => Math.max(120, HEAD + rows * (BAR + BAR_GAP) + 10);
+  const tops = useMemo(() => {
+    let top = 0;
+    return weeks.map((w) => {
+      const at = top;
+      top += weekHeight(w.rows);
+      return at;
+    });
+  }, [weeks]);
   const cols = weeks[0]?.days.length ?? 7;
   const eras = useMemo(() => erasInMonth(cal, p.year, p.month, p.eras), [cal, p.year, p.month, p.eras]);
   const bar = (item: TimelineItem) => ({
+    'data-id': item.id,
     tabIndex: 0,
     role: 'button',
     'aria-label': p.titleOf(item),
@@ -68,7 +82,13 @@ export function TimelineCalendar(p: Props) {
   });
 
   return (
-    <div className="tl-cal">
+    <div
+      className="tl-cal"
+      onScroll={(e) => {
+        const at = Math.round(e.currentTarget.scrollTop / 300) * 300;
+        if (many && at !== scrolled) setScrolled(at);
+      }}
+    >
       <div className="tl-cal-title">
         {monthTitle(cal, p.year, p.month)}
         {eras.map((era) => (
@@ -85,7 +105,7 @@ export function TimelineCalendar(p: Props) {
       </div>
       <div className="tl-cal-weeks">
         {weeks.map((week, n) => (
-          <div key={n} className="tl-cal-week" style={{ minHeight: Math.max(120, HEAD + week.rows * (BAR + BAR_GAP) + 10) }}>
+          <div key={n} className="tl-cal-week" style={{ minHeight: weekHeight(week.rows) }}>
             <div className="tl-cal-cells" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
               {week.days.map((d) => (
                 <div
@@ -103,6 +123,8 @@ export function TimelineCalendar(p: Props) {
             {week.segments.map((s) => {
               const item = byId.get(s.id);
               if (!item) return null;
+              const y = (tops[n] ?? 0) + HEAD + s.row * (BAR + BAR_GAP);
+              if (many && (y < scrolled - 900 || y > scrolled + window.innerHeight + 600)) return null;
               return (
                 <div
                   key={s.id}

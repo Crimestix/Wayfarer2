@@ -16,7 +16,7 @@ import { TextExportDialog } from './TextExport';
 import type { Workspace } from '../storage/workspace';
 import { AssignDialog, NoticeBar } from './AssignDialog';
 import { withOwnQuestions } from './questionOps';
-import { AppContext, readLocal, useApp, useWorkspace, writeLocal, type AppApi, type AssignTarget, type NewPageRequest, type Notice, type PasteImportRequest, type Point, type TabRequest } from './context';
+import { AppContext, readLocal, useApp, useWorkspace, writeLocal, type AppApi, type AssignTarget, type NewPageRequest, type Notice, type PasteImportRequest, type Point, type TabRequest, type TimelineImportRequest } from './context';
 import { PageIcon } from './icons';
 import { Menu, type MenuEntry } from './Menu';
 import { CalendarView } from './CalendarView';
@@ -34,6 +34,7 @@ import { useKeepPlayerLink } from './playerLink';
 import { lacksLkMaps, lacksLkTimelines } from '../import/legendkeeper';
 import { ClipboardPaste, GanttChart, Map as MapIcon } from 'lucide-react';
 import { PasteImportDialog } from './PasteImport';
+import { TimelineImportDialog } from './TimelineImport';
 import { PageView } from './PageView';
 import { PlayBar } from './PlayBar';
 import { QuestionsDialog } from './QuestionsDialog';
@@ -121,6 +122,7 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
   const [kindNamesOpen, setKindNamesOpen] = useState(false);
   /** „Aus Text übernehmen …“: offen mit Ziel-Vorschlag und schon Eingefügtem; danach ggf. „Spieler am Tisch“. */
   const [pasteImport, setPasteImport] = useState<PasteImportRequest | null>(null);
+  const [timelineImport, setTimelineImport] = useState<TimelineImportRequest | null>(null);
   const [pastePlayers, setPastePlayers] = useState(false);
   const [pasteRefresh, setPasteRefresh] = useState(false);
   const focusTitleFor = useRef<string | null>(null);
@@ -304,6 +306,10 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
         flushEditors();
         setPasteImport(req ?? {});
       },
+      openTimelineImport: (req) => {
+        flushEditors();
+        setTimelineImport(req ?? {});
+      },
       openPasteRefresh: () => {
         flushEditors();
         setPasteRefresh(true);
@@ -381,6 +387,7 @@ export function Shell({ ws, theme, onToggleTheme, onLeave }: Props) {
           onOpenPlayers={() => setPastePlayers(true)}
         />
       )}
+      {timelineImport && <TimelineImportDialog request={timelineImport} onClose={() => setTimelineImport(null)} />}
       {pasteRefresh && <PasteRefreshDialog onClose={() => setPasteRefresh(false)} />}
       {pastePlayers && <PlayersDialog onClose={() => setPastePlayers(false)} />}
     </AppContext.Provider>
@@ -694,6 +701,7 @@ ${ws.store.location}`} onClick={props.onLeave}>
             { label: 'Regelwerk übernehmen … (SRD 5.2.1, 5E-kompatibel)', icon: <Library size={15} />, onSelect: () => setSrdImport(true) },
             { label: 'Aus Text übernehmen …', note: 'Kopierten Regeltext als neue Seiten anlegen', icon: <ClipboardPaste size={15} />, onSelect: () => app.openPasteImport?.() },
             { label: 'Regeln auffrischen …', note: 'Ältere Regelseiten rechnen lassen, was Weltwerk heute kann – dein Text bleibt', icon: <RefreshCw size={15} />, onSelect: () => app.openPasteRefresh?.() },
+            { label: 'Zeitleiste importieren …', note: 'Eine Zeitleiste von Claude (JSON) mit Karten und Seiten', icon: <GanttChart size={15} />, onSelect: () => app.openTimelineImport?.() },
             { label: 'Dateien importieren …', note: 'Artikel (Markdown) und Statblocks (JSON) als neue Seiten', icon: <FileInput size={15} />, onSelect: () => setArticleImport(true) },
             { label: 'Projekt exportieren …', note: 'Sicherung mit allem, auch Bildern – zum Wiederöffnen', icon: <Download size={15} />, onSelect: () => void exportNow() },
             { label: 'Als Text exportieren …', note: 'Eine lesbare Datei, zum Beispiel für Claude', icon: <FileText size={15} />, onSelect: () => setTextExport(true) },

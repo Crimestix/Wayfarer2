@@ -16,6 +16,7 @@ import type { Page } from '../domain/types';
 import { useApp, useWorkspace } from './context';
 import { PageIcon } from './icons';
 import { PageTabs } from './PageTabs';
+import { TimelineView } from './TimelineView';
 import { TitleInput } from './PageView';
 import { ShowButton } from './Players';
 import { HereSection, WaitingScenes } from './WhereWhen';
@@ -83,9 +84,11 @@ function PagePanelView({ panel, shown }: { panel: PagePanel; shown: boolean }) {
   if (!page) return null;
   const tab = validTab(page, panel.tabId);
   const mapTab = page.tabs.find((t) => t.id === tab && t.map !== undefined);
+  const timelineTab = page.tabs.find((t) => t.id === tab && t.timeline !== undefined);
   const hasBlocks = page.blocks.length > 0;
   const showBlocks = panel.brief || panel.blocksOpen;
   const showMap = mapTab !== undefined && !panel.brief;
+  const showTimeline = timelineTab !== undefined && !panel.brief;
   const isScene = tableNow(ws).desk.scene === page.id;
   const canHoldScenes = tab === null && !panel.brief && ['world', 'party', 'bestiary'].includes(sectionOf(page));
   const table = tableNow(ws);
@@ -128,7 +131,7 @@ function PagePanelView({ panel, shown }: { panel: PagePanel; shown: boolean }) {
         >
           kurz
         </button>
-        {!panel.brief && !showMap && (
+        {!panel.brief && !showMap && !showTimeline && (
           <button
             type="button"
             className={`icon-btn tp-toggle${panel.blocksOpen ? ' on' : ''}`}
@@ -168,7 +171,7 @@ function PagePanelView({ panel, shown }: { panel: PagePanel; shown: boolean }) {
           )}
         </div>
       )}
-      {!panel.brief && <PageTabs page={page} current={tab} onSelect={(id) => changeTable(ws, (t) => setPageTab(t, panel.id, id, { keep: page.tabs.some((x) => x.id === id && x.map !== undefined) }))} />}
+      {!panel.brief && <PageTabs page={page} current={tab} onSelect={(id) => changeTable(ws, (t) => setPageTab(t, panel.id, id, { keep: page.tabs.some((x) => x.id === id && (x.map !== undefined || x.timeline !== undefined)) }))} />}
     </div>
   );
 
@@ -177,6 +180,14 @@ function PagePanelView({ panel, shown }: { panel: PagePanel; shown: boolean }) {
       <div className="tp-page with-map">
         {head}
         <TableMap pageId={page.id} tabId={mapTab.id} panel={null} hostId={panel.id} shown={shown} />
+      </div>
+    );
+  }
+  if (showTimeline && timelineTab?.timeline) {
+    return (
+      <div className="tp-page with-map">
+        {head}
+        {shown && <TimelineView key={timelineTab.id} page={page} tabId={timelineTab.id} timeline={timelineTab.timeline} />}
       </div>
     );
   }

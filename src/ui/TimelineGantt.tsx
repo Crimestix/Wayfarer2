@@ -4,7 +4,8 @@
  * Trackpad) zoomt um den Zeiger; das Rad rollt die Gruppen, solange sie nicht in die Fläche passen, sonst zoomt es
  * wie in LegendKeeper. Seitliches Wischen und Umschalt+Rad verschieben. Ziehen verschiebt den Ausschnitt in beide
  * Richtungen (Hand-Werkzeug überall, sonst auf freier Fläche), eine Karte in der Zeit und in eine andere Gruppe, ihre
- * Kanten den Beginn oder das Ende.
+ * Kanten den Beginn oder das Ende. Gezeichnet wird nur, was im Ausschnitt liegt; Gruppen mit sehr vielen Ereignissen
+ * fassen dicht Liegendes als „+37“ zusammen (domain/timelineDense).
  * Mit dem Anlege-Werkzeug legt ein Klick einen Zeitpunkt an, Ziehen einen Zeitraum. Gerechnet wird in
  * domain/timelineTab und domain/timelineViews.
  */
@@ -12,10 +13,12 @@ import { ArrowRightToLine, ChevronDown, ChevronRight, EllipsisVertical, Plus } f
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { CalendarDef } from '../domain/calendar';
 import {
-  changeLane, formatHistoryDate, formatItemWhen, itemEnd, laneOf, moveItem, panView, resizeItem, zoomView,
+  changeLane, formatHistoryDate, formatItemWhen, itemEnd, itemRanks, laneOf, moveItem, panView, patchItem, resizeItem, zoomView,
   type PageTimeline, type SessionBar, type TimelineItem, type TimelineLane, type TimelinePrecision, type TimeView,
 } from '../domain/timelineTab';
 import { CARD, cardBox, cardFootprint, cardTextLeft, draggedStart, laneHeight, laneRows, LANE_PAD_TOP, POINT_SLACK, precisionOfUnit, rowPitch, rulerTiers, snapTime } from '../domain/timelineViews';
+import { CLUSTER_ROW, CLUSTER_WIDTH, clusterView, DENSE_ROWS, isDense, packDense, scaleOf, type DenseCluster } from '../domain/timelineDense';
+import { isDerivedId } from '../domain/timelineQuick';
 import type { Point } from './context';
 import { Menu, type MenuEntry } from './Menu';
 import { cardVars, CardText, imageStyle } from './TimelineParts';
@@ -44,6 +47,8 @@ interface Props {
   onWidth: (w: number) => void;
   tool: TimelineTool;
   selected: string | null;
+  /** Dieses Ereignis ins Bild rollen (jedes Mal ein neues Objekt). */
+  reveal: { id: string } | null;
   onSelect: (id: string | null) => void;
   onEdit: (id: string) => void;
   onMenu: (id: string, at: Point) => void;
@@ -81,7 +86,7 @@ function textWidth(text: string, font: string): number {
     measureCtx.font = font;
     w = measureCtx.measureText(text).width;
   }
-  if (measureCache.size > 5000) measureCache.clear();
+  if (measureCache.size > 50000) measureCache.clear();
   measureCache.set(key, w);
   return w;
 }
@@ -99,6 +104,9 @@ export function TimelineGantt(p: Props) {
   const [ghost, setGhost] = useState<{ time: number; laneId: string | null } | null>(null);
   const [laneMenu, setLaneMenu] = useState<{ id: string; at: Point } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  /** „+37“, das sich nicht weiter aufzoomen lässt: seine Ereignisse als Liste. */
+  const [clusterMenu, setClusterMenu] = useState<{ ids: string[]; at: Point } | null>(null);
+  const [scrolled, setScrolled] = useState(0);
 
   useLayoutEffect(() => {
     const el = stage.current;
@@ -130,24 +138,114 @@ export function TimelineGantt(p: Props) {
   const eras = useMemo(() => itemsShown.filter((i) => i.era), [itemsShown]);
   const events = useMemo(() => itemsShown.filter((i) => !i.era), [itemsShown]);
 
-  const textOf = (i: TimelineItem) => Math.max(textWidth(p.titleOf(i), TITLE_FONT), textWidth(formatItemWhen(cal, i), DATE_FONT));
+  // Titel, Datum und Textbreite je Ereignis nur einmal rechnen, solange es sich nicht ändert.
+  const infos = useMemo(() => new WeakMap<TimelineItem, { title: string; when: string; text: number }>(), [cal]); // eslint-disable-line react-hooks/exhaustive-deps
+  const infoOf = (i: TimelineItem) => {
+    const title = p.titleOf(i);
+    const known = infos.get(i);
+    if (known?.title === title) return known;
+    const when = formatItemWhen(cal, i);
+    const info = { title, when, text: Math.max(textWidth(title, TITLE_FONT), textWidth(when, DATE_FONT)) };
+    infos.set(i, info);
+    return info;
+  };
+  const textOf = (i: TimelineItem) => infoOf(i).text;
   const labelWidth = (i: TimelineItem) => 44 + textOf(i);
   const sessionWhen = (s: SessionBar) => formatItemWhen(cal, { ...s, precision: 'time' });
   const sessionTextOf = (s: SessionBar) => Math.max(textWidth(s.title, TITLE_FONT), textWidth(sessionWhen(s), DATE_FONT));
   /** Belegte Breite ab der linken Kante: daneben stehender Text zählt mit (cardTextLeft). */
   const packWidth = (i: TimelineItem, left: number, right: number) => (i.end === null ? labelWidth(i) : cardFootprint(left, right, width, textOf(i)));
 
+  // Was im selben Jahr beginnt, steht in der Reihenfolge der Liste übereinander.
+  const ranks = useMemo(() => itemRanks(timeline.items, cal), [timeline.items, cal]);
+  const ranked = (id: string) => (ranks.has(id) ? { rank: ranks.get(id) as number } : {});
+
+  const laneItems = useMemo(() => {
+    const out = new Map<string, TimelineItem[]>();
+    for (const i of events) {
+      const id = laneOf(timeline, i) ?? '';
+      const list = out.get(id);
+      if (list) list.push(i);
+      else out.set(id, [i]);
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [events, timeline.lanes]);
+  const inView = (i: TimelineItem) => i.start <= view.to && (i.end === null ? x(i.start) >= -POINT_SLACK : i.end >= view.from);
+
+  // Sehr volle Gruppen: über alles gepackt, nur vom Maßstab abhängig – Verschieben rechnet nichts neu.
+  const scale = scaleOf(view, width);
+  const pinned = preview?.id ?? p.selected;
+  const packed = useMemo(() => {
+    const out = new Map<string, ReturnType<typeof packDense>>();
+    for (const lane of p.lanes) {
+      const mine = laneItems.get(lane.id) ?? [];
+      if (lane.collapsed || !isDense(mine.length, events.length)) continue;
+      const entries = mine.map((i) => {
+        const a = i.start * scale;
+        const right = Math.max(4, (itemEnd(i) - i.start) * scale);
+        return { id: i.id, a, b: a + (i.end === null ? labelWidth(i) : cardFootprint(0, right, Infinity, textOf(i))) + 8, start: i.start, ...ranked(i.id) };
+      });
+      out.set(lane.id, packDense(entries, DENSE_ROWS[lane.size], pinned));
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.lanes, laneItems, scale, pinned, ranks, cal]);
+
   const lanes = useMemo(() => {
+    let top = 0;
     return p.lanes.map((lane) => {
-      const mine = events.filter((i) => laneOf(timeline, i) === lane.id);
-      const { rows, count } = laneRows(mine.map((i) => ({ id: i.id, left: x(i.start), right: x(itemEnd(i)), labelWidth: packWidth(i, x(i.start), x(itemEnd(i))) })), 8, width);
-      return { lane, items: mine, rows, height: laneHeight(count, lane.size, lane.collapsed) };
+      const all = laneItems.get(lane.id) ?? [];
+      const dense = packed.get(lane.id);
+      const mine = lane.collapsed ? [] : all.filter((i) => inView(i) && (!dense || dense.rows.has(i.id)));
+      const clusters = dense ? dense.clusters.filter((c) => x(c.from) <= width && x(c.from) >= -CLUSTER_WIDTH) : [];
+      const { rows, count } = dense
+        ? { rows: dense.rows, count: mine.reduce((n, i) => Math.max(n, (dense.rows.get(i.id) ?? 0) + 1), 1) }
+        : laneRows(mine.map((i) => ({ id: i.id, left: x(i.start), right: x(itemEnd(i)), labelWidth: packWidth(i, x(i.start), x(itemEnd(i))), ...ranked(i.id) })), 8, width);
+      const offset = LANE_PAD_TOP + (clusters.length > 0 ? CLUSTER_ROW : 0);
+      const height = laneHeight(count, lane.size, lane.collapsed) + offset - LANE_PAD_TOP;
+      const at = top;
+      top += height + 1;
+      return { lane, total: all.length, items: mine, rows, clusters, dense: dense !== undefined, offset, top: at, height };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p.lanes, events, view, width, cal]);
+  }, [p.lanes, laneItems, packed, view, width, cal, ranks]);
+
+  // Viele volle Gruppen untereinander: Karten nur für die, die (fast) zu sehen sind.
+  const shownHeight = body.current?.clientHeight ?? 900;
+  const laneShown = (l: { top: number; height: number; dense: boolean }) => !l.dense || (l.top < scrolled + shownHeight + 400 && l.top + l.height > scrolled - 400);
+
+  // „Finden“: die Gruppe aufklappen und zur Zeile rollen. Waagerecht hat die Ansicht den Ausschnitt schon gesetzt.
+  const toReveal = useRef<string | null>(null);
+  useEffect(() => {
+    toReveal.current = p.reveal?.id ?? null;
+  }, [p.reveal]);
+  useEffect(() => {
+    const el = body.current;
+    if (toReveal.current === null || !el) return;
+    const item = timeline.items.find((i) => i.id === toReveal.current);
+    const lane = item && !item.era ? lanes.find((l) => l.lane.id === laneOf(timeline, item)) : undefined;
+    if (item && lane?.lane.collapsed) {
+      // Erst aufklappen; gerollt wird, sobald die Zeilen feststehen.
+      p.change((t) => changeLane(t, lane.lane.id, { collapsed: false }));
+      return;
+    }
+    toReveal.current = null;
+    if (!item || !lane) return;
+    const top = lane.top + lane.offset + (lane.rows.get(item.id) ?? 0) * rowPitch(lane.lane.size);
+    // Unten verdeckt die schwebende Leiste einen Streifen.
+    if (top < el.scrollTop + 8 || top + CARD[lane.lane.size] > el.scrollTop + el.clientHeight - 84) el.scrollTop = Math.max(0, top - el.clientHeight / 3);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.reveal, lanes]);
+
+  const openCluster = (c: DenseCluster, at: Point) => {
+    const next = clusterView(c, view);
+    if (next) p.setView(next);
+    else setClusterMenu({ ids: c.ids, at });
+  };
 
   const eraLayout = useMemo(() => {
-    const { rows, count } = laneRows(eras.map((i) => ({ id: i.id, left: x(i.start), right: x(itemEnd(i)), labelWidth: 30 + textWidth(p.titleOf(i), '600 11px Inter') })), 4, width);
+    const { rows, count } = laneRows(eras.map((i) => ({ id: i.id, left: x(i.start), right: x(itemEnd(i)), labelWidth: 30 + textWidth(p.titleOf(i), '600 11px Inter'), ...ranked(i.id) })), 4, width);
     return { rows, height: eras.length > 0 ? count * ERA_ROW + 6 : 0 };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eras, view, width]);
@@ -224,6 +322,8 @@ export function TimelineGantt(p: Props) {
   const onCardPointerDown = (e: React.PointerEvent, item: TimelineItem, edge: 'start' | 'end' | null) => {
     if (e.button !== 0 || p.tool !== 'select') return;
     e.stopPropagation();
+    // Abgeleitetes ändert sich auf seiner Seite, nicht durch Ziehen.
+    if (isDerivedId(item.id)) return;
     if (edge) begin({ kind: 'resize', id: item.id, x: e.clientX, edge, orig: item, moved: false }, e);
     else begin({ kind: 'move', id: item.id, x: e.clientX, y: e.clientY, orig: item, moved: false }, e);
   };
@@ -293,7 +393,7 @@ export function TimelineGantt(p: Props) {
       return;
     }
     // Nur Zeit und Gruppe übernehmen – was inzwischen sonst geändert wurde, bleibt.
-    p.change((t) => ({ ...t, items: t.items.map((i) => (i.id === moved.id ? { ...i, start: moved.start, end: moved.end, laneId: moved.laneId } : i)) }));
+    p.change((t) => ({ ...t, items: t.items.map((i) => (i.id === moved.id ? patchItem(i, { start: moved.start, end: moved.end, laneId: moved.laneId }) : i)) }));
     p.onMoved(d.orig, moved);
   };
 
@@ -306,12 +406,11 @@ export function TimelineGantt(p: Props) {
     e.preventDefault();
   };
 
-  const renderCard = (i: TimelineItem, top: number, height: number, large: boolean) => {
+  const renderCard = (i: TimelineItem, top: number, height: number, large: boolean, dense: boolean) => {
     const left = x(i.start);
     const right = x(itemEnd(i));
     if (left > width || (i.end === null && left < -POINT_SLACK)) return null;
-    const title = p.titleOf(i);
-    const when = formatItemWhen(cal, i);
+    const { title, when } = infoOf(i);
     const common = {
       'data-id': i.id,
       title: undefined,
@@ -348,16 +447,21 @@ export function TimelineGantt(p: Props) {
       );
     }
     const box = cardBox(left, right, width);
-    const text = cardTextLeft(box, textOf(i));
+    let text = cardTextLeft(box, textOf(i));
+    // In vollen Gruppen ist nur so viel Platz belegt, wie die ganze Karte braucht: der klebende Text wird dort gekürzt,
+    // statt rechts neben die Karte (auf die nächste) zu rücken.
+    if (dense && text.outside && box.stick > 0 && textOf(i) + 44 <= right - left) text = { left: box.stick + 40, iconLeft: box.stick + 10, outside: false, clipped: true };
     const url = p.imageOf(i);
     const style: CSSProperties = { left: box.left, top, width: box.width, height, ...cardVars(i) };
     return (
       <div key={i.id} className={`tl-card range${cls}${box.fadeRight ? ' fade' : ''}${url && large ? ' has-image' : ''}${text.outside ? ' spills' : ''}${text.clipped ? ' clipped' : ''}`} style={style} {...common}>
         <span className="tl-card-fill" />
         {url && large && <span className="tl-card-image" style={imageStyle(url, i.image?.source === 'file' ? i.image.fit : 'cover')} />}
-        <span className="tl-card-body" style={{ paddingLeft: text.iconLeft }}>
-          <CardText icon={i.icon} title={title} when={when} />
-        </span>
+        {(!dense || text.outside || box.width - text.iconLeft >= 24) && (
+          <span className="tl-card-body" style={{ paddingLeft: text.iconLeft }}>
+            <CardText icon={i.icon} title={title} when={when} />
+          </span>
+        )}
         {p.tool === 'select' && box.width >= 24 && box.stick === 0 && <span className="tl-edge tl-edge-start" onPointerDown={(e) => onCardPointerDown(e, i, 'start')} />}
         {p.tool === 'select' && box.width >= 24 && !box.fadeRight && <span className="tl-edge tl-edge-end" onPointerDown={(e) => onCardPointerDown(e, i, 'end')} />}
       </div>
@@ -403,7 +507,7 @@ export function TimelineGantt(p: Props) {
       onPointerLeave={() => setGhost(null)}
       onDoubleClick={(e) => {
         // Doppelklick in eine Gruppe (auch in die freie Fläche darunter) legt dort einen Zeitpunkt an.
-        if (p.tool !== 'select' || (e.target as HTMLElement).closest('.tl-card, .tl-gutter, .tl-ruler, .tl-dock, .tl-corner, .tl-eras')) return;
+        if (p.tool !== 'select' || (e.target as HTMLElement).closest('.tl-card, .tl-cluster, .tl-gutter, .tl-ruler, .tl-dock, .tl-corner, .tl-eras')) return;
         const laneId = laneAtClientY(e.clientY) ?? p.lanes[p.lanes.length - 1]?.id ?? null;
         p.onCreate({ start: snap(timeAtClient(e.clientX)), end: null, laneId, precision: precisionOfUnit(ruler.unit) });
       }}
@@ -506,8 +610,13 @@ export function TimelineGantt(p: Props) {
         </div>
       )}
 
-      <div ref={body} className="tl-body" style={{ top: RULER + (eras.length > 0 ? eraLayout.height : 0) }}>
-        {lanes.map(({ lane, items, rows, height }, n) => (
+      <div ref={body} className="tl-body" style={{ top: RULER + (eras.length > 0 ? eraLayout.height : 0) }}
+        onScroll={(e) => {
+          const at = Math.round(e.currentTarget.scrollTop / 200) * 200;
+          if (at !== scrolled) setScrolled(at);
+        }}
+      >
+        {lanes.map(({ lane, total, items, rows, clusters, dense, offset, top, height }, n) => (
           <div key={lane.id} className={`tl-lane${lane.collapsed ? ' collapsed' : ''}`} style={{ height }} data-lane={lane.id}>
             <div className="tl-gutter">
               <button
@@ -552,20 +661,36 @@ export function TimelineGantt(p: Props) {
               lane.collapsed && (
                 <span className="tl-lane-name shown" onDoubleClick={() => setRenaming(lane.id)}>
                   {lane.name || `Gruppe ${n + 1}`}
-                  {lane.collapsed && items.length > 0 && <span className="muted"> · {items.length}</span>}
+                  {lane.collapsed && total > 0 && <span className="muted"> · {total}</span>}
                 </span>
               )
             )}
             {!lane.collapsed && (
               <div className="tl-lane-area" style={{ left: GUTTER }}>
-                {items.map((i) => {
-                  const row = rows.get(i.id);
-                  return row === undefined ? null : renderCard(i, LANE_PAD_TOP + row * rowPitch(lane.size), CARD[lane.size], lane.size === 'large');
-                })}
+                {clusters.map((c) => (
+                  <button
+                    key={`+${c.id}`}
+                    type="button"
+                    className="tl-cluster"
+                    style={{ left: x(c.from), top: LANE_PAD_TOP - 2 }}
+                    title={`${c.ids.length.toLocaleString('de-DE')} weitere Ereignisse – klicken zum ${clusterView(c, view) ? 'Hineinzoomen' : 'Auswählen'}`}
+                    onClick={(e) => {
+                      const r = e.currentTarget.getBoundingClientRect();
+                      openCluster(c, { x: r.left, y: r.bottom + 4 });
+                    }}
+                  >
+                    +{c.ids.length.toLocaleString('de-DE')}
+                  </button>
+                ))}
+                {laneShown({ top, height, dense }) &&
+                  items.map((i) => {
+                    const row = rows.get(i.id);
+                    return row === undefined ? null : renderCard(i, offset + row * rowPitch(lane.size), CARD[lane.size], lane.size === 'large', dense);
+                  })}
                 {createGhost && createGhost.laneId === lane.id && (
                   <span
                     className="tl-create-ghost"
-                    style={{ left: x(Math.min(createGhost.a, createGhost.b)), width: Math.max(2, Math.abs(x(createGhost.b) - x(createGhost.a))), top: LANE_PAD_TOP, height: CARD[lane.size] }}
+                    style={{ left: x(Math.min(createGhost.a, createGhost.b)), width: Math.max(2, Math.abs(x(createGhost.b) - x(createGhost.a))), top: offset, height: CARD[lane.size] }}
                   />
                 )}
               </div>
@@ -606,6 +731,20 @@ export function TimelineGantt(p: Props) {
         <div className="tl-body-rest" />
       </div>
 
+      {clusterMenu && (
+        <Menu
+          at={clusterMenu.at}
+          className="tl-long-menu"
+          onClose={() => setClusterMenu(null)}
+          entries={[
+            { heading: `${clusterMenu.ids.length.toLocaleString('de-DE')} zur selben Zeit` },
+            ...clusterMenu.ids.flatMap((id) => {
+              const item = timeline.items.find((i) => i.id === id);
+              return item ? [{ label: infoOf(item).title, icon: <PageIcon name={item.icon} size={14} />, onSelect: () => p.onSelect(id) }] : [];
+            }),
+          ]}
+        />
+      )}
       {laneMenu &&
         (() => {
           const at = timeline.lanes.findIndex((l) => l.id === laneMenu.id);
