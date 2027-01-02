@@ -1,0 +1,36 @@
+name: RELIEF-Testfassung (Windows)
+# Eigenes Programm neben dem installierten Weltwerk: eigener Name, eigene Kennung, eigene Einstellungen.
+on:
+  push:
+    branches: ['claude/relief-testfassung']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - name: Testfassung kennzeichnen
+        shell: bash
+        run: |
+          node -e "const f='src-tauri/tauri.conf.json',c=JSON.parse(require('fs').readFileSync(f));c.productName='Weltwerk RELIEF-Test';c.mainBinaryName='weltwerk-relief-test';c.identifier='de.crimestix.wayfarer2.relieftest';c.app.windows[0].title='Weltwerk RELIEF-Test';require('fs').writeFileSync(f,JSON.stringify(c))"
+      - run: npx tauri build --bundles nsis
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Weltwerk-RELIEF-Test
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 14
