@@ -526,6 +526,24 @@ kbd {
   background: var(--hover);
 }
 
+.relief-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  color: var(--text-2);
+}
+
+.relief-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.relief-btn.connected {
+  color: var(--gold);
+}
+
 .campaign-name {
   flex: 1;
   min-width: 0;

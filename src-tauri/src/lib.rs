@@ -1,3 +1,4 @@
+mod bridge;
 mod campaign;
 mod project;
 mod textfiles;
@@ -8,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::http::{Response, StatusCode};
 use tauri::ipc::{InvokeBody, Request};
-use tauri::{Manager, State};
+use tauri::{Emitter, Manager, State};
 
 #[derive(Default)]
 struct AppState(Mutex<Option<Campaign>>);
@@ -184,6 +185,54 @@ async fn zip_file_read(path: String) -> Result<tauri::ipc::Response, String> {
         .map(tauri::ipc::Response::new)
 }
 
+/// RELIEF verbinden: startet den Dienst auf diesem Rechner. Die Kampagne wird dabei nur gelesen.
+#[tauri::command]
+fn relief_start(app: tauri::AppHandle, bridge: State<bridge::Bridge>, file: String, key: String) -> Result<(), String> {
+    bridge.start(bridge::PORT, Path::new(&file), &key, move || {
+        let images = app.clone();
+        bridge::Hooks {
+            image: Box::new(move |name| {
+                let state = images.state::<AppState>();
+                let guard = state.0.lock().ok()?;
+                guard.as_ref()?.image_path(name)
+            }),
+            command: Box::new(move |text| {
+                let _ = app.emit_to("main", "relief-befehl", text);
+            }),
+        }
+    })
+}
+
+#[tauri::command]
+fn relief_stop(bridge: State<bridge::Bridge>) {
+    bridge.stop();
+}
+
+#[tauri::command]
+fn relief_publish(bridge: State<bridge::Bridge>, message: String, reset: bool) {
+    bridge.publish(message, reset);
+}
+
+#[tauri::command]
+fn relief_status(bridge: State<bridge::Bridge>) -> bridge::Status {
+    bridge.status()
+}
+
+/// RELIEF im Standardbrowser zeigen.
+#[tauri::command]
+fn relief_show(bridge: State<bridge::Bridge>) -> Result<(), String> {
+    bridge::open_browser(&bridge.url().ok_or("RELIEF ist nicht verbunden.")?)
+}
+
+/// Weltwerk nach vorn holen, wenn RELIEF eine Seite zeigen lässt.
+#[tauri::command]
+fn window_front(app: tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
 fn ext_for(mime: &str, url: &str) -> &'static str {
     match mime.split(';').next().unwrap_or("").trim() {
         "image/png" => "png",
@@ -221,6 +270,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())
+        .manage(bridge::Bridge::default())
         .register_uri_scheme_protocol("wfimg", |ctx, request| {
             let file = request.uri().path().trim_start_matches('/').to_string();
             let file = percent_decode(&file);
@@ -255,7 +305,13 @@ pub fn run() {
             project_import,
             text_export,
             text_files_read,
-            zip_file_read
+            zip_file_read,
+            relief_start,
+            relief_stop,
+            relief_publish,
+            relief_status,
+            relief_show,
+            window_front
         ])
         .run(tauri::generate_context!())
         .expect("Weltwerk konnte nicht starten");

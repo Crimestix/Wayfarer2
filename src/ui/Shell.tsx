@@ -1,5 +1,5 @@
 import { keyLabel } from '../domain/keys';
-import { BookOpen, Cast, ChevronRight, Download, Ellipsis, FileInput, FileText, History, LayoutGrid, Library, Moon, Plus, RefreshCw, Search, Sun, Swords, Trash, X } from 'lucide-react';
+import { BookOpen, Cast, ChevronRight, Download, Ellipsis, FileInput, FileText, History, LayoutGrid, Library, Moon, Mountain, Plus, RefreshCw, Search, Sun, Swords, Trash, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { flushEditors } from '../editor/flush';
 import { clampLeftWidth, LEFT_WIDTH } from '../domain/layout';
@@ -31,6 +31,7 @@ import { PasteRefreshDialog } from './PasteRefresh';
 import { RulesHint } from './RulesHint';
 import { PlayersDialog } from './Players';
 import { useKeepPlayerLink } from './playerLink';
+import { useRelief } from './reliefLink';
 import { lacksLkMaps, lacksLkTimelines } from '../import/legendkeeper';
 import { ClipboardPaste, GanttChart, Map as MapIcon } from 'lucide-react';
 import { PasteImportDialog } from './PasteImport';
@@ -447,6 +448,7 @@ function ShellBody(props: {
   const [srdImport, setSrdImport] = useState(false);
   const [playersOpen, setPlayersOpen] = useState(false);
   useKeepPlayerLink(ws);
+  const relief = useRelief(ws, app);
   const [questionsOpen, setQuestionsOpen] = useState(false);
   const [mapCatchUp, setMapCatchUp] = useState<false | 'menu' | 'auto'>(false);
   const [timelineCatchUp, setTimelineCatchUp] = useState<false | 'menu' | 'auto'>(false);
@@ -536,6 +538,15 @@ ${ws.store.location}`} onClick={props.onLeave}>
         ) : (
           <PlayBar />
         )}
+        <button
+          type="button"
+          className={`relief-btn ${relief.state}`}
+          aria-label="RELIEF"
+          title={relief.state === 'connected' ? 'RELIEF ist verbunden' : 'Die Welt in RELIEF öffnen'}
+          onClick={relief.open}
+        >
+          <Mountain size={15} /> {props.mode === 'prep' && 'RELIEF'}
+        </button>
         <button
           type="button"
           className="mode-btn"
@@ -693,6 +704,7 @@ ${ws.store.location}`} onClick={props.onLeave}>
           onClose={() => setMoreAt(null)}
           entries={[
             { label: 'Spieler am Tisch …', note: 'Einladen, Regelwerk an die Spieler geben', icon: <Cast size={15} />, onSelect: () => setPlayersOpen(true) },
+            { label: 'Andere RELIEF-Datei öffnen …', note: 'Etwa nach einem Update von RELIEF', icon: <Mountain size={15} />, onSelect: relief.pick },
             'separator',
             { label: 'Karten aus LegendKeeper nachholen …', icon: <MapIcon size={15} />, onSelect: () => setMapCatchUp('menu') },
             { label: 'Zeitleisten aus LegendKeeper nachholen …', icon: <GanttChart size={15} />, onSelect: () => setTimelineCatchUp('menu') },
